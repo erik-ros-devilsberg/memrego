@@ -44,6 +44,7 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - `php artisan test` — run the PHPUnit suite (uses SQLite in-memory, see `phpunit.xml`)
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps
+- `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)
 
 ## Agile Workflow
 

@@ -2,22 +2,15 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class HomePageTest extends TestCase
 {
-    public function test_home_page_returns_200(): void
+    use RefreshDatabase;
+
+    public function test_unauthenticated_visitor_is_redirected_to_login(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
-    }
-
-    public function test_home_page_renders_placeholder_text(): void
-    {
-        $response = $this->get('/');
-
-        $response->assertSeeText('Devilsberg Central Planning');
-        $response->assertSeeText('login required');
+        $this->get('/')->assertRedirect('/login');
     }
 }

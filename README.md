@@ -45,14 +45,22 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
    php artisan migrate
    ```
 
-6. Serve:
+6. Create the first admin user (no public registration):
+
+   ```sh
+   php artisan make:admin you@example.com
+   ```
+
+   You will be prompted for a password. On first login you'll be required to enrol a TOTP authenticator.
+
+7. Serve:
 
    ```sh
    php artisan serve
    npm run dev
    ```
 
-   Open <http://127.0.0.1:8000>.
+   Open <http://127.0.0.1:8000> — you'll be redirected to `/login`.
 
 ## Tests
 

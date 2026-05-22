@@ -21,4 +21,30 @@ Stood up the Laravel application at the repo root. This is the foundation every 
 - The Blade view is intentionally a stand-alone HTML file with no layout, no CSS, no Vue mount. Auth, the Blade public shell, and the Vue dashboard get layered on in later sprints.
 - No Tailwind: the welcome view's default Tailwind dependency is bypassed by serving the new `placeholder` view instead. The CSS strategy (BEM adapted from `../devilsberg.com`) lands when the public shell story lands.
 
+## Human Auth with TOTP 2FA (2026-05-22)
+
+Layered mandatory email + password + TOTP 2FA on top of the bootstrap. Built on `laravel/fortify`; no Inertia, no Livewire, no Jetstream.
+
+**What was built**
+
+- `composer require laravel/fortify`; `FortifyServiceProvider` registered in `bootstrap/providers.php`. The Fortify config is trimmed to `twoFactorAuthentication` only — registration, password resets, email verification, profile updates, and passkeys are all disabled (the passkeys migration was deleted).
+- `users` table gains the standard Fortify columns (`two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`) plus an `is_admin` boolean. The roles sprint will replace `is_admin` with a proper roles table — there is a TODO in the migration.
+- `App\Models\User` uses `Laravel\Fortify\TwoFactorAuthenticatable`; `two_factor_*` columns are hidden in serialisation.
+- `php artisan make:admin {email} {--password=} {--name=}` creates an admin user. Public registration is disabled (`/register` is 404).
+- `routes/web.php` defines `/`, `/dashboard`, and the `/two-factor/setup` enrolment routes. The standard Fortify routes (`/login`, `/logout`, `/two-factor-challenge`, `/user/two-factor-*`) come from the package.
+- `App\Http\Middleware\EnsureTwoFactorConfirmed` guards `/dashboard` (and everything authed beyond): if `two_factor_confirmed_at` is null, redirect to `/two-factor/setup`. This is what forces 2FA enrolment on first login.
+- `App\Http\Controllers\TwoFactorSetupController` generates the secret + 8 recovery codes on first GET, renders QR (otpauth URL) + recovery codes, and verifies the submitted TOTP code on POST. Uses `Crypt::encrypt()` / `Crypt::decrypt()` so the values are interchangeable with Fortify's own enable-2FA action.
+- Minimal Blade views: `auth/login`, `auth/two-factor-setup`, `auth/two-factor-challenge`, `dashboard`. Semantic HTML, no CSS yet — styling lands with the public shell.
+- Login rate-limiting is Fortify's default: 5 attempts per minute per `email|ip` key.
+
+**Tests**
+
+`tests/Feature/Auth/` covers: the `make:admin` happy path, duplicate email, short password, invalid email; the login page renders; the unauthenticated `/dashboard` redirects to `/login`; wrong password keeps the user out; no `/register` route; logout invalidates the session; first-time login → 2FA setup redirect; setup page renders QR + codes; invalid setup code is rejected; valid setup code finalises enrolment and reaches `/dashboard`; subsequent login routes to `/two-factor-challenge`; invalid TOTP at the challenge is rejected; valid TOTP completes login; recovery codes are accepted once and rejected on reuse. 19 tests, 57 assertions.
+
+**Key decisions**
+
+- **Fortify, not hand-rolled.** It is the canonical Laravel choice for plain backend auth + 2FA without Inertia/Livewire. Recovery code single-use is built in.
+- **Force enrolment via middleware, not via Fortify.** Fortify does not force 2FA enrolment; it only challenges if the secret is set. Our `EnsureTwoFactorConfirmed` middleware redirects authed-but-not-confirmed users to `/two-factor/setup`. `two_factor_confirmed_at` is the canonical "enrolment complete" signal.
+- **`Crypt::encrypt`, not `Crypt::encryptString`.** Fortify's `TwoFactorLoginRequest::hasValidCode()` uses `decrypt()` (serialised). Storing the secret with `encryptString` looked fine until the challenge route exploded with an `unserialize()` error. Lesson learned: mirror Fortify's internals exactly when storing values it later reads.
+
 

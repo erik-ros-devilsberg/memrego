@@ -5,3 +5,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Sprint | Slug | Status | Description |
 |--------|------|--------|-------------|
 | Laravel Bootstrap | laravel-bootstrap | done | Stand up the Laravel app on MariaDB with a Blade placeholder route. |
+| Human Auth with TOTP 2FA | human-auth-totp-2fa | done | Mandatory email/password + TOTP 2FA login with recovery codes and a CLI-only admin creator. |
