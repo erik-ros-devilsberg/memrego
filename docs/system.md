@@ -47,4 +47,46 @@ Layered mandatory email + password + TOTP 2FA on top of the bootstrap. Built on 
 - **Force enrolment via middleware, not via Fortify.** Fortify does not force 2FA enrolment; it only challenges if the secret is set. Our `EnsureTwoFactorConfirmed` middleware redirects authed-but-not-confirmed users to `/two-factor/setup`. `two_factor_confirmed_at` is the canonical "enrolment complete" signal.
 - **`Crypt::encrypt`, not `Crypt::encryptString`.** Fortify's `TwoFactorLoginRequest::hasValidCode()` uses `decrypt()` (serialised). Storing the secret with `encryptString` looked fine until the challenge route exploded with an `unserialize()` error. Lesson learned: mirror Fortify's internals exactly when storing values it later reads.
 
+## Projects with Roles and Policy (2026-05-22)
+
+Landed the central organising entity — `Project` — together with the role model and authorization pattern every later resource will copy.
+
+**Data model**
+
+- `projects(id, slug unique, name, description, kind, status, repo_url nullable, config json, timestamps)`.
+- `project_user(id, project_id, user_id, role, timestamps)` with a unique compound index on `(project_id, user_id)`. `role` is `team` or `client`.
+- `users.is_admin` (added in the auth sprint) is the global super-user flag. Erik is admin. The pivot's `role` column scopes non-admins to specific projects.
+- `Project::users()` and `User::projects()` are symmetric belongs-to-many with `withPivot('role')` and `withTimestamps()`.
+
+**Roles, projects, and policies — the canonical pattern**
+
+This is the pattern every later resource (user stories, sprints, agent tokens) follows.
+
+- **Global gate.** `App\Policies\*::before(User $user, string $ability)` returns `true` when `$user->is_admin`. That short-circuits every per-resource check for admins.
+- **Membership query.** Each policy resolves the calling user's role for the resource via the pivot. For Project, that is `project_user.role`.
+- **Per-method rules.** `view`: any membership. `update`: `role === 'team'`. `create`/`delete`: admin only (handled by `before`, so the methods just `return false`).
+- **Existence privacy.** Controllers return `404` for non-attached reads (rather than `403`) so unauthorised callers cannot enumerate slugs. Write operations on attached-but-unauthorised resources return `403`.
+- **Policy discovery.** Laravel's `Model` ↔ `Policy` auto-discovery is sufficient (`App\Models\Project` ↔ `App\Policies\ProjectPolicy`); no explicit registration in `AppServiceProvider`.
+
+**Endpoints**
+
+`routes/api.php` (registered via `withRouting(api: ...)` in `bootstrap/app.php`) is guarded by the `auth` (web/session) middleware. Story 04 swaps that for `auth:sanctum` so agent tokens work alongside session-authed humans.
+
+- `GET /api/projects` — admin returns all; non-admin returns only attached.
+- `GET /api/projects/{slug}` — admin always; non-admin returns 404 unless attached.
+- `POST /api/projects` — admin only.
+- `PATCH /api/projects/{slug}` — admin or team-role member.
+- `DELETE /api/projects/{slug}` — admin only; sets `status = 'archived'` (never hard-deletes).
+
+**Seeding**
+
+`ProjectSeeder` is idempotent (uses `updateOrCreate` by slug) and creates: devilsberg-com, kopplr-werkt, 1m-news, crew-craft, devilsberg-os, db-content-machine, dcree, sollicitatie-machine. `DatabaseSeeder::run()` calls it.
+
+**Key decisions**
+
+- **No `spatie/laravel-permission`.** Story 03 suggests it. Our needs are narrow: one global flag (`users.is_admin`) plus one per-project role on a pivot. Spatie's permissions table and team-scoping would carry weight we do not use. Re-evaluate when fine-grained permissions (`stories.update`, `sprints.delete`) are actually needed.
+- **Pivot role enum is just `team` / `client`.** The `admin` role lives on the user (global), and `agent` lives on API tokens (story 04). Keeping the pivot to non-admin humans avoids confusing overlap.
+- **`config` JSON column.** Per-project dashboard tweaks land here without a schema change. Cheap to extend.
+- **`auth` middleware for now.** Sanctum lands in story 04 and the only change is `auth` → `auth:sanctum`.
+
 

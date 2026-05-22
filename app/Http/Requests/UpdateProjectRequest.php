@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class UpdateProjectRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'name' => ['sometimes', 'string', 'max:255'],
+            'description' => ['sometimes', 'nullable', 'string'],
+            'kind' => ['sometimes', Rule::in(['brand', 'oss', 'agentic', 'internal'])],
+            'status' => ['sometimes', Rule::in(['active', 'paused', 'archived'])],
+            'repo_url' => ['sometimes', 'nullable', 'url'],
+            'config' => ['sometimes', 'array'],
+        ];
+    }
+}
