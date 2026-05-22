@@ -37,7 +37,13 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 
 ## Commands
 
-Filled in after the Laravel bootstrap story (`01-laravel-project-bootstrap`).
+- `php artisan serve` — run the Laravel dev server (default <http://127.0.0.1:8000>)
+- `npm run dev` — run the Vite dev server for frontend assets
+- `php artisan migrate` — apply database migrations against the configured connection
+- `php artisan migrate:fresh` — drop everything and re-run all migrations (local only)
+- `php artisan test` — run the PHPUnit suite (uses SQLite in-memory, see `phpunit.xml`)
+- `php artisan tinker` — interactive REPL against the app
+- `composer install` / `npm install` — install backend / frontend deps
 
 ## Agile Workflow
 
