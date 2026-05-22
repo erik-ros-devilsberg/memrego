@@ -1,0 +1,87 @@
+/* ==========================================
+   Base - Variables, Fonts, Reset, Typography
+   ========================================== */
+
+/* Font Faces */
+@font-face {
+  font-family: 'Lemon Milk';
+  src: url('/fonts/LEMONMILK-Medium.otf') format('opentype');
+  font-weight: 500;
+}
+
+
+/* CSS Custom Properties */
+:root {
+  --onyx: #0a0a10;
+  --ghost-white: #f7f7ff;
+  --blue-slate: #586f7c;
+  --hot-fuchsia: #ff3366;
+  --sea-green: #0F9044;
+  --forest-green: #058C42;
+
+  --grey-dark: #38464E;
+  --gray-light: #E9EDF0;
+  --gray-mid: #BECAD1;
+  --pink-pale: #FFE5EC;
+
+  --text-primary: #212135;
+  --text-secondary: #50507F;
+  --text-muted: #38464E;
+  --text-strong: #161C1F;
+  --accent-dark: #73001D;
+
+  --font-title: 'Lemon Milk', sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --article-max: 720px;
+}
+
+/* Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background-color: var(--ghost-white);
+}
+
+/* Typography */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-title);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* Container */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 2rem;
+}
+
+/* Sections */
+section {
+  position: relative;
+}
+
+
+
+/* Animations */
+@keyframes ripple-anim { to { transform: scale(4); opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes cta-pulse {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.045); }
+  70%  { transform: scale(0.98); }
+  100% { transform: scale(1); }
+}

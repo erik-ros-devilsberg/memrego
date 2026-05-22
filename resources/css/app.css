@@ -1,11 +1,57 @@
-@import 'tailwindcss';
+/* Devilsberg Central Planning — central stylesheet.
+ *
+ * Built on the BEM CSS that ships with the public marketing site
+ * (../devilsberg.com/src/css/). The hub copies those modules in
+ * `./devilsberg/` so it has a consistent visual identity without
+ * depending on the marketing site at runtime. Add hub-specific
+ * styles at the bottom of this file.
+ */
 
-@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
-@source '../**/*.blade.php';
-@source '../**/*.js';
+@import './devilsberg/base.css';
+@import './devilsberg/layout.css';
+@import './devilsberg/components.css';
 
-@theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+/* --- Dashboard-specific tweaks ----------------------------------- */
+
+.dashboard-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.dashboard-shell__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--gray-light, #e9edf0);
+}
+
+.dashboard-shell__brand {
+    font-family: var(--font-title, sans-serif);
+    font-size: 1.25rem;
+}
+
+.dashboard-shell__nav a {
+    margin-right: 1rem;
+}
+
+.dashboard-shell__main {
+    flex: 1;
+    padding: 1.5rem;
+}
+
+.dashboard-shell__user {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.dashboard-shell__logout {
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
 }

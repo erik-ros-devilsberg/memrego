@@ -8,3 +8,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Human Auth with TOTP 2FA | human-auth-totp-2fa | done | Mandatory email/password + TOTP 2FA login with recovery codes and a CLI-only admin creator. |
 | Projects with Roles and Policy | projects-with-roles-and-policy | done | Project resource, role pivot, and the policy pattern reused across the hub. |
 | Agent API Auth with Sanctum | agent-api-auth-with-sanctum | done | Sanctum tokens for agents with project-scoped abilities and a /api/whoami probe. |
+| Vue Dashboard Shell | vue-dashboard-shell | done | Vue 3 SPA mounted at /dashboard with BEM CSS imported from the marketing site. |

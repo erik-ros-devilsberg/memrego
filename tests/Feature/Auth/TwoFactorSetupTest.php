@@ -13,6 +13,12 @@ class TwoFactorSetupTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
     public function test_first_time_login_redirects_to_two_factor_setup(): void
     {
         User::factory()->create([
@@ -95,6 +101,6 @@ class TwoFactorSetupTest extends TestCase
 
         $this->get('/dashboard')
             ->assertStatus(200)
-            ->assertSee('Welcome,');
+            ->assertSee('id="app"', false);
     }
 }

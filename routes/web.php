@@ -25,4 +25,5 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth', EnsureTwoFactorConfirmed::class])->group(function () {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
+    Route::view('/dashboard/{any}', 'dashboard')->where('any', '.*')->name('dashboard.spa');
 });

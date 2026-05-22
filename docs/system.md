@@ -139,4 +139,57 @@ For this sprint, "deactivate an agent" = delete all its tokens (`$user->tokens()
 - **`*` is the only escape hatch.** No "agent role" on the user model, no "team agent" concept. Either the token has the specific ability or it has `*`.
 - **Nullable password column.** Required so agents can exist without a password. Humans still set one via `make:admin`.
 
+## Vue Dashboard Shell (2026-05-22)
+
+Stood up the dashboard as a Vue 3 SPA mounted under `/dashboard`. No SSR, no Tailwind. Real data lands in later sprints; this shell exists so the public Blade pages and the SPA can evolve in parallel.
+
+**Stack**
+
+- Vue 3 + Vue Router (`createWebHistory('/dashboard')`).
+- `@vitejs/plugin-vue` registered in `vite.config.js`. Tailwind packages (`@tailwindcss/vite`, `tailwindcss`) were uninstalled.
+- Vite entries: `resources/css/app.css` and `resources/dashboard/app.js`. Build output lands in `public/build/` (ignored by git via the standard Laravel `.gitignore`).
+
+**File layout**
+
+```
+resources/
+  dashboard/
+    app.js              # Vue entry; mounts createApp on #app
+    App.vue             # shell (header, router-view, hidden logout link)
+    router.js           # createRouter with /, /projects
+    views/
+      Overview.vue
+      Projects.vue
+  css/
+    app.css             # imports devilsberg/* + dashboard-specific tweaks
+    devilsberg/
+      base.css
+      components.css
+      layout.css
+  views/
+    dashboard.blade.php # SPA shell with @vite + __DASHBOARD_BOOT__
+```
+
+**Routing**
+
+`routes/web.php` has both `GET /dashboard` and `GET /dashboard/{any}` (regex `.*`) pointing at the same `dashboard` Blade view — Vue Router handles the rest client-side. The group is guarded by `auth` + `EnsureTwoFactorConfirmed`, so unauthenticated visitors are redirected to `/login` and authenticated-but-not-confirmed users to `/two-factor/setup`.
+
+**Bootstrapping user data**
+
+The Blade view writes a `window.__DASHBOARD_BOOT__` JSON blob containing `{ user: { id, name, email, is_admin } }`. The SPA reads it on mount instead of calling `/api/whoami`. The hidden `<form id="dashboard-logout-form">` POSTs to `/logout` so the SPA can sign the user out without a separate JS dependency.
+
+**CSS strategy**
+
+`base.css`, `components.css`, `layout.css` are copied verbatim from `../devilsberg.com/src/css/` into `resources/css/devilsberg/`. The hub stylesheet imports them and adds a small `.dashboard-shell` BEM block. The font URL (`/fonts/LEMONMILK-Medium.otf`) is unresolved at build time — Vite emits a warning and leaves the reference in place; we ship the font when the dashboard needs it.
+
+**Testing pattern**
+
+Feature tests that render the `dashboard` Blade view call `$this->withoutVite()` in `setUp()` so they do not require a `public/build/manifest.json`. Tests verify routing + middleware only; Vue logic is not exercised in PHPUnit.
+
+**Key decisions**
+
+- **No Tailwind.** Removed cleanly from `package.json` and `vite.config.js`. We commit to BEM + the central stylesheet for the long haul; later UI sprints extend `resources/css/devilsberg/` rather than reaching for utility classes.
+- **Boot blob, not whoami call.** Putting the user JSON in the page avoids a flash of unauthed UI and one round-trip on first paint. The SPA can still hit `/api/whoami` if it needs richer data later.
+- **Hidden logout form, not fetch().** The dashboard sends a real form POST through Blade's CSRF token, so we do not need to bootstrap an Axios + CSRF dance just to sign out.
+
 
