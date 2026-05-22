@@ -89,4 +89,54 @@ This is the pattern every later resource (user stories, sprints, agent tokens) f
 - **`config` JSON column.** Per-project dashboard tweaks land here without a schema change. Cheap to extend.
 - **`auth` middleware for now.** Sanctum lands in story 04 and the only change is `auth` → `auth:sanctum`.
 
+## Agent API Auth with Sanctum (2026-05-22)
+
+Agents authenticate to the REST API with Sanctum personal access tokens carrying project-scoped abilities. Session-authed humans keep working unchanged.
+
+**Data model**
+
+- `users.is_agent` (boolean, default false). Agents are users with `is_agent=true`, no password (`users.password` is nullable now), and they never log in via `/login`. Their token is their credential.
+- `personal_access_tokens` is Sanctum's standard table; `App\Models\User` uses `HasApiTokens`.
+
+**Commands**
+
+- `php artisan make:agent {email} {--name=}` — create an agent user.
+- `php artisan agent:token {email} {--name=cli} {--ability=*}` — issue a Sanctum token for an existing agent and print the plaintext token once.
+
+**Ability format**
+
+`project:<slug>:<resource>:<action>`. Examples:
+
+- `project:devilsberg-os:stories:read`
+- `project:devilsberg-os:sprints:write`
+- `project:1m-news:status:report`
+
+The wildcard `*` grants every action — reserved for an admin agent only, used sparingly.
+
+**`EnsureTokenAbility` middleware (alias `ability`)**
+
+A reusable middleware (`App\Http\Middleware\EnsureTokenAbility`) checks the current Sanctum token carries the required ability. Templates may include `project:` and the middleware resolves the `{slug}` placeholder from the route's `{project}` binding so the same template is reused across routes:
+
+```php
+Route::middleware('ability:project:stories:read')
+    ->get('/api/projects/{project:slug}/stories', ...);
+```
+
+The token must carry the exact resolved ability (e.g. `project:devilsberg-os:stories:read`) or the wildcard `*`. Otherwise 403.
+
+**Routes**
+
+- `GET /api/whoami` — Sanctum-auth probe returning id, email, name, `is_admin`, `is_agent`, and the token abilities.
+- `/api/projects` endpoints moved from `auth` to `auth:sanctum`. Sanctum's guard chain still recognises session-authed humans, so existing tests continue to pass and admins can call the API from the browser without a token.
+
+**Deactivation**
+
+For this sprint, "deactivate an agent" = delete all its tokens (`$user->tokens()->delete()`). Tests verify that a token rejected after deletion returns 401. A richer revoke/disable flow comes later when the admin UI exists.
+
+**Key decisions**
+
+- **Token abilities, not policies, scope agents to projects.** Humans get scope from the `project_user` pivot + `ProjectPolicy`. Agents get scope from token abilities. They're orthogonal so we can mix them — e.g. an admin agent (token with `*`) calls the API as if it were Erik.
+- **`*` is the only escape hatch.** No "agent role" on the user model, no "team agent" concept. Either the token has the specific ability or it has `*`.
+- **Nullable password column.** Required so agents can exist without a password. Humans still set one via `make:admin`.
+
 

@@ -45,6 +45,8 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps
 - `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)
+- `php artisan make:agent <email>` — create an agent user (no password; authenticates via Sanctum token)
+- `php artisan agent:token <email> --name=<label> --ability=<ability>` — issue a Sanctum token for an agent
 
 ## Agile Workflow
 
