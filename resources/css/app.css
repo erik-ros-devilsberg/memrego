@@ -55,3 +55,145 @@
     font: inherit;
     color: inherit;
 }
+
+/* --- Projects overview ------------------------------------------- */
+
+.projects-overview__heading {
+    font-family: var(--font-title, sans-serif);
+    margin: 0 0 1.5rem;
+}
+
+.projects-overview__status {
+    color: var(--text-muted, #6b7280);
+}
+
+.projects-overview__status--error {
+    color: var(--hot-fuchsia, #c026d3);
+}
+
+.projects-overview__retry {
+    margin-top: 0.5rem;
+    background: transparent;
+    border: 1px solid currentColor;
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+    font: inherit;
+    color: inherit;
+}
+
+.projects-overview__group {
+    margin-bottom: 2rem;
+}
+
+.projects-overview__group-title {
+    font-family: var(--font-title, sans-serif);
+    font-size: 0.9rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted, #6b7280);
+    margin: 0 0 0.75rem;
+}
+
+.projects-overview__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    gap: 1rem;
+}
+
+/* --- Project card ------------------------------------------------- */
+
+.project-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 1rem;
+    border: 1px solid var(--gray-light, #e9edf0);
+    border-radius: 0.5rem;
+    background: var(--ghost-white, #fbfcfd);
+}
+
+.project-card__header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.project-card__title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-family: var(--font-title, sans-serif);
+}
+
+.project-card__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-muted, #6b7280);
+}
+
+.project-card__status-label {
+    text-transform: capitalize;
+}
+
+.project-card__description {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--text-secondary, #374151);
+    /* Truncate long descriptions to three lines. */
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.project-card__link {
+    margin-top: auto;
+    align-self: flex-start;
+    font-size: 0.9rem;
+}
+
+/* --- Badges & status dots ---------------------------------------- */
+
+.badge {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #fff;
+    background: var(--gray-mid, #9aa5b1);
+    white-space: nowrap;
+}
+
+.badge--brand { background: var(--hot-fuchsia, #c026d3); }
+.badge--agentic { background: var(--blue-slate, #475569); }
+.badge--oss { background: var(--forest-green, #166534); }
+.badge--internal { background: var(--gray-mid, #9aa5b1); }
+
+.status-dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--gray-mid, #9aa5b1);
+}
+
+.status-dot--active { background: var(--sea-green, #10b981); }
+.status-dot--paused { background: #f59e0b; }
+.status-dot--archived { background: var(--gray-mid, #9aa5b1); }
+
+/* --- Project detail (placeholder, fleshed out in story 08) ------- */
+
+.project-detail__back {
+    display: inline-block;
+    margin-bottom: 1rem;
+    font-size: 0.9rem;
+}
+
+.project-detail__heading {
+    font-family: var(--font-title, sans-serif);
+}

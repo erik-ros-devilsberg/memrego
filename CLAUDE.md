@@ -42,6 +42,7 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - `php artisan migrate` — apply database migrations against the configured connection
 - `php artisan migrate:fresh` — drop everything and re-run all migrations (local only)
 - `php artisan test` — run the PHPUnit suite (uses SQLite in-memory, see `phpunit.xml`)
+- `npm run test:vue` — run the Vitest component suite (jsdom, see `vitest.config.js`)
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps
 - `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)

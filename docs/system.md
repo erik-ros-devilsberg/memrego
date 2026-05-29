@@ -193,3 +193,39 @@ Feature tests that render the `dashboard` Blade view call `$this->withoutVite()`
 - **Hidden logout form, not fetch().** The dashboard sends a real form POST through Blade's CSRF token, so we do not need to bootstrap an Axios + CSRF dance just to sign out.
 
 
+## Projects Overview Dashboard (2026-05-29)
+
+Turned `/dashboard` from a placeholder into the live "everything at a glance" landing page: a grouped card grid of every project the user can see, fetched from `GET /api/projects`.
+
+**Data flow**
+
+The SPA fetches data with a shared helper, `resources/dashboard/api.js`:
+
+- `apiGet(path)` — same-origin `fetch` with `credentials: 'same-origin'` and `Accept: application/json`. Throws `ApiError(message, status, body)` on any non-2xx so views render an error state instead of silently showing nothing. This helper is the single fetch path for every dashboard view going forward.
+- Sanctum's stateful guard recognises the session cookie carried by the same-origin request, so no token or CORS config is needed for browser fetches. No issues surfaced in the build; the fallback (`Sanctum::routes()` / explicit stateful domains) was not needed.
+
+`Overview.vue` owns three reactive flags — `loading`, `error`, `projects` — and a `load()` function called `onMounted` and re-callable by the Retry button. Projects are grouped client-side by `kind` in the order `brand → agentic → oss → internal` (unknown kinds sort last), and alphabetically by name within each group.
+
+**View states**
+
+Every data view in the SPA follows this contract: loading → (error with Retry | empty | content). Copy is intentionally explicit — the empty state tells non-admin users the cause is project membership, not a bug.
+
+**Styling**
+
+New BEM blocks live at the bottom of `resources/css/app.css`: `.projects-overview`, `.projects-overview__group`, `.project-card` (+ `__header/__title/__meta/__description/__link`), `.badge` (+ `--brand/--agentic/--oss/--internal`), `.status-dot` (+ `--active/--paused/--archived`). The grid uses `grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr))` for responsiveness — single column on narrow viewports, multi-column when there's room. No utility classes.
+
+**Routing**
+
+Added a `/projects/:slug` route bound to a placeholder `ProjectDetail.vue` so the overview cards' "View" links resolve today; the real per-project workspace lands in story 08.
+
+**Testing**
+
+Vitest is now wired up (`npm run test:vue`) with a standalone `vitest.config.js` (jsdom + `@vitejs/plugin-vue`) kept separate from `vite.config.js` so the `laravel-vite-plugin`/`@vite()` machinery stays out of unit tests. `resources/dashboard/views/__tests__/Overview.spec.js` stubs `fetch` and `router-link` and asserts the loading → success (grouped cards), empty, and error→retry transitions. A feature test (`ProjectControllerTest::test_index_returns_the_shape_the_dashboard_consumes`) pins the `/api/projects` JSON shape the SPA depends on.
+
+**Key decisions**
+
+- **Shared `apiGet` helper from day one.** Rather than inline `fetch` in `Overview.vue`, the helper is extracted now because stories 08–14 all consume the same API; centralising error handling keeps every view's error state consistent.
+- **Grouping in the client, not the API.** `/api/projects` returns a flat list; the overview groups by kind in Vue. Keeps the API generic for agents (story 13) that don't care about UI grouping.
+- **Route stub for `/projects/:slug`.** Registered now with a placeholder view so links work; the body is story 08's job.
+
+

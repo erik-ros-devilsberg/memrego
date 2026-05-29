@@ -9,3 +9,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Projects with Roles and Policy | projects-with-roles-and-policy | done | Project resource, role pivot, and the policy pattern reused across the hub. |
 | Agent API Auth with Sanctum | agent-api-auth-with-sanctum | done | Sanctum tokens for agents with project-scoped abilities and a /api/whoami probe. |
 | Vue Dashboard Shell | vue-dashboard-shell | done | Vue 3 SPA mounted at /dashboard with BEM CSS imported from the marketing site. |
+| Projects Overview Dashboard | projects-overview-dashboard | done | Vue Overview page renders a card per visible project from /api/projects. |

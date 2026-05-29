@@ -42,6 +42,24 @@ class ProjectControllerTest extends TestCase
         $this->assertCount(3, $response->json('data'));
     }
 
+    public function test_index_returns_the_shape_the_dashboard_consumes(): void
+    {
+        Project::factory()->create([
+            'slug' => 'shape-check',
+            'kind' => 'brand',
+            'status' => 'active',
+        ]);
+
+        $response = $this->actingAs($this->admin())->getJson('/api/projects');
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    ['id', 'slug', 'name', 'description', 'kind', 'status', 'repo_url', 'config', 'created_at', 'updated_at'],
+                ],
+            ]);
+    }
+
     public function test_team_member_only_sees_attached_projects(): void
     {
         $mine = Project::factory()->create();
