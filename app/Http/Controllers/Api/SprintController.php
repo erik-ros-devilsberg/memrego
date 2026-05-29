@@ -19,7 +19,18 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        return response()->json(['data' => $project->sprints()->orderBy('slug')->get()]);
+        $sprints = $project->sprints()
+            ->with('shapedBy:id,name')
+            ->withCount('stories')
+            ->orderBy('slug')
+            ->get()
+            // The list needs the shaper's name and a story count; expose them as
+            // flat fields so the SPA doesn't carry a nested user object around.
+            ->map(fn (Sprint $sprint) => $sprint->toArray() + [
+                'shaped_by_name' => $sprint->shapedBy?->name,
+            ]);
+
+        return response()->json(['data' => $sprints]);
     }
 
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse

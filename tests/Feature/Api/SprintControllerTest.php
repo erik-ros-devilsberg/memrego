@@ -55,6 +55,21 @@ class SprintControllerTest extends TestCase
         $this->actingAs($user)->getJson("/api/projects/{$other->slug}/sprints")->assertStatus(404);
     }
 
+    public function test_index_includes_shaper_name_and_story_count(): void
+    {
+        $project = Project::factory()->create();
+        $shaper = User::factory()->create(['name' => 'Ada Agent']);
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'shaped_by' => $shaper->id]);
+        $sprint->stories()->attach(UserStory::factory()->count(2)->create(['project_id' => $project->id]));
+
+        $user = $this->member('team', $project);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.shaped_by_name', 'Ada Agent')
+            ->assertJsonPath('data.0.stories_count', 2);
+    }
+
     public function test_team_member_can_create_and_shaped_by_is_stamped(): void
     {
         $project = Project::factory()->create();
