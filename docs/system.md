@@ -229,3 +229,29 @@ Vitest is now wired up (`npm run test:vue`) with a standalone `vitest.config.js`
 - **Route stub for `/projects/:slug`.** Registered now with a placeholder view so links work; the body is story 08's job.
 
 
+## Project Detail Page (2026-05-29)
+
+Built out `/dashboard/projects/:slug` (`ProjectDetail.vue`) into the per-project workspace: a metadata header plus three section slots (Goals & priorities, User stories, Sprints) that show empty states today and get filled by stories 09/11/14.
+
+**Data flow & states**
+
+Fetches `GET /api/projects/:slug` via `apiGet`. Follows the same view contract as the overview: loading → no-access → content. The metadata header reuses the `badge` and `status-dot` blocks from story 07.
+
+**Config-driven sections**
+
+`project.config.dashboard_sections` (an array of section keys) controls slot order and visibility. The `sections` computed property filters the configured keys against a `SECTION_META` whitelist and falls back to the default order `['goals', 'stories', 'sprints']` when the config is absent, empty, or not an array. Each slot carries a `data-section` attribute so tests (and later sprints) can target it. Slot bodies are placeholders with a stable `.project-detail__section` wrapper so stories 09/11/14 can replace the body without touching the layout/config logic.
+
+**Access handling — 403 vs 404**
+
+Story text asked for a 403 + no-access page. The API deliberately returns **404** for non-visible projects (don't leak existence — established in the Projects-with-Roles sprint). Decision: keep the 404 behaviour and have the SPA treat 403, 404, and any other fetch failure as "no access", rendering a single friendly page. The API contract is unchanged.
+
+**Testing**
+
+`resources/dashboard/views/__tests__/ProjectDetail.spec.js` covers metadata render, default section order, a `dashboard_sections` config that hides + reorders sections, and the no-access state on a 404.
+
+**Key decisions**
+
+- **Slots are placeholders with a stable wrapper.** Keeps stories 09/11/14 cheap — they swap a slot body, not the page.
+- **404 stays; SPA absorbs it.** Honours the existing don't-leak-existence design rather than weakening the API to match the story's "403" wording.
+
+

@@ -1,16 +1,97 @@
 <script setup>
-// Placeholder for story 08. The route exists so the overview "View" links
-// resolve; the real per-project workspace (metadata + section slots) lands
-// in the project-detail-page sprint.
-defineProps({
+import { computed, onMounted, ref } from 'vue';
+import { apiGet, ApiError } from '../api.js';
+
+const props = defineProps({
     slug: { type: String, required: true },
+});
+
+// Default slot order; each slot is a placeholder until stories 09/11/14 land.
+const DEFAULT_SECTIONS = ['goals', 'stories', 'sprints'];
+const SECTION_META = {
+    goals: { title: 'Goals & priorities', empty: 'No goals or priorities yet.' },
+    stories: { title: 'User stories', empty: 'No user stories yet.' },
+    sprints: { title: 'Sprints', empty: 'No sprints yet.' },
+};
+
+const loading = ref(true);
+const noAccess = ref(false);
+const project = ref(null);
+
+async function load() {
+    loading.value = true;
+    noAccess.value = false;
+    try {
+        const payload = await apiGet(`/api/projects/${props.slug}`);
+        project.value = payload.data;
+    } catch (e) {
+        // The API returns 404 for non-visible projects (don't leak existence);
+        // 403 may also surface. Both mean "no access" to the user.
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
+            noAccess.value = true;
+        } else {
+            noAccess.value = true; // any failure → safe, friendly fallback
+        }
+    } finally {
+        loading.value = false;
+    }
+}
+
+onMounted(load);
+
+// Resolve which sections to show, in which order, from project.config.
+const sections = computed(() => {
+    const configured = project.value?.config?.dashboard_sections;
+    const order = Array.isArray(configured) && configured.length > 0 ? configured : DEFAULT_SECTIONS;
+    return order
+        .filter((key) => SECTION_META[key])
+        .map((key) => ({ key, ...SECTION_META[key] }));
 });
 </script>
 
 <template>
     <section class="project-detail">
         <router-link class="project-detail__back" to="/">← Back to projects</router-link>
-        <h1 class="project-detail__heading">{{ slug }}</h1>
-        <p>The per-project workspace lands in a later sprint.</p>
+
+        <p v-if="loading" class="projects-overview__status">Loading project…</p>
+
+        <div v-else-if="noAccess" class="project-detail__no-access">
+            <h1 class="project-detail__heading">No access</h1>
+            <p>You don't have access to this project, or it doesn't exist.</p>
+        </div>
+
+        <template v-else-if="project">
+            <header class="project-detail__header">
+                <div class="project-detail__title-row">
+                    <h1 class="project-detail__heading">{{ project.name }}</h1>
+                    <span :class="['badge', `badge--${project.kind}`]">{{ project.kind }}</span>
+                </div>
+                <p class="project-detail__meta">
+                    <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>
+                    <span class="project-detail__status-label">{{ project.status }}</span>
+                    <a
+                        v-if="project.repo_url"
+                        class="project-detail__repo"
+                        :href="project.repo_url"
+                        target="_blank"
+                        rel="noopener"
+                    >repo ↗</a>
+                </p>
+                <p v-if="project.description" class="project-detail__description">
+                    {{ project.description }}
+                </p>
+            </header>
+
+            <div
+                v-for="section in sections"
+                :key="section.key"
+                :data-section="section.key"
+                class="project-detail__section card"
+            >
+                <h2 class="project-detail__section-title">{{ section.title }}</h2>
+                <!-- Placeholder body — replaced by stories 09 (stories), 11 (sprints), 14 (goals). -->
+                <p class="project-detail__section-empty">{{ section.empty }}</p>
+            </div>
+        </template>
     </section>
 </template>
