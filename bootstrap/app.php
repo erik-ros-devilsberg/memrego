@@ -13,6 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Sanctum SPA auth: requests from a configured stateful domain
+        // (the dashboard subdomain) are treated as session-cookie authed and
+        // get CSRF protection; everything else falls back to token auth.
+        $middleware->statefulApi();
+
         $middleware->alias([
             'ability' => EnsureTokenAbility::class,
         ]);

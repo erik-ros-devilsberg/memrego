@@ -147,4 +147,44 @@ class UserStoryControllerTest extends TestCase
 
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::ARCHIVED]);
     }
+
+    public function test_index_exposes_edit_ability_for_a_team_member(): void
+    {
+        $project = Project::factory()->create();
+        UserStory::factory()->create(['project_id' => $project->id]);
+        $user = $this->member('team', $project);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('meta.can_create', true)
+            ->assertJsonPath('data.0.can.update', true)
+            ->assertJsonPath('data.0.can.delete', true);
+    }
+
+    public function test_index_marks_a_client_as_read_only(): void
+    {
+        $project = Project::factory()->create();
+        UserStory::factory()->create(['project_id' => $project->id]);
+        $user = $this->member('client', $project);
+
+        $response = $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('meta.can_create', false)
+            ->assertJsonPath('data.0.can.update', false)
+            ->assertJsonPath('data.0.can.delete', false);
+    }
+
+    public function test_show_exposes_edit_ability(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $user = $this->member('team', $project);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories/{$story->slug}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.can.update', true)
+            ->assertJsonPath('data.can.delete', true);
+    }
 }

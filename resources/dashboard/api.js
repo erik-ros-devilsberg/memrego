@@ -1,6 +1,12 @@
-// Thin fetch wrapper for the dashboard SPA. Same-origin so the Sanctum
-// session cookie rides along; always asks for JSON; throws on non-2xx so
-// callers can render an error state. Reused by every dashboard view.
+// Thin fetch wrapper for the dashboard SPA. Auth is Sanctum SPA (cookie/session)
+// mode — the SPA and API are sibling subdomains, so requests use
+// `credentials: 'include'` to carry the session cookie. Always asks for JSON;
+// throws on non-2xx so callers can render an error state.
+//
+// Writes (POST/PUT/PATCH/DELETE) are CSRF-protected the Laravel way: prime the
+// `XSRF-TOKEN` cookie via `/sanctum/csrf-cookie`, then echo it back as the
+// `X-XSRF-TOKEN` header. We read the cookie with a tiny inline helper rather
+// than pulling in a cookie library.
 
 export class ApiError extends Error {
     constructor(message, status, body) {
@@ -11,22 +17,76 @@ export class ApiError extends Error {
     }
 }
 
+// Read a single cookie value, URL-decoded. Laravel URL-encodes the XSRF-TOKEN
+// value, so callers get the raw token back ready to use as a header.
+function readCookie(name) {
+    const escaped = name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1');
+    const match = document.cookie.match(new RegExp(`(?:^|; )${escaped}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+}
+
+// Ensure the XSRF-TOKEN cookie exists before a write. If it is already present
+// (set by a prior request) we skip the round-trip; otherwise we prime it.
+async function ensureCsrfCookie() {
+    if (readCookie('XSRF-TOKEN')) {
+        return;
+    }
+    await fetch('/sanctum/csrf-cookie', { credentials: 'include' });
+}
+
+async function parseError(response, path) {
+    let body = null;
+    try {
+        body = await response.json();
+    } catch {
+        // non-JSON error body — leave as null
+    }
+    return new ApiError(`Request to ${path} failed`, response.status, body);
+}
+
 export async function apiGet(path) {
     const response = await fetch(path, {
         method: 'GET',
-        credentials: 'same-origin',
+        credentials: 'include',
         headers: { Accept: 'application/json' },
     });
 
     if (!response.ok) {
-        let body = null;
-        try {
-            body = await response.json();
-        } catch {
-            // non-JSON error body — leave as null
-        }
-        throw new ApiError(`Request to ${path} failed`, response.status, body);
+        throw await parseError(response, path);
     }
 
     return response.json();
 }
+
+// Perform a state-changing request. Primes CSRF, attaches the token header, and
+// sends `body` as JSON when provided. Returns the parsed JSON body, or null for
+// an empty (204) response.
+export async function apiSend(method, path, body = null) {
+    await ensureCsrfCookie();
+
+    const headers = { Accept: 'application/json' };
+    const token = readCookie('XSRF-TOKEN');
+    if (token) {
+        headers['X-XSRF-TOKEN'] = token;
+    }
+    if (body !== null) {
+        headers['Content-Type'] = 'application/json';
+    }
+
+    const response = await fetch(path, {
+        method,
+        credentials: 'include',
+        headers,
+        body: body !== null ? JSON.stringify(body) : undefined,
+    });
+
+    if (!response.ok) {
+        throw await parseError(response, path);
+    }
+
+    return response.status === 204 ? null : response.json();
+}
+
+export const apiPost = (path, body) => apiSend('POST', path, body);
+export const apiPatch = (path, body) => apiSend('PATCH', path, body);
+export const apiDelete = (path) => apiSend('DELETE', path);

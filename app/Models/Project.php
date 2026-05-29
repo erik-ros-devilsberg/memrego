@@ -39,6 +39,11 @@ class Project extends Model
         return $this->hasMany(UserStory::class);
     }
 
+    public function sprints(): HasMany
+    {
+        return $this->hasMany(Sprint::class);
+    }
+
     public function isArchived(): bool
     {
         return $this->status === 'archived';

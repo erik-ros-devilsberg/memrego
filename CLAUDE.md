@@ -17,15 +17,16 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 ## Tech stack
 
 - **Laravel** (latest stable) + **MariaDB**. No Redis — use the database driver for queue/cache if ever needed.
-- **Public pages** (login, marketing-free shell): server-rendered Blade with HTTP caching.
-- **Dashboard**: standalone **Vue SPA**, no SSR, mounted under `/dashboard`.
+- **Dashboard**: standalone client-side **Vue SPA**, no SSR. currently lives in this repo, will be exported to its own repo. 
 - **CSS**: no Tailwind. Central CSS for a consistent look-and-feel, built on the existing BEM CSS in `../devilsberg.com/src/css/`. Adapt and extend rather than fork-and-forget.
 - **Hosting**: Laravel Forge on a VPS.
 
 ## Auth model
 
-- **Humans**: email/password with 2FA (TOTP).
-- **Agents**: Laravel Sanctum personal access tokens with per-project ability scopes.
+- **Humans**: email/password with 2FA (TOTP). Dashboard SPA uses **Sanctum SPA cookie/session auth** — SPA and API are sibling subdomains, session cookie scoped to `.devilsberg.com`, httpOnly so XSS can't read it.
+  - **CSRF**: cookie auth means writes need CSRF. SPA calls `GET /sanctum/csrf-cookie`, then echoes the `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header. Read it inline — **no cookie library**. Not needed until the first write endpoint (GETs carry no CSRF).
+  - **Config**: `SANCTUM_STATEFUL_DOMAINS`=SPA subdomain; `SESSION_DOMAIN=.devilsberg.com`; `SESSION_SAME_SITE=lax`; `cors.php` `supports_credentials=true`; SPA fetch uses `credentials: 'include'`.
+- **Agents**: Laravel Sanctum personal access tokens with per-project ability scopes. Token auth is CSRF-immune; the CSRF flow above is dashboard-only.
 - **Roles**: admin (Erik, sees everything), team (collaborators), client (their projects only), agent (scoped API access).
 - Everything is behind auth. There are no public dashboards.
 

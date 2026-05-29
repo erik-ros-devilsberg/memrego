@@ -15,10 +15,18 @@ const mountOpts = {
 };
 
 function mockFetch(payload, { ok = true, status = 200 } = {}) {
-    return vi.fn().mockResolvedValue({
-        ok,
-        status,
-        json: () => Promise.resolve(payload),
+    // The detail view loads the project and the StoryList child loads the
+    // project's stories; answer the nested stories call with an empty set so
+    // these tests stay focused on the detail view's own behaviour.
+    return vi.fn((url) => {
+        if (typeof url === 'string' && url.endsWith('/stories')) {
+            return Promise.resolve({
+                ok: true,
+                status: 200,
+                json: () => Promise.resolve({ data: [], meta: { can_create: false } }),
+            });
+        }
+        return Promise.resolve({ ok, status, json: () => Promise.resolve(payload) });
     });
 }
 

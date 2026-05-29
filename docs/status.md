@@ -12,3 +12,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Projects Overview Dashboard | projects-overview-dashboard | done | Vue Overview page renders a card per visible project from /api/projects. |
 | Project Detail Page | project-detail-page | done | Per-project workspace with config-ordered section slots for goals, stories, sprints. |
 | User Story Resource | user-story-resource | done | Project-scoped user_stories model, policy, REST API, and status transition guard. |
+| User Story Management UI | user-story-management-ui | done | Dashboard UI to author, edit, and triage user stories — the first human write surface. |
+| Sprint Resource | sprint-resource | done | Sprint model, policy, REST API, approval gate, and cascading story-status changes. |

@@ -133,6 +133,16 @@ The token must carry the exact resolved ability (e.g. `project:devilsberg-os:sto
 
 For this sprint, "deactivate an agent" = delete all its tokens (`$user->tokens()->delete()`). Tests verify that a token rejected after deletion returns 401. A richer revoke/disable flow comes later when the admin UI exists.
 
+**Human SPA cookie auth + CSRF (added story 10)**
+
+Two auth modes coexist on one Sanctum install — agents use bearer tokens (above); the human dashboard SPA uses **Sanctum SPA (cookie/session) mode**. Rationale and config live in `CLAUDE.md` (the SPA and API are sibling subdomains, session cookie scoped to the shared parent, httpOnly so XSS can't read it). Token auth is CSRF-immune; cookie auth is not, so the SPA's write path is CSRF-protected.
+
+- `bootstrap/app.php` calls `$middleware->statefulApi()`: requests from a configured stateful domain are treated as cookie-authed (and get CSRF), everything else falls back to token auth. Existing token tests are unaffected (test requests aren't stateful).
+- `config/cors.php` (new) sets `supports_credentials => true` with explicit origins from `CORS_ALLOWED_ORIGINS`; paths cover `api/*` and `sanctum/csrf-cookie`.
+- `.env.example` documents `SANCTUM_STATEFUL_DOMAINS`, `SESSION_DOMAIN` (`.parent` in prod), `SESSION_SAME_SITE=lax` (sibling subdomains are same-site), `CORS_ALLOWED_ORIGINS`.
+- **No cookie library** on the frontend — the SPA reads `XSRF-TOKEN` with a tiny inline helper (see the User Story Management UI section).
+- **Deploy caveat:** the cross-subdomain cookie/CORS path can't be fully exercised on a single local origin; verify against a real subdomain setup before deploy.
+
 **Key decisions**
 
 - **Token abilities, not policies, scope agents to projects.** Humans get scope from the `project_user` pivot + `ProjectPolicy`. Agents get scope from token abilities. They're orthogonal so we can mix them — e.g. an admin agent (token with `*`) calls the API as if it were Erik.
@@ -231,7 +241,7 @@ Vitest is now wired up (`npm run test:vue`) with a standalone `vitest.config.js`
 
 ## Project Detail Page (2026-05-29)
 
-Built out `/dashboard/projects/:slug` (`ProjectDetail.vue`) into the per-project workspace: a metadata header plus three section slots (Goals & priorities, User stories, Sprints) that show empty states today and get filled by stories 09/11/14.
+Built out `/dashboard/projects/:slug` (`ProjectDetail.vue`) into the per-project workspace: a metadata header plus three section slots (Goals & priorities, User stories, Sprints). The **User stories** slot is now live (renders `StoryList` — see the User Story Management UI section); Goals and Sprints remain placeholders pending stories 14/11.
 
 **Data flow & states**
 
@@ -283,6 +293,8 @@ Statuses: `backlog`, `shaping`, `in_sprint`, `done`, `archived` (default `backlo
 
 Standard `apiResource` (index/show/store/update/destroy), registered with `->scoped(['story' => 'slug'])` so the story binds by slug **within** the parent project's `stories()` relation — a story slug from another project won't resolve. `destroy` archives (status → `archived`) rather than hard-deleting, consistent with projects. Non-visible projects return **404** everywhere (don't leak existence); a client who *can* see the project but can't write gets **403** on writes. `store` stamps `created_by` from the authenticated user.
 
+**Edit-ability in the payload (added story 10).** Every story is serialised through a `present()` helper that appends a `can: {update, delete}` block derived from `UserStoryPolicy`, and `index` adds `meta.can_create`. This lets the SPA render read-only vs editable views from the policy instead of re-deriving permissions client-side. The flags ride on all five responses so the SPA can refresh a row's controls after a write.
+
 **Testing**
 
 `UserStoryControllerTest` covers CRUD, per-project visibility (404 for non-members), per-project slug uniqueness (reusable across projects), legal/illegal status transitions incl. the reopen rule, client read-only enforcement, and archive-on-destroy.
@@ -292,5 +304,71 @@ Standard `apiResource` (index/show/store/update/destroy), registered with `->sco
 - **Markdown text for acceptance_criteria** (see above) — structured checklists are a sprint concern.
 - **Scoped nested binding, not manual lookup** — `->scoped(['story' => 'slug'])` enforces the parent/child relationship at the routing layer, so cross-project slug access can't happen.
 - **Reopen is explicit** — regressing a `done` story requires `reopen: true`, making an unusual action deliberate and auditable in the request.
+
+
+## User Story Management UI (2026-05-29)
+
+The dashboard's first **write** surface: humans author, edit, and triage user stories per project, on top of the story API and the SPA cookie auth described in the Sanctum auth section.
+
+**SPA write layer (`resources/dashboard/api.js`)**
+
+Until now the SPA was read-only (`apiGet`). Added `apiSend(method, path, body)` plus `apiPost`/`apiPatch`/`apiDelete`. Each write primes the CSRF cookie via `GET /sanctum/csrf-cookie` (skipped if `XSRF-TOKEN` is already set), reads the cookie with a tiny inline `readCookie` helper (URL-decoding it), and echoes it back as the `X-XSRF-TOKEN` header. All requests use `credentials: 'include'` (cross-subdomain); non-2xx throws `ApiError` carrying the parsed body so callers can render inline 422s. `apiGet` switched from `same-origin` to `include` to match.
+
+**Status transitions mirrored client-side (`storyStatus.js`)**
+
+`transitionOptions(from)` returns the current status plus its legal forward targets, mirroring `UserStoryStatus` so the inline status `<select>` only offers transitions the API will accept. `done → active` is intentionally absent (needs an explicit reopen). The API stays the source of truth and still rejects anything illegal with 422, surfaced inline.
+
+**Components**
+
+- `components/StoryList.vue` — mounted in ProjectDetail's stories slot. Lists stories sorted by slug; hides `done`/`archived` behind a toggle; inline status `<select>` (editable rows only) PATCHes and swaps in the server's authoritative copy; read-only rows show status as text. Driven by the API's `can`/`meta.can_create` flags.
+- `components/StoryForm.vue` — "New story" modal. Slug auto-suggests from the title (via `text.js` `slugify`) until the user edits it; markdown fields get a **live preview that is just Vue text interpolation** (escaped, no markdown library — the deliberate no-dependency MVP choice); inline 422 handling; emits `created`/`close`.
+- `views/StoryEdit.vue` — full edit view at route `/projects/:slug/stories/:storySlug` (`props: true`). Edits all fields, offers a reopen checkbox when the story is `done`, and deletes behind an in-component confirmation prompt (delete = soft-archive server-side, then router-push back to the project). Read-only `<dl>` rendering when the user can't update.
+
+**Testing**
+
+Vitest specs: `__tests__/api.spec.js` (CSRF priming, header, 422), `components/__tests__/StoryList.spec.js` + `StoryForm.spec.js`, `views/__tests__/StoryEdit.spec.js` (router mocked via `vi.hoisted`). PHP `UserStoryControllerTest` gained `can`-block / `meta.can_create` assertions.
+
+**Key decisions**
+
+- **No cookie/markdown libraries.** `XSRF-TOKEN` is read with ~3 lines; the markdown "preview" is escaped text interpolation. Both deliberately avoid dependencies for this MVP; a real markdown renderer is a later upgrade if needed.
+- **Server is the transition authority; the client just hides illegal options.** The mirrored map is a UX convenience, not a security boundary.
+- **Delete means archive.** The UI's "Delete" calls `DELETE`, which soft-archives — consistent with the API and recoverable via the done/archived toggle.
+
+
+## Sprint Resource (2026-05-29)
+
+The hub's second data-model backbone. A sprint is the shaped, ready-to-execute artifact derived from one or more user stories — agents shape it and POST it back, humans approve it, and DevilsbergOS executes against it.
+
+**Schema** (`sprints` + `sprint_story`)
+
+`sprints`: `id`, `project_id` (FK, cascade), `slug` (unique per project), `name`, `goal` (text), `acceptance_criteria` + `tasks` (json `{text, done}` lists, cast to array), `risks` (text, nullable), `status` (string), `shaped_by`/`approved_by` (nullable user FKs, nullOnDelete), `approved_at`, timestamps. `sprint_story` is the many-to-many pivot — named explicitly (`belongsToMany(UserStory::class, 'sprint_story')`) because Eloquent's default would be `sprint_user_story`.
+
+**acceptance_criteria/tasks are structured checklists** (`{text, done}`), unlike user stories' markdown `acceptance_criteria`. This is the deliberate split from story 09: a story captures "what we want" (prose); a sprint captures "what we're doing about it now" (tickable items agents work through).
+
+**Status — a constrained set, not a state machine**
+
+`App\Models\SprintStatus` holds the five valid values (`proposed`, `approved`, `in_progress`, `done`, `cancelled`) and an `all()` for `Rule::in` validation. There are **no transition rules** — any status can move to any other so a mistake is trivial to fix. The write requests validate only that the value is in the set. (This is a deliberate contrast with `UserStoryStatus`'s transition guard; the guard approach was explicitly rejected here as unwanted friction for an internal tool.)
+
+**Policy**
+
+`SprintPolicy` mirrors `ProjectPolicy`/`UserStoryPolicy` (admin bypass via `before()`; view = membership; create/update/delete = `team`). The one extra ability is `approve`, denied to agent users (`is_agent === true`) even with team membership — only a human approves.
+
+**API** (`/api/projects/{project:slug}/sprints`)
+
+Explicit routes (not a full `apiResource` — no `destroy`, which the story didn't ask for), grouped under `scopeBindings()` so `{sprint:slug}` resolves within its parent project: `index`, `show`, `store` (stamps `shaped_by`; accepts a `stories` array of slugs resolved + synced within the project), `update` (any field incl. status), and dedicated `approve` (stamps `approved_by`/`approved_at`) and `cancel`. Non-visible projects 404 everywhere; clients get 403 on writes; agents get 403 on approve.
+
+**Cascading story status**
+
+Setting a sprint's status pushes down to its linked stories: `approved` → stories `in_sprint`, `done` → `done`, `cancelled` → `backlog` (other statuses leave stories untouched). The cascade sets story status **directly** (a system action, not a user request), so it isn't subject to any user-facing story rules.
+
+**Testing**
+
+`SprintTest` (model relations + casts), `SprintPolicyTest` (membership + agent-cannot-approve), `Api/SprintControllerTest` (CRUD, per-project visibility, slug uniqueness, status-must-be-valid, free transitions, approve gate, and the three cascades).
+
+**Key decisions**
+
+- **No transition guard.** Status is a validated set with free movement — chosen over a state machine on purpose (see above).
+- **Explicit routes, no destroy.** Built only what the story asked for; cancelling is the soft-stop, no hard delete.
+- **Cascade is a direct set.** System-driven status changes bypass user-facing story status logic entirely.
 
 

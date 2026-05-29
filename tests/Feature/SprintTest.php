@@ -1,0 +1,56 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Project;
+use App\Models\Sprint;
+use App\Models\SprintStatus;
+use App\Models\User;
+use App\Models\UserStory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SprintTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_factory_creates_a_sprint_with_a_proposed_default(): void
+    {
+        $sprint = Sprint::factory()->create();
+
+        $this->assertDatabaseHas('sprints', ['id' => $sprint->id]);
+        $this->assertSame(SprintStatus::PROPOSED, $sprint->status);
+    }
+
+    public function test_checklist_fields_cast_to_arrays(): void
+    {
+        $sprint = Sprint::factory()->create([
+            'acceptance_criteria' => [['text' => 'A criterion', 'done' => false]],
+            'tasks' => [['text' => 'A task', 'done' => true]],
+        ]);
+
+        $fresh = $sprint->fresh();
+        $this->assertIsArray($fresh->acceptance_criteria);
+        $this->assertSame('A criterion', $fresh->acceptance_criteria[0]['text']);
+        $this->assertTrue($fresh->tasks[0]['done']);
+    }
+
+    public function test_relations_resolve(): void
+    {
+        $project = Project::factory()->create();
+        $shaper = User::factory()->create();
+        $approver = User::factory()->create();
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id,
+            'shaped_by' => $shaper->id,
+            'approved_by' => $approver->id,
+        ]);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $sprint->stories()->attach($story->id);
+
+        $this->assertTrue($sprint->project->is($project));
+        $this->assertTrue($sprint->shapedBy->is($shaper));
+        $this->assertTrue($sprint->approvedBy->is($approver));
+        $this->assertTrue($sprint->stories->contains($story));
+    }
+}
