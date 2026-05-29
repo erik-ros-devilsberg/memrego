@@ -255,3 +255,42 @@ Story text asked for a 403 + no-access page. The API deliberately returns **404*
 - **404 stays; SPA absorbs it.** Honours the existing don't-leak-existence design rather than weakening the API to match the story's "403" wording.
 
 
+## User Story Resource (2026-05-29)
+
+The hub is now the source of truth for user stories. A `UserStory` belongs to a project and is reachable via a project-scoped REST API. First of the two data-model backbones (sprints, story 11, is the second).
+
+**Schema** (`user_stories`)
+
+`id`, `project_id` (FK, cascade delete), `slug`, `title`, `description` (markdown), `acceptance_criteria` (markdown), `status`, `created_by` (nullable FK to users, set null on user delete), timestamps. A composite `unique(['project_id', 'slug'])` enforces per-project slug uniqueness — the same `NN-name` slug can exist on different projects.
+
+**acceptance_criteria representation — markdown text**
+
+Chosen over a structured JSON list. User-story acceptance criteria are human-authored prose that mirrors the `docs/user-stories/*.md` files; storing markdown keeps authoring (story 10) a plain textarea. The structured `{text, done}` checklist representation lives on **sprints** (story 11) — that's what agents tick off during execution. Keeping the two distinct avoids conflating "what we want" (story) with "what we're doing about it now" (sprint).
+
+**Status & transitions**
+
+Statuses: `backlog`, `shaping`, `in_sprint`, `done`, `archived` (default `backlog`). `App\Models\UserStoryStatus` holds the values plus a `canTransition($from, $to, $reopen)` guard with an allowed-transitions map. Key rule: a story cannot regress out of `done` to an active status silently — the update endpoint rejects it with 422 unless the request carries `reopen: true` (which routes `done → backlog`). The controller validates the transition before persisting.
+
+**Model**
+
+`UserStory` has `project()`, `creator()` (the `created_by` user), and a `scopeVisibleTo($user)` query scope that returns everything for admins and restricts others to stories whose project they're attached to.
+
+**Policy**
+
+`UserStoryPolicy` mirrors `ProjectPolicy`: `before()` lets admins bypass; `view` requires project membership; `create`/`update`/`delete` require `team` membership (clients are read-only). `create` takes the `Project` as a second arg (`$this->authorize('create', [UserStory::class, $project])`) since there's no story instance yet.
+
+**API** (`/api/projects/{project:slug}/stories`)
+
+Standard `apiResource` (index/show/store/update/destroy), registered with `->scoped(['story' => 'slug'])` so the story binds by slug **within** the parent project's `stories()` relation — a story slug from another project won't resolve. `destroy` archives (status → `archived`) rather than hard-deleting, consistent with projects. Non-visible projects return **404** everywhere (don't leak existence); a client who *can* see the project but can't write gets **403** on writes. `store` stamps `created_by` from the authenticated user.
+
+**Testing**
+
+`UserStoryControllerTest` covers CRUD, per-project visibility (404 for non-members), per-project slug uniqueness (reusable across projects), legal/illegal status transitions incl. the reopen rule, client read-only enforcement, and archive-on-destroy.
+
+**Key decisions**
+
+- **Markdown text for acceptance_criteria** (see above) — structured checklists are a sprint concern.
+- **Scoped nested binding, not manual lookup** — `->scoped(['story' => 'slug'])` enforces the parent/child relationship at the routing layer, so cross-project slug access can't happen.
+- **Reopen is explicit** — regressing a `done` story requires `reopen: true`, making an unusual action deliberate and auditable in the request.
+
+

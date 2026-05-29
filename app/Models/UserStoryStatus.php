@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Models;
+
+/**
+ * Status values for a UserStory and the rules governing transitions between them.
+ *
+ * Transitions are deliberately constrained so a story cannot silently regress
+ * out of `done` — reopening requires an explicit `reopen` flag (see story 09).
+ */
+final class UserStoryStatus
+{
+    public const BACKLOG = 'backlog';
+    public const SHAPING = 'shaping';
+    public const IN_SPRINT = 'in_sprint';
+    public const DONE = 'done';
+    public const ARCHIVED = 'archived';
+
+    /**
+     * @return list<string>
+     */
+    public static function all(): array
+    {
+        return [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::DONE, self::ARCHIVED];
+    }
+
+    /**
+     * Allowed forward transitions, keyed by current status.
+     *
+     * @var array<string, list<string>>
+     */
+    private const TRANSITIONS = [
+        self::BACKLOG => [self::SHAPING, self::IN_SPRINT, self::ARCHIVED],
+        self::SHAPING => [self::BACKLOG, self::IN_SPRINT, self::ARCHIVED],
+        self::IN_SPRINT => [self::SHAPING, self::DONE, self::BACKLOG, self::ARCHIVED],
+        self::DONE => [self::ARCHIVED], // out of `done` to an active state needs reopen
+        self::ARCHIVED => [self::BACKLOG], // restore
+    ];
+
+    /**
+     * Whether `$from` may transition to `$to`. A no-op (same status) is allowed.
+     * Reopening from `done` to `backlog` is allowed only when `$reopen` is true.
+     */
+    public static function canTransition(string $from, string $to, bool $reopen = false): bool
+    {
+        if ($from === $to) {
+            return true;
+        }
+
+        if ($from === self::DONE && $reopen && $to === self::BACKLOG) {
+            return true;
+        }
+
+        return in_array($to, self::TRANSITIONS[$from] ?? [], true);
+    }
+}

@@ -11,3 +11,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Vue Dashboard Shell | vue-dashboard-shell | done | Vue 3 SPA mounted at /dashboard with BEM CSS imported from the marketing site. |
 | Projects Overview Dashboard | projects-overview-dashboard | done | Vue Overview page renders a card per visible project from /api/projects. |
 | Project Detail Page | project-detail-page | done | Per-project workspace with config-ordered section slots for goals, stories, sprints. |
+| User Story Resource | user-story-resource | done | Project-scoped user_stories model, policy, REST API, and status transition guard. |
