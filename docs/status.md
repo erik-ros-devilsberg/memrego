@@ -14,4 +14,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | User Story Resource | user-story-resource | done | Project-scoped user_stories model, policy, REST API, and status transition guard. |
 | User Story Management UI | user-story-management-ui | done | Dashboard UI to author, edit, and triage user stories — the first human write surface. |
 | Sprint Resource | sprint-resource | done | Sprint model, policy, REST API, approval gate, and cascading story-status changes. |
-| Sprint Shaping and Approval UI | sprint-shaping-and-approval-ui | in-progress | Dashboard UI to review, edit, approve, and cancel sprints per project. |
+| Sprint Shaping and Approval UI | sprint-shaping-and-approval-ui | done | Dashboard UI to review, edit, approve, and cancel sprints per project. |

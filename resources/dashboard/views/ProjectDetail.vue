@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { apiGet, ApiError } from '../api.js';
 import StoryList from '../components/StoryList.vue';
+import SprintList from '../components/SprintList.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -90,8 +91,9 @@ const sections = computed(() => {
                 class="project-detail__section card"
             >
                 <h2 class="project-detail__section-title">{{ section.title }}</h2>
-                <!-- Stories section is live; sprints (11) and goals (14) remain placeholders. -->
+                <!-- Stories and sprints are live; goals (14) remains a placeholder. -->
                 <StoryList v-if="section.key === 'stories'" :slug="slug" />
+                <SprintList v-else-if="section.key === 'sprints'" :slug="slug" />
                 <p v-else class="project-detail__section-empty">{{ section.empty }}</p>
             </div>
         </template>

@@ -372,3 +372,35 @@ Setting a sprint's status pushes down to its linked stories: `approved` → stor
 - **Cascade is a direct set.** System-driven status changes bypass user-facing story status logic entirely.
 
 
+## Sprint Shaping and Approval UI (2026-06-17)
+
+The human supervision-on-the-edge surface for sprints: review what agents shaped, edit it, approve in one click, inspect, and cancel. Builds on the Sprint API (story 11) and the dashboard write patterns from the User Story Management UI. The **Sprints** slot in ProjectDetail is now live, leaving only Goals (story 14) as a placeholder.
+
+**Index payload (already shipped with story 11)**
+
+`SprintController@index` eager-loads `shapedBy:id,name` + `withCount('stories')` and flattens a `shaped_by_name` field onto each row (`stories_count` comes from `withCount`). No `can` block — sprints aren't shown to clients and agents don't use the dashboard, so the SPA renders all controls for the admin/team humans who reach it. The API still gates agent approval at the token level, unchanged.
+
+**Status helper (`resources/dashboard/sprintStatus.js`)**
+
+Mirrors `SprintStatus` for the SPA: `SPRINT_STATUS_LABELS` (human labels, e.g. `in_progress` → "in progress") and `SPRINT_GROUPS`, the list-view buckets in display order — **Proposed** (`proposed`), **Approved / In progress** (`approved`, `in_progress`), **Recent** (`done`, `cancelled`). Unlike `storyStatus.js` there are no transition rules to mirror (sprints move freely), so this is labels + grouping only.
+
+**Components**
+
+- `components/SprintList.vue` — mounted in ProjectDetail's sprints slot. Fetches `/api/projects/:slug/sprints`, buckets into the three groups (empty groups hidden), and renders one row per sprint: name, story count, status badge, shaper, created date, and an "Open" link to the detail route.
+- `views/SprintDetail.vue` — route `/projects/:slug/sprints/:sprintSlug` (`props: true`). Editable name/goal/risks plus a **`{text, done}` checklist editor** for both acceptance criteria and tasks (add / remove / edit text / toggle done; items cloned from the response so edits don't touch the loaded sprint until save). Saves via `PATCH .../sprints/:slug` with inline 422s. **Approve** button shows until a sprint is approved/done/cancelled; **Cancel** (behind a confirm prompt) shows on proposed/approved sprints — both hit the dedicated `approve`/`cancel` endpoints and hydrate the fresh sprint so status and available controls update without a reload. Linked stories list through to their `StoryEdit` view.
+
+**Styling**
+
+New BEM blocks appended to `resources/css/app.css`: `.sprint-group`/`.sprint-row` (list) and `.sprint-detail` + `.checklist`/`.checklist__item`/`__text`/`__toggle`/`__add`/`__remove` (the reusable checklist editor). No Tailwind, no new framework.
+
+**Testing**
+
+`components/__tests__/SprintList.spec.js` (grouping, empty groups, row fields + Open href, empty state) and `views/__tests__/SprintDetail.spec.js` (form/checklist hydration, story click-through, add/edit/remove → PATCH body, inline 422, approve hides Approve, confirm-gated cancel, approved-sprint controls). 11 new Vue tests; full Vue suite 39 passing, Sprint PHP tests 19 passing.
+
+**Key decisions**
+
+- **No UI permission gating.** Per the established don't-leak / don't-over-restrict stance, admin/team humans see every control; the API's agent-cannot-approve gate is the only enforcement and is untouched.
+- **Editable in any status, not frozen after approval.** A sprint stays editable even once approved — a mistake stays trivial to fix, matching `SprintStatus`'s no-transition-guard philosophy. Freezing was offered as a follow-up, not assumed.
+- **Approve/cancel hydrate the response.** Both endpoints return the fresh sprint, so the view re-derives `canApprove`/`canCancel` from the new status without a round-trip reload.
+
+
