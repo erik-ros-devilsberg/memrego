@@ -46,7 +46,7 @@ class SprintControllerTest extends TestCase
         $other = Project::factory()->create();
         Sprint::factory()->create(['project_id' => $other->id]);
 
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints")
             ->assertStatus(200)
@@ -62,7 +62,7 @@ class SprintControllerTest extends TestCase
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'shaped_by' => $shaper->id]);
         $sprint->stories()->attach(UserStory::factory()->count(2)->create(['project_id' => $project->id]));
 
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints")
             ->assertStatus(200)
@@ -74,7 +74,7 @@ class SprintControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
             'slug' => 'sprint-one',
@@ -96,7 +96,7 @@ class SprintControllerTest extends TestCase
     public function test_client_cannot_create(): void
     {
         $project = Project::factory()->create();
-        $user = $this->member('client', $project);
+        $user = $this->member('stakeholder', $project);
 
         $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
             'slug' => 'nope', 'name' => 'Nope',
@@ -143,11 +143,11 @@ class SprintControllerTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::BACKLOG]);
         $sprint->stories()->attach($story->id);
 
-        $agent = $this->member('team', $project, isAgent: true);
+        $agent = $this->member('product-owner', $project, isAgent: true);
         $this->actingAs($agent)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);
 
-        $human = $this->member('team', $project);
+        $human = $this->member('product-owner', $project);
         $this->actingAs($human)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(200)
             ->assertJsonPath('data.status', SprintStatus::APPROVED)

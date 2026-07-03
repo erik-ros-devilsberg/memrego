@@ -65,7 +65,7 @@ class ProjectControllerTest extends TestCase
         $mine = Project::factory()->create();
         Project::factory()->count(2)->create();
 
-        $user = $this->member('team', $mine);
+        $user = $this->member('product-owner', $mine);
 
         $response = $this->actingAs($user)->getJson('/api/projects');
 
@@ -80,7 +80,7 @@ class ProjectControllerTest extends TestCase
         $mine = Project::factory()->create();
         Project::factory()->count(2)->create();
 
-        $user = $this->member('client', $mine);
+        $user = $this->member('stakeholder', $mine);
 
         $response = $this->actingAs($user)->getJson('/api/projects');
 
@@ -92,7 +92,7 @@ class ProjectControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $other = Project::factory()->create();
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)
             ->getJson("/api/projects/{$other->slug}")
@@ -125,7 +125,7 @@ class ProjectControllerTest extends TestCase
     public function test_non_admin_create_returns_403(): void
     {
         $project = Project::factory()->create();
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)->postJson('/api/projects', [
             'slug' => 'not-allowed',
@@ -137,7 +137,7 @@ class ProjectControllerTest extends TestCase
     public function test_team_member_can_update(): void
     {
         $project = Project::factory()->create(['name' => 'Old']);
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)
             ->patchJson("/api/projects/{$project->slug}", ['name' => 'New'])
@@ -148,7 +148,7 @@ class ProjectControllerTest extends TestCase
     public function test_client_cannot_update(): void
     {
         $project = Project::factory()->create();
-        $user = $this->member('client', $project);
+        $user = $this->member('stakeholder', $project);
 
         $this->actingAs($user)
             ->patchJson("/api/projects/{$project->slug}", ['name' => 'Hijack'])
@@ -171,7 +171,7 @@ class ProjectControllerTest extends TestCase
     public function test_non_admin_cannot_destroy(): void
     {
         $project = Project::factory()->create();
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)
             ->deleteJson("/api/projects/{$project->slug}")

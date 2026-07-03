@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('project_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->string('role'); // team | client
+            $table->string('role'); // product-owner | developer | stakeholder
             $table->timestamps();
 
             $table->unique(['project_id', 'user_id']);

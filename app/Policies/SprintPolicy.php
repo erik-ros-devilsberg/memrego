@@ -8,8 +8,11 @@ use App\Models\User;
 
 /**
  * Sprint permissions mirror the project's: view a sprint on a project you can
- * view, write sprints on a project you can update (`team` membership). Admins
- * bypass everything via `before()`.
+ * view, write sprints on a project you can update (`product-owner` membership).
+ * Admins bypass everything via `before()`.
+ *
+ * A `developer` executes work: it may update a sprint (progress/report — the same
+ * surface an agent uses) but cannot create, delete, or approve one.
  *
  * The one extra rule: only humans approve. An agent may shape and edit a sprint
  * but cannot transition it to `approved` — that gate stays with a person.
@@ -34,23 +37,26 @@ class SprintPolicy
 
     public function create(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'team';
+        return $this->membership($user, $project) === 'product-owner';
     }
 
     public function update(User $user, Sprint $sprint): bool
     {
-        return $this->membership($user, $sprint->project) === 'team';
+        // Product owners own sprints; developers may update progress on them.
+        $role = $this->membership($user, $sprint->project);
+
+        return $role === 'product-owner' || $role === 'developer';
     }
 
     public function delete(User $user, Sprint $sprint): bool
     {
-        return $this->membership($user, $sprint->project) === 'team';
+        return $this->membership($user, $sprint->project) === 'product-owner';
     }
 
     public function approve(User $user, Sprint $sprint): bool
     {
-        // Agents never approve, even with team membership.
-        return ! $user->is_agent && $this->membership($user, $sprint->project) === 'team';
+        // Agents never approve, even with product-owner membership.
+        return ! $user->is_agent && $this->membership($user, $sprint->project) === 'product-owner';
     }
 
     private function membership(User $user, Project $project): ?string

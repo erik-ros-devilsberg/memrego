@@ -31,7 +31,7 @@ class ProjectPolicy
 
     public function update(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'team';
+        return $this->membership($user, $project) === 'product-owner';
     }
 
     public function delete(User $user, Project $project): bool

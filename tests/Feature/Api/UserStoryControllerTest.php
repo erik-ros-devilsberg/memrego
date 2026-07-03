@@ -40,7 +40,7 @@ class UserStoryControllerTest extends TestCase
         $other = Project::factory()->create();
         UserStory::factory()->create(['project_id' => $other->id]);
 
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories");
         $response->assertStatus(200);
@@ -53,7 +53,7 @@ class UserStoryControllerTest extends TestCase
     public function test_team_member_can_create_a_story(): void
     {
         $project = Project::factory()->create();
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->slug}/stories", [
             'slug' => '01-first-story',
@@ -73,7 +73,7 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('client', $project);
+        $user = $this->member('stakeholder', $project);
 
         // Can read.
         $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories/{$story->slug}")->assertStatus(200);
@@ -152,7 +152,7 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         UserStory::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories");
 
@@ -166,7 +166,7 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         UserStory::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('client', $project);
+        $user = $this->member('stakeholder', $project);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories");
 
@@ -180,7 +180,7 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->actingAs($user)->getJson("/api/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200)

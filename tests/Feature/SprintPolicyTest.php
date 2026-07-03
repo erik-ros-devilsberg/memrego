@@ -30,33 +30,48 @@ class SprintPolicyTest extends TestCase
         $this->assertTrue($admin->can('approve', $sprint));
     }
 
-    public function test_team_member_can_write_and_approve(): void
+    public function test_product_owner_can_write_and_approve(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('team', $project);
+        $user = $this->member('product-owner', $project);
 
         $this->assertTrue($user->can('view', $sprint));
         $this->assertTrue($user->can('update', $sprint));
         $this->assertTrue($user->can('approve', $sprint));
     }
 
-    public function test_client_is_read_only_and_cannot_approve(): void
+    public function test_stakeholder_is_read_only_and_cannot_approve(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
-        $user = $this->member('client', $project);
+        $user = $this->member('stakeholder', $project);
 
         $this->assertTrue($user->can('view', $sprint));
         $this->assertFalse($user->can('update', $sprint));
         $this->assertFalse($user->can('approve', $sprint));
     }
 
-    public function test_agent_team_member_can_write_but_cannot_approve(): void
+    public function test_developer_can_view_and_update_but_not_create_delete_or_approve(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
-        $agent = $this->member('team', $project, isAgent: true);
+        $user = $this->member('developer', $project);
+
+        // A developer executes work: reads and updates sprint progress...
+        $this->assertTrue($user->can('view', $sprint));
+        $this->assertTrue($user->can('update', $sprint));
+        // ...but does not own the backlog or approve sprints.
+        $this->assertFalse($user->can('create', $project));
+        $this->assertFalse($user->can('delete', $sprint));
+        $this->assertFalse($user->can('approve', $sprint));
+    }
+
+    public function test_agent_product_owner_can_write_but_cannot_approve(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $agent = $this->member('product-owner', $project, isAgent: true);
 
         $this->assertTrue($agent->can('update', $sprint));
         $this->assertFalse($agent->can('approve', $sprint)); // only humans approve

@@ -27,7 +27,7 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
   - **CSRF**: cookie auth means writes need CSRF. SPA calls `GET /sanctum/csrf-cookie`, then echoes the `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header. Read it inline — **no cookie library**. Not needed until the first write endpoint (GETs carry no CSRF).
   - **Config**: `SANCTUM_STATEFUL_DOMAINS`=SPA subdomain; `SESSION_DOMAIN=.devilsberg.com`; `SESSION_SAME_SITE=lax`; `cors.php` `supports_credentials=true`; SPA fetch uses `credentials: 'include'`.
 - **Agents**: Laravel Sanctum personal access tokens with per-project ability scopes. Token auth is CSRF-immune; the CSRF flow above is dashboard-only.
-- **Roles**: admin (Erik, sees everything), team (collaborators), client (their projects only), agent (scoped API access).
+- **Roles**: admin (system superuser), product-owner (owns backlog for their projects), developer (executes work, no backlog ownership), stakeholder (their projects only, submits requests), agent (scoped API access).
 - Everything is behind auth. There are no public dashboards.
 
 ## Relationship to other repos

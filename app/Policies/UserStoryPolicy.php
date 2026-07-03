@@ -8,7 +8,7 @@ use App\Models\UserStory;
 
 /**
  * Story permissions mirror the project's: you can see stories on a project you
- * can view, and write stories on a project you can update (`team` membership).
+ * can view, and write stories on a project you can update (`product-owner` membership).
  * Admins bypass everything via `before()`.
  */
 class UserStoryPolicy
@@ -31,17 +31,17 @@ class UserStoryPolicy
 
     public function create(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'team';
+        return $this->membership($user, $project) === 'product-owner';
     }
 
     public function update(User $user, UserStory $userStory): bool
     {
-        return $this->membership($user, $userStory->project) === 'team';
+        return $this->membership($user, $userStory->project) === 'product-owner';
     }
 
     public function delete(User $user, UserStory $userStory): bool
     {
-        return $this->membership($user, $userStory->project) === 'team';
+        return $this->membership($user, $userStory->project) === 'product-owner';
     }
 
     private function membership(User $user, Project $project): ?string

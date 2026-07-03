@@ -433,4 +433,22 @@ Second half of story 15 — re-themed the dashboard components onto dark surface
 - **Cards are Onyx-on-Onyx with Blue Slate borders.** Rather than inventing an elevated-surface token, panels sit on the body colour and are separated by borders — strictly on-palette. A lifted surface token remains an option if the flat look needs more depth.
 - **Amber `paused` status dot (`#f59e0b`) kept.** The brand palette has no warning/amber colour, so the functional amber was retained for the paused state rather than forced onto an off-role brand token.
 
+## Role Vocabulary Rename (2026-07-03)
+
+Aligned the per-project pivot roles with the agile vocabulary the user stories use, so code and stories read the same language. Supersedes the role names in "Projects with Roles and Policy".
+
+**Role mapping** — `project_user.role` values are now `product-owner | developer | stakeholder` (was `team | client`):
+
+- `team → product-owner` — owns the backlog: authors/updates/deletes stories, creates/updates/deletes/approves sprints.
+- `client → stakeholder` — their projects only; can view but not author stories or write sprints; submits requests (story 16 intake).
+- `developer` *(new)* — executes work: can view stories/sprints and **update** a sprint (the same surface an agent uses via token abilities), but cannot create/delete/approve sprints or author the backlog. Currently no dedicated progress-only endpoint exists, so a developer is granted the general sprint `update`.
+
+Global flags are unchanged and orthogonal to the pivot role: `is_admin` (system superuser, bypasses per-project checks via `before()`) and `is_agent` (auth mechanism — Sanctum token, scoped abilities; agents never approve). What you *do* is the pivot role; *how you log in* is the auth mechanism.
+
+**Migration** — `2026_07_03_120000_rename_project_roles_to_agile_vocabulary.php` rewrites existing rows (`team → product-owner`, `client → stakeholder`) and is reversible. `developer` starts with no rows. The `create_project_user_table` column comment was updated to match.
+
+**Policies** — `ProjectPolicy`, `UserStoryPolicy`, and `SprintPolicy` compare against `product-owner`; `SprintPolicy::update` additionally accepts `developer`. `CLAUDE.md`'s Roles line was updated.
+
+**Testing** — `RoleRenameMigrationTest` (up/down rename on seeded legacy rows), `UserStoryPolicyTest` (product-owner writes; developer/stakeholder read-only), plus a `developer` case in `SprintPolicyTest`. Existing policy/controller tests were updated to the new role strings. Full suite green (103).
+
 
