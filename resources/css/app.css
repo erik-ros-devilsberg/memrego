@@ -24,12 +24,21 @@
     align-items: center;
     justify-content: space-between;
     padding: 1rem 1.5rem;
-    border-bottom: 1px solid var(--gray-light, #e9edf0);
+    border-bottom: 1px solid var(--blue-slate);
 }
 
 .dashboard-shell__brand {
-    font-family: var(--font-title, sans-serif);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--font-title);
     font-size: 1.25rem;
+}
+
+.dashboard-shell__logo {
+    height: 32px;
+    width: auto;
+    display: block;
 }
 
 .dashboard-shell__nav a {
@@ -64,11 +73,11 @@
 }
 
 .projects-overview__status {
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .projects-overview__status--error {
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
 }
 
 .projects-overview__retry {
@@ -90,7 +99,7 @@
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     margin: 0 0 0.75rem;
 }
 
@@ -107,9 +116,9 @@
     flex-direction: column;
     gap: 0.5rem;
     padding: 1rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.5rem;
-    background: var(--ghost-white, #fbfcfd);
+    background: var(--onyx);
 }
 
 .project-card__header {
@@ -131,7 +140,7 @@
     gap: 0.4rem;
     margin: 0;
     font-size: 0.85rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .project-card__status-label {
@@ -141,7 +150,7 @@
 .project-card__description {
     margin: 0;
     font-size: 0.9rem;
-    color: var(--text-secondary, #374151);
+    color: var(--gray-mid);
     /* Truncate long descriptions to three lines. */
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -165,26 +174,26 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: #fff;
-    background: var(--gray-mid, #9aa5b1);
+    background: var(--gray-mid);
     white-space: nowrap;
 }
 
-.badge--brand { background: var(--hot-fuchsia, #c026d3); }
-.badge--agentic { background: var(--blue-slate, #475569); }
-.badge--oss { background: var(--forest-green, #166534); }
-.badge--internal { background: var(--gray-mid, #9aa5b1); }
+.badge--brand { background: var(--hot-fuchsia); }
+.badge--agentic { background: var(--blue-slate); }
+.badge--oss { background: var(--sea-green); }
+.badge--internal { background: var(--gray-mid); }
 
 .status-dot {
     display: inline-block;
     width: 0.6rem;
     height: 0.6rem;
     border-radius: 50%;
-    background: var(--gray-mid, #9aa5b1);
+    background: var(--gray-mid);
 }
 
-.status-dot--active { background: var(--sea-green, #10b981); }
+.status-dot--active { background: var(--sea-green); }
 .status-dot--paused { background: #f59e0b; }
-.status-dot--archived { background: var(--gray-mid, #9aa5b1); }
+.status-dot--archived { background: var(--gray-mid); }
 
 /* --- Project detail (placeholder, fleshed out in story 08) ------- */
 
@@ -215,7 +224,7 @@
     gap: 0.5rem;
     margin: 0.5rem 0 0;
     font-size: 0.9rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .project-detail__status-label {
@@ -224,16 +233,16 @@
 
 .project-detail__description {
     margin: 0.75rem 0 0;
-    color: var(--text-secondary, #374151);
+    color: var(--gray-mid);
     max-width: var(--article-max, 60ch);
 }
 
 .project-detail__section {
     margin-bottom: 1rem;
     padding: 1rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.5rem;
-    background: var(--ghost-white, #fbfcfd);
+    background: var(--onyx);
 }
 
 .project-detail__section-title {
@@ -244,12 +253,12 @@
 
 .project-detail__section-empty {
     margin: 0;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     font-size: 0.9rem;
 }
 
 .project-detail__no-access {
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 /* --- User stories list (story 10) -------------------------------- */
@@ -267,20 +276,20 @@
     align-items: center;
     gap: 0.4rem;
     font-size: 0.85rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .story-list__status {
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .story-list__status--error {
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
 }
 
 .story-list__empty {
     margin: 0;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     font-size: 0.9rem;
 }
 
@@ -299,9 +308,9 @@
     align-items: center;
     gap: 0.5rem 1rem;
     padding: 0.6rem 0.75rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--onyx);
 }
 
 .story-row__main {
@@ -317,13 +326,13 @@
 
 .story-row__slug {
     font-size: 0.75rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     font-family: ui-monospace, monospace;
 }
 
 .story-row__status {
     text-transform: capitalize;
-    color: var(--text-secondary, #374151);
+    color: var(--gray-mid);
     font-size: 0.85rem;
 }
 
@@ -331,7 +340,7 @@
     grid-column: 1 / -1;
     margin: 0;
     font-size: 0.8rem;
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
 }
 
 /* --- Story form modal + edit view (story 10) --------------------- */
@@ -344,7 +353,7 @@
     justify-content: center;
     padding: 2rem 1rem;
     overflow-y: auto;
-    background: rgba(15, 23, 42, 0.45);
+    background: rgba(10, 10, 16, 0.9);
     z-index: 50;
 }
 
@@ -352,7 +361,7 @@
     width: min(40rem, 100%);
     padding: 1.25rem 1.5rem;
     border-radius: 0.5rem;
-    background: var(--ghost-white, #fbfcfd);
+    background: var(--onyx);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
 }
 
@@ -367,17 +376,17 @@
     white-space: pre-wrap;
     word-break: break-word;
     padding: 0.5rem 0.75rem;
-    border: 1px dashed var(--gray-light, #e9edf0);
+    border: 1px dashed var(--blue-slate);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--onyx);
     font-size: 0.9rem;
-    color: var(--text-secondary, #374151);
+    color: var(--gray-mid);
     min-height: 2.5rem;
 }
 
 .story-form__error,
 .story-edit__error {
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
     font-size: 0.8rem;
 }
 
@@ -388,16 +397,16 @@
 }
 
 .story-edit__saved {
-    color: var(--forest-green, #166534);
+    color: var(--sea-green);
     font-size: 0.9rem;
 }
 
 .story-edit__confirm {
     margin-top: 1rem;
     padding: 1rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--onyx);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -412,7 +421,7 @@
 
 .story-edit__readonly dt {
     font-weight: 600;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .story-edit__readonly dd {
@@ -430,7 +439,7 @@
     font-size: 0.85rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .sprint-group__rows {
@@ -448,9 +457,9 @@
     justify-content: space-between;
     gap: 0.5rem 1rem;
     padding: 0.6rem 0.75rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--onyx);
 }
 
 .sprint-row__main {
@@ -466,17 +475,17 @@
 
 .sprint-row__meta {
     font-size: 0.8rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
 }
 
 .sprint-list__empty,
 .sprint-list__status {
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     font-size: 0.9rem;
 }
 
 .sprint-list__status--error {
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
 }
 
 /* --- Sprint detail + checklist editor (story 12) ---------------- */
@@ -509,9 +518,9 @@
 .sprint-detail__confirm {
     margin-bottom: 1rem;
     padding: 1rem;
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.4rem;
-    background: #fff;
+    background: var(--onyx);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -519,17 +528,17 @@
 }
 
 .sprint-detail__error {
-    color: var(--hot-fuchsia, #c026d3);
+    color: var(--hot-fuchsia);
     font-size: 0.8rem;
 }
 
 .sprint-detail__saved {
-    color: var(--forest-green, #166534);
+    color: var(--sea-green);
     font-size: 0.9rem;
 }
 
 .checklist {
-    border: 1px solid var(--gray-light, #e9edf0);
+    border: 1px solid var(--blue-slate);
     border-radius: 0.4rem;
     padding: 0.75rem;
     margin: 0;
@@ -575,11 +584,231 @@
 
 .sprint-detail__story-status {
     font-size: 0.8rem;
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     text-transform: capitalize;
 }
 
 .sprint-detail__stories-empty {
-    color: var(--text-muted, #6b7280);
+    color: var(--gray-mid);
     font-size: 0.9rem;
+}
+
+/* --- Form controls (story 15) ------------------------------------
+   Shared field/select styling for the dashboard write surfaces and the
+   auth forms. Brand pattern: Blue Slate labels, translucent Blue Slate
+   input backgrounds, Ghost White text on Onyx. */
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-bottom: 1rem;
+}
+
+.field--inline {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0;
+}
+
+.field__label {
+    font-family: var(--font-title);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--blue-slate);
+}
+
+.field__input,
+.story-row__status-select {
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    font: inherit;
+    font-family: var(--font-body);
+    color: var(--ghost-white);
+    background: rgba(88, 111, 124, 0.2);
+    border: 1px solid var(--blue-slate);
+    border-radius: 4px;
+}
+
+.field__input:focus,
+.story-row__status-select:focus {
+    outline: none;
+    border-color: var(--hot-fuchsia);
+}
+
+.story-row__status-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.story-row__status-select {
+    width: auto;
+    font-size: 0.85rem;
+    padding: 0.25rem 0.4rem;
+}
+
+/* --- Action buttons (story 15) -----------------------------------
+   The components reference bespoke action classes; give them the brand
+   button treatment (Blue Slate → Sea Green on hover). */
+
+.checklist__toggle,
+.checklist__remove,
+.story-edit__save,
+.story-edit__delete,
+.story-edit__confirm-delete,
+.story-edit__cancel-delete,
+.sprint-detail__save,
+.sprint-detail__approve,
+.sprint-detail__cancel,
+.sprint-detail__confirm-cancel,
+.sprint-detail__abort-cancel {
+    font-family: var(--font-title);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ghost-white);
+    background: var(--blue-slate);
+    border: none;
+    border-radius: 8px;
+    padding: 0.4rem 1rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.checklist__toggle:hover,
+.checklist__remove:hover,
+.story-edit__save:hover,
+.story-edit__delete:hover,
+.story-edit__confirm-delete:hover,
+.story-edit__cancel-delete:hover,
+.sprint-detail__save:hover,
+.sprint-detail__approve:hover,
+.sprint-detail__cancel:hover,
+.sprint-detail__confirm-cancel:hover,
+.sprint-detail__abort-cancel:hover {
+    background: var(--sea-green);
+}
+
+.checklist__remove,
+.story-edit__delete,
+.story-edit__confirm-delete,
+.sprint-detail__cancel,
+.sprint-detail__confirm-cancel {
+    background: transparent;
+    border: 1px solid var(--hot-fuchsia);
+    color: var(--hot-fuchsia);
+}
+
+.checklist__remove:hover,
+.story-edit__delete:hover,
+.story-edit__confirm-delete:hover,
+.sprint-detail__cancel:hover,
+.sprint-detail__confirm-cancel:hover {
+    background: var(--hot-fuchsia);
+    color: var(--onyx);
+}
+
+/* Form wrappers and status/no-access messages. */
+
+.story-edit__form,
+.sprint-detail__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.story-edit__status,
+.sprint-detail__status,
+.story-edit__no-access,
+.sprint-detail__no-access,
+.sprint-detail__stories-title,
+.story-edit__preview-wrap,
+.story-form__preview-wrap {
+    color: var(--gray-mid);
+}
+
+/* --- Auth flow (story 15) ----------------------------------------
+   Shared dark layout for login and the two-factor screens. */
+
+.auth-layout {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    background: var(--onyx);
+}
+
+.auth-card {
+    width: min(26rem, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 2rem;
+    background: var(--onyx);
+    border: 1px solid var(--blue-slate);
+    border-radius: 8px;
+    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
+}
+
+.auth-card__logo {
+    width: 50%;
+    height: auto;
+    align-self: center;
+    display: block;
+}
+
+.auth-card__heading {
+    font-family: var(--font-title);
+    font-size: 1.5rem;
+    margin: 0;
+    color: var(--ghost-white);
+}
+
+.auth-card__lead {
+    margin: 0;
+    color: var(--gray-mid);
+    font-size: 0.9rem;
+}
+
+.auth-card__errors {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--hot-fuchsia);
+    border-radius: 4px;
+    color: var(--hot-fuchsia);
+    font-size: 0.85rem;
+}
+
+.auth-card__codes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.25rem 1rem;
+    font-family: ui-monospace, monospace;
+    color: var(--gray-mid);
+}
+
+.auth-card__secret {
+    color: var(--gray-mid);
+    word-break: break-all;
+    font-size: 0.85rem;
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.auth-form .btn,
+.auth-card .btn {
+    margin-top: 0.5rem;
+    align-self: flex-end;
 }

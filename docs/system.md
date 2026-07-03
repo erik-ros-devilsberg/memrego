@@ -403,4 +403,34 @@ New BEM blocks appended to `resources/css/app.css`: `.sprint-group`/`.sprint-row
 - **Editable in any status, not frozen after approval.** A sprint stays editable even once approved — a mistake stays trivial to fix, matching `SprintStatus`'s no-transition-guard philosophy. Freezing was offered as a follow-up, not assumed.
 - **Approve/cancel hydrate the response.** Both endpoints return the fresh sprint, so the view re-derives `canApprove`/`canCancel` from the new status without a round-trip reload.
 
+## Brand Dark Foundation (2026-07-02)
+
+First half of the brand-aligned redesign (story 15). The hub had been built light-first (`base.css` set a ghost-white body with white cards) while the Devilsberg brand is dark-first — Onyx (`#0a0a10`) is the dominant surface with Ghost White text. This sprint flipped the foundation.
+
+**Fonts** — The five brand font files (`LEMONMILK-Light/Medium/Bold.otf`, `OpenSans-VariableFont_wdth,wght.ttf`, `Streetag-Regular.ttf`) were copied into `public/fonts/` (sourced from `../devilsberg.com`). `base.css` declares `@font-face` for Lemon Milk at weights 300/500/700, Open Sans, and Streetag. `--font-body` is now Open Sans (was `system-ui`).
+
+**Tokens & theme** — `base.css` `:root` holds the canonical brand tokens (the invented `--forest-green` was removed; `--sea-green` corrected to `#058C42`). `body` is now Onyx background with Ghost White text. The hub stylesheet (`resources/css/app.css`) was swept of non-brand fallback hex literals (generic grays/greens like `#6b7280`, `#c026d3`) so brand tokens are the single source of truth.
+
+**Logo** — The white logomark (`public/logo/devilsberg-logo-2023-minimal-white.png`) renders in the dashboard shell header (`App.vue`, `.dashboard-shell__logo`).
+
+**Testing** — `tests/Feature/BrandFoundationTest.php` (font files present, logo present, dark-first body, brand tokens, all `@font-face` weights, no non-brand hex literals) and a Vitest spec for the shell logo. These are file-content guards; visual correctness is human-reviewed.
+
+## Brand Dark Components and Auth (2026-07-03)
+
+Second half of story 15 — re-themed the dashboard components onto dark surfaces and gave the auth flow a shared brand layout.
+
+**Component re-theme** — In `app.css`, light surfaces (`#fff`, ghost-white cards) became `var(--onyx)`, borders became `var(--blue-slate)`, muted/secondary text became `var(--gray-mid)` (brand's on-dark text colour), and the modal overlay adopted the brand value `rgba(10, 10, 16, 0.9)`. Cards/rows are Onyx panels differentiated by Blue Slate borders.
+
+**Form controls** — The form-control and action classes the Vue components referenced but that were never defined are now styled: `.field`/`.field__label`/`.field__input`, `.story-row__status-select`/`-cell`, the `.checklist__*` and per-view action buttons (`sprint-detail__approve`/`cancel`/`save`, `story-edit__save`/`delete`, …). Buttons follow the brand pattern (Blue Slate → Sea Green on hover; destructive actions use Hot Fuchsia).
+
+**Auth flow** — `resources/views/auth/layout.blade.php` is a shared dark layout (loads the central stylesheet, `.auth-layout` + `.auth-card`, logo on the card). `login`, `two-factor-challenge`, and `two-factor-setup` were refactored from standalone HTML documents to `@extends('auth.layout')` using design-system classes. Fortify's view names, form fields, and post routes are unchanged.
+
+**Testing** — `tests/Feature/Auth/AuthLayoutTest.php` (shared layout loads the stylesheet and wrapper; every auth view extends it and is no longer a standalone document; login and 2FA-setup render through it) and `tests/Feature/BrandComponentsTest.php` (referenced form-control classes are defined, no light surface literals remain, brand overlay value present).
+
+**Key decisions**
+
+- **Split into two sprints.** The redesign was shaped as a foundation sprint (fonts/tokens/theme) followed by a components-and-auth sprint, so the high-leverage dark flip shipped and got reviewed before the larger per-component pass.
+- **Cards are Onyx-on-Onyx with Blue Slate borders.** Rather than inventing an elevated-surface token, panels sit on the body colour and are separated by borders — strictly on-palette. A lifted surface token remains an option if the flat look needs more depth.
+- **Amber `paused` status dot (`#f59e0b`) kept.** The brand palette has no warning/amber colour, so the functional amber was retained for the paused state rather than forced onto an off-role brand token.
+
 

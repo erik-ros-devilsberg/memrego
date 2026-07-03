@@ -11,6 +11,9 @@ export default defineConfig({
         vue(),
     ],
     server: {
+        // 5173 is reserved for another app; pin Vite here and fail loudly if taken.
+        port: 8051,
+        strictPort: true,
         watch: {
             ignored: ['**/storage/framework/views/**'],
         },

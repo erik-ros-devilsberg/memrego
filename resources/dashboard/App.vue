@@ -12,7 +12,15 @@ function logout() {
 <template>
     <div class="dashboard-shell">
         <header class="dashboard-shell__header">
-            <div class="dashboard-shell__brand">Devilsberg Central Planning</div>
+            <div class="dashboard-shell__brand">
+                <img
+                    class="dashboard-shell__logo"
+                    src="/logo/devilsberg-logo-2023-minimal-white.png"
+                    alt="Devilsberg"
+                    height="32"
+                >
+                <span class="dashboard-shell__brand-text">Central Planning</span>
+            </div>
             <nav class="dashboard-shell__nav">
                 <router-link to="/">Overview</router-link>
                 <router-link to="/projects">Projects</router-link>

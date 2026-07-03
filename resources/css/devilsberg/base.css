@@ -2,28 +2,51 @@
    Base - Variables, Fonts, Reset, Typography
    ========================================== */
 
-/* Font Faces */
+/* Font Faces
+   Brand fonts live in /public/fonts/ and are served directly by Laravel,
+   so these absolute URLs work in both dev (Vite) and production. */
+@font-face {
+  font-family: 'Lemon Milk';
+  src: url('/fonts/LEMONMILK-Light.otf') format('opentype');
+  font-weight: 300;
+}
 @font-face {
   font-family: 'Lemon Milk';
   src: url('/fonts/LEMONMILK-Medium.otf') format('opentype');
   font-weight: 500;
 }
+@font-face {
+  font-family: 'Lemon Milk';
+  src: url('/fonts/LEMONMILK-Bold.otf') format('opentype');
+  font-weight: 700;
+}
+@font-face {
+  font-family: 'Open Sans';
+  src: url('/fonts/OpenSans-VariableFont_wdth,wght.ttf') format('truetype');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'Streetag';
+  src: url('/fonts/Streetag-Regular.ttf') format('truetype');
+  font-weight: 400;
+}
 
-
-/* CSS Custom Properties */
+/* CSS Custom Properties — values are the canonical Devilsberg brand tokens. */
 :root {
+  /* Primary */
   --onyx: #0a0a10;
   --ghost-white: #f7f7ff;
   --blue-slate: #586f7c;
   --hot-fuchsia: #ff3366;
-  --sea-green: #0F9044;
-  --forest-green: #058C42;
+  --sea-green: #058C42;
 
+  /* Supporting */
   --grey-dark: #38464E;
   --gray-light: #E9EDF0;
   --gray-mid: #BECAD1;
   --pink-pale: #FFE5EC;
 
+  /* Text */
   --text-primary: #212135;
   --text-secondary: #50507F;
   --text-muted: #38464E;
@@ -31,7 +54,8 @@
   --accent-dark: #73001D;
 
   --font-title: 'Lemon Milk', sans-serif;
-  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-tag: 'Streetag', sans-serif;
 
   --article-max: 720px;
 }
@@ -47,12 +71,13 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Dark-first: Onyx is the brand's dominant surface, Ghost White the text. */
 body {
   font-family: var(--font-body);
   font-size: 1rem;
   line-height: 1.6;
-  color: var(--text-primary);
-  background-color: var(--ghost-white);
+  color: var(--ghost-white);
+  background-color: var(--onyx);
 }
 
 /* Typography */

@@ -15,3 +15,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | User Story Management UI | user-story-management-ui | done | Dashboard UI to author, edit, and triage user stories — the first human write surface. |
 | Sprint Resource | sprint-resource | done | Sprint model, policy, REST API, approval gate, and cascading story-status changes. |
 | Sprint Shaping and Approval UI | sprint-shaping-and-approval-ui | done | Dashboard UI to review, edit, approve, and cancel sprints per project. |
+| Brand Dark Foundation | brand-dark-foundation | done | Flip the app to the brand's dark-first theme with correct fonts, tokens, and logo. |
+| Brand Dark Components and Auth | brand-dark-components-and-auth | done | Re-theme the 9 dashboard components dark and give the auth flow a brand-aligned layout. |

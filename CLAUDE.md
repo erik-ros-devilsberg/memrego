@@ -36,9 +36,33 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - `../db-content-machine`, `../dcree`, `../sollicitatie-machine`, etc. — registered as projects in the hub; integrate with the API as they mature.
 - `../devilsberg.com` — separate public site, not coupled to this hub.
 
+## Local dev environment
+
+Prereqs: PHP 8.3+, Composer, Node/npm, and a running MariaDB with the `central_planning` database/user (see `DB_*` in `.env`).
+
+First-time setup (fresh clone):
+
+```
+composer install                 # backend deps
+npm install                      # frontend deps
+cp .env.example .env             # then set DB_* and run key:generate
+php artisan key:generate
+php artisan migrate               # or migrate:fresh for a clean slate
+php artisan make:admin <email>    # create a login (public registration is disabled)
+```
+
+Day-to-day startup (both servers at once):
+
+```
+composer dev
+```
+
+`composer dev` runs the Laravel server, queue listener, log tailer (pail), and Vite concurrently, killing all if one dies. The web server binds to **port 8050** (set via `SERVER_PORT` in `.env`). App: <http://127.0.0.1:8050>, dashboard SPA at `/dashboard`.
+
 ## Commands
 
-- `php artisan serve` — run the Laravel dev server (default <http://127.0.0.1:8000>)
+- `composer dev` — start server + queue + logs + Vite together (server on <http://127.0.0.1:8050>)
+- `php artisan serve` — run just the Laravel dev server (port 8050 via `SERVER_PORT`)
 - `npm run dev` — run the Vite dev server for frontend assets
 - `php artisan migrate` — apply database migrations against the configured connection
 - `php artisan migrate:fresh` — drop everything and re-run all migrations (local only)

@@ -1,35 +1,21 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Two-factor challenge — Devilsberg Central Planning</title>
-</head>
-<body>
-    <main>
-        <h1>Two-factor challenge</h1>
-        <p>Enter the 6-digit code from your authenticator, or use a recovery code.</p>
+@extends('auth.layout')
 
-        @if ($errors->any())
-            <ul>
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        @endif
+@section('title', 'Two-factor challenge')
 
-        <form method="POST" action="{{ url('/two-factor-challenge') }}">
-            @csrf
-            <label>
-                Authenticator code
-                <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus>
-            </label>
-            <label>
-                Recovery code
-                <input type="text" name="recovery_code" autocomplete="one-time-code">
-            </label>
-            <button type="submit">Verify</button>
-        </form>
-    </main>
-</body>
-</html>
+@section('content')
+    <h1 class="auth-card__heading">Two-factor challenge</h1>
+    <p class="auth-card__lead">Enter the 6-digit code from your authenticator, or use a recovery code.</p>
+
+    <form class="auth-form" method="POST" action="{{ url('/two-factor-challenge') }}">
+        @csrf
+        <label class="field">
+            <span class="field__label">Authenticator code</span>
+            <input class="field__input" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus>
+        </label>
+        <label class="field">
+            <span class="field__label">Recovery code</span>
+            <input class="field__input" type="text" name="recovery_code" autocomplete="one-time-code">
+        </label>
+        <button class="btn btn--primary" type="submit">Verify</button>
+    </form>
+@endsection

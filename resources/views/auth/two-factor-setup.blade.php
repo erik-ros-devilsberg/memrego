@@ -1,46 +1,34 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Enable two-factor — Devilsberg Central Planning</title>
-</head>
-<body>
-    <main>
-        <h1>Set up two-factor authentication</h1>
-        <p>Scan the QR code or enter the secret in your authenticator app, then enter the 6-digit code to confirm.</p>
+@extends('auth.layout')
 
-        <section aria-label="QR code">
-            <p>otpauth URL: <code>{{ $otpauthUrl }}</code></p>
-            <p>Secret: <code>{{ $secret }}</code></p>
-        </section>
+@section('title', 'Enable two-factor')
 
-        <section aria-label="Recovery codes">
-            <h2>Recovery codes</h2>
-            <p>Store these somewhere safe. Each code works once.</p>
-            <ul>
-                @foreach ($recoveryCodes as $code)
-                    <li><code>{{ $code }}</code></li>
-                @endforeach
-            </ul>
-        </section>
+@section('content')
+    <h1 class="auth-card__heading">Set up two-factor authentication</h1>
+    <p class="auth-card__lead">Scan the QR code or enter the secret in your authenticator app, then enter the 6-digit code to confirm.</p>
 
-        @if ($errors->any())
-            <ul>
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        @endif
+    <section aria-label="QR code" class="field">
+        <span class="field__label">otpauth URL</span>
+        <code class="auth-card__secret">{{ $otpauthUrl }}</code>
+        <span class="field__label">Secret</span>
+        <code class="auth-card__secret">{{ $secret }}</code>
+    </section>
 
-        <form method="POST" action="{{ route('two-factor.setup.confirm') }}">
-            @csrf
-            <label>
-                Authenticator code
-                <input type="text" name="code" required autofocus inputmode="numeric" autocomplete="one-time-code">
-            </label>
-            <button type="submit">Confirm</button>
-        </form>
-    </main>
-</body>
-</html>
+    <section aria-label="Recovery codes">
+        <h2 class="auth-card__heading" style="font-size:1rem">Recovery codes</h2>
+        <p class="auth-card__lead">Store these somewhere safe. Each code works once.</p>
+        <ul class="auth-card__codes">
+            @foreach ($recoveryCodes as $code)
+                <li>{{ $code }}</li>
+            @endforeach
+        </ul>
+    </section>
+
+    <form class="auth-form" method="POST" action="{{ route('two-factor.setup.confirm') }}">
+        @csrf
+        <label class="field">
+            <span class="field__label">Authenticator code</span>
+            <input class="field__input" type="text" name="code" required autofocus inputmode="numeric" autocomplete="one-time-code">
+        </label>
+        <button class="btn btn--primary" type="submit">Confirm</button>
+    </form>
+@endsection
