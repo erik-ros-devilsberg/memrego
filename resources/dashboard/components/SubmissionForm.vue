@@ -1,0 +1,90 @@
+<script setup>
+import { reactive, ref, computed } from 'vue';
+import { apiPost, apiPatch, ApiError } from '../api.js';
+
+const props = defineProps({
+    slug: { type: String, required: true },
+    // When present the form edits an existing submission; otherwise it creates one.
+    submission: { type: Object, default: null },
+});
+
+const emit = defineEmits(['saved', 'close']);
+
+const editing = computed(() => props.submission !== null);
+
+const form = reactive({
+    type: props.submission?.type ?? 'feature',
+    title: props.submission?.title ?? '',
+    body: props.submission?.body ?? '',
+});
+
+const errors = ref({}); // field -> [messages]
+const formError = ref(null);
+const submitting = ref(false);
+
+async function submit() {
+    submitting.value = true;
+    errors.value = {};
+    formError.value = null;
+    try {
+        const body = { type: form.type, title: form.title, body: form.body };
+        const payload = editing.value
+            ? await apiPatch(`/api/projects/${props.slug}/submissions/${props.submission.id}`, body)
+            : await apiPost(`/api/projects/${props.slug}/submissions`, body);
+        emit('saved', payload.data);
+        emit('close');
+    } catch (e) {
+        if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
+            errors.value = e.body.errors;
+        } else {
+            formError.value = 'Could not send your request. Please try again.';
+        }
+    } finally {
+        submitting.value = false;
+    }
+}
+</script>
+
+<template>
+    <div class="submission-form__overlay" @click.self="emit('close')">
+        <div class="submission-form" role="dialog" aria-modal="true" aria-label="Submit a request">
+            <h3 class="submission-form__heading">
+                {{ editing ? 'Edit request' : 'Request a feature / report a bug' }}
+            </h3>
+
+            <form class="form" @submit.prevent="submit">
+                <p v-if="formError" class="submission-form__error">{{ formError }}</p>
+
+                <fieldset class="submission-form__type">
+                    <label class="submission-form__type-option">
+                        <input type="radio" name="type" value="feature" v-model="form.type" />
+                        Feature request
+                    </label>
+                    <label class="submission-form__type-option">
+                        <input type="radio" name="type" value="bug" v-model="form.type" />
+                        Bug report
+                    </label>
+                </fieldset>
+
+                <label class="field">
+                    <span class="field__label">Title</span>
+                    <input class="field__input" name="title" v-model="form.title" required />
+                    <span v-if="errors.title" class="submission-form__error">{{ errors.title[0] }}</span>
+                </label>
+
+                <label class="field">
+                    <span class="field__label">Details</span>
+                    <textarea class="field__input" name="body" v-model="form.body" rows="6" required></textarea>
+                    <span v-if="errors.body" class="submission-form__error">{{ errors.body[0] }}</span>
+                </label>
+
+                <div class="form__actions">
+                    <button type="button" class="btn btn--outline" @click="emit('close')">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="submitting">
+                        {{ editing ? 'Save' : 'Send request' }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</template>

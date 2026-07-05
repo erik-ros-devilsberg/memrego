@@ -15,7 +15,7 @@ function logout() {
             <div class="dashboard-shell__brand">
                 <img
                     class="dashboard-shell__logo"
-                    src="/logo/devilsberg-logo-2023-minimal-white.png"
+                    :src="'/logo/devilsberg-logo-2023-minimal-white.png'"
                     alt="Devilsberg"
                     height="32"
                 >

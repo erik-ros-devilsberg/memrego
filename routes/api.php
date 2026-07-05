@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\SprintController;
+use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
 use Illuminate\Support\Facades\Route;
@@ -29,5 +30,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::match(['put', 'patch'], '/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'update']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/approve', [SprintController::class, 'approve']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
+
+        // Intake submissions nested under a project; {submission} binds by id
+        // scoped to the project's submissions() relation. Capture only — no
+        // triage (promote/decline) and no destroy.
+        Route::get('/projects/{project:slug}/submissions', [SubmissionController::class, 'index']);
+        Route::post('/projects/{project:slug}/submissions', [SubmissionController::class, 'store']);
+        Route::get('/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'show']);
+        Route::match(['put', 'patch'], '/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'update']);
     });
 });

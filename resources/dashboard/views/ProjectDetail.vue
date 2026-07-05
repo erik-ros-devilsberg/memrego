@@ -3,17 +3,20 @@ import { computed, onMounted, ref } from 'vue';
 import { apiGet, ApiError } from '../api.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
+import SubmissionList from '../components/SubmissionList.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-// Default slot order; each slot is a placeholder until stories 09/11/14 land.
-const DEFAULT_SECTIONS = ['goals', 'stories', 'sprints'];
+// Default slot order. Goals is still a placeholder (story 14); stories, sprints,
+// and submissions (intake) are live.
+const DEFAULT_SECTIONS = ['goals', 'stories', 'sprints', 'submissions'];
 const SECTION_META = {
     goals: { title: 'Goals & priorities', empty: 'No goals or priorities yet.' },
     stories: { title: 'User stories', empty: 'No user stories yet.' },
     sprints: { title: 'Sprints', empty: 'No sprints yet.' },
+    submissions: { title: 'Requests', empty: 'No requests yet.' },
 };
 
 const loading = ref(true);
@@ -94,6 +97,7 @@ const sections = computed(() => {
                 <!-- Stories and sprints are live; goals (14) remains a placeholder. -->
                 <StoryList v-if="section.key === 'stories'" :slug="slug" />
                 <SprintList v-else-if="section.key === 'sprints'" :slug="slug" />
+                <SubmissionList v-else-if="section.key === 'submissions'" :slug="slug" />
                 <p v-else class="project-detail__section-empty">{{ section.empty }}</p>
             </div>
         </template>

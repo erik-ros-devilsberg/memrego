@@ -812,3 +812,127 @@
     margin-top: 0.5rem;
     align-self: flex-end;
 }
+
+/* --- Intake submissions (story 16) -------------------------------
+   Stakeholder request form + own-submissions list on the project page.
+   Mirrors the story-list / story-form treatment. */
+
+.badge--feature { background: var(--sea-green); }
+.badge--bug { background: var(--hot-fuchsia); }
+
+.submission-list__header {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.75rem;
+}
+
+.submission-list__status {
+    color: var(--gray-mid);
+}
+
+.submission-list__status--error {
+    color: var(--hot-fuchsia);
+}
+
+.submission-list__empty {
+    margin: 0;
+    color: var(--gray-mid);
+    font-size: 0.9rem;
+}
+
+.submission-list__rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.submission-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--blue-slate);
+    border-radius: 0.4rem;
+    background: var(--onyx);
+}
+
+.submission-row__main {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.submission-row__title {
+    font-weight: 600;
+}
+
+.submission-row__body {
+    margin: 0;
+    color: var(--gray-mid);
+    font-size: 0.9rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.submission-row__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.submission-row__status {
+    text-transform: capitalize;
+    color: var(--gray-mid);
+    font-size: 0.85rem;
+}
+
+.submission-form__overlay {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+    overflow-y: auto;
+    background: rgba(10, 10, 16, 0.9);
+    z-index: 50;
+}
+
+.submission-form {
+    width: min(40rem, 100%);
+    padding: 1.25rem 1.5rem;
+    border-radius: 0.5rem;
+    background: var(--onyx);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+}
+
+.submission-form__heading {
+    font-family: var(--font-title, sans-serif);
+    margin: 0 0 1rem;
+}
+
+.submission-form__type {
+    display: flex;
+    gap: 1rem;
+    border: none;
+    padding: 0;
+    margin: 0 0 1rem;
+}
+
+.submission-form__type-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+    color: var(--gray-mid);
+}
+
+.submission-form__error {
+    color: var(--hot-fuchsia);
+    font-size: 0.8rem;
+}

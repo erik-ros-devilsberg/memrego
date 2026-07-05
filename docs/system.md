@@ -451,4 +451,32 @@ Global flags are unchanged and orthogonal to the pivot role: `is_admin` (system 
 
 **Testing** — `RoleRenameMigrationTest` (up/down rename on seeded legacy rows), `UserStoryPolicyTest` (product-owner writes; developer/stakeholder read-only), plus a `developer` case in `SprintPolicyTest`. Existing policy/controller tests were updated to the new role strings. Full suite green (103).
 
+## Submission Intake (2026-07-05)
+
+The hub's front door for non-owners. Previously feature requests and bug reports reached Erik over WhatsApp — unmanaged and easy to lose. Intake replaces that with a structured, per-project queue. The agile rule holds: **anyone can submit, only the product owner prioritises.** This sprint built the *capture* side; **triage** (promoting a submission into a backlog `UserStory`, declining with a reason) is a deliberately separate, later story and is **out of scope** here.
+
+**Schema** (`submissions`)
+
+`id`, `project_id` (FK, cascade), `user_id` (FK to the submitter, cascade), `type` (`feature`|`bug`), `title`, `body` (markdown text), `status` (default `new`), timestamps. No `promoted_story_id` and no `decline_reason` — both are triage-only, and there is deliberately **no one-to-one submission↔story link** (if triage adds linkage later it belongs in a many-to-many pivot, not a column here). `App\Models\SubmissionType` and `App\Models\SubmissionStatus` hold the string values as `final` constant classes (matching `UserStoryStatus`/`SprintStatus`); `SubmissionStatus` currently has only `new` — triage will add the rest.
+
+**Policy** (`SubmissionPolicy`)
+
+Mirrors the membership-helper pattern (`before()` admin bypass; role resolved from `project_user.role`). Deliberately permissive inbound — **`create` requires only project membership**, so any member (stakeholder, developer, product owner) may file a request; there is no "member who cannot submit" role. Reading is scoped: `view` returns true for the product owner (whole queue) or the submission's own author (everyone else). `update` requires the submission to still be `new` **and** the caller to be its author or the product owner — a non-`new` submission is read-only (the guard is in place and tested via a fabricated `promoted` row, though no endpoint reaches that state yet).
+
+**API** (`/api/projects/{project:slug}/submissions`)
+
+Explicit routes under `scopeBindings()` (like sprints) so `{submission}` binds by id **within** the parent project's `submissions()` relation — an id from another project won't resolve (404). `index` (product owner sees all, others see only their own; `?status=`/`?type=` filters), `show` (a submission the caller may not see is **404**, don't leak existence), `store` (stamps `user_id` + status `new`), `update`. **No custom actions and no destroy** — capture only. Non-visible projects 404 everywhere; a member editing another's submission gets 403. Responses carry a `can: {update}` block and `index` adds `meta.can_create`, so the SPA renders read-only vs editable from policy.
+
+**Dashboard UI**
+
+A new live **Requests** section on `ProjectDetail.vue` (added to the default section order `goals → stories → sprints → submissions`). `components/SubmissionForm.vue` is a modal used for both create and edit (a `submission` prop switches it to PATCH mode): feature/bug radio toggle, title, body, inline 422s, emits `saved`/`close`. `components/SubmissionList.vue` fetches the project's submissions, shows a "New request" button (gated on `meta.can_create`), lists each with a type badge/title/body/status, and offers inline **Edit** on rows whose `can.update` is true; a save prepends a new row or replaces an edited one in place. BEM blocks (`.submission-list`, `.submission-row`, `.submission-form`, `.badge--feature`/`--bug`) appended to `resources/css/app.css` on brand tokens — no new dependencies.
+
+**Testing** — `Api/SubmissionControllerTest` (create, required-field + type-enum validation, permissive create incl. product owner, non-member 404, product-owner-sees-all vs stakeholder-sees-own, status/type filters, cross-user show 404, author/PO edit, cross-user edit 403, non-`new` read-only, `can` block). Vitest `SubmissionForm.spec.js` + `SubmissionList.spec.js`, and `ProjectDetail.spec.js` updated for the fourth section. Full suites green: PHP 118, Vue 48.
+
+**Key decisions**
+
+- **Permissive create over a submit gate.** Any member can submit; no role is a member-but-cannot-submit. Chosen over the plan's suggested 403 case to avoid a pre-emptive guardrail — trivially tightened later.
+- **Capture only; schema carries no triage columns.** `promoted_story_id`/`decline_reason` were dropped (triage-only, and no 1:1 link). `SubmissionStatus` ships with just `new`; the read-only guard is already enforced for future states.
+- **Same conventions as stories/sprints.** Scoped nested binding, `guardProjectVisible` 404, `present()` `can` block, string-constant status classes — nothing new invented.
+
 

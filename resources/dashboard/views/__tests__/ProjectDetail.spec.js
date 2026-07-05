@@ -15,11 +15,11 @@ const mountOpts = {
 };
 
 function mockFetch(payload, { ok = true, status = 200 } = {}) {
-    // The detail view loads the project and the StoryList child loads the
-    // project's stories; answer the nested stories call with an empty set so
-    // these tests stay focused on the detail view's own behaviour.
+    // The detail view loads the project; the StoryList and SubmissionList
+    // children load their own nested collections. Answer those with empty sets
+    // so these tests stay focused on the detail view's own behaviour.
     return vi.fn((url) => {
-        if (typeof url === 'string' && url.endsWith('/stories')) {
+        if (typeof url === 'string' && (url.endsWith('/stories') || url.endsWith('/submissions'))) {
             return Promise.resolve({
                 ok: true,
                 status: 200,
@@ -61,15 +61,15 @@ describe('ProjectDetail.vue', () => {
         expect(wrapper.find('.project-detail__repo').attributes('href')).toBe('https://example.com/repo');
     });
 
-    it('shows all three sections in default order when config is empty', async () => {
+    it('shows all sections in default order when config is empty', async () => {
         global.fetch = mockFetch(project({ config: [] }));
         const wrapper = mount(ProjectDetail, mountOpts);
         await flushPromises();
 
         const sections = wrapper.findAll('.project-detail__section');
-        expect(sections).toHaveLength(3);
+        expect(sections).toHaveLength(4);
         const keys = sections.map((s) => s.attributes('data-section'));
-        expect(keys).toEqual(['goals', 'stories', 'sprints']);
+        expect(keys).toEqual(['goals', 'stories', 'sprints', 'submissions']);
     });
 
     it('honours dashboard_sections config to hide and reorder sections', async () => {

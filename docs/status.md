@@ -18,5 +18,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Brand Dark Foundation | brand-dark-foundation | done | Flip the app to the brand's dark-first theme with correct fonts, tokens, and logo. |
 | Brand Dark Components and Auth | brand-dark-components-and-auth | done | Re-theme the 9 dashboard components dark and give the auth flow a brand-aligned layout. |
 | Role Vocabulary Rename | role-vocabulary-rename | done | Rename pivot roles to agile vocabulary and add a developer execution role. |
-| Submission Intake | submission-intake | planned | Submissions resource plus stakeholder request form and own-submissions list; capture only, no triage. |
+| Submission Intake | submission-intake | done | Submissions resource plus stakeholder request form and own-submissions list; capture only, no triage. |
 | Remove Mandatory 2FA Gate | remove-mandatory-2fa-gate | done | Stop forcing 2FA enrollment so users reach the dashboard; keeps 2FA code for story 19. |

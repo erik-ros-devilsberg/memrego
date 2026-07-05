@@ -44,6 +44,11 @@ class Project extends Model
         return $this->hasMany(Sprint::class);
     }
 
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(Submission::class);
+    }
+
     public function isArchived(): bool
     {
         return $this->status === 'archived';
