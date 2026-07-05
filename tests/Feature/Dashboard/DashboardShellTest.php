@@ -23,12 +23,15 @@ class DashboardShellTest extends TestCase
         $this->get('/dashboard/projects')->assertRedirect('/login');
     }
 
-    public function test_user_without_two_factor_confirmed_is_redirected_to_setup(): void
+    public function test_user_without_two_factor_confirmed_can_reach_dashboard(): void
     {
+        // POC unblock (story 20): mandatory 2FA enrollment is removed, so a user
+        // who has not enrolled reaches the dashboard instead of the setup redirect.
         $user = User::factory()->create(['two_factor_confirmed_at' => null]);
         $this->actingAs($user)
             ->get('/dashboard')
-            ->assertRedirect(route('two-factor.setup'));
+            ->assertStatus(200)
+            ->assertSee('id="app"', false);
     }
 
     public function test_authenticated_user_sees_the_spa_shell_at_root(): void

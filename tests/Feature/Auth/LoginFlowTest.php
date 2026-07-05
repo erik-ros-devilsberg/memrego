@@ -45,6 +45,17 @@ class LoginFlowTest extends TestCase
         $this->get('/register')->assertStatus(404);
     }
 
+    public function test_root_sends_unconfirmed_user_to_dashboard(): void
+    {
+        // POC unblock (story 20): the root route no longer diverts an
+        // authenticated-but-unenrolled user to the 2FA setup flow.
+        $user = User::factory()->create(['two_factor_confirmed_at' => null]);
+
+        $this->actingAs($user)
+            ->get('/')
+            ->assertRedirect(route('dashboard'));
+    }
+
     public function test_logout_invalidates_session(): void
     {
         $user = User::factory()->create([

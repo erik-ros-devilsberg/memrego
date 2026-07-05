@@ -32,19 +32,19 @@ Layered mandatory email + password + TOTP 2FA on top of the bootstrap. Built on 
 - `App\Models\User` uses `Laravel\Fortify\TwoFactorAuthenticatable`; `two_factor_*` columns are hidden in serialisation.
 - `php artisan make:admin {email} {--password=} {--name=}` creates an admin user. Public registration is disabled (`/register` is 404).
 - `routes/web.php` defines `/`, `/dashboard`, and the `/two-factor/setup` enrolment routes. The standard Fortify routes (`/login`, `/logout`, `/two-factor-challenge`, `/user/two-factor-*`) come from the package.
-- `App\Http\Middleware\EnsureTwoFactorConfirmed` guards `/dashboard` (and everything authed beyond): if `two_factor_confirmed_at` is null, redirect to `/two-factor/setup`. This is what forces 2FA enrolment on first login.
+- `App\Http\Middleware\EnsureTwoFactorConfirmed` was originally the enrolment gate on `/dashboard`: if `two_factor_confirmed_at` is null, redirect to `/two-factor/setup`. **Removed from the route stack for the POC (story 20, 2026-07-05)** because the setup flow renders no QR and locked freshly-created admins out. The class file is kept intact (unregistered) for story 19 to rewire behind an optional 2FA flow; the setup routes/controller are untouched.
 - `App\Http\Controllers\TwoFactorSetupController` generates the secret + 8 recovery codes on first GET, renders QR (otpauth URL) + recovery codes, and verifies the submitted TOTP code on POST. Uses `Crypt::encrypt()` / `Crypt::decrypt()` so the values are interchangeable with Fortify's own enable-2FA action.
 - Minimal Blade views: `auth/login`, `auth/two-factor-setup`, `auth/two-factor-challenge`, `dashboard`. Semantic HTML, no CSS yet — styling lands with the public shell.
 - Login rate-limiting is Fortify's default: 5 attempts per minute per `email|ip` key.
 
 **Tests**
 
-`tests/Feature/Auth/` covers: the `make:admin` happy path, duplicate email, short password, invalid email; the login page renders; the unauthenticated `/dashboard` redirects to `/login`; wrong password keeps the user out; no `/register` route; logout invalidates the session; first-time login → 2FA setup redirect; setup page renders QR + codes; invalid setup code is rejected; valid setup code finalises enrolment and reaches `/dashboard`; subsequent login routes to `/two-factor-challenge`; invalid TOTP at the challenge is rejected; valid TOTP completes login; recovery codes are accepted once and rejected on reuse. 19 tests, 57 assertions.
+`tests/Feature/Auth/` covers: the `make:admin` happy path, duplicate email, short password, invalid email; the login page renders; the unauthenticated `/dashboard` redirects to `/login`; wrong password keeps the user out; no `/register` route; logout invalidates the session; **first-time login reaches `/dashboard` without 2FA** (inverted by story 20 — was a setup redirect); setup page renders QR + codes; invalid setup code is rejected; valid setup code finalises enrolment and reaches `/dashboard`; subsequent login routes to `/two-factor-challenge`; invalid TOTP at the challenge is rejected; valid TOTP completes login; recovery codes are accepted once and rejected on reuse.
 
 **Key decisions**
 
 - **Fortify, not hand-rolled.** It is the canonical Laravel choice for plain backend auth + 2FA without Inertia/Livewire. Recovery code single-use is built in.
-- **Force enrolment via middleware, not via Fortify.** Fortify does not force 2FA enrolment; it only challenges if the secret is set. Our `EnsureTwoFactorConfirmed` middleware redirects authed-but-not-confirmed users to `/two-factor/setup`. `two_factor_confirmed_at` is the canonical "enrolment complete" signal.
+- **Force enrolment via middleware, not via Fortify.** Fortify does not force 2FA enrolment; it only challenges if the secret is set. Our `EnsureTwoFactorConfirmed` middleware redirected authed-but-not-confirmed users to `/two-factor/setup`; `two_factor_confirmed_at` is the canonical "enrolment complete" signal. **Superseded for the POC (story 20): enrolment is no longer forced** — 2FA becomes optional under story 19. The `two_factor_confirmed_at` signal and the setup/challenge machinery remain in place.
 - **`Crypt::encrypt`, not `Crypt::encryptString`.** Fortify's `TwoFactorLoginRequest::hasValidCode()` uses `decrypt()` (serialised). Storing the secret with `encryptString` looked fine until the challenge route exploded with an `unserialize()` error. Lesson learned: mirror Fortify's internals exactly when storing values it later reads.
 
 ## Projects with Roles and Policy (2026-05-22)
@@ -182,7 +182,7 @@ resources/
 
 **Routing**
 
-`routes/web.php` has both `GET /dashboard` and `GET /dashboard/{any}` (regex `.*`) pointing at the same `dashboard` Blade view — Vue Router handles the rest client-side. The group is guarded by `auth` + `EnsureTwoFactorConfirmed`, so unauthenticated visitors are redirected to `/login` and authenticated-but-not-confirmed users to `/two-factor/setup`.
+`routes/web.php` has both `GET /dashboard` and `GET /dashboard/{any}` (regex `.*`) pointing at the same `dashboard` Blade view — Vue Router handles the rest client-side. The group is guarded by `auth` alone (unauthenticated visitors are redirected to `/login`). It was originally also guarded by `EnsureTwoFactorConfirmed`, which redirected unconfirmed users to `/two-factor/setup`; that gate was removed for the POC in story 20, and the root `/` route now sends any authenticated user straight to the dashboard regardless of 2FA state.
 
 **Bootstrapping user data**
 

@@ -19,8 +19,10 @@ class TwoFactorSetupTest extends TestCase
         $this->withoutVite();
     }
 
-    public function test_first_time_login_redirects_to_two_factor_setup(): void
+    public function test_first_time_login_reaches_dashboard_without_two_factor(): void
     {
+        // POC unblock (story 20): a first-time login is no longer forced through
+        // 2FA enrollment — the user reaches the dashboard while unconfirmed.
         User::factory()->create([
             'email' => 'erik@devilsberg.com',
             'password' => Hash::make('correct-password'),
@@ -33,8 +35,9 @@ class TwoFactorSetupTest extends TestCase
 
         $this->assertAuthenticated();
 
-        // Hitting the dashboard while unconfirmed redirects to setup.
-        $this->get('/dashboard')->assertRedirect(route('two-factor.setup'));
+        $this->get('/dashboard')
+            ->assertStatus(200)
+            ->assertSee('id="app"', false);
     }
 
     public function test_setup_page_renders_qr_data_and_recovery_codes(): void

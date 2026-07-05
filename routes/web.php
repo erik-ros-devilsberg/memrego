@@ -1,18 +1,15 @@
 <?php
 
 use App\Http\Controllers\TwoFactorSetupController;
-use App\Http\Middleware\EnsureTwoFactorConfirmed;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-// Root: route based on auth + 2FA state.
+// Root: authenticated users go to the dashboard, everyone else to login.
+// POC unblock (story 20): mandatory 2FA enrollment is no longer forced here —
+// story 19 will reintroduce an optional 2FA flow.
 Route::get('/', function () {
     if (! Auth::check()) {
         return redirect()->route('login');
-    }
-
-    if (Auth::user()->two_factor_confirmed_at === null) {
-        return redirect()->route('two-factor.setup');
     }
 
     return redirect()->route('dashboard');
@@ -23,7 +20,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/two-factor/setup', [TwoFactorSetupController::class, 'confirm'])->name('two-factor.setup.confirm');
 });
 
-Route::middleware(['auth', EnsureTwoFactorConfirmed::class])->group(function () {
+// POC unblock (story 20): the EnsureTwoFactorConfirmed gate is removed from the
+// dashboard group so unenrolled users aren't locked out. The middleware class is
+// kept intact for story 19 to rewire behind an optional 2FA flow.
+Route::middleware('auth')->group(function () {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
     Route::view('/dashboard/{any}', 'dashboard')->where('any', '.*')->name('dashboard.spa');
 });
