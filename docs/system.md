@@ -53,7 +53,7 @@ Landed the central organising entity — `Project` — together with the role mo
 
 **Data model**
 
-- `projects(id, slug unique, name, description, kind, status, repo_url nullable, config json, timestamps)`.
+- `projects(id, slug unique, name, description, status, repo_url nullable, config json, timestamps)`. (The original `kind` enum column — `brand`/`agentic`/`oss`/`internal` — was **removed in story 21**; it was too rigid for real clients. Flexible, client-defined categorisation is a future story.)
 - `project_user(id, project_id, user_id, role, timestamps)` with a unique compound index on `(project_id, user_id)`. `role` is `team` or `client`.
 - `users.is_admin` (added in the auth sprint) is the global super-user flag. Erik is admin. The pivot's `role` column scopes non-admins to specific projects.
 - `Project::users()` and `User::projects()` are symmetric belongs-to-many with `withPivot('role')` and `withTimestamps()`.

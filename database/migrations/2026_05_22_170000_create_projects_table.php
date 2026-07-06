@@ -13,7 +13,6 @@ return new class extends Migration
             $table->string('slug')->unique();
             $table->string('name');
             $table->text('description')->nullable();
-            $table->string('kind'); // brand | oss | agentic | internal
             $table->string('status')->default('active'); // active | paused | archived
             $table->string('repo_url')->nullable();
             $table->json('config');

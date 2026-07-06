@@ -46,7 +46,6 @@ class ProjectControllerTest extends TestCase
     {
         Project::factory()->create([
             'slug' => 'shape-check',
-            'kind' => 'brand',
             'status' => 'active',
         ]);
 
@@ -55,7 +54,7 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    ['id', 'slug', 'name', 'description', 'kind', 'status', 'repo_url', 'config', 'created_at', 'updated_at'],
+                    ['id', 'slug', 'name', 'description', 'status', 'repo_url', 'config', 'created_at', 'updated_at'],
                 ],
             ]);
     }
@@ -112,10 +111,10 @@ class ProjectControllerTest extends TestCase
 
     public function test_admin_can_create(): void
     {
+        // No `kind` in the payload — the field was removed in story 21.
         $response = $this->actingAs($this->admin())->postJson('/api/projects', [
             'slug' => 'new-project',
             'name' => 'New Project',
-            'kind' => 'brand',
         ]);
 
         $response->assertStatus(201);
@@ -130,7 +129,6 @@ class ProjectControllerTest extends TestCase
         $this->actingAs($user)->postJson('/api/projects', [
             'slug' => 'not-allowed',
             'name' => 'Not allowed',
-            'kind' => 'brand',
         ])->assertStatus(403);
     }
 

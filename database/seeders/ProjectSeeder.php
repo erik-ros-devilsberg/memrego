@@ -23,14 +23,14 @@ class ProjectSeeder extends Seeder
     private function projects(): array
     {
         return [
-            ['slug' => 'devilsberg-com',         'name' => 'devilsberg.com',         'kind' => 'brand',   'description' => 'Freelance practice — devilsberg.com.'],
-            ['slug' => 'kopplr-werkt',           'name' => 'Kopplr Werkt',           'kind' => 'brand',   'description' => 'Kopplr Werkt brand.'],
-            ['slug' => '1m-news',                'name' => '1m.news',                'kind' => 'brand',   'description' => '1m.news brand.'],
-            ['slug' => 'crew-craft',             'name' => 'CREW-CRAFT',             'kind' => 'brand',   'description' => 'CREW-CRAFT brand.'],
-            ['slug' => 'devilsberg-os',          'name' => 'DevilsbergOS',           'kind' => 'agentic', 'description' => 'First agentic client of the hub.'],
-            ['slug' => 'db-content-machine',     'name' => 'db-content-machine',     'kind' => 'agentic', 'description' => 'Content generation agent.'],
-            ['slug' => 'dcree',                  'name' => 'dcree',                  'kind' => 'agentic', 'description' => 'Agentic project.'],
-            ['slug' => 'sollicitatie-machine',   'name' => 'Sollicitatie Machine',   'kind' => 'agentic', 'description' => 'Job-application agent.'],
+            ['slug' => 'devilsberg-com',         'name' => 'devilsberg.com',         'description' => 'Freelance practice — devilsberg.com.'],
+            ['slug' => 'kopplr-werkt',           'name' => 'Kopplr Werkt',           'description' => 'Kopplr Werkt brand.'],
+            ['slug' => '1m-news',                'name' => '1m.news',                'description' => '1m.news brand.'],
+            ['slug' => 'crew-craft',             'name' => 'CREW-CRAFT',             'description' => 'CREW-CRAFT brand.'],
+            ['slug' => 'devilsberg-os',          'name' => 'DevilsbergOS',           'description' => 'First agentic client of the hub.'],
+            ['slug' => 'db-content-machine',     'name' => 'db-content-machine',     'description' => 'Content generation agent.'],
+            ['slug' => 'dcree',                  'name' => 'dcree',                  'description' => 'Agentic project.'],
+            ['slug' => 'sollicitatie-machine',   'name' => 'Sollicitatie Machine',   'description' => 'Job-application agent.'],
         ];
     }
 }

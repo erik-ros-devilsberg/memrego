@@ -21,7 +21,6 @@ class ProjectFactory extends Factory
             'slug' => Str::slug($name).'-'.fake()->unique()->randomNumber(5),
             'name' => $name,
             'description' => fake()->sentence(),
-            'kind' => fake()->randomElement(['brand', 'oss', 'agentic', 'internal']),
             'status' => 'active',
             'repo_url' => null,
             'config' => [],

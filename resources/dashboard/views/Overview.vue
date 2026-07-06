@@ -2,15 +2,6 @@
 import { computed, onMounted, ref } from 'vue';
 import { apiGet } from '../api.js';
 
-// Display order for kind groups; anything unknown falls to the end.
-const KIND_ORDER = ['brand', 'agentic', 'oss', 'internal'];
-const KIND_LABELS = {
-    brand: 'Brands',
-    agentic: 'Agentic',
-    oss: 'Open source',
-    internal: 'Internal',
-};
-
 const loading = ref(true);
 const error = ref(false);
 const projects = ref([]);
@@ -30,26 +21,10 @@ async function load() {
 
 onMounted(load);
 
-const groups = computed(() => {
-    const byKind = new Map();
-    for (const project of projects.value) {
-        if (!byKind.has(project.kind)) byKind.set(project.kind, []);
-        byKind.get(project.kind).push(project);
-    }
-
-    const order = (kind) => {
-        const i = KIND_ORDER.indexOf(kind);
-        return i === -1 ? KIND_ORDER.length : i;
-    };
-
-    return [...byKind.entries()]
-        .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
-        .map(([kind, items]) => ({
-            kind,
-            label: KIND_LABELS[kind] ?? kind,
-            projects: [...items].sort((a, b) => a.name.localeCompare(b.name)),
-        }));
-});
+// Flat, alphabetical list — kind grouping was removed in story 21.
+const sortedProjects = computed(() =>
+    [...projects.value].sort((a, b) => a.name.localeCompare(b.name)),
+);
 </script>
 
 <template>
@@ -67,29 +42,21 @@ const groups = computed(() => {
             No projects visible. An admin must attach your account to a project before it appears here.
         </p>
 
-        <template v-else>
-            <div v-for="group in groups" :key="group.kind" class="projects-overview__group">
-                <h2 class="projects-overview__group-title">{{ group.label }}</h2>
-                <div class="projects-overview__grid">
-                    <article v-for="project in group.projects" :key="project.id" class="project-card">
-                        <header class="project-card__header">
-                            <h3 class="project-card__title">{{ project.name }}</h3>
-                            <span :class="['badge', `badge--${project.kind}`]">{{ project.kind }}</span>
-                        </header>
-                        <p class="project-card__meta">
-                            <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>
-                            <span class="project-card__status-label">{{ project.status }}</span>
-                        </p>
-                        <p v-if="project.description" class="project-card__description">
-                            {{ project.description }}
-                        </p>
-                        <router-link
-                            class="project-card__link"
-                            :to="`/projects/${project.slug}`"
-                        >View →</router-link>
-                    </article>
-                </div>
-            </div>
-        </template>
+        <div v-else class="projects-overview__grid">
+            <article v-for="project in sortedProjects" :key="project.id" class="card">
+                <h3 class="card__title">{{ project.name }}</h3>
+                <p class="card__meta">
+                    <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>
+                    <span class="card__status-label">{{ project.status }}</span>
+                </p>
+                <p v-if="project.description" class="card__description">
+                    {{ project.description }}
+                </p>
+                <router-link
+                    class="card__link"
+                    :to="`/projects/${project.slug}`"
+                >View →</router-link>
+            </article>
+        </div>
     </section>
 </template>

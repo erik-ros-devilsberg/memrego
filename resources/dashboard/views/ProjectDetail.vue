@@ -69,7 +69,6 @@ const sections = computed(() => {
             <header class="project-detail__header">
                 <div class="project-detail__title-row">
                     <h1 class="project-detail__heading">{{ project.name }}</h1>
-                    <span :class="['badge', `badge--${project.kind}`]">{{ project.kind }}</span>
                 </div>
                 <p class="project-detail__meta">
                     <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>

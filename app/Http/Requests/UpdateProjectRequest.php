@@ -17,7 +17,6 @@ class UpdateProjectRequest extends FormRequest
         return [
             'name' => ['sometimes', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string'],
-            'kind' => ['sometimes', Rule::in(['brand', 'oss', 'agentic', 'internal'])],
             'status' => ['sometimes', Rule::in(['active', 'paused', 'archived'])],
             'repo_url' => ['sometimes', 'nullable', 'url'],
             'config' => ['sometimes', 'array'],

@@ -32,23 +32,29 @@ describe('Overview.vue', () => {
         expect(wrapper.text()).toContain('Loading projects');
     });
 
-    it('renders a card per project grouped by kind after a successful fetch', async () => {
+    it('renders a flat, ungrouped card list after a successful fetch', async () => {
         global.fetch = mockFetchOnce({
             data: [
-                { id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', kind: 'brand', status: 'active', repo_url: null, config: [] },
-                { id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', kind: 'agentic', status: 'active', repo_url: null, config: [] },
+                { id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', status: 'active', repo_url: null, config: [] },
+                { id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', status: 'active', repo_url: null, config: [] },
             ],
         });
 
         const wrapper = mount(Overview, stubGlobalRouterLink);
         await flushPromises();
 
-        const cards = wrapper.findAll('.project-card');
+        const cards = wrapper.findAll('.card');
         expect(cards).toHaveLength(2);
         expect(wrapper.text()).toContain('Kopplr Werkt');
         expect(wrapper.text()).toContain('DevilsbergOS');
+        // Flat list — no kind grouping and no kind badge.
+        expect(wrapper.find('.projects-overview__group-title').exists()).toBe(false);
+        expect(wrapper.find('.badge').exists()).toBe(false);
+        // Rendered alphabetically by name regardless of payload order.
+        const titles = wrapper.findAll('.card__title').map((t) => t.text());
+        expect(titles).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
         // Link points at the per-project detail route (story 08).
-        expect(wrapper.find('.project-card__link').attributes('href')).toBe('/projects/kopplr-werkt');
+        expect(wrapper.find('.card__link').attributes('href')).toBe('/projects/devilsberg-os');
     });
 
     it('shows an empty state when no projects are visible', async () => {
@@ -58,7 +64,7 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('No projects visible');
-        expect(wrapper.findAll('.project-card')).toHaveLength(0);
+        expect(wrapper.findAll('.card')).toHaveLength(0);
     });
 
     it('shows an error state with a retry button when the fetch fails', async () => {
@@ -73,10 +79,10 @@ describe('Overview.vue', () => {
 
         // Retry re-runs the fetch; this time it succeeds.
         global.fetch = mockFetchOnce({
-            data: [{ id: 1, slug: 'x', name: 'X', description: '', kind: 'oss', status: 'active', repo_url: null, config: [] }],
+            data: [{ id: 1, slug: 'x', name: 'X', description: '', status: 'active', repo_url: null, config: [] }],
         });
         await retry.trigger('click');
         await flushPromises();
-        expect(wrapper.findAll('.project-card')).toHaveLength(1);
+        expect(wrapper.findAll('.card')).toHaveLength(1);
     });
 });

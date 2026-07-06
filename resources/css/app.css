@@ -15,34 +15,67 @@
 
 .dashboard-shell {
     display: flex;
-    flex-direction: column;
     min-height: 100vh;
 }
 
-.dashboard-shell__header {
+/* Left column: brand, project nav, and the user/logout block pinned to the base. */
+.dashboard-shell__sidebar {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 1rem 1.5rem;
-    border-bottom: 1px solid var(--blue-slate);
+    flex-direction: column;
+    gap: 1.5rem;
+    width: 15rem;
+    flex-shrink: 0;
+    padding: 1.5rem 1rem;
+    border-right: 1px solid var(--blue-slate);
 }
 
 .dashboard-shell__brand {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
     font-family: var(--font-title);
-    font-size: 1.25rem;
+    font-size: 1.1rem;
 }
 
 .dashboard-shell__logo {
-    height: 32px;
+    height: 48px;
     width: auto;
     display: block;
 }
 
-.dashboard-shell__nav a {
-    margin-right: 1rem;
+.dashboard-shell__nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+/* Section label above the project links. */
+.dashboard-shell__nav-heading {
+    margin-top: 0.75rem;
+    padding: 0 0.6rem;
+    font-family: var(--font-title);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--gray-mid);
+}
+
+.dashboard-shell__nav-link {
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    color: var(--ghost-white);
+    text-decoration: none;
+}
+
+.dashboard-shell__nav-link:hover {
+    background: rgba(88, 111, 124, 0.2);
+}
+
+/* Project links sit under Overview, visually secondary. */
+.dashboard-shell__nav-project {
+    color: var(--gray-mid);
+    font-size: 0.9rem;
 }
 
 .dashboard-shell__main {
@@ -51,9 +84,11 @@
 }
 
 .dashboard-shell__user {
+    margin-top: auto;
     display: flex;
-    align-items: center;
-    gap: 1rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
 }
 
 .dashboard-shell__logout {
@@ -109,32 +144,27 @@
     gap: 1rem;
 }
 
-/* --- Project card ------------------------------------------------- */
+/* --- Card ---------------------------------------------------------
+   The one shared card/panel surface for the whole dashboard (overview
+   cards, project-detail sections). Raised off the page via a translucent
+   Blue Slate lift, no border. Add a modifier only for a real variant. */
 
-.project-card {
+.card {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
     padding: 1rem;
-    border: 1px solid var(--blue-slate);
     border-radius: 0.5rem;
-    background: var(--onyx);
+    background: rgba(88, 111, 124, 0.12);
 }
 
-.project-card__header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-.project-card__title {
+.card__title {
     margin: 0;
     font-size: 1.05rem;
     font-family: var(--font-title, sans-serif);
 }
 
-.project-card__meta {
+.card__meta {
     display: flex;
     align-items: center;
     gap: 0.4rem;
@@ -143,11 +173,11 @@
     color: var(--gray-mid);
 }
 
-.project-card__status-label {
+.card__status-label {
     text-transform: capitalize;
 }
 
-.project-card__description {
+.card__description {
     margin: 0;
     font-size: 0.9rem;
     color: var(--gray-mid);
@@ -158,7 +188,7 @@
     overflow: hidden;
 }
 
-.project-card__link {
+.card__link {
     margin-top: auto;
     align-self: flex-start;
     font-size: 0.9rem;
@@ -177,11 +207,6 @@
     background: var(--gray-mid);
     white-space: nowrap;
 }
-
-.badge--brand { background: var(--hot-fuchsia); }
-.badge--agentic { background: var(--blue-slate); }
-.badge--oss { background: var(--sea-green); }
-.badge--internal { background: var(--gray-mid); }
 
 .status-dot {
     display: inline-block;

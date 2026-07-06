@@ -62,6 +62,39 @@ class BrandComponentsTest extends TestCase
         );
     }
 
+    public function test_dashboard_cards_use_one_shared_card_class(): void
+    {
+        $css = $this->appCss();
+
+        // A single shared `.card` block, not a bespoke `.project-card`.
+        $this->assertMatchesRegularExpression('/\.card\s*\{/', $css, 'A shared `.card` rule must exist.');
+        $this->assertDoesNotMatchRegularExpression(
+            '/\.project-card/',
+            $css,
+            'The bespoke `.project-card` class must be removed in favour of `.card`.'
+        );
+
+        // The card reads as a raised panel: has a background, no border.
+        preg_match('/\.card\s*\{([^}]*)\}/', $css, $m);
+        $this->assertNotEmpty($m, '.card block not found.');
+        $this->assertStringContainsString('background', $m[1], '.card must set a distinct background.');
+        // No visible border — `border-radius` is fine, a `border[...]:` declaration is not.
+        $this->assertDoesNotMatchRegularExpression(
+            '/border(-(top|right|bottom|left|style|width|color))?\s*:/',
+            $m[1],
+            '.card must have no border.'
+        );
+    }
+
+    public function test_kind_badge_css_is_gone(): void
+    {
+        $this->assertDoesNotMatchRegularExpression(
+            '/badge--(brand|agentic|oss|internal)/',
+            $this->appCss(),
+            'The kind badge CSS must be removed with the kind field (story 21).'
+        );
+    }
+
     private function appCss(): string
     {
         return file_get_contents(resource_path('css/app.css'));

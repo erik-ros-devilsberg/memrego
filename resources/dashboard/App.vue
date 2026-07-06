@@ -1,6 +1,22 @@
 <script setup>
+import { onMounted, ref } from 'vue';
+import { apiGet } from './api.js';
+
 const props = defineProps({
     user: { type: Object, default: null },
+});
+
+// The sidebar lists the projects the user can see; a failed fetch just leaves
+// the list empty (Overview surfaces the real error state).
+const projects = ref([]);
+
+onMounted(async () => {
+    try {
+        const payload = await apiGet('/api/projects');
+        projects.value = payload.data ?? [];
+    } catch {
+        projects.value = [];
+    }
 });
 
 function logout() {
@@ -11,25 +27,36 @@ function logout() {
 
 <template>
     <div class="dashboard-shell">
-        <header class="dashboard-shell__header">
+        <aside class="dashboard-shell__sidebar">
             <div class="dashboard-shell__brand">
                 <img
                     class="dashboard-shell__logo"
                     :src="'/logo/devilsberg-logo-2023-minimal-white.png'"
                     alt="Devilsberg"
-                    height="32"
+                    height="48"
                 >
                 <span class="dashboard-shell__brand-text">Central Planning</span>
             </div>
+
             <nav class="dashboard-shell__nav">
-                <router-link to="/">Overview</router-link>
-                <router-link to="/projects">Projects</router-link>
+                <router-link class="dashboard-shell__nav-link" to="/">Overview</router-link>
+
+                <template v-if="projects.length">
+                    <span class="dashboard-shell__nav-heading">Projects</span>
+                    <router-link
+                        v-for="project in projects"
+                        :key="project.id"
+                        class="dashboard-shell__nav-link dashboard-shell__nav-project"
+                        :to="`/projects/${project.slug}`"
+                    >{{ project.name }}</router-link>
+                </template>
             </nav>
+
             <div class="dashboard-shell__user">
                 <span v-if="props.user">{{ props.user.name }}</span>
                 <button type="button" class="dashboard-shell__logout" @click="logout">Log out</button>
             </div>
-        </header>
+        </aside>
 
         <main class="dashboard-shell__main">
             <router-view />

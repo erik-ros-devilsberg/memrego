@@ -37,7 +37,6 @@ function project(overrides = {}) {
             slug: 'kopplr-werkt',
             name: 'Kopplr Werkt',
             description: 'A brand.',
-            kind: 'brand',
             status: 'active',
             repo_url: 'https://example.com/repo',
             config: [],
@@ -56,7 +55,8 @@ describe('ProjectDetail.vue', () => {
 
         expect(wrapper.text()).toContain('Kopplr Werkt');
         expect(wrapper.text()).toContain('A brand.');
-        expect(wrapper.find('.badge--brand').exists()).toBe(true);
+        // The kind badge is gone (story 21 removed the kind enum).
+        expect(wrapper.find('.badge').exists()).toBe(false);
         expect(wrapper.find('.status-dot--active').exists()).toBe(true);
         expect(wrapper.find('.project-detail__repo').attributes('href')).toBe('https://example.com/repo');
     });

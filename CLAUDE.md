@@ -19,6 +19,7 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - **Laravel** (latest stable) + **MariaDB**. No Redis — use the database driver for queue/cache if ever needed.
 - **Dashboard**: standalone client-side **Vue SPA**, no SSR. currently lives in this repo, will be exported to its own repo. 
 - **CSS**: no Tailwind. Central CSS for a consistent look-and-feel, built on the existing BEM CSS in `../devilsberg.com/src/css/`. Adapt and extend rather than fork-and-forget.
+  - **Keep CSS lean. Reuse shared classes; do not mint a bespoke class per component.** All card/panel surfaces on the dashboard use the single shared `.card` class — no `.project-card`, `.submission-row`-as-panel, etc. Add a modifier only when a real visual variant is needed. Prefer extending an existing rule over adding a new block.
 - **Hosting**: Laravel Forge on a VPS.
 
 ## Auth model

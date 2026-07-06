@@ -19,4 +19,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Brand Dark Components and Auth | brand-dark-components-and-auth | done | Re-theme the 9 dashboard components dark and give the auth flow a brand-aligned layout. |
 | Role Vocabulary Rename | role-vocabulary-rename | done | Rename pivot roles to agile vocabulary and add a developer execution role. |
 | Submission Intake | submission-intake | done | Submissions resource plus stakeholder request form and own-submissions list; capture only, no triage. |
+| Dashboard Layout and Kind Removal | dashboard-layout-and-kind-removal | done | Left sidebar nav, bigger logo, raised cards, and full removal of the project kind enum. |
 | Remove Mandatory 2FA Gate | remove-mandatory-2fa-gate | done | Stop forcing 2FA enrollment so users reach the dashboard; keeps 2FA code for story 19. |
