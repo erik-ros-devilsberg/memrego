@@ -12,9 +12,9 @@ class UserStoryPolicyTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function member(string $role, Project $project, bool $isAgent = false): User
+    private function member(string $role, Project $project): User
     {
-        $user = User::factory()->create(['is_admin' => false, 'is_agent' => $isAgent]);
+        $user = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($user->id, ['role' => $role]);
 
         return $user;

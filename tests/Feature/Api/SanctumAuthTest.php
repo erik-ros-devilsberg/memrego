@@ -11,9 +11,10 @@ class SanctumAuthTest extends TestCase
 {
     use RefreshDatabase;
 
+    // An "agent" is now just a human user holding a scoped token.
     private function agentWithToken(array $abilities): array
     {
-        $agent = User::factory()->create(['is_agent' => true, 'password' => null]);
+        $agent = User::factory()->create();
         $plain = $agent->createToken('test', $abilities)->plainTextToken;
 
         return [$agent, $plain];
@@ -33,8 +34,20 @@ class SanctumAuthTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('email', $agent->email)
-            ->assertJsonPath('is_agent', true)
-            ->assertJsonPath('abilities', ['project:devilsberg-os:stories:read']);
+            ->assertJsonPath('auth', 'token')
+            ->assertJsonPath('abilities', ['project:devilsberg-os:stories:read'])
+            ->assertJsonMissingPath('is_agent');
+    }
+
+    public function test_whoami_marks_a_session_authed_human(): void
+    {
+        $human = User::factory()->create(['is_admin' => true, 'two_factor_confirmed_at' => now()]);
+
+        $this->actingAs($human)
+            ->getJson('/api/whoami')
+            ->assertStatus(200)
+            ->assertJsonPath('auth', 'session')
+            ->assertJsonMissingPath('is_agent');
     }
 
     public function test_revoked_token_returns_401(): void

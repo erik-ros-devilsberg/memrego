@@ -25,7 +25,7 @@ class TokenAbilityMiddlewareTest extends TestCase
     public function test_matching_ability_passes(): void
     {
         $project = Project::factory()->create(['slug' => 'devilsberg-os']);
-        $agent = User::factory()->create(['is_agent' => true, 'password' => null]);
+        $agent = User::factory()->create();
         $token = $agent->createToken('t', ['project:devilsberg-os:stories:read'])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -36,7 +36,7 @@ class TokenAbilityMiddlewareTest extends TestCase
     public function test_wrong_slug_returns_403(): void
     {
         Project::factory()->create(['slug' => 'devilsberg-os']);
-        $agent = User::factory()->create(['is_agent' => true, 'password' => null]);
+        $agent = User::factory()->create();
         $token = $agent->createToken('t', ['project:kopplr-werkt:stories:read'])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -47,7 +47,7 @@ class TokenAbilityMiddlewareTest extends TestCase
     public function test_wrong_action_returns_403(): void
     {
         Project::factory()->create(['slug' => 'devilsberg-os']);
-        $agent = User::factory()->create(['is_agent' => true, 'password' => null]);
+        $agent = User::factory()->create();
         $token = $agent->createToken('t', ['project:devilsberg-os:stories:write'])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -58,7 +58,7 @@ class TokenAbilityMiddlewareTest extends TestCase
     public function test_wildcard_passes_anything(): void
     {
         $project = Project::factory()->create(['slug' => 'devilsberg-os']);
-        $agent = User::factory()->create(['is_agent' => true, 'password' => null]);
+        $agent = User::factory()->create();
         $token = $agent->createToken('t', ['*'])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")

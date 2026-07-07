@@ -6,15 +6,16 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 
 class SprintPolicyTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function member(string $role, Project $project, bool $isAgent = false): User
+    private function member(string $role, Project $project): User
     {
-        $user = User::factory()->create(['is_admin' => false, 'is_agent' => $isAgent]);
+        $user = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($user->id, ['role' => $role]);
 
         return $user;
@@ -67,14 +68,18 @@ class SprintPolicyTest extends TestCase
         $this->assertFalse($user->can('approve', $sprint));
     }
 
-    public function test_agent_product_owner_can_write_but_cannot_approve(): void
+    public function test_token_authenticated_product_owner_can_write_but_cannot_approve(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
-        $agent = $this->member('product-owner', $project, isAgent: true);
+        $user = $this->member('product-owner', $project);
 
-        $this->assertTrue($agent->can('update', $sprint));
-        $this->assertFalse($agent->can('approve', $sprint)); // only humans approve
+        // Authenticated via a personal access token = an agent. Simulate the
+        // token that a bearer request would attach to the user.
+        $user->withAccessToken(new PersonalAccessToken);
+
+        $this->assertTrue($user->can('update', $sprint));
+        $this->assertFalse($user->can('approve', $sprint)); // only humans (session) approve
     }
 
     public function test_non_member_cannot_view(): void

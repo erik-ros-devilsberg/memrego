@@ -20,11 +20,10 @@ class SprintControllerTest extends TestCase
         return User::factory()->create(['is_admin' => true, 'two_factor_confirmed_at' => now()]);
     }
 
-    private function member(string $role, Project $project, bool $isAgent = false): User
+    private function member(string $role, Project $project): User
     {
         $user = User::factory()->create([
             'is_admin' => false,
-            'is_agent' => $isAgent,
             'two_factor_confirmed_at' => now(),
         ]);
         $project->users()->attach($user->id, ['role' => $role]);
@@ -136,18 +135,22 @@ class SprintControllerTest extends TestCase
         ])->assertStatus(200)->assertJsonPath('data.status', SprintStatus::PROPOSED);
     }
 
-    public function test_agent_cannot_approve_but_human_team_member_can(): void
+    public function test_token_request_cannot_approve_but_the_same_human_can_via_session(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::BACKLOG]);
         $sprint->stories()->attach($story->id);
 
-        $agent = $this->member('product-owner', $project, isAgent: true);
-        $this->actingAs($agent)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
+        // Same product-owner human, two ways in. Via a personal access token
+        // (an agent) approval is refused...
+        $human = $this->member('product-owner', $project);
+        $token = $human->createToken('agent', ['*'])->plainTextToken;
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);
 
-        $human = $this->member('product-owner', $project);
+        // ...but the same human at the dashboard (session) can approve.
         $this->actingAs($human)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(200)
             ->assertJsonPath('data.status', SprintStatus::APPROVED)

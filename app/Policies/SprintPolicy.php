@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\User;
+use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Sprint permissions mirror the project's: view a sprint on a project you can
@@ -14,8 +15,9 @@ use App\Models\User;
  * A `developer` executes work: it may update a sprint (progress/report — the same
  * surface an agent uses) but cannot create, delete, or approve one.
  *
- * The one extra rule: only humans approve. An agent may shape and edit a sprint
- * but cannot transition it to `approved` — that gate stays with a person.
+ * The one extra rule: only humans approve. An agent is a personal access token,
+ * so a request authenticated by such a token cannot transition a sprint to
+ * `approved` — that gate stays with a human at the dashboard (session auth).
  */
 class SprintPolicy
 {
@@ -55,8 +57,14 @@ class SprintPolicy
 
     public function approve(User $user, Sprint $sprint): bool
     {
-        // Agents never approve, even with product-owner membership.
-        return ! $user->is_agent && $this->membership($user, $sprint->project) === 'product-owner';
+        // Only humans approve. A request carrying a personal access token is an
+        // agent and is refused, even with product-owner membership. Session
+        // (dashboard) auth carries no such token.
+        if ($user->currentAccessToken() instanceof PersonalAccessToken) {
+            return false;
+        }
+
+        return $this->membership($user, $sprint->project) === 'product-owner';
     }
 
     private function membership(User $user, Project $project): ?string

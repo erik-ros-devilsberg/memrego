@@ -21,3 +21,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Submission Intake | submission-intake | done | Submissions resource plus stakeholder request form and own-submissions list; capture only, no triage. |
 | Dashboard Layout and Kind Removal | dashboard-layout-and-kind-removal | done | Left sidebar nav, bigger logo, raised cards, and full removal of the project kind enum. |
 | Remove Mandatory 2FA Gate | remove-mandatory-2fa-gate | done | Stop forcing 2FA enrollment so users reach the dashboard; keeps 2FA code for story 19. |
+| Agent Token Model — Retire Agent Accounts | agent-token-model | done | Retire agent user accounts; an agent becomes a scoped token issued to a human. |

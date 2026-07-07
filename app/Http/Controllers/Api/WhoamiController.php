@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class WhoamiController extends Controller
 {
@@ -13,15 +14,18 @@ class WhoamiController extends Controller
         $user = $request->user();
         $token = $user->currentAccessToken();
 
-        $abilities = $token ? ($token->abilities ?? []) : ['session'];
+        // An agent authenticates with a personal access token; a human at the
+        // dashboard authenticates via the session. Report which, plus the
+        // token's abilities when it is an agent.
+        $isToken = $token instanceof PersonalAccessToken;
 
         return response()->json([
             'id' => $user->id,
             'email' => $user->email,
             'name' => $user->name,
             'is_admin' => (bool) $user->is_admin,
-            'is_agent' => (bool) $user->is_agent,
-            'abilities' => $abilities,
+            'auth' => $isToken ? 'token' : 'session',
+            'abilities' => $isToken ? ($token->abilities ?? []) : [],
         ]);
     }
 }

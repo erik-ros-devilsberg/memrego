@@ -27,8 +27,8 @@ This is the backend hub for all Devilsberg activities. It is the source of truth
 - **Humans**: email/password with 2FA (TOTP). Dashboard SPA uses **Sanctum SPA cookie/session auth** — SPA and API are sibling subdomains, session cookie scoped to `.devilsberg.com`, httpOnly so XSS can't read it.
   - **CSRF**: cookie auth means writes need CSRF. SPA calls `GET /sanctum/csrf-cookie`, then echoes the `XSRF-TOKEN` cookie as the `X-XSRF-TOKEN` header. Read it inline — **no cookie library**. Not needed until the first write endpoint (GETs carry no CSRF).
   - **Config**: `SANCTUM_STATEFUL_DOMAINS`=SPA subdomain; `SESSION_DOMAIN=.devilsberg.com`; `SESSION_SAME_SITE=lax`; `cors.php` `supports_credentials=true`; SPA fetch uses `credentials: 'include'`.
-- **Agents**: Laravel Sanctum personal access tokens with per-project ability scopes. Token auth is CSRF-immune; the CSRF flow above is dashboard-only.
-- **Roles**: admin (system superuser), product-owner (owns backlog for their projects), developer (executes work, no backlog ownership), stakeholder (their projects only, submits requests), agent (scoped API access).
+- **Agents**: an agent is **not an account**. It is a scoped Laravel Sanctum personal access token that a human user issues (via `agent:token`) and drops into the agent repo's local config. The agent acts *as that human*, bounded by the token's per-project abilities. Token auth is CSRF-immune; the CSRF flow above is dashboard-only. A request carrying such a token is treated as an agent — e.g. it cannot approve a sprint (only a human at the dashboard can).
+- **Roles**: admin (system superuser), product-owner (owns backlog for their projects), developer (executes work, no backlog ownership), stakeholder (their projects only, submits requests). Roles are per-project pivot roles on human users; "agent" is a token-auth mechanism, not a role.
 - Everything is behind auth. There are no public dashboards.
 
 ## Relationship to other repos
@@ -72,8 +72,7 @@ composer dev
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps
 - `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)
-- `php artisan make:agent <email>` — create an agent user (no password; authenticates via Sanctum token)
-- `php artisan agent:token <email> --name=<label> --ability=<ability>` — issue a Sanctum token for an agent
+- `php artisan agent:token <email> --name=<label> --ability=<ability>` — issue a scoped Sanctum token to a human user for an agent to use (agents are tokens, not accounts; there is no `make:agent`)
 
 ## Agile Workflow
 

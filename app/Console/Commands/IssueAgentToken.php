@@ -9,7 +9,7 @@ class IssueAgentToken extends Command
 {
     protected $signature = 'agent:token {email} {--name=cli} {--ability=*}';
 
-    protected $description = 'Issue a Sanctum personal access token for an agent user.';
+    protected $description = 'Issue a scoped Sanctum token to a human user for use by an agent (drop it in the agent repo config).';
 
     public function handle(): int
     {
@@ -19,12 +19,6 @@ class IssueAgentToken extends Command
 
         if (! $user) {
             $this->error("No user found with email {$email}.");
-
-            return self::FAILURE;
-        }
-
-        if (! $user->is_agent) {
-            $this->error("{$email} is not an agent. Tokens are only issued to agent users.");
 
             return self::FAILURE;
         }

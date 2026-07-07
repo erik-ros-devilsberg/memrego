@@ -93,15 +93,27 @@ This is the pattern every later resource (user stories, sprints, agent tokens) f
 
 Agents authenticate to the REST API with Sanctum personal access tokens carrying project-scoped abilities. Session-authed humans keep working unchanged.
 
+> **Reworked by story 22 (2026-07-07).** Agents are no longer accounts. An agent
+> is a **scoped token issued to a human user** and dropped into the agent repo's
+> local config; the agent acts *as that human*, bounded by the token's
+> abilities. The `is_agent` flag and the `make:agent` command were removed, and
+> "only a human approves" is now enforced by auth mechanism (session vs personal
+> access token) rather than a user flag. The bullets below reflect the current
+> state. The dedicated `/api/agent/*` endpoint surface and route-level ability
+> enforcement remain a follow-up (story 22, part two).
+
 **Data model**
 
-- `users.is_agent` (boolean, default false). Agents are users with `is_agent=true`, no password (`users.password` is nullable now), and they never log in via `/login`. Their token is their credential.
-- `personal_access_tokens` is Sanctum's standard table; `App\Models\User` uses `HasApiTokens`.
+- There is **no agent user and no `is_agent` flag**. An agent is a
+  `personal_access_tokens` row (Sanctum's standard table) belonging to a human
+  `User` (`App\Models\User` uses `HasApiTokens`). `users.password` stays
+  nullable (a harmless leftover of the old agent model).
 
 **Commands**
 
-- `php artisan make:agent {email} {--name=}` — create an agent user.
-- `php artisan agent:token {email} {--name=cli} {--ability=*}` — issue a Sanctum token for an existing agent and print the plaintext token once.
+- `php artisan agent:token {email} {--name=cli} {--ability=*}` — issue a scoped
+  Sanctum token to an existing **human** user (no `is_agent` gate) and print the
+  plaintext token once. There is no `make:agent` — an agent is just a token.
 
 **Ability format**
 
@@ -126,7 +138,7 @@ The token must carry the exact resolved ability (e.g. `project:devilsberg-os:sto
 
 **Routes**
 
-- `GET /api/whoami` — Sanctum-auth probe returning id, email, name, `is_admin`, `is_agent`, and the token abilities.
+- `GET /api/whoami` — Sanctum-auth probe returning id, email, name, `is_admin`, an `auth` marker (`token` for an agent's personal access token, `session` for a human at the dashboard), and the token abilities. (Story 22 dropped the `is_agent` field and added the `auth` marker.)
 - `/api/projects` endpoints moved from `auth` to `auth:sanctum`. Sanctum's guard chain still recognises session-authed humans, so existing tests continue to pass and admins can call the API from the browser without a token.
 
 **Deactivation**
@@ -351,7 +363,7 @@ The hub's second data-model backbone. A sprint is the shaped, ready-to-execute a
 
 **Policy**
 
-`SprintPolicy` mirrors `ProjectPolicy`/`UserStoryPolicy` (admin bypass via `before()`; view = membership; create/update/delete = `team`). The one extra ability is `approve`, denied to agent users (`is_agent === true`) even with team membership — only a human approves.
+`SprintPolicy` mirrors `ProjectPolicy`/`UserStoryPolicy` (admin bypass via `before()`; view = membership; create/update/delete = `team`). The one extra ability is `approve`: only a human approves. Originally gated on the `is_agent` user flag; **since story 22 it is gated on auth mechanism** — a request whose `currentAccessToken()` is a `PersonalAccessToken` (an agent) is denied `approve` even with product-owner membership, while session (dashboard) auth is allowed.
 
 **API** (`/api/projects/{project:slug}/sprints`)
 
@@ -443,7 +455,7 @@ Aligned the per-project pivot roles with the agile vocabulary the user stories u
 - `client → stakeholder` — their projects only; can view but not author stories or write sprints; submits requests (story 16 intake).
 - `developer` *(new)* — executes work: can view stories/sprints and **update** a sprint (the same surface an agent uses via token abilities), but cannot create/delete/approve sprints or author the backlog. Currently no dedicated progress-only endpoint exists, so a developer is granted the general sprint `update`.
 
-Global flags are unchanged and orthogonal to the pivot role: `is_admin` (system superuser, bypasses per-project checks via `before()`) and `is_agent` (auth mechanism — Sanctum token, scoped abilities; agents never approve). What you *do* is the pivot role; *how you log in* is the auth mechanism.
+Global flags are orthogonal to the pivot role: `is_admin` (system superuser, bypasses per-project checks via `before()`). What you *do* is the pivot role; *how you log in* is the auth mechanism — a human session, or (for an agent) a scoped Sanctum token held by a human. (The `is_agent` flag mentioned here originally was removed in story 22; agents are tokens, not accounts.)
 
 **Migration** — `2026_07_03_120000_rename_project_roles_to_agile_vocabulary.php` rewrites existing rows (`team → product-owner`, `client → stakeholder`) and is reversible. `developer` starts with no rows. The `create_project_user_table` column comment was updated to match.
 
@@ -479,4 +491,22 @@ A new live **Requests** section on `ProjectDetail.vue` (added to the default sec
 - **Capture only; schema carries no triage columns.** `promoted_story_id`/`decline_reason` were dropped (triage-only, and no 1:1 link). `SubmissionStatus` ships with just `new`; the read-only guard is already enforced for future states.
 - **Same conventions as stories/sprints.** Scoped nested binding, `guardProjectVisible` 404, `present()` `can` block, string-constant status classes — nothing new invented.
 
+
+## Dashboard Layout and Kind Removal (2026-07-05)
+
+POC-stage shell and overview polish, plus removal of the rigid project `kind` enum across the whole stack.
+
+**Shell layout** — `App.vue` moved the nav from a horizontal header bar to a **left sidebar** (`.dashboard-shell__sidebar`, an `<aside>`). The nav is styled to the dark brand (`.dashboard-shell__nav` / `__nav-link` / `__nav-heading` / `__nav-project`) rather than bare links, and lists the projects the user can see (fetched via `apiGet('/api/projects')`; a failed fetch just leaves the list empty). The standalone **Projects** menu link was removed — only **Overview** plus the per-project links remain. The `/projects` route/`Projects.vue` stay registered. The shell logo grew from 32px to **48px** height.
+
+**Cards** — The shared `.card` class gained a **raised surface**: a Blue-Slate-tinted background (`rgba(88, 111, 124, 0.12)`) over Onyx and **no border**, so panels read as lifted rather than flush. This introduces the elevated-surface treatment the Brand Dark sprints had deferred (they used Onyx-on-Onyx + borders). Overview's cards use `.card`; the old `.project-card` block was deleted.
+
+**`kind` removed across the stack** — The `brand`/`agentic`/`oss`/`internal` enum was too rigid for real clients and wasn't POC work, so it was removed entirely (not replaced): flat alphabetical Overview list (`KIND_ORDER`/`KIND_LABELS`/`groups` gone from `Overview.vue`), the `kind` badge dropped from `Overview.vue` + `ProjectDetail.vue` with the dead `badge--brand/agentic/oss/internal` CSS deleted, `kind` validation removed from `StoreProjectRequest`/`UpdateProjectRequest`, and `kind` stripped from `Project` fillable, the `create_projects_table` migration, `ProjectFactory`, and `ProjectSeeder`. Flexible, client-defined categorisation is a future story. (This is the change already cross-referenced from the Projects and Overview sections above.)
+
+**Testing** — `Overview.spec.js` (flat-list render), `ProjectDetail.spec.js` (badge gone), `ProjectControllerTest` (create/update without `kind`), and `BrandComponentsTest::test_kind_badge_css_is_gone`. Suites green.
+
+**Key decisions**
+
+- **Field removed, not replaced.** No categorisation model swapped in — POC keeps it simple; client-defined categories are deferred.
+- **Raised `.card` surface introduced here.** The subtle Blue-Slate lift over Onyx is the depth treatment the brand-dark work left as an open option.
+- **Migration edited in place, not a drop-column migration.** POC allows it; syncing the dev DB (`migrate:fresh` + reseed) is Erik's to run — no migration was executed by the sprint.
 
