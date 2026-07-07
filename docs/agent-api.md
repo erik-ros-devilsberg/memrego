@@ -9,32 +9,43 @@ dashboard cannot reach these routes. See `docs/system.md` for the auth split.
 
 - **Bearer token.** Every request carries `Authorization: Bearer <token>`. The
   token is a Laravel Sanctum personal access token minted for a human owner with
-  `php artisan agent:token <email> --name=<label> --ability=<ability>`. The agent
-  acts *as that human*, bounded by the token's abilities.
+  `php artisan agent:token <email> --name=<label> --project=<slug>` (repeatable),
+  or `--all` for every project the owner belongs to. The agent acts *as that
+  human*.
 - **No CSRF, no cookies.** Token auth is CSRF-immune; the `X-XSRF-TOKEN` flow is
   dashboard-only.
 - Missing/invalid token → `401`. A session (cookie) request here → `403` (wrong
   mechanism).
 
-## Abilities (scoping)
+## Scoping: project scope + the owner's live role
 
-Access is driven entirely by token abilities — there is no membership policy on
-this surface. Each ability names a project, a resource, and an action:
+The token is **authentication plus a project scope** — it is never a privilege
+grant. Two independent things must both hold for a request to succeed:
 
-```
-project:<project-slug>:<resource>:<action>
-```
+1. **The project is in the token's scope.** A token carries one `project:<slug>`
+   entry per project its issuer selected — a subset of the projects that human
+   belongs to. A request to a project outside that scope → `403`, even if the
+   owner is a member. There is **no wildcard**: a token reaches exactly the
+   projects it names.
+2. **The owner's live role permits the action.** *What* the agent may do on an
+   in-scope project is decided per request by the owner's current role, through
+   the **same policies the human dashboard uses** — not by the token. An agent
+   can never do what its owner's role could not, and role changes take effect
+   immediately with no reissue (lose the role → the token loses the project).
 
-- `<resource>` ∈ `submissions`, `stories`, `sprints`
-- `<action>` ∈ `read` (list/show), `write` (store/update/destroy)
-- A token reaches **only** the endpoints its abilities name. A read-only token
-  gets list/show; full CRUD needs the `:write` ability.
-- The wildcard ability `*` satisfies every check.
-- Missing the required ability, or a token scoped to a different project, → `403`.
+Issuance is bounded to match: `agent:token` refuses a project the owner has no
+role on (admins reach every project), refuses `*`, and requires at least one
+project.
 
-Example: a token with `["project:devilsberg-os:stories:read",
-"project:devilsberg-os:sprints:write"]` can list/read stories and fully manage
-sprints on `devilsberg-os`, and nothing else.
+- A project the owner cannot view (not a member / role revoked) → `404` (don't
+  leak existence), matching the dashboard's read-scoping.
+- An in-scope, visible project where the role forbids the action → `403`.
+- Human-only actions (e.g. sprint approval) **do not exist** on this surface —
+  there is no such route to reach.
+
+Example: a developer issued `["project:devilsberg-os"]` gets an agent that can
+read and progress work on `devilsberg-os` — but cannot author the backlog or
+create a sprint (the developer role can't), and cannot touch any other project.
 
 ## Conventions
 
@@ -49,7 +60,8 @@ sprints on `devilsberg-os`, and nothing else.
 
 ## `GET /api/agent/whoami`
 
-Identity probe. No ability required (any valid token).
+Identity probe. No project scope required (any valid token). `abilities` is the
+token's project scope.
 
 ```json
 {
@@ -58,7 +70,7 @@ Identity probe. No ability required (any valid token).
   "name": "Erik Ros",
   "is_admin": false,
   "auth": "token",
-  "abilities": ["project:devilsberg-os:stories:read"]
+  "abilities": ["project:devilsberg-os"]
 }
 ```
 
@@ -68,16 +80,18 @@ Identity probe. No ability required (any valid token).
 
 The project intake queue. **Broader than the human surface**, which is
 capture-only: here an agent can **triage** (change `status`) via `update` and
-**hard-delete** via `destroy`. `index` is the whole project queue, not filtered
-to the owning human. Statuses: `new`, `promoted`, `declined`.
+**hard-delete** via `destroy` — each still bounded by the owner's role. `index`
+follows the dashboard scoping: a **product-owner** owner sees the whole queue,
+any other role sees only submissions its owner filed. Statuses: `new`,
+`promoted`, `declined`.
 
-| Method & path | Ability | Purpose |
+| Method & path | Owner role | Purpose |
 |---|---|---|
-| `GET /projects/{slug}/submissions` | `submissions:read` | List the whole queue |
-| `GET /projects/{slug}/submissions/{id}` | `submissions:read` | Read one |
-| `POST /projects/{slug}/submissions` | `submissions:write` | Create (status forced to `new`, owner = token's human) |
-| `PUT\|PATCH /projects/{slug}/submissions/{id}` | `submissions:write` | Update / triage |
-| `DELETE /projects/{slug}/submissions/{id}` | `submissions:write` | Hard delete |
+| `GET /projects/{slug}/submissions` | any member (PO sees all, else own) | List the queue |
+| `GET /projects/{slug}/submissions/{id}` | PO or the submitter | Read one |
+| `POST /projects/{slug}/submissions` | any member | Create (status forced to `new`, owner = token's human) |
+| `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO (or author while `new`) | Update / triage |
+| `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete |
 
 Create:
 
@@ -112,13 +126,13 @@ enforces the same status-transition rules as the dashboard (pass `reopen=true`
 to move a `done` story backward). `destroy` is a **soft archive** — it sets
 status `archived`, it does not delete the row.
 
-| Method & path | Ability | Purpose |
+| Method & path | Owner role | Purpose |
 |---|---|---|
-| `GET /projects/{slug}/stories` | `stories:read` | List the backlog |
-| `GET /projects/{slug}/stories/{story-slug}` | `stories:read` | Read one |
-| `POST /projects/{slug}/stories` | `stories:write` | Create |
-| `PUT\|PATCH /projects/{slug}/stories/{story-slug}` | `stories:write` | Update (guarded status transitions) |
-| `DELETE /projects/{slug}/stories/{story-slug}` | `stories:write` | Archive (soft) |
+| `GET /projects/{slug}/stories` | any member | List the backlog |
+| `GET /projects/{slug}/stories/{story-slug}` | any member | Read one |
+| `POST /projects/{slug}/stories` | product-owner | Create |
+| `PUT\|PATCH /projects/{slug}/stories/{story-slug}` | product-owner | Update (guarded status transitions) |
+| `DELETE /projects/{slug}/stories/{story-slug}` | product-owner | Archive (soft) |
 
 Create:
 
@@ -153,13 +167,13 @@ trigger the approval cascade — only a human at the dashboard can approve a
 sprint. Assignable statuses here: `proposed`, `in_progress`, `done`,
 `cancelled`.
 
-| Method & path | Ability | Purpose |
+| Method & path | Owner role | Purpose |
 |---|---|---|
-| `GET /projects/{slug}/sprints` | `sprints:read` | List sprints (with story counts) |
-| `GET /projects/{slug}/sprints/{sprint-slug}` | `sprints:read` | Read one (with linked stories) |
-| `POST /projects/{slug}/sprints` | `sprints:write` | Create |
-| `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | `sprints:write` | Update (rejects `approved`) |
-| `DELETE /projects/{slug}/sprints/{sprint-slug}` | `sprints:write` | Delete |
+| `GET /projects/{slug}/sprints` | any member | List sprints (with story counts) |
+| `GET /projects/{slug}/sprints/{sprint-slug}` | any member | Read one (with linked stories) |
+| `POST /projects/{slug}/sprints` | product-owner | Create |
+| `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | product-owner or developer | Update (rejects `approved`) |
+| `DELETE /projects/{slug}/sprints/{sprint-slug}` | product-owner | Delete |
 
 Create:
 

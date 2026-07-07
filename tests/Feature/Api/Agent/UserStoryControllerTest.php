@@ -19,16 +19,17 @@ class UserStoryControllerTest extends TestCase
 
     /**
      * A token whose owner holds the given role on the project (product-owner by
-     * default — full authority). Authorization on the agent surface is the
-     * owner's own, so the owner must be a member for the token to reach anything;
-     * cross-cutting role rules live in OwnerAuthorizationTest.
+     * default). Tokens carry only a project scope now, so the read/write $action
+     * arg no longer shapes the token (kept for call-site brevity); what the agent
+     * may do is decided by the owner's role. Role rules live in
+     * OwnerAuthorizationTest, cross-project scope in ProjectScopeTest.
      */
-    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
+    private function agentToken(Project $project, string $action = 'read', string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->slug}:stories:{$action}"])->plainTextToken;
+        return $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -61,18 +62,6 @@ class UserStoryControllerTest extends TestCase
             ->assertJsonMissingPath('meta.can_create');
     }
 
-    public function test_missing_ability_returns_403(): void
-    {
-        $project = Project::factory()->create();
-        $agent = User::factory()->create();
-        // A token with no stories ability at all.
-        $token = $agent->createToken('agent', ["project:{$project->slug}:sprints:read"])->plainTextToken;
-
-        $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
-            ->assertStatus(403);
-    }
-
     public function test_token_scoped_to_another_project_returns_403(): void
     {
         $a = Project::factory()->create();
@@ -94,19 +83,6 @@ class UserStoryControllerTest extends TestCase
             ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $story->slug);
-    }
-
-    public function test_read_token_cannot_write(): void
-    {
-        $project = Project::factory()->create();
-        $token = $this->agentToken($project, 'read');
-
-        $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
-                'slug' => 'new-story',
-                'title' => 'New story',
-            ])
-            ->assertStatus(403);
     }
 
     public function test_store_creates_a_story(): void
@@ -161,27 +137,5 @@ class UserStoryControllerTest extends TestCase
             'id' => $story->id,
             'status' => UserStoryStatus::ARCHIVED,
         ]);
-    }
-
-    public function test_wildcard_token_satisfies_every_action(): void
-    {
-        $project = Project::factory()->create();
-        UserStory::factory()->create(['project_id' => $project->id]);
-        // Wildcard clears the ability gate; the owner still needs the role that
-        // permits the action (here, a product owner with full CRUD).
-        $owner = User::factory()->create();
-        $project->users()->attach($owner->id, ['role' => 'product-owner']);
-        $token = $owner->createToken('admin-agent', ['*'])->plainTextToken;
-
-        $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
-            ->assertStatus(200);
-
-        $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
-                'slug' => 'via-wildcard',
-                'title' => 'Via wildcard',
-            ])
-            ->assertStatus(201);
     }
 }

@@ -29,7 +29,7 @@ class SanctumAuthTest extends TestCase
     {
         // Strict separation: a token probes its identity at the agent whoami,
         // not the human one (which is now session-only).
-        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os:stories:read']);
+        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/agent/whoami');
@@ -37,7 +37,7 @@ class SanctumAuthTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('email', $agent->email)
             ->assertJsonPath('auth', 'token')
-            ->assertJsonPath('abilities', ['project:devilsberg-os:stories:read'])
+            ->assertJsonPath('abilities', ['project:devilsberg-os'])
             ->assertJsonMissingPath('is_agent');
     }
 
@@ -54,7 +54,7 @@ class SanctumAuthTest extends TestCase
 
     public function test_revoked_token_returns_401(): void
     {
-        [$agent, $token] = $this->agentWithToken(['*']);
+        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -64,7 +64,7 @@ class SanctumAuthTest extends TestCase
 
     public function test_deactivated_agent_tokens_no_longer_authenticate(): void
     {
-        [$agent, $token] = $this->agentWithToken(['*']);
+        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
 
         // "Deactivate" by deleting tokens — the canonical mechanism this sprint ships.
         $agent->tokens()->delete();
@@ -87,10 +87,10 @@ class SanctumAuthTest extends TestCase
 
     public function test_agent_token_is_rejected_on_the_human_projects_endpoint(): void
     {
-        // Strict separation retires admin-agent-as-Erik: even a wildcard token
-        // is confined to /api/agent/* and cannot reach the human dashboard API.
+        // Strict separation: a personal access token is confined to /api/agent/*
+        // and cannot reach the human dashboard API, whatever its project scope.
         Project::factory()->count(2)->create();
-        [$agent, $token] = $this->agentWithToken(['*']);
+        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/projects')

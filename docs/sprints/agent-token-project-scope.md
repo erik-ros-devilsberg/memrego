@@ -2,7 +2,7 @@
 sprint: Collapse Agent Tokens to a Project Scope
 stories:
   - 25-agent-tokens-bounded-by-owner-reach
-status: planned
+status: done
 created: 2026-07-08
 depends_on:
   - agent-surface-authorizes-as-owner

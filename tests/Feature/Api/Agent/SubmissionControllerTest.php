@@ -21,16 +21,17 @@ class SubmissionControllerTest extends TestCase
 
     /**
      * A token whose owner holds the given role on the project (product-owner by
-     * default — sees the whole queue and may triage/hard-delete). Authorization
-     * on the agent surface is the owner's own; role rules live in
-     * OwnerAuthorizationTest.
+     * default — sees the whole queue and may triage/hard-delete). Tokens carry
+     * only a project scope now, so the $action arg no longer shapes the token
+     * (kept for call-site brevity); what the agent may do is decided by the
+     * owner's role. Role rules live in OwnerAuthorizationTest.
      */
-    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
+    private function agentToken(Project $project, string $action = 'read', string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->slug}:submissions:{$action}"])->plainTextToken;
+        return $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -64,17 +65,6 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonMissingPath('meta.can_create');
     }
 
-    public function test_missing_ability_returns_403(): void
-    {
-        $project = Project::factory()->create();
-        $agent = User::factory()->create();
-        $token = $agent->createToken('agent', ["project:{$project->slug}:stories:read"])->plainTextToken;
-
-        $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
-            ->assertStatus(403);
-    }
-
     public function test_token_scoped_to_another_project_returns_403(): void
     {
         $a = Project::factory()->create();
@@ -99,26 +89,12 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonMissingPath('data.can');
     }
 
-    public function test_read_token_cannot_write(): void
-    {
-        $project = Project::factory()->create();
-        $token = $this->agentToken($project, 'read');
-
-        $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/submissions", [
-                'type' => SubmissionType::BUG,
-                'title' => 'Nope',
-                'body' => 'read tokens cannot create',
-            ])
-            ->assertStatus(403);
-    }
-
     public function test_store_creates_and_stamps_owning_human(): void
     {
         $project = Project::factory()->create();
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
-        $token = $agent->createToken('agent', ["project:{$project->slug}:submissions:write"])->plainTextToken;
+        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/submissions", [

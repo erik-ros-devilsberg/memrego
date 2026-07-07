@@ -34,9 +34,11 @@ class OwnerAuthorizationTest extends TestCase
         return $owner;
     }
 
-    private function tokenFor(User $owner, string $ability): string
+    private function tokenFor(User $owner, Project $project): string
     {
-        return $owner->createToken('agent', [$ability])->plainTextToken;
+        // A token now carries only a project scope; what the owner may do on that
+        // project is decided live by their role.
+        return $owner->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -52,7 +54,7 @@ class OwnerAuthorizationTest extends TestCase
         UserStory::factory()->create(['project_id' => $project->id]);
         // Valid ability, but the owner holds no role on the project.
         $owner = $this->owner($project, null);
-        $token = $this->tokenFor($owner, "project:{$project->slug}:stories:read");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/stories")
@@ -63,7 +65,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         $project = Project::factory()->create();
         $owner = $this->owner($project, null);
-        $token = $this->tokenFor($owner, "project:{$project->slug}:stories:write");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/stories", [
@@ -78,7 +80,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         $project = Project::factory()->create();
         $owner = $this->owner($project, 'developer');
-        $token = $this->tokenFor($owner, "project:{$project->slug}:stories:write");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/stories", [
@@ -92,10 +94,9 @@ class OwnerAuthorizationTest extends TestCase
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $owner = $this->owner($project, 'stakeholder');
-        // A single wildcard token clears the ability gate, so the outcome is
-        // decided purely by the owner's role — not by which ability the token
-        // happens to carry.
-        $token = $this->tokenFor($owner, '*');
+        // The project is in scope; the outcome is decided purely by the owner's
+        // role.
+        $token = $this->tokenFor($owner, $project);
 
         // Can read (a member).
         $this->asAgent($token)
@@ -115,7 +116,7 @@ class OwnerAuthorizationTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $owner = $this->owner($project, 'developer');
-        $token = $this->tokenFor($owner, "project:{$project->slug}:sprints:write");
+        $token = $this->tokenFor($owner, $project);
 
         // Developer may progress an existing sprint.
         $this->asAgent($token)
@@ -141,27 +142,12 @@ class OwnerAuthorizationTest extends TestCase
         // One the owner filed, two by other humans.
         Submission::factory()->create(['project_id' => $project->id, 'user_id' => $owner->id]);
         Submission::factory()->count(2)->create(['project_id' => $project->id]);
-        $token = $this->tokenFor($owner, "project:{$project->slug}:submissions:read");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/submissions")
             ->assertStatus(200)
             ->assertJsonCount(1, 'data');
-    }
-
-    // --- wildcard no longer bypasses the owner's role -------------------------
-
-    public function test_wildcard_token_is_still_bound_by_owner_role(): void
-    {
-        $project = Project::factory()->create();
-        UserStory::factory()->create(['project_id' => $project->id]);
-        // Wildcard clears the ability gate, but the owner has no project role.
-        $owner = $this->owner($project, null);
-        $token = $this->tokenFor($owner, '*');
-
-        $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
-            ->assertStatus(404);
     }
 
     // --- role changes propagate with no reissue ------------------------------
@@ -170,7 +156,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         $project = Project::factory()->create();
         $owner = $this->owner($project, 'product-owner');
-        $token = $this->tokenFor($owner, "project:{$project->slug}:stories:write");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/stories", [
@@ -192,7 +178,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         $project = Project::factory()->create();
         $owner = $this->owner($project, 'product-owner');
-        $token = $this->tokenFor($owner, "project:{$project->slug}:stories:write");
+        $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/stories", [

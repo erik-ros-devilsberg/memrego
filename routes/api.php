@@ -54,54 +54,41 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
 
 /*
 |--------------------------------------------------------------------------
-| Agent API — personal-access-token auth only, scoped by token abilities.
+| Agent API — personal-access-token auth only, scoped by project.
 |--------------------------------------------------------------------------
 | `authvia:token` rejects session/cookie requests (the human SPA cannot
-| authenticate here). Each resource route additionally requires the matching
-| token ability via the `ability:` middleware, which resolves the {project}
-| slug into `project:<slug>:<resource>:<action>`.
+| authenticate here). `project.scope` then admits the request only when the
+| {project} in the URL is within the token's project scope (`project:<slug>`).
+| What the agent may DO on that project is decided by the token owner's live
+| role in the controllers' policies — not by the token.
 */
 Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(function () {
-    // Agent equivalent of the human whoami probe: identity + token abilities.
+    // Agent equivalent of the human whoami probe: identity + token scope.
     Route::get('/whoami', WhoamiController::class)->name('api.agent.whoami');
 
-    Route::prefix('projects/{project:slug}')->scopeBindings()->group(function () {
-        // Full CRUD on user stories, gated read vs write by token ability.
-        Route::get('stories', [AgentUserStoryController::class, 'index'])
-            ->middleware('ability:project:stories:read');
-        Route::post('stories', [AgentUserStoryController::class, 'store'])
-            ->middleware('ability:project:stories:write');
-        Route::get('stories/{story:slug}', [AgentUserStoryController::class, 'show'])
-            ->middleware('ability:project:stories:read');
-        Route::match(['put', 'patch'], 'stories/{story:slug}', [AgentUserStoryController::class, 'update'])
-            ->middleware('ability:project:stories:write');
-        Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy'])
-            ->middleware('ability:project:stories:write');
+    Route::prefix('projects/{project:slug}')->middleware('project.scope')->scopeBindings()->group(function () {
+        // Full CRUD on user stories — authorized by the owner's role per request.
+        Route::get('stories', [AgentUserStoryController::class, 'index']);
+        Route::post('stories', [AgentUserStoryController::class, 'store']);
+        Route::get('stories/{story:slug}', [AgentUserStoryController::class, 'show']);
+        Route::match(['put', 'patch'], 'stories/{story:slug}', [AgentUserStoryController::class, 'update']);
+        Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy']);
 
         // Full CRUD on submissions. Broader than the human surface: `update`
-        // triages (changes status) and `destroy` hard-deletes.
-        Route::get('submissions', [AgentSubmissionController::class, 'index'])
-            ->middleware('ability:project:submissions:read');
-        Route::post('submissions', [AgentSubmissionController::class, 'store'])
-            ->middleware('ability:project:submissions:write');
-        Route::get('submissions/{submission}', [AgentSubmissionController::class, 'show'])
-            ->middleware('ability:project:submissions:read');
-        Route::match(['put', 'patch'], 'submissions/{submission}', [AgentSubmissionController::class, 'update'])
-            ->middleware('ability:project:submissions:write');
-        Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy'])
-            ->middleware('ability:project:submissions:write');
+        // triages (changes status) and `destroy` hard-deletes — each still
+        // bounded by the owner's role.
+        Route::get('submissions', [AgentSubmissionController::class, 'index']);
+        Route::post('submissions', [AgentSubmissionController::class, 'store']);
+        Route::get('submissions/{submission}', [AgentSubmissionController::class, 'show']);
+        Route::match(['put', 'patch'], 'submissions/{submission}', [AgentSubmissionController::class, 'update']);
+        Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
 
         // Full CRUD on sprints. No approve route — approval is human-only, and
         // the write requests reject `status=approved`.
-        Route::get('sprints', [AgentSprintController::class, 'index'])
-            ->middleware('ability:project:sprints:read');
-        Route::post('sprints', [AgentSprintController::class, 'store'])
-            ->middleware('ability:project:sprints:write');
-        Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show'])
-            ->middleware('ability:project:sprints:read');
-        Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update'])
-            ->middleware('ability:project:sprints:write');
-        Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy'])
-            ->middleware('ability:project:sprints:write');
+        Route::get('sprints', [AgentSprintController::class, 'index']);
+        Route::post('sprints', [AgentSprintController::class, 'store']);
+        Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show']);
+        Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update']);
+        Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy']);
     });
 });

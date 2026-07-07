@@ -20,12 +20,15 @@ class SprintControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
+    // Tokens carry only a project scope now; the $action arg is retained for
+    // call-site brevity but no longer shapes the token. What the agent may do is
+    // decided by the owner's role (default product-owner).
+    private function agentToken(Project $project, string $action = 'read', string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->slug}:sprints:{$action}"])->plainTextToken;
+        return $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -44,17 +47,6 @@ class SprintControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(2, 'data')
             ->assertJsonMissingPath('data.0.can');
-    }
-
-    public function test_missing_ability_returns_403(): void
-    {
-        $project = Project::factory()->create();
-        $agent = User::factory()->create();
-        $token = $agent->createToken('agent', ["project:{$project->slug}:stories:read"])->plainTextToken;
-
-        $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints")
-            ->assertStatus(403);
     }
 
     public function test_token_scoped_to_another_project_returns_403(): void
@@ -81,26 +73,13 @@ class SprintControllerTest extends TestCase
             ->assertJsonPath('data.stories', []);
     }
 
-    public function test_read_token_cannot_write(): void
-    {
-        $project = Project::factory()->create();
-        $token = $this->agentToken($project, 'read');
-
-        $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
-                'slug' => 'sprint-one',
-                'name' => 'Sprint One',
-            ])
-            ->assertStatus(403);
-    }
-
     public function test_store_creates_sprint_and_links_stories(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
-        $token = $agent->createToken('agent', ["project:{$project->slug}:sprints:write"])->plainTextToken;
+        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/sprints", [

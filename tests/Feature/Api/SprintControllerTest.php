@@ -145,7 +145,7 @@ class SprintControllerTest extends TestCase
         // Same product-owner human, two ways in. Via a personal access token
         // (an agent) approval is refused...
         $human = $this->member('product-owner', $project);
-        $token = $human->createToken('agent', ['*'])->plainTextToken;
+        $token = $human->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);

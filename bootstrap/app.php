@@ -1,7 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAuthMechanism;
-use App\Http\Middleware\EnsureTokenAbility;
+use App\Http\Middleware\EnsureProjectScope;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,7 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->statefulApi();
 
         $middleware->alias([
-            'ability' => EnsureTokenAbility::class,
+            'project.scope' => EnsureProjectScope::class,
             'authvia' => EnsureAuthMechanism::class,
         ]);
     })
