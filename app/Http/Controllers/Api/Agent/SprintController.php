@@ -9,21 +9,25 @@ use App\Http\Requests\Agent\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
 /**
- * The agent-facing sprints surface. Gated purely by token abilities (no
- * membership policy), with lean payloads. Approval is human-only: there is no
- * approve route and the write requests reject `status=approved`, so the
- * approval cascade can never fire from a token. Store/update reuse the shared
- * story-sync + status cascade so agent and human sprints behave identically.
+ * The agent-facing sprints surface. Authorization is the token owner's own — the
+ * same policies the human surface uses, judged by the owner's LIVE project role.
+ * Approval is human-only: there is no approve route and the write requests reject
+ * `status=approved`, so the approval cascade can never fire from a token.
+ * Store/update reuse the shared story-sync + status cascade so agent and human
+ * sprints behave identically.
  */
 class SprintController extends Controller
 {
     use SyncsSprintStories;
 
-    public function index(Project $project): JsonResponse
+    public function index(Request $request, Project $project): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+
         return response()->json([
             'data' => $project->sprints()
                 ->withCount('stories')
@@ -32,13 +36,18 @@ class SprintController extends Controller
         ]);
     }
 
-    public function show(Project $project, Sprint $sprint): JsonResponse
+    public function show(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+
         return response()->json(['data' => $sprint->load('stories')]);
     }
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('create', [Sprint::class, $project]);
+
         $sprint = $project->sprints()->create(
             $request->safe()->except('stories') + ['shaped_by' => $request->user()->id],
         );
@@ -52,6 +61,9 @@ class SprintController extends Controller
 
     public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $sprint);
+
         $sprint->update($request->safe()->except('stories'));
 
         if ($request->has('stories')) {
@@ -63,11 +75,25 @@ class SprintController extends Controller
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }
 
-    public function destroy(Project $project, Sprint $sprint): Response
+    public function destroy(Request $request, Project $project, Sprint $sprint): Response
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('delete', $sprint);
+
         // Full delete — unlike the human surface, which has no sprint destroy.
         $sprint->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * A project the token owner cannot view returns 404 (don't leak existence),
+     * matching the human surface's read-scoping convention.
+     */
+    private function guardProjectVisible(Request $request, Project $project): void
+    {
+        if (! $request->user()->can('view', $project)) {
+            abort(404);
+        }
     }
 }

@@ -55,6 +55,16 @@ class SubmissionPolicy
         return $submission->user_id === $user->id || $role === 'product-owner';
     }
 
+    /**
+     * Hard-deleting a submission is an agent-surface-only power (the human surface
+     * has no destroy). It purges the intake queue, so it is reserved to the
+     * product owner who owns that queue. Admins bypass via `before()`.
+     */
+    public function delete(User $user, Submission $submission): bool
+    {
+        return $this->membership($user, $submission->project) === 'product-owner';
+    }
+
     private function membership(User $user, Project $project): ?string
     {
         return $project->users()

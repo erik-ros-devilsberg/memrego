@@ -9,30 +9,39 @@ use App\Models\Project;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The agent-facing user-stories surface. Unlike the human controller this does
- * NOT run project-membership policies — the `ability:` middleware on the route
- * already proved the token may act on this project's stories. Reads are blanket
- * project-wide and payloads are lean (no dashboard `can` blocks).
+ * The agent-facing user-stories surface. Authorization is the token owner's own:
+ * every request is judged by the owner's LIVE project role via the same policies
+ * the human surface uses (the token only proves which human is acting). Reads are
+ * blanket project-wide once the owner may view the project, and payloads are lean
+ * (no dashboard `can` blocks).
  */
 class UserStoryController extends Controller
 {
-    public function index(Project $project): JsonResponse
+    public function index(Request $request, Project $project): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+
         return response()->json([
             'data' => $project->stories()->orderBy('slug')->get(),
         ]);
     }
 
-    public function show(Project $project, UserStory $story): JsonResponse
+    public function show(Request $request, Project $project, UserStory $story): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+
         return response()->json(['data' => $story]);
     }
 
     public function store(StoreUserStoryRequest $request, Project $project): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('create', [UserStory::class, $project]);
+
         $story = $project->stories()->create($request->validated() + [
             'status' => $request->input('status', UserStoryStatus::BACKLOG),
             // The token's owning human is recorded as the author.
@@ -44,6 +53,9 @@ class UserStoryController extends Controller
 
     public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $story);
+
         // Same transition rules the human surface enforces — the status field is
         // a guarded set, not free movement.
         if ($request->filled('status')) {
@@ -63,11 +75,25 @@ class UserStoryController extends Controller
         return response()->json(['data' => $story->fresh()]);
     }
 
-    public function destroy(Project $project, UserStory $story): JsonResponse
+    public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
     {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('delete', $story);
+
         // Mirror the human surface: destroy is a soft archive, not a hard delete.
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
 
         return response()->json(['data' => $story->fresh()]);
+    }
+
+    /**
+     * A project the token owner cannot view returns 404 (don't leak existence),
+     * matching the human surface's read-scoping convention.
+     */
+    private function guardProjectVisible(Request $request, Project $project): void
+    {
+        if (! $request->user()->can('view', $project)) {
+            abort(404);
+        }
     }
 }

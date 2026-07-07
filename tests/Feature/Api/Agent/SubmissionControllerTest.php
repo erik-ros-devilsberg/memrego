@@ -20,12 +20,15 @@ class SubmissionControllerTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * A token whose owner is deliberately NOT a project member — access comes
-     * from the token ability, not the human's pivot membership.
+     * A token whose owner holds the given role on the project (product-owner by
+     * default — sees the whole queue and may triage/hard-delete). Authorization
+     * on the agent surface is the owner's own; role rules live in
+     * OwnerAuthorizationTest.
      */
-    private function agentToken(Project $project, string $action): string
+    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => $role]);
 
         return $agent->createToken('agent', ["project:{$project->slug}:submissions:{$action}"])->plainTextToken;
     }
@@ -114,6 +117,7 @@ class SubmissionControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => 'product-owner']);
         $token = $agent->createToken('agent', ["project:{$project->slug}:submissions:write"])->plainTextToken;
 
         $this->asAgent($token)

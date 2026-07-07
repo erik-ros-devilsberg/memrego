@@ -20,9 +20,10 @@ class SprintControllerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function agentToken(Project $project, string $action): string
+    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => $role]);
 
         return $agent->createToken('agent', ["project:{$project->slug}:sprints:{$action}"])->plainTextToken;
     }
@@ -98,6 +99,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => 'product-owner']);
         $token = $agent->createToken('agent', ["project:{$project->slug}:sprints:write"])->plainTextToken;
 
         $this->asAgent($token)

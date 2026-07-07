@@ -1,101 +1,94 @@
 ---
-story: Agent Tokens Bounded by Their Owner's Reach
+story: Agent Tokens Authorize as the Owner, Scoped by Project
 created: 2026-07-07
 ---
 
 ## Description
 
-An agent is a scoped token that acts *as* the human who issued it. Today that
-principle is not actually enforced: `agent:token` (`IssueAgentToken`) will mint
-**any** ability for **any** user found by email, with no check on who is asking
-or on whether the issuer can reach the project named in the ability. The agent
-API then authorizes purely on the token ability and never consults the issuing
-human's project roles. Net effect: a token can grant access its owner does not
-have — e.g. a `project:2:stories:write` token minted for someone with no role
-on project 2, who can then rewrite project 2's backlog through the agent
-surface. That breaks the whole "an agent is you, bounded" model.
+An agent is not an account, and its token is not a privilege grant. The token is
+**authentication** — it says "this request is `<human>`'s agent" — plus a
+**project scope** the issuing human chooses from their own memberships.
+Authorization is then the human's own, evaluated **live** and **role-based**, on
+every request.
 
-Fix it to the intended rules:
+Today the design is inverted. The token carries fine-grained
+`project:<slug>:<resource>:<action>` abilities that act as standalone grants; the
+`ability:` middleware (`EnsureTokenAbility`) authorizes purely on those strings;
+and the agent controllers never consult the owner's role at all. That lets a
+token outlive or exceed its owner's authorization — a `project:2:stories:write`
+token keeps working even for someone with no role on project 2, or after they
+lose it. Replace that with the intended model.
 
-- **Any authenticated user may create agent tokens** — admin, product-owner,
-  developer, or stakeholder alike. There is no privileged minting role; safety
-  comes entirely from the reach bound below, not from restricting who may ask.
-- **A token's reach may not exceed the issuer's own reach, bounded at the
-  project level.** An issuer can only extend privileges they themselves hold. A
-  token may name only projects the issuer has a role on: if developer *dev1* has
-  access to project 1 but not project 2, a token *dev1* issues can carry
-  `project:1:*` abilities but **cannot** carry any `project:2:*` ability.
-- **Within a reachable project, the owner's standard role permissions apply.**
-  The token scopes *which projects and resources* the agent touches; what it may
-  actually do there is governed by the issuer's standard role — the same policies
-  a human owner faces. A stakeholder's agent is read-only; a developer's agent
-  can update sprints but not author the backlog; a product-owner's agent carries
-  the owner's full write reach. The agent is never more privileged than its
-  owner.
+**The model:**
 
-The agent's effective access is therefore the **intersection** of the token's
-abilities and the owner's current reach in the system — so an ability naming a
-project (or an action) the owner cannot reach is refused, and if the owner later
-loses that reach the token loses it too.
+- **Token = authn + project scope.** When issuing a token the human selects one
+  or more of the projects *they* are a member of (they may select all of their
+  own). The token stores that project set — nothing finer. It can never include a
+  project the issuer is not a member of.
+- **Authorization is the owner's live role.** On an in-scope project the agent
+  has exactly the owner's *current* role there, judged by the same role-based
+  policies the human dashboard uses. The token confers no permission of its own;
+  it only says which projects the agent may act within. Change the owner's role
+  and the agent changes; remove the membership and the agent loses that project.
+  There is no wildcard ability — "all projects" means the explicit set the issuer
+  selected, never a system-wide `*`.
+- **Agent-permissible actions only exist on the agent endpoints.** Anything a
+  human may do but an agent may not — e.g. approving a sprint — simply has no
+  agent route. The agent-vs-human line is drawn by *which endpoints exist*, not
+  by a per-action check inside a shared surface.
 
-This is a security-model correction: it involves real code changes to token
-issuance and agent-request authorization, and lands with tests (TDD).
+Effective agent access = **(the token's project scope) ∩ (the owner's live role
+on each project)**, reachable only through the endpoints the agent surface
+exposes.
+
+This story replaces the earlier split into "mint-time bound" (old 25) and
+"request-time enforcement" (old 26) — those were two halves of a scoped-ability
+model that no longer applies. It resolves story 24's "item 1" and is the
+prerequisite for story 24's agent-surface seam tests.
 
 ## Acceptance Criteria
 
-- **Any authenticated user may mint.** Issuing an agent token is open to every
-  role — there is no minting-privilege gate. Safety is enforced by the reach
-  bound, not by who is allowed to ask.
-- **Abilities cannot exceed the issuer's project reach.** Token issuance rejects
-  any ability that names a project the issuer has no role on. A developer with
-  access to project 1 only cannot mint a token bearing a `project:2:*` ability;
-  the attempt fails with a clear error and no token is created. Admins are
-  unbounded (they reach every project). The bound is at the project level — the
-  token does not encode finer per-action grants.
-- **The agent surface honours the owner's current reach and role, not just the
-  token.** Agent-authenticated requests are authorized against the intersection
-  of the token abilities **and** the issuing human's live reach: the project must
-  still be one the owner reaches, *and* the action is subject to the owner's
-  standard role permissions (the same policies a human owner faces). An agent can
-  never do what its owner's role could not — a developer's `stories:write` token
-  still cannot author the backlog. If the owner's role on a project is removed
-  after the token was minted, that token can no longer act on the project.
-- **Wildcard is bounded by owner.** A `*` token issued by an admin reaches every
-  project (unchanged). A `*` (or broad) token in the hands of a non-admin owner
-  is bounded to the projects that owner actually reaches — `*` never means "all
-  projects" for someone who isn't an admin. The exact representation is a shaping
-  detail, but the reach must not exceed the owner.
-- **`agent:token` (`IssueAgentToken`) enforces the above** and reports refusals
-  clearly (unknown issuer authority, project out of reach). The command signature
-  gains whatever it needs to identify the issuing actor.
-- Behaviour is covered by tests, written first: the accepted cases (admin mints
-  anything; developer mints within reach; agent acts within owner reach) and the
-  refused cases (non-dev/non-admin mints; developer mints out-of-reach ability;
-  agent request blocked once owner loses the role). `php artisan test` is green.
-- `docs/agent-api.md` (and any auth docs) state the bounded-reach and
-  who-may-mint rules explicitly.
+- **Token scope is a subset of the issuer's projects.** Issuance lets the human
+  select from the projects they are a member of; a project they hold no role on
+  cannot be selected (rejected with a clear error). Selecting "all" yields
+  exactly the set of projects the issuer currently belongs to.
+- **No fine-grained or wildcard abilities.** Tokens no longer carry
+  `resource:action` abilities, and `*` is rejected. The scope is project-level
+  only; the role is never encoded on the token.
+- **The agent surface authorizes via the owner's live role.** An agent request to
+  an in-scope project is allowed or denied exactly as the owner's *current* role
+  would be, judged by the same policies the human surface uses. A request to a
+  project outside the token's scope is refused even when the owner is a member.
+- **Role changes propagate with no reissue.** Downgrading the owner's role on a
+  project narrows the agent immediately; removing the membership removes that
+  project from the agent — both without touching the token.
+- **Human-only actions have no agent endpoint.** There is no agent route for an
+  action reserved to humans (sprint approval); the agent surface exposes only
+  agent-permissible actions.
+- **`agent:token` reflects the model** — it selects projects (a subset of the
+  issuer's memberships), stores a project scope, rejects out-of-membership
+  projects and wildcards, and no longer accepts resource/action abilities.
+- Behaviour is covered by tests, written first: accepted cases (issue within the
+  owner's projects; agent acts within the owner's live role) and refused cases
+  (select a project the issuer doesn't belong to; `*`; agent request to an
+  out-of-scope project; agent action the owner's role forbids; agent action after
+  the owner's role is revoked). `php artisan test` is green.
+- `docs/agent-api.md` states the model: token = authn + project scope, authz =
+  owner's live role, only agent-permissible actions exist on the surface.
 
 ## Notes / Open Questions (resolve during shaping)
 
-- **Granularity — resolved: project-level token bound + standard role
-  permissions.** The token's reach is bounded only at the **project** level; it
-  does not encode fine-grained per-action grants. Action-level limits come for
-  free by applying the issuer's *standard role permissions* at request time — a
-  developer-issued `stories:write` token still cannot create stories, because the
-  developer role cannot. Keep the coarse token ability model; enforce the fine
-  limits through the owner's role/policies.
-- **Who may mint — resolved: everyone.** Reconsidered from the earlier
-  admin/developer-only idea: any authenticated user may mint an agent token,
-  because the reach bound already guarantees an agent can never exceed its owner.
-  A stakeholder's agent is simply a read-only agent on the stakeholder's own
-  projects.
-- **Enforcement point.** Mint-time rejection is the minimum; request-time
-  intersection is what makes role revocation actually neuter live tokens. Decide
-  whether to do both (recommended) or defer request-time to a follow-up.
-- **Existing tokens.** Any tokens already issued outside these rules: revoke and
-  reissue, or grandfather? DB/token changes are Erik's to run (POC-acceptable to
-  wipe).
-- **Relationship to stories 23/24.** Story 23 unit-tests policy decision logic;
-  story 24 tests the access-control seams end-to-end. This story defines and
-  enforces the agent-reach *rule* those tests then lock down — 24's "item 1" is
-  resolved here.
+- **Granularity is the project-role pair.** A token cannot carry a partial role,
+  nor any reach beyond the issuer's own memberships. Selecting a project implies
+  the issuer's live role on it.
+- **Issuer = the human whose agent it is.** On the CLI they are named by email
+  and the selectable projects are that human's memberships. A future dashboard
+  self-service flow would let a logged-in human select among their own projects.
+- **Existing tokens/abilities** minted under the old ability model are
+  wiped/reissued — Erik runs it, POC-acceptable.
+- **Sizing — likely two sprints:** (a) issuance + project-scope storage +
+  `agent:token` rework; (b) the agent surface authorizing via the owner's live
+  role — rip out `EnsureTokenAbility`, add the owner-role policy checks the agent
+  controllers currently lack. Decide the split at shape time.
+- **Relationship to story 24.** Story 24's agent-surface seam tests lock this
+  model end-to-end and depend on it landing first.

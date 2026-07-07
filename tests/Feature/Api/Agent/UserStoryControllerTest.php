@@ -18,12 +18,15 @@ class UserStoryControllerTest extends TestCase
     use RefreshDatabase;
 
     /**
-     * A token whose owner is deliberately NOT a project member — proving that
-     * access comes from the token ability, not the human's pivot membership.
+     * A token whose owner holds the given role on the project (product-owner by
+     * default — full authority). Authorization on the agent surface is the
+     * owner's own, so the owner must be a member for the token to reach anything;
+     * cross-cutting role rules live in OwnerAuthorizationTest.
      */
-    private function agentToken(Project $project, string $action): string
+    private function agentToken(Project $project, string $action, string $role = 'product-owner'): string
     {
         $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => $role]);
 
         return $agent->createToken('agent', ["project:{$project->slug}:stories:{$action}"])->plainTextToken;
     }
@@ -164,7 +167,11 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         UserStory::factory()->create(['project_id' => $project->id]);
-        $token = User::factory()->create()->createToken('admin-agent', ['*'])->plainTextToken;
+        // Wildcard clears the ability gate; the owner still needs the role that
+        // permits the action (here, a product owner with full CRUD).
+        $owner = User::factory()->create();
+        $project->users()->attach($owner->id, ['role' => 'product-owner']);
+        $token = $owner->createToken('admin-agent', ['*'])->plainTextToken;
 
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/stories")
