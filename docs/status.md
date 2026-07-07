@@ -25,3 +25,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Agent API Surface and Auth Separation | agent-api-surface-and-auth-separation | done | Dedicated /api/agent/* surface, token-vs-session separation, and full-CRUD agent user stories. |
 | Agent API Submissions and Sprints | agent-api-submissions-and-sprints | done | Full-CRUD agent submissions and sprints, human-only approval, and the agent-api.md contract. |
 | Password Reset | password-reset | done | Enable Fortify self-service password reset with two Blade pages; drop obsolete agent-safety clauses. |
+| Unit-Test the Domain Layer | unit-test-domain-layer | done | Fast isolated unit tests for status classes, the story transition guard, token-ability matching, policies, and model logic. |

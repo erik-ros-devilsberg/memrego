@@ -600,3 +600,68 @@ POC-stage shell and overview polish, plus removal of the rigid project `kind` en
 - **Raised `.card` surface introduced here.** The subtle Blue-Slate lift over Onyx is the depth treatment the brand-dark work left as an open option.
 - **Migration edited in place, not a drop-column migration.** POC allows it; syncing the dev DB (`migrate:fresh` + reseed) is Erik's to run — no migration was executed by the sprint.
 
+## Unit-Test the Domain Layer (2026-07-07)
+
+Story 23. The suite had been almost entirely feature/HTTP tests — `tests/Unit/`
+held only a `.gitkeep`, so domain rules were exercised only indirectly and along
+the paths the HTTP tests happened to walk. This sprint added a real, fast,
+isolated unit layer that pins those rules at their source and deliberately
+pushes past the happy path. **No product behaviour changed** — no production
+defect surfaced; the only bugs found were in the new tests themselves.
+
+**What was built** — 14 files under `tests/Unit/` (mirroring `app/`), 104 tests:
+
+- `Models/{SprintStatus,SubmissionStatus,SubmissionType,UserStoryStatus}Test` —
+  value-set membership; `SprintStatus::agentAssignable()` excludes `approved`;
+  and the one real state machine, `UserStoryStatus::canTransition`, tested
+  exhaustively (every legal edge, every no-op, a larger set of illegal ones, and
+  both sides of the `reopen` branch — illegal cases outnumber legal).
+- `Http/Middleware/EnsureTokenAbilityTest` — the `project:<slug>:<resource>:<action>`
+  matching logic in isolation (no HTTP kernel, no DB): exact match, `*`, 401 vs
+  403, read≠write, wrong slug, null binding, case sensitivity, non-`project:`
+  templates.
+- `Policies/{Project,Sprint,Submission,UserStory}PolicyTest` — decision logic
+  with the negatives feature tests skip: no-role, wrong-role, cross-project
+  subject, a user with **different roles on two projects**, admin bypass, and the
+  human-only approval gate (token vs session).
+- `Models/{Sprint,Project,Submission,User}Test` (pure casts/helpers) +
+  `Models/RelationshipsTest` (relations, `scopeVisibleTo`, `belongsToProject`).
+
+**The story diverged from the code — tests target the real API.** The story
+assumed native PHP enums with `from()`/`tryFrom()`, enum-cast columns, slug
+generation, and a standalone ability parser. None exist: statuses are `final`
+const classes; status columns store plain strings (no enum cast); slugs are
+fillable strings (no generation); and ability matching lives inside
+`EnsureTokenAbility` (private `resolve()`), not a separate class. The
+non-applicable sub-criteria were dropped rather than backed by invented
+production code.
+
+**Pure vs DB split (a hard rule the sprint reinforced).** Status classes, the
+ability-matching test, and pure model cast/helper tests use **no**
+`RefreshDatabase` (9 files); only the four policy tests and `RelationshipsTest`
+do (5 files). The trap that caught us: a "pure" test that calls
+`factory()->make()` is **not** DB-free — the factory persists its `belongsTo`
+defaults (project/user) to supply foreign keys, and in a class without
+`RefreshDatabase` those rows commit and leak into later tests (a stray
+`SubmissionTest` leaked exactly 3 projects, breaking 3 count-based feature
+tests). Rule: **a test class either owns its DB state via `RefreshDatabase`, or
+it must not write to the DB at all** — build pure models with `new Model([...])`,
+never a factory.
+
+**Policy resolution gotcha.** `$user->can('create', $project)` picks the policy
+from the argument's type, so passing a `Project` routes to
+`ProjectPolicy::create`. To unit-test `Sprint`/`UserStory`/`Submission`
+`create` (which take a `Project` arg) use the array form
+`can('create', [Sprint::class, $project])`.
+
+**Overlap, kept intentionally.** `EnsureTokenAbilityTest` (unit) overlaps the
+existing feature `tests/Feature/Api/TokenAbilityMiddlewareTest`; both are kept —
+the unit version is finer and adversarial, the feature version proves the
+end-to-end wiring. End-to-end access-control enforcement is the sibling story
+`24-access-control-seam-tests`.
+
+**PHPUnit note.** Data providers use the `#[DataProvider('name')]` attribute
+(the older `@dataProvider` docblock is not honoured by this PHPUnit version).
+
+**Testing** — new Unit suite 104 passing; full `php artisan test` green at 268.
+
