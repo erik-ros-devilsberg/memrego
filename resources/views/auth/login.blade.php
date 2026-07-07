@@ -17,4 +17,6 @@
         </label>
         <button class="btn btn--primary" type="submit">Sign in</button>
     </form>
+
+    <p class="auth-card__lead"><a href="{{ url('/forgot-password') }}">Forgot password?</a></p>
 @endsection

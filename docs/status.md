@@ -24,3 +24,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Agent Token Model — Retire Agent Accounts | agent-token-model | done | Retire agent user accounts; an agent becomes a scoped token issued to a human. |
 | Agent API Surface and Auth Separation | agent-api-surface-and-auth-separation | done | Dedicated /api/agent/* surface, token-vs-session separation, and full-CRUD agent user stories. |
 | Agent API Submissions and Sprints | agent-api-submissions-and-sprints | done | Full-CRUD agent submissions and sprints, human-only approval, and the agent-api.md contract. |
+| Password Reset | password-reset | done | Enable Fortify self-service password reset with two Blade pages; drop obsolete agent-safety clauses. |

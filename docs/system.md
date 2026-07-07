@@ -27,7 +27,7 @@ Layered mandatory email + password + TOTP 2FA on top of the bootstrap. Built on 
 
 **What was built**
 
-- `composer require laravel/fortify`; `FortifyServiceProvider` registered in `bootstrap/providers.php`. The Fortify config is trimmed to `twoFactorAuthentication` only — registration, password resets, email verification, profile updates, and passkeys are all disabled (the passkeys migration was deleted).
+- `composer require laravel/fortify`; `FortifyServiceProvider` registered in `bootstrap/providers.php`. The Fortify config enables `twoFactorAuthentication` and `resetPasswords` (added by story 18); registration, email verification, profile updates, and passkeys remain disabled (the passkeys migration was deleted).
 - `users` table gains the standard Fortify columns (`two_factor_secret`, `two_factor_recovery_codes`, `two_factor_confirmed_at`) plus an `is_admin` boolean. The roles sprint will replace `is_admin` with a proper roles table — there is a TODO in the migration.
 - `App\Models\User` uses `Laravel\Fortify\TwoFactorAuthenticatable`; `two_factor_*` columns are hidden in serialisation.
 - `php artisan make:admin {email} {--password=} {--name=}` creates an admin user. Public registration is disabled (`/register` is 404).
@@ -37,9 +37,18 @@ Layered mandatory email + password + TOTP 2FA on top of the bootstrap. Built on 
 - Minimal Blade views: `auth/login`, `auth/two-factor-setup`, `auth/two-factor-challenge`, `dashboard`. Semantic HTML, no CSS yet — styling lands with the public shell.
 - Login rate-limiting is Fortify's default: 5 attempts per minute per `email|ip` key.
 
+**Password reset (story 18, 2026-07-07)**
+
+- `Features::resetPasswords()` exposes Fortify's `password.request/email/reset/update` routes. `FortifyServiceProvider` binds `requestPasswordResetLinkView` → `auth/forgot-password`, `resetPasswordView` → `auth/reset-password`, and wires `Fortify::resetUserPasswordsUsing(ResetUserPassword::class)` (the published `app/Actions/Fortify/*` classes already existed but were unbound in this login+2FA-only setup).
+- The two views `@extends('auth.layout')` and reuse the existing `.auth-card__*` / `.auth-form` / `.field` BEM classes — no new CSS. `login` gains a "Forgot password?" link.
+- **Non-enumeration.** `App\Http\Responses\PasswordResetLinkGenericResponse` overrides Fortify's `FailedPasswordResetLinkRequestResponse`: an unknown/unresettable address flashes the *same* `passwords.sent` status as a valid one instead of Fortify's default "we can't find a user" validation error, so the form can't reveal whether an account exists.
+- **2FA is untouched by a reset** — `ResetUserPassword` only rehashes `password`; `two_factor_secret`/recovery codes survive, so a reset user with 2FA still hits the challenge on the next login.
+- Reset emails go through the configured mailer (`MAIL_*`); confirm `MAIL_MAILER`/from-address in the target env or the link email silently no-ops.
+- Story 18 was written before story 22 retired agent accounts; its original agent-safety clause (don't leak agent emails) was dropped — there are no passwordless agent users anymore.
+
 **Tests**
 
-`tests/Feature/Auth/` covers: the `make:admin` happy path, duplicate email, short password, invalid email; the login page renders; the unauthenticated `/dashboard` redirects to `/login`; wrong password keeps the user out; no `/register` route; logout invalidates the session; **first-time login reaches `/dashboard` without 2FA** (inverted by story 20 — was a setup redirect); setup page renders QR + codes; invalid setup code is rejected; valid setup code finalises enrolment and reaches `/dashboard`; subsequent login routes to `/two-factor-challenge`; invalid TOTP at the challenge is rejected; valid TOTP completes login; recovery codes are accepted once and rejected on reuse.
+`tests/Feature/Auth/` covers: the `make:admin` happy path, duplicate email, short password, invalid email; the login page renders; the unauthenticated `/dashboard` redirects to `/login`; wrong password keeps the user out; no `/register` route; logout invalidates the session; **first-time login reaches `/dashboard` without 2FA** (inverted by story 20 — was a setup redirect); setup page renders QR + codes; invalid setup code is rejected; valid setup code finalises enrolment and reaches `/dashboard`; subsequent login routes to `/two-factor-challenge`; invalid TOTP at the challenge is rejected; valid TOTP completes login; recovery codes are accepted once and rejected on reuse. `PasswordResetTest` covers the reset flow: forgot/reset pages render, login links to forgot-password, a valid email sends the `ResetPassword` notification, an unknown email gets the same response and sends nothing, a valid token resets the password and lets the user authenticate, an invalid token is rejected, and a reset preserves the 2FA challenge on next login.
 
 **Key decisions**
 

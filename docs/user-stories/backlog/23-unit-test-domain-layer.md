@@ -50,9 +50,14 @@ buggy behaviour.
   `UserStoryPolicy`) are tested at the unit level for their decision logic,
   including the negative and edge cases feature tests gloss over: a user with
   no role on the project, the wrong role, a subject belonging to a *different*
-  project, a null/soft-deleted subject, and the **human-only approval gate**
-  (token-authenticated request cannot approve a sprint) driven off the
-  token-ability model rather than any retired `is_agent` flag.
+  project, a user holding *different roles on two projects* (the role on one
+  must not decide access on the other), a null/soft-deleted subject, and the
+  **human-only approval gate** (token-authenticated request cannot approve a
+  sprint) driven off the token-ability model rather than any retired
+  `is_agent` flag. This is the policy *decision logic in isolation* — the
+  end-to-end wiring of these same rules through routes/middleware/controllers
+  (cross-project writes, the agent authorization boundary, wildcard reach) is
+  the sibling story `24-access-control-seam-tests`, not this one.
 - **Model units** — casts, accessors/mutators, enum casting, relationships,
   scopes, and any `slug`/identifier generation — are tested, including
   boundary cases: empty/duplicate slug handling, null nullable fields, and
@@ -75,10 +80,13 @@ buggy behaviour.
   `RefreshDatabase`) for enums and ability parsing; reserve the DB for
   model/relationship/policy tests that genuinely need persisted state. Decide
   the split during shaping.
-- **Scope boundary.** This story is the domain/model/policy layer. The Vue
-  component suite (`npm run test:vue`) and HTTP-surface coverage are out of
-  scope unless a gap is trivially adjacent — capture larger gaps as separate
-  stories.
+- **Scope boundary.** This story is the domain/model/policy layer *in
+  isolation*. End-to-end access-control enforcement through the API surface
+  (cross-project human writes, the role-agnostic agent authorization
+  boundary, wildcard-token blast radius, scoped-binding leaks) lives in the
+  sibling story `24-access-control-seam-tests` — keep those there. The Vue
+  component suite (`npm run test:vue`) is also out of scope. Capture any other
+  larger gaps as separate stories.
 - **Existing duplication.** Some rules are already touched by feature tests
   (e.g. `SprintPolicyTest`, `SprintTest`). Where a unit test fully supersedes
   a feature assertion, note it — but do not delete feature tests under this

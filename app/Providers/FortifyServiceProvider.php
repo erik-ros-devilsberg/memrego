@@ -2,25 +2,38 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\PasswordResetLinkGenericResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Make "email me a reset link" non-enumerable: unknown addresses get
+        // the same confirmation as valid ones instead of a validation error.
+        $this->app->singleton(
+            FailedPasswordResetLinkRequestResponse::class,
+            PasswordResetLinkGenericResponse::class,
+        );
     }
 
     public function boot(): void
     {
         Fortify::loginView(fn () => view('auth.login'));
         Fortify::twoFactorChallengeView(fn () => view('auth.two-factor-challenge'));
+        Fortify::requestPasswordResetLinkView(fn () => view('auth.forgot-password'));
+        Fortify::resetPasswordView(fn (Request $request) => view('auth.reset-password', ['request' => $request]));
+
+        // Wire the reset action; the app is otherwise minimal (login + 2FA only).
+        Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
 
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
