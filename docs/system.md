@@ -102,6 +102,13 @@ This is the pattern every later resource (user stories, sprints, agent tokens) f
 
 Agents authenticate to the REST API with Sanctum personal access tokens carrying project-scoped abilities. Session-authed humans keep working unchanged.
 
+> **Superseded by story 25 (2026-07-08).** The token-ability model below — the
+> `project:<slug>:<resource>:<action>` abilities, the `*` wildcard, and the
+> `EnsureTokenAbility` middleware — is **retired**. A token now carries only a
+> `project:<slug>` scope, and the agent surface authorizes each request by the
+> owner's live role. See *Agent Authorization: Owner Role + Project Scope* for the
+> current model; the ability-format and middleware bullets here are historical.
+
 > **Reworked by story 22 (2026-07-07).** Agents are no longer accounts. An agent
 > is a **scoped token issued to a human user** and dropped into the agent repo's
 > local config; the agent acts *as that human*, bounded by the token's
@@ -173,6 +180,13 @@ Two auth modes coexist on one Sanctum install — agents use bearer tokens (abov
 ## Agent API Surface and Auth Separation (2026-07-07)
 
 Story 22 part 2. The dedicated agent endpoint surface plus strict two-way separation between the two auth mechanisms Sanctum supports. Personal access tokens (agents) now live exclusively under `/api/agent/*`; the human dashboard API is session-only.
+
+> **Partly superseded by story 25 (2026-07-08).** The two-way `authvia`
+> separation described here is unchanged and current. But the per-route
+> `ability:project:<resource>:<action>` middleware and the "controller runs no
+> membership policy" design were **replaced**: routes now use a single
+> `project.scope` gate and the agent controllers authorize by the owner's live
+> role. See *Agent Authorization: Owner Role + Project Scope*.
 
 **`EnsureAuthMechanism` middleware (alias `authvia`)**
 
@@ -664,4 +678,86 @@ end-to-end wiring. End-to-end access-control enforcement is the sibling story
 (the older `@dataProvider` docblock is not honoured by this PHPUnit version).
 
 **Testing** — new Unit suite 104 passing; full `php artisan test` green at 268.
+
+## Agent Authorization: Owner Role + Project Scope (2026-07-08)
+
+Story 25, delivered as two sprints. This **replaces** the token-ability model
+described in *Agent API Auth with Sanctum* and *Agent API Surface and Auth
+Separation* above — read this section as the current truth for how the agent
+surface authorizes. The strict token-vs-session separation (`authvia`) is
+unchanged; only the *scoping/authorization* model changed.
+
+**The model.** A token is **authentication plus a project scope** — never a
+privilege grant. Two independent things must both hold for an agent request to
+succeed:
+
+1. **Project in scope.** A token carries one `project:<slug>` entry per project
+   its issuer selected (a subset of the projects that human belongs to). A
+   request to a project outside the scope → `403`, even if the owner is a member.
+   **There is no wildcard** — the `*` ability is abolished.
+2. **Owner's live role permits it.** *What* the agent may do on an in-scope
+   project is decided per request by the token owner's current role, through the
+   **same policies the human dashboard uses**. An agent can never exceed its
+   owner, and role changes take effect immediately with no reissue (lose the role
+   → the token loses the project). Effective access = *(token's project scope) ∩
+   (owner's live role)*.
+
+**Sprint 1 — the agent surface authorizes as the owner.** The three agent
+controllers (`Api\Agent\{UserStory,Sprint,Submission}Controller`) previously ran
+**no** authorization (they trusted the ability middleware). They now mirror the
+human controllers: a `guardProjectVisible()` (owner `view` policy → `404` for a
+non-member, don't leak) plus `$this->authorize()` on every write, with the token
+owner as the actor. So a developer-owned agent cannot author the backlog, a
+stakeholder-owned agent is read-only, and revoking/downgrading the owner's role
+neuters or narrows the live token. Submission `index` gained the human queue
+scoping (product-owner sees all, others only their own). Added
+`SubmissionPolicy::delete` (product-owner) to gate the agent-only hard-delete,
+which has no human-surface equivalent. Status convention: `404` when the owner
+can't reach the project, `403` when the in-project role forbids the action.
+
+**Sprint 2 — collapse the token to a project scope.** With the owner's role now
+doing the real authorization, the fine-grained abilities were redundant and were
+removed:
+
+- **Token abilities** are now pure project scopes: `["project:<slug>", ...]`. No
+  `resource:action`, no `*`.
+- **`EnsureTokenAbility` → `EnsureProjectScope`** (alias `ability` → `project.scope`).
+  It only checks the URL's `{project}` slug is named in the token; it takes no
+  template argument and has no wildcard branch. Applied **once** to the
+  `projects/{project:slug}` agent group — the per-route `ability:...` middleware
+  is gone.
+- **`agent:token`** rewritten: `--project=<slug>` (repeatable) or `--all` (the
+  owner's current memberships; every project for an admin). It refuses a project
+  the owner has no role on (admins reach all), refuses `*`, and requires at least
+  one project — minting nothing on any violation. The old `--ability` /
+  default-`*` behaviour is removed.
+- **Human-only actions** stay off the surface by construction — there is no agent
+  approve route (approval is session-only).
+
+**Key decisions.**
+
+- **Wildcard abolished.** `*` never grants access anywhere on the agent surface;
+  admin reach comes from the *owner* being an admin at request time (their
+  policies' `before()`), not from a token wildcard.
+- **Agent ≤ owner, always.** The token narrows *which* projects; the owner's live
+  role decides *what* — so an agent is never more privileged than its human, and
+  loses power the moment the human does.
+- **`--all` is an explicit enumeration** of current memberships captured at issue
+  time, not a live marker — a project the owner joins later needs a new token.
+- **Admin issuers** may scope a token to any project (they reach them all);
+  non-admins only to their own memberships.
+
+**Testing.** `tests/Feature/Api/Agent/OwnerAuthorizationTest` (role governs every
+verb; 404 vs 403; revocation/downgrade propagate), `ProjectScopeTest` (out-of-
+scope project refused even for a member; multi-project tokens), the rewritten
+`Feature/Auth/AgentCommandsTest` (`--project`/`--all`, owner-reach + wildcard
+rejection), and the unit `EnsureProjectScopeTest`. The old `EnsureTokenAbility`
+middleware and its two tests (`Unit/.../EnsureTokenAbilityTest`,
+`Feature/Api/TokenAbilityMiddlewareTest`) were deleted; every agent test now
+mints `project:<slug>` scope tokens. `docs/agent-api.md` rewritten to match. Full
+`php artisan test` green at 272.
+
+**Still pending.** Story `24-access-control-seam-tests` will lock this model
+end-to-end (cross-project human writes, role isolation, scoped bindings) now that
+the agent authorization model is finalized.
 
