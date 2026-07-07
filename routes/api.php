@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
+use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\SprintController;
@@ -75,5 +77,31 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
             ->middleware('ability:project:stories:write');
         Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy'])
             ->middleware('ability:project:stories:write');
+
+        // Full CRUD on submissions. Broader than the human surface: `update`
+        // triages (changes status) and `destroy` hard-deletes.
+        Route::get('submissions', [AgentSubmissionController::class, 'index'])
+            ->middleware('ability:project:submissions:read');
+        Route::post('submissions', [AgentSubmissionController::class, 'store'])
+            ->middleware('ability:project:submissions:write');
+        Route::get('submissions/{submission}', [AgentSubmissionController::class, 'show'])
+            ->middleware('ability:project:submissions:read');
+        Route::match(['put', 'patch'], 'submissions/{submission}', [AgentSubmissionController::class, 'update'])
+            ->middleware('ability:project:submissions:write');
+        Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy'])
+            ->middleware('ability:project:submissions:write');
+
+        // Full CRUD on sprints. No approve route — approval is human-only, and
+        // the write requests reject `status=approved`.
+        Route::get('sprints', [AgentSprintController::class, 'index'])
+            ->middleware('ability:project:sprints:read');
+        Route::post('sprints', [AgentSprintController::class, 'store'])
+            ->middleware('ability:project:sprints:write');
+        Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show'])
+            ->middleware('ability:project:sprints:read');
+        Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update'])
+            ->middleware('ability:project:sprints:write');
+        Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy'])
+            ->middleware('ability:project:sprints:write');
     });
 });

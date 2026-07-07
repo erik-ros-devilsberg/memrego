@@ -29,4 +29,16 @@ final class SprintStatus
     {
         return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::DONE, self::CANCELLED];
     }
+
+    /**
+     * Statuses an agent token may set on a sprint. Everything except `approved`
+     * — approval is a human-only act at the dashboard, never reachable via a
+     * token — so the agent write requests validate against this narrower set.
+     *
+     * @return list<string>
+     */
+    public static function agentAssignable(): array
+    {
+        return array_values(array_diff(self::all(), [self::APPROVED]));
+    }
 }

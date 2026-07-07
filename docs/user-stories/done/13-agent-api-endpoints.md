@@ -3,6 +3,17 @@ story: Agent API endpoints
 created: 2026-05-22
 ---
 
+> **Superseded and retired by story 22 (2026-07-07).** This story predates the
+> agent-token rework and describes the agent surface on the *shared* human paths
+> (`/api/projects/*`). Story 22 rebuilt that surface as a strictly separated,
+> token-only `/api/agent/*` API. Every acceptance criterion here is delivered
+> under that model: story fetch, sprint create, progress updates (via `update`),
+> and completion (via `update` to `status=done`) are all covered by the agent
+> stories/sprints CRUD; cross-project denial and the agent-cannot-approve rule
+> are enforced; and the `docs/agent-api.md` contract exists. Paths and error
+> bodies differ from this spec because the auth model changed. Retired to avoid a
+> second, competing spec — see the *Agent API …* sections in `docs/system.md`.
+
 ## Description
 
 The dedicated agent surface of the API: the endpoints DevilsbergOS (and future agents) call to pull work, push shaped sprints, update progress, and report completion. These largely reuse the resource controllers from stories 06, 09, and 11, but this story adds the few agent-specific endpoints and locks down ability requirements end-to-end.

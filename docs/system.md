@@ -199,9 +199,48 @@ Thin and ability-scoped — it runs **no** project-membership policy (the `abili
 
 `tests/Feature/Api/Agent/AuthSeparationTest` (both-direction separation + agent whoami) and `tests/Feature/Api/Agent/UserStoryControllerTest` (CRUD, missing-ability 403, cross-project 403, blanket index, lean payload, wildcard). `SanctumAuthTest` migrated: the token whoami probe points at `/api/agent/whoami`, and the old "wildcard token lists projects" test now asserts the token is **rejected** (403) on the human API.
 
-**Remaining (story 22 part 2, next sprint)**
+**Completed by the next sprint**
 
-Submissions and sprints agent CRUD (incl. submission triage/delete, agent-cannot-approve), and the `docs/agent-api.md` contract.
+Submissions and sprints agent CRUD (incl. submission triage/delete, agent-cannot-approve), and the `docs/agent-api.md` contract — see *Agent API Submissions and Sprints* below.
+
+## Agent API Submissions and Sprints (2026-07-07)
+
+Story 22 part 2, second sprint. Completed the v1 agent surface by adding the remaining two resource groups — **submissions** and **sprints** — each with full CRUD under `/api/agent/*`, and shipped `docs/agent-api.md`, the contract DevilsbergOS integrates against. Approval stays a human-only act throughout.
+
+**Agent submissions (`App\Http\Controllers\Api\Agent\SubmissionController`)**
+
+Full CRUD gated by `ability:project:submissions:{read|write}`. Deliberately **broader than the capture-only human surface**:
+
+- `index` is the **whole project intake queue**, not filtered to the owning human.
+- `update` can **triage** — it accepts a `status` change (the human `UpdateSubmissionRequest` does not). This required extending `SubmissionStatus`, which now holds `new`, `promoted`, `declined` (the earlier "triage adds these later" note is now realised). The agent-only `App\Http\Requests\Agent\UpdateSubmissionRequest` allows the `status` field.
+- `destroy` is a **hard delete** (`204`), unlike the human surface which has no destroy.
+- `store` reuses the human `StoreSubmissionRequest`, forces status `new`, and stamps the token's owning human as `user_id`.
+- No membership policy, lean payloads (no `can` blocks).
+
+**Agent sprints (`App\Http\Controllers\Api\Agent\SprintController`)**
+
+Full CRUD gated by `ability:project:sprints:{read|write}`. `store`/`update` accept a `stories` slug array and reuse the human surface's story-sync + status cascade (moving a sprint to `done` cascades its stories to `done`, etc.).
+
+- **Approval is human-only, enforced two ways:** there is **no approve route** on the agent surface, and the agent-only `Store`/`UpdateSprintRequest` validate `status` against `SprintStatus::agentAssignable()` — every status **except `approved`** — so an agent setting `status=approved` is rejected with `422`. The approval cascade can never fire from a token.
+- `destroy` deletes the sprint (`204`); the human surface still has no sprint destroy.
+
+**Shared cascade trait (`App\Http\Controllers\Concerns\SyncsSprintStories`)**
+
+The sprint↔story `syncStories` and `cascadeStoryStatuses` logic was extracted from the human `SprintController` into a trait now used by both the human and agent sprint controllers, so the two behave identically without duplication.
+
+**Contract doc (`docs/agent-api.md`)**
+
+The complete agent contract: base path `/api/agent`, bearer-token auth, the ability name required per endpoint, and per-endpoint request/response examples across all three resource groups (submissions, stories, sprints). Notes the intentional asymmetry where the agent submission powers (triage + delete) exceed the human UI.
+
+**Key decisions**
+
+- **Approval blocked by validation, not a policy branch.** Excluding `approved` from the agent-assignable status set (a `422`) is simpler and more visible than a controller guard, and keeps the "only a human approves" rule declarative.
+- **Triage states live on the shared enum.** `promoted`/`declined` were added to `SubmissionStatus` (reachable only via the agent endpoint) rather than inventing an agent-specific status vocabulary. The `status` column is a plain string, so no migration was needed.
+- **Trait over duplication.** The story-sync/cascade is identical for both surfaces, so it moved to a `Concerns` trait rather than being copied into the agent controller.
+
+**Testing**
+
+`tests/Feature/Api/Agent/SubmissionControllerTest` (blanket queue, lean payload, missing-ability 403, cross-project 403, show, read-token-cannot-write, store stamps owner, triage via update, unknown-status 422, hard delete 204) and `tests/Feature/Api/Agent/SprintControllerTest` (index/show/store-with-stories/update-cascade/destroy, read-token-cannot-write, and three approval guards: update→approved 422, store→approved 422, no approve route 404). Full suite green (156 tests, 419 assertions). Also restored the empty `tests/Unit/` directory (missing from the tree, which broke the unqualified `php artisan test`).
 
 ## Vue Dashboard Shell (2026-05-22)
 

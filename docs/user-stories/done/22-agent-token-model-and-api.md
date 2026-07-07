@@ -3,19 +3,16 @@ story: Agent Token Model and Dedicated API Surface
 created: 2026-07-07
 ---
 
-> **Progress: Part 1 done; Part 2 in progress (1 of 2 sprints shipped).**
+> **Complete (2026-07-07). Shipped across three sprints — see `docs/system.md`.**
 > - **Part 1** (retire the agent-account model; agents become scoped tokens
->   issued to humans; approve gated by auth mechanism) shipped in the
->   `agent-token-model` sprint (2026-07-07, done — see `docs/system.md`).
+>   issued to humans; approve gated by auth mechanism) — `agent-token-model` sprint.
 > - **Part 2, sprint 1** — the dedicated `/api/agent/*` surface, strict
 >   token-vs-session separation (admin-agent-as-Erik retired), and full-CRUD
->   agent **user stories** — shipped in the `agent-api-surface-and-auth-separation`
->   sprint (2026-07-07, done — see `docs/system.md`).
-> - **Remaining:** Part 2, sprint 2 — full-CRUD agent **submissions** (incl.
->   triage + delete) and **sprints** (agent-cannot-approve), plus the
->   `docs/agent-api.md` contract. Shaped in
->   `docs/sprints/agent-api-submissions-and-sprints.md`. Kept in the backlog
->   until that lands.
+>   agent **user stories** — `agent-api-surface-and-auth-separation` sprint.
+> - **Part 2, sprint 2** — full-CRUD agent **submissions** (incl. triage +
+>   delete) and **sprints** (agent-cannot-approve), plus the `docs/agent-api.md`
+>   contract — `agent-api-submissions-and-sprints` sprint. Superseded backlog
+>   story 13 (Agent API endpoints), now retired to `done/`.
 
 ## Description
 

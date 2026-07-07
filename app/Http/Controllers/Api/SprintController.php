@@ -2,19 +2,20 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
-use App\Models\UserStory;
-use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class SprintController extends Controller
 {
+    use SyncsSprintStories;
+
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
@@ -108,44 +109,5 @@ class SprintController extends Controller
         if (! $request->user()->can('view', $project)) {
             abort(404);
         }
-    }
-
-    /**
-     * Link the sprint to the given story slugs, scoped to the project so a slug
-     * from another project can't be attached. Null leaves the links untouched.
-     *
-     * @param  array<int, string>|null  $slugs
-     */
-    private function syncStories(Sprint $sprint, Project $project, ?array $slugs): void
-    {
-        if ($slugs === null) {
-            return;
-        }
-
-        $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id');
-        $sprint->stories()->sync($ids);
-    }
-
-    /**
-     * Push the sprint's status down to its linked stories. This is a system
-     * action, so it sets the story status directly — no per-story transition
-     * checks. Statuses without a mapping (proposed, in_progress) leave stories
-     * as they are.
-     */
-    private function cascadeStoryStatuses(Sprint $sprint): void
-    {
-        $map = [
-            SprintStatus::APPROVED => UserStoryStatus::IN_SPRINT,
-            SprintStatus::DONE => UserStoryStatus::DONE,
-            SprintStatus::CANCELLED => UserStoryStatus::BACKLOG,
-        ];
-
-        $target = $map[$sprint->status] ?? null;
-        if ($target === null) {
-            return;
-        }
-
-        UserStory::whereIn('id', $sprint->stories()->pluck('user_stories.id'))
-            ->update(['status' => $target]);
     }
 }
