@@ -25,12 +25,14 @@ class SanctumAuthTest extends TestCase
         $this->getJson('/api/whoami')->assertStatus(401);
     }
 
-    public function test_whoami_returns_caller_and_token_abilities(): void
+    public function test_agent_whoami_returns_caller_and_token_abilities(): void
     {
+        // Strict separation: a token probes its identity at the agent whoami,
+        // not the human one (which is now session-only).
         [$agent, $token] = $this->agentWithToken(['project:devilsberg-os:stories:read']);
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/whoami');
+            ->getJson('/api/agent/whoami');
 
         $response->assertStatus(200)
             ->assertJsonPath('email', $agent->email)
@@ -56,7 +58,7 @@ class SanctumAuthTest extends TestCase
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/whoami')
+            ->getJson('/api/agent/whoami')
             ->assertStatus(401);
     }
 
@@ -68,7 +70,7 @@ class SanctumAuthTest extends TestCase
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/whoami')
+            ->getJson('/api/agent/whoami')
             ->assertStatus(401);
     }
 
@@ -83,13 +85,15 @@ class SanctumAuthTest extends TestCase
             ->assertJsonCount(2, 'data');
     }
 
-    public function test_agent_with_admin_wildcard_can_list_projects(): void
+    public function test_agent_token_is_rejected_on_the_human_projects_endpoint(): void
     {
+        // Strict separation retires admin-agent-as-Erik: even a wildcard token
+        // is confined to /api/agent/* and cannot reach the human dashboard API.
         Project::factory()->count(2)->create();
         [$agent, $token] = $this->agentWithToken(['*']);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/projects')
-            ->assertStatus(200);
+            ->assertStatus(403);
     }
 }

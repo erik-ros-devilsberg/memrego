@@ -67,7 +67,7 @@ composer dev
 - `npm run dev` — run the Vite dev server for frontend assets
 - `php artisan migrate` — apply database migrations against the configured connection
 - `php artisan migrate:fresh` — drop everything and re-run all migrations (local only)
-- `php artisan test` — run the PHPUnit suite (uses SQLite in-memory, see `phpunit.xml`)
+- `php artisan test` — run the PHPUnit suite (runs against the MariaDB `central_planning_test` database, see `phpunit.xml`)
 - `npm run test:vue` — run the Vitest component suite (jsdom, see `vitest.config.js`)
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps

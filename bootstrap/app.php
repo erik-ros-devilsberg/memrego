@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureAuthMechanism;
 use App\Http\Middleware\EnsureTokenAbility;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -20,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'ability' => EnsureTokenAbility::class,
+            'authvia' => EnsureAuthMechanism::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

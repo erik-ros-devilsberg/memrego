@@ -138,8 +138,8 @@ The token must carry the exact resolved ability (e.g. `project:devilsberg-os:sto
 
 **Routes**
 
-- `GET /api/whoami` — Sanctum-auth probe returning id, email, name, `is_admin`, an `auth` marker (`token` for an agent's personal access token, `session` for a human at the dashboard), and the token abilities. (Story 22 dropped the `is_agent` field and added the `auth` marker.)
-- `/api/projects` endpoints moved from `auth` to `auth:sanctum`. Sanctum's guard chain still recognises session-authed humans, so existing tests continue to pass and admins can call the API from the browser without a token.
+- `GET /api/whoami` — Sanctum-auth probe returning id, email, name, `is_admin`, an `auth` marker (`token` for an agent's personal access token, `session` for a human at the dashboard), and the token abilities. (Story 22 dropped the `is_agent` field and added the `auth` marker.) **Since story 22 part 2 this route is session-only; the agent equivalent is `GET /api/agent/whoami`** — see *Agent API Surface and Auth Separation* below.
+- `/api/projects` endpoints moved from `auth` to `auth:sanctum`. **Story 22 part 2 made the whole human API session-only** (`authvia:session`); personal access tokens now live exclusively under `/api/agent/*`. The "existing token tests continue to pass" note below was intentionally reversed then — those tests moved to session auth.
 
 **Deactivation**
 
@@ -157,9 +157,51 @@ Two auth modes coexist on one Sanctum install — agents use bearer tokens (abov
 
 **Key decisions**
 
-- **Token abilities, not policies, scope agents to projects.** Humans get scope from the `project_user` pivot + `ProjectPolicy`. Agents get scope from token abilities. They're orthogonal so we can mix them — e.g. an admin agent (token with `*`) calls the API as if it were Erik.
+- **Token abilities, not policies, scope agents to projects.** Humans get scope from the `project_user` pivot + `ProjectPolicy`. Agents get scope from token abilities. ~~They're orthogonal so we can mix them — e.g. an admin agent (token with `*`) calls the API as if it were Erik.~~ **Retired by story 22 part 2:** a token — even a `*` wildcard — can no longer reach the human API at all. The two surfaces are strictly separated (see below).
 - **`*` is the only escape hatch.** No "agent role" on the user model, no "team agent" concept. Either the token has the specific ability or it has `*`.
 - **Nullable password column.** Required so agents can exist without a password. Humans still set one via `make:admin`.
+
+## Agent API Surface and Auth Separation (2026-07-07)
+
+Story 22 part 2. The dedicated agent endpoint surface plus strict two-way separation between the two auth mechanisms Sanctum supports. Personal access tokens (agents) now live exclusively under `/api/agent/*`; the human dashboard API is session-only.
+
+**`EnsureAuthMechanism` middleware (alias `authvia`)**
+
+`App\Http\Middleware\EnsureAuthMechanism` runs after `auth:sanctum` and polices *which* mechanism authenticated the request:
+
+- `authvia:token` — caller must hold a `PersonalAccessToken` (an agent). A session request is 403.
+- `authvia:session` — caller must be session/cookie authed (a human). A token request — including a `*` wildcard — is 403.
+
+A mismatch is always 403 (authenticated, wrong surface), never 401. Sanctum gives session-authed users a `TransientToken`, so the `instanceof PersonalAccessToken` check cleanly distinguishes the two.
+
+**Routes**
+
+- Human group gains `authvia:session` alongside `auth:sanctum`. `/api/whoami` and all `/api/projects/*` (stories, sprints, submissions) are now session-only.
+- New agent group: `Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])`.
+  - `GET /api/agent/whoami` — reuses `WhoamiController`; returns identity + token abilities (`auth: token`).
+  - `GET|POST /api/agent/projects/{slug}/stories`, `GET|PUT|PATCH|DELETE .../stories/{slug}` — **full CRUD**, each route carrying the matching `ability:project:stories:{read|write}` middleware. `EnsureTokenAbility` resolves the `{project}` binding into `project:<slug>:stories:<action>`.
+
+**Agent controller (`App\Http\Controllers\Api\Agent\UserStoryController`)**
+
+Thin and ability-scoped — it runs **no** project-membership policy (the `ability:` middleware already authorised the token). Differences from the human `UserStoryController`:
+
+- **Blanket project-wide reads** — `index` returns the whole backlog, not a per-human view.
+- **Lean payloads** — no `can` blocks, no `meta.can_create`.
+- Shares `StoreUserStoryRequest`/`UpdateUserStoryRequest` (both `authorize(): true`) and the `UserStoryStatus::canTransition` guard. `store` stamps the token's owning human as `created_by`; `destroy` soft-archives (mirrors the human surface).
+
+**Key decisions**
+
+- **Strict separation over convenience.** Retired the "admin agent (`*`) calls the API as Erik" behaviour — a token cannot reach the human surface at all. Agent access is expressed *only* through `/api/agent/*` + token abilities, which is easier to reason about and audit.
+- **One middleware, a parameter for direction.** `authvia:token|session` rather than two separate classes.
+- **Reused, not forked.** The agent surface reuses `WhoamiController`, the story FormRequests, and `EnsureTokenAbility` rather than duplicating them.
+
+**Testing**
+
+`tests/Feature/Api/Agent/AuthSeparationTest` (both-direction separation + agent whoami) and `tests/Feature/Api/Agent/UserStoryControllerTest` (CRUD, missing-ability 403, cross-project 403, blanket index, lean payload, wildcard). `SanctumAuthTest` migrated: the token whoami probe points at `/api/agent/whoami`, and the old "wildcard token lists projects" test now asserts the token is **rejected** (403) on the human API.
+
+**Remaining (story 22 part 2, next sprint)**
+
+Submissions and sprints agent CRUD (incl. submission triage/delete, agent-cannot-approve), and the `docs/agent-api.md` contract.
 
 ## Vue Dashboard Shell (2026-05-22)
 

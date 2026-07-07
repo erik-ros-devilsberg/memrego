@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\SubmissionController;
@@ -7,7 +8,15 @@ use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:sanctum')->group(function () {
+/*
+|--------------------------------------------------------------------------
+| Human dashboard API — session (cookie) auth only.
+|--------------------------------------------------------------------------
+| Personal access tokens are confined to the /api/agent surface below, so
+| `authvia:session` rejects any token-bearing request here (story 22 part 2:
+| strict separation — even a wildcard admin token cannot reach these routes).
+*/
+Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
 
     Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');
@@ -38,5 +47,33 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/projects/{project:slug}/submissions', [SubmissionController::class, 'store']);
         Route::get('/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'show']);
         Route::match(['put', 'patch'], '/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'update']);
+    });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Agent API — personal-access-token auth only, scoped by token abilities.
+|--------------------------------------------------------------------------
+| `authvia:token` rejects session/cookie requests (the human SPA cannot
+| authenticate here). Each resource route additionally requires the matching
+| token ability via the `ability:` middleware, which resolves the {project}
+| slug into `project:<slug>:<resource>:<action>`.
+*/
+Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(function () {
+    // Agent equivalent of the human whoami probe: identity + token abilities.
+    Route::get('/whoami', WhoamiController::class)->name('api.agent.whoami');
+
+    Route::prefix('projects/{project:slug}')->scopeBindings()->group(function () {
+        // Full CRUD on user stories, gated read vs write by token ability.
+        Route::get('stories', [AgentUserStoryController::class, 'index'])
+            ->middleware('ability:project:stories:read');
+        Route::post('stories', [AgentUserStoryController::class, 'store'])
+            ->middleware('ability:project:stories:write');
+        Route::get('stories/{story:slug}', [AgentUserStoryController::class, 'show'])
+            ->middleware('ability:project:stories:read');
+        Route::match(['put', 'patch'], 'stories/{story:slug}', [AgentUserStoryController::class, 'update'])
+            ->middleware('ability:project:stories:write');
+        Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy'])
+            ->middleware('ability:project:stories:write');
     });
 });
