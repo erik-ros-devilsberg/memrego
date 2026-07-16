@@ -13,3 +13,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Project detail: drop the section board to a single column on narrow
+   viewports so lists keep a usable width. */
+@media (max-width: 64rem) {
+  .project-detail__sections {
+    columns: 1;
+  }
+}

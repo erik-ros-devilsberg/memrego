@@ -1,22 +1,26 @@
 /* ==========================================
    Project detail — the per-project workspace.
    Section surfaces come from cards.css (.card); this holds only the
-   view-specific header and section layout.
+   view-specific header and section layout. Everything is tokenised.
    ========================================== */
 
 .project-detail__back {
   display: inline-block;
-  margin-bottom: 1rem;
-  font-size: 0.9rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-decoration: none;
 }
 
-.project-detail__heading {
-  font-family: var(--font-title);
-  margin: 0;
+.project-detail__back:hover {
+  color: var(--ink);
 }
 
+/* A divided masthead sets the project apart from its section stack. */
 .project-detail__header {
-  margin-bottom: 1.5rem;
+  margin-bottom: 2rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .project-detail__title-row {
@@ -25,12 +29,20 @@
   gap: 0.75rem;
 }
 
+.project-detail__heading {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 2.25rem;
+  letter-spacing: 0.01em;
+}
+
+/* Status · repo readout under the title. */
 .project-detail__meta {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0.5rem 0 0;
-  font-size: 0.9rem;
+  gap: 0.6rem;
+  margin: 0.6rem 0 0;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 
@@ -38,22 +50,54 @@
   text-transform: capitalize;
 }
 
-.project-detail__description {
-  margin: 0.75rem 0 0;
+.project-detail__repo {
   color: var(--muted);
-  max-width: var(--article-max);
+  text-decoration: none;
 }
 
-/* Stacking gap only — the surface is the shared .card. */
-.project-detail__section {
-  margin-bottom: 1rem;
-}
-
-.project-detail__section-title {
-  margin: 0 0 0.5rem;
-  font-family: var(--font-title);
-  font-size: 1.75rem;
+.project-detail__repo:hover {
   color: var(--ink);
+}
+
+/* A hairline dot separates the repo link from the status. */
+.project-detail__repo::before {
+  content: "·";
+  margin-right: 0.6rem;
+  color: var(--border);
+}
+
+.project-detail__description {
+  margin: 0.9rem 0 0;
+  max-width: var(--article-max);
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+/* Section board: cards flow into two balanced columns, keeping their
+   config-driven source order. Multicol packs the uneven card heights
+   (an empty Goals card next to a long Stories list) far better than a
+   rigid grid, and never splits a card across a column. */
+.project-detail__sections {
+  columns: 2;
+  column-gap: 1.25rem;
+}
+
+.project-detail__section {
+  break-inside: avoid;
+  /* column-gap handles horizontal spacing; this is the vertical rhythm. */
+  margin: 0 0 1.25rem;
+}
+
+/* Section titles read as quiet channel labels, not competing headlines,
+   so the project name stays the one dominant piece of type on the page.
+   Same eyebrow treatment as the sidebar nav heading. */
+.project-detail__section-title {
+  margin: 0 0 1rem;
+  font-family: var(--font-title);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
 }
 
 .project-detail__section-empty {

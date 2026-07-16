@@ -86,18 +86,22 @@ const sections = computed(() => {
                 </p>
             </header>
 
-            <div
-                v-for="section in sections"
-                :key="section.key"
-                :data-section="section.key"
-                class="project-detail__section card"
-            >
-                <h2 class="project-detail__section-title">{{ section.title }}</h2>
-                <!-- Stories and sprints are live; goals (14) remains a placeholder. -->
-                <StoryList v-if="section.key === 'stories'" :slug="slug" />
-                <SprintList v-else-if="section.key === 'sprints'" :slug="slug" />
-                <SubmissionList v-else-if="section.key === 'submissions'" :slug="slug" />
-                <p v-else class="project-detail__section-empty">{{ section.empty }}</p>
+            <!-- Sections flow into balanced columns (CSS multicol) while keeping
+                 their config-driven DOM order. -->
+            <div class="project-detail__sections">
+                <div
+                    v-for="section in sections"
+                    :key="section.key"
+                    :data-section="section.key"
+                    class="project-detail__section card"
+                >
+                    <h2 class="project-detail__section-title">{{ section.title }}</h2>
+                    <!-- Stories and sprints are live; goals (14) remains a placeholder. -->
+                    <StoryList v-if="section.key === 'stories'" :slug="slug" />
+                    <SprintList v-else-if="section.key === 'sprints'" :slug="slug" />
+                    <SubmissionList v-else-if="section.key === 'submissions'" :slug="slug" />
+                    <p v-else class="project-detail__section-empty">{{ section.empty }}</p>
+                </div>
             </div>
         </template>
     </section>
