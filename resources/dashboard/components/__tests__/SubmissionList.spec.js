@@ -38,17 +38,17 @@ describe('SubmissionList.vue', () => {
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        const row = wrapper.find('.submission-row');
+        const row = wrapper.find('.row');
         expect(row.text()).toContain('Login broken');
         expect(row.text()).toContain('bug');
-        expect(row.find('.submission-row__status').text()).toContain('new');
+        expect(row.find('.row__status').text()).toContain('new');
     });
 
     it('shows the New request button only when can_create is true', async () => {
         global.fetch = mockApi({ index: [submission()], canCreate: false });
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
-        expect(wrapper.find('.submission-list__new').exists()).toBe(false);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'New request')).toBe(false);
     });
 
     it('offers Edit only on rows the caller may update', async () => {
@@ -61,9 +61,9 @@ describe('SubmissionList.vue', () => {
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        const rows = wrapper.findAll('.submission-row');
-        expect(rows[0].find('.submission-row__edit').exists()).toBe(true);
-        expect(rows[1].find('.submission-row__edit').exists()).toBe(false);
+        const rows = wrapper.findAll('.row');
+        expect(rows[0].findAll('button').some((b) => b.text() === 'Edit')).toBe(true);
+        expect(rows[1].findAll('button').some((b) => b.text() === 'Edit')).toBe(false);
     });
 
     it('opens the form and prepends a newly created submission', async () => {
@@ -71,7 +71,7 @@ describe('SubmissionList.vue', () => {
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        await wrapper.find('.submission-list__new').trigger('click');
+        await wrapper.findAll('button').find((b) => b.text() === 'New request').trigger('click');
         const form = wrapper.findComponent(SubmissionForm);
         expect(form.exists()).toBe(true);
 
@@ -87,7 +87,7 @@ describe('SubmissionList.vue', () => {
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        await wrapper.find('.submission-row__edit').trigger('click');
+        await wrapper.findAll('button').find((b) => b.text() === 'Edit').trigger('click');
         const form = wrapper.findComponent(SubmissionForm);
         expect(form.props('submission')).toMatchObject({ id: 1 });
 
@@ -96,6 +96,6 @@ describe('SubmissionList.vue', () => {
 
         expect(wrapper.text()).toContain('After');
         expect(wrapper.text()).not.toContain('Before');
-        expect(wrapper.findAll('.submission-row')).toHaveLength(1);
+        expect(wrapper.findAll('.row')).toHaveLength(1);
     });
 });

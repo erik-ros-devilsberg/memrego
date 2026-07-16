@@ -58,11 +58,11 @@ function formatWhen(value) {
         <template v-else>
             <section v-for="group in groups" :key="group.key" class="sprint-group">
                 <h3 class="sprint-group__title">{{ group.title }}</h3>
-                <ul class="sprint-group__rows">
-                    <li v-for="sprint in group.sprints" :key="sprint.slug" class="sprint-row">
-                        <div class="sprint-row__main">
-                            <span class="sprint-row__name">{{ sprint.name }}</span>
-                            <span class="sprint-row__meta">
+                <ul class="rows">
+                    <li v-for="sprint in group.sprints" :key="sprint.slug" class="row">
+                        <div class="row__main">
+                            <span class="row__title">{{ sprint.name }}</span>
+                            <span class="row__meta">
                                 {{ sprint.stories_count }} stories
                                 · <span :class="['badge', `badge--sprint-${sprint.status}`]">{{ statusLabel(sprint.status) }}</span>
                                 <template v-if="sprint.shaped_by_name"> · shaped by {{ sprint.shaped_by_name }}</template>
@@ -70,7 +70,6 @@ function formatWhen(value) {
                             </span>
                         </div>
                         <router-link
-                            class="sprint-row__open"
                             :to="`/projects/${slug}/sprints/${sprint.slug}`"
                         >Open</router-link>
                     </li>

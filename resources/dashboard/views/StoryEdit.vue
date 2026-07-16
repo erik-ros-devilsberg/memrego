@@ -126,42 +126,42 @@ async function doDelete() {
 
             <!-- Editable form for users who can update the story. -->
             <form v-if="canEdit" class="form story-edit__form" @submit.prevent="save">
-                <p v-if="formError" class="story-edit__error">{{ formError }}</p>
+                <p v-if="formError" class="field__error">{{ formError }}</p>
 
                 <label class="field">
                     <span class="field__label">Title</span>
                     <input class="field__input" name="title" v-model="form.title" required />
-                    <span v-if="errors.title" class="story-edit__error">{{ errors.title[0] }}</span>
+                    <span v-if="errors.title" class="field__error">{{ errors.title[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Slug</span>
                     <input class="field__input" name="slug" v-model="form.slug" required />
-                    <span v-if="errors.slug" class="story-edit__error">{{ errors.slug[0] }}</span>
+                    <span v-if="errors.slug" class="field__error">{{ errors.slug[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Description</span>
                     <textarea class="field__input" name="description" v-model="form.description" rows="6"></textarea>
-                    <span v-if="errors.description" class="story-edit__error">{{ errors.description[0] }}</span>
+                    <span v-if="errors.description" class="field__error">{{ errors.description[0] }}</span>
                 </label>
-                <div class="story-edit__preview-wrap">
+                <div class="field">
                     <span class="field__label">Preview</span>
-                    <div class="story-edit__preview">{{ form.description }}</div>
+                    <div class="field__preview">{{ form.description }}</div>
                 </div>
 
                 <label class="field">
                     <span class="field__label">Acceptance criteria</span>
                     <textarea class="field__input" name="acceptance_criteria" v-model="form.acceptance_criteria" rows="4"></textarea>
-                    <span v-if="errors.acceptance_criteria" class="story-edit__error">{{ errors.acceptance_criteria[0] }}</span>
+                    <span v-if="errors.acceptance_criteria" class="field__error">{{ errors.acceptance_criteria[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Status</span>
-                    <select class="field__input" name="status" v-model="form.status">
+                    <select class="field__select" name="status" v-model="form.status">
                         <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
                     </select>
-                    <span v-if="errors.status" class="story-edit__error">{{ errors.status[0] }}</span>
+                    <span v-if="errors.status" class="field__error">{{ errors.status[0] }}</span>
                 </label>
 
                 <label v-if="showReopen" class="field field--inline">
@@ -170,11 +170,11 @@ async function doDelete() {
                 </label>
 
                 <div class="form__actions">
-                    <button type="submit" class="btn btn--primary story-edit__save" :disabled="submitting">Save</button>
+                    <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
                     <button
                         v-if="canDelete"
                         type="button"
-                        class="btn btn--outline story-edit__delete"
+                        class="btn btn--danger"
                         @click="confirmingDelete = true"
                     >Delete</button>
                 </div>
@@ -186,17 +186,17 @@ async function doDelete() {
             <dl v-else class="story-edit__readonly">
                 <dt>Slug</dt><dd>{{ story.slug }}</dd>
                 <dt>Status</dt><dd>{{ STATUS_LABELS[story.status] ?? story.status }}</dd>
-                <dt>Description</dt><dd class="story-edit__preview">{{ story.description }}</dd>
-                <dt>Acceptance criteria</dt><dd class="story-edit__preview">{{ story.acceptance_criteria }}</dd>
+                <dt>Description</dt><dd class="field__preview">{{ story.description }}</dd>
+                <dt>Acceptance criteria</dt><dd class="field__preview">{{ story.acceptance_criteria }}</dd>
             </dl>
 
             <!-- Delete confirmation prompt. -->
-            <div v-if="confirmingDelete" class="story-edit__confirm" role="dialog" aria-label="Confirm delete">
+            <div v-if="confirmingDelete" class="row row--confirm" role="dialog" aria-label="Confirm delete">
                 <p>Delete (archive) this story? It will be hidden from the default list.</p>
-                <button type="button" class="btn btn--primary story-edit__confirm-delete" :disabled="deleting" @click="doDelete">
+                <button type="button" class="btn btn--danger" :disabled="deleting" @click="doDelete">
                     Yes, delete
                 </button>
-                <button type="button" class="btn btn--outline story-edit__cancel-delete" @click="confirmingDelete = false">
+                <button type="button" class="btn btn--outline" @click="confirmingDelete = false">
                     Cancel
                 </button>
             </div>

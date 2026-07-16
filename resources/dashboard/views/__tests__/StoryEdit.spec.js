@@ -53,9 +53,10 @@ describe('StoryEdit.vue', () => {
         const wrapper = mount(StoryEdit, mountOpts);
         await flushPromises();
 
+        const labels = wrapper.findAll('button').map((b) => b.text());
         expect(wrapper.find('input[name="title"]').exists()).toBe(false);
-        expect(wrapper.find('.story-edit__save').exists()).toBe(false);
-        expect(wrapper.find('.story-edit__delete').exists()).toBe(false);
+        expect(labels).not.toContain('Save');
+        expect(labels).not.toContain('Delete');
         expect(wrapper.text()).toContain('First story');
     });
 
@@ -72,7 +73,7 @@ describe('StoryEdit.vue', () => {
         await flushPromises();
 
         expect(onPatch.mock.calls[0][1]).toMatchObject({ title: 'Edited title' });
-        expect(wrapper.find('.story-edit__saved').exists()).toBe(true);
+        expect(wrapper.find('[role="status"]').text()).toContain('Saved');
     });
 
     it('shows inline validation errors on a 422', async () => {
@@ -87,7 +88,7 @@ describe('StoryEdit.vue', () => {
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.find('.story-edit__error').text()).toContain('already been taken');
+        expect(wrapper.find('.field__error').text()).toContain('already been taken');
     });
 
     it('deletes only after confirmation and navigates back to the project', async () => {
@@ -96,11 +97,13 @@ describe('StoryEdit.vue', () => {
         const wrapper = mount(StoryEdit, mountOpts);
         await flushPromises();
 
+        const byText = (t) => wrapper.findAll('button').find((b) => b.text() === t);
+
         // First click asks for confirmation, does not delete yet.
-        await wrapper.find('.story-edit__delete').trigger('click');
+        await byText('Delete').trigger('click');
         expect(onDelete).not.toHaveBeenCalled();
 
-        await wrapper.find('.story-edit__confirm-delete').trigger('click');
+        await byText('Yes, delete').trigger('click');
         await flushPromises();
 
         expect(onDelete).toHaveBeenCalledOnce();

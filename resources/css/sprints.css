@@ -1,0 +1,130 @@
+/* ==========================================
+   Sprints — list grouping and the sprint-detail editor with its checklist.
+   Rows come from rows.css, buttons from buttons.css, fields from forms.css.
+   ========================================== */
+
+.sprint-group {
+  margin-bottom: 1.25rem;
+}
+
+.sprint-group__title {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.sprint-list__empty,
+.sprint-list__status {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.sprint-list__status--error {
+  color: var(--danger);
+}
+
+/* --- Sprint detail --- */
+
+.sprint-detail__back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.sprint-detail__header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.sprint-detail__heading {
+  font-family: var(--font-title);
+  margin: 0;
+}
+
+.sprint-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.sprint-detail__error {
+  color: var(--danger);
+  font-size: 0.8rem;
+}
+
+.sprint-detail__saved {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.sprint-detail__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.sprint-detail__stories {
+  margin-top: 1.5rem;
+}
+
+.sprint-detail__stories-title {
+  color: var(--muted);
+}
+
+.sprint-detail__story-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sprint-detail__story-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.sprint-detail__story-status {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.sprint-detail__stories-empty {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Checklist editor (acceptance criteria / tasks). */
+.checklist {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.checklist__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.checklist__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.checklist__add {
+  align-self: flex-start;
+}

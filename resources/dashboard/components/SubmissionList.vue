@@ -63,7 +63,7 @@ function onSaved(saved) {
             <button
                 v-if="canCreate"
                 type="button"
-                class="submission-list__new btn btn--primary"
+                class="btn btn--primary"
                 @click="openNew"
             >New request</button>
         </div>
@@ -76,19 +76,19 @@ function onSaved(saved) {
             No requests yet.
         </p>
 
-        <ul v-else class="submission-list__rows">
-            <li v-for="s in submissions" :key="s.id" class="submission-row">
-                <div class="submission-row__main">
-                    <span :class="['badge', `badge--${s.type}`]" class="submission-row__type">{{ s.type }}</span>
-                    <span class="submission-row__title">{{ s.title }}</span>
+        <ul v-else class="rows">
+            <li v-for="s in submissions" :key="s.id" class="row row--stack">
+                <div class="submission-row__head">
+                    <span :class="['badge', `badge--${s.type}`]">{{ s.type }}</span>
+                    <span class="row__title">{{ s.title }}</span>
                 </div>
-                <p class="submission-row__body">{{ s.body }}</p>
-                <div class="submission-row__meta">
-                    <span class="submission-row__status">{{ s.status }}</span>
+                <p class="row__body">{{ s.body }}</p>
+                <div class="submission-row__foot">
+                    <span class="row__status">{{ s.status }}</span>
                     <button
                         v-if="s.can?.update"
                         type="button"
-                        class="submission-row__edit btn btn--outline"
+                        class="btn btn--outline"
                         @click="openEdit(s)"
                     >Edit</button>
                 </div>

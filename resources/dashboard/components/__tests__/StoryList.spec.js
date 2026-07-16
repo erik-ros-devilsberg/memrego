@@ -56,12 +56,12 @@ describe('StoryList.vue', () => {
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        expect(wrapper.findAll('.story-row')).toHaveLength(1);
+        expect(wrapper.findAll('.row')).toHaveLength(1);
         expect(wrapper.text()).toContain('Active one');
         expect(wrapper.text()).not.toContain('Done one');
 
         await wrapper.find('.story-list__toggle input').setValue(true);
-        expect(wrapper.findAll('.story-row')).toHaveLength(3);
+        expect(wrapper.findAll('.row')).toHaveLength(3);
         expect(wrapper.text()).toContain('Done one');
         expect(wrapper.text()).toContain('Archived one');
     });
@@ -70,7 +70,7 @@ describe('StoryList.vue', () => {
         global.fetch = mockApi({ index: [story()], canCreate: false });
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
-        expect(wrapper.find('.story-list__new').exists()).toBe(false);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'New story')).toBe(false);
     });
 
     it('renders an editable status control for editable stories and plain text otherwise', async () => {
@@ -83,10 +83,10 @@ describe('StoryList.vue', () => {
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        const rows = wrapper.findAll('.story-row');
-        expect(rows[0].find('select.story-row__status-select').exists()).toBe(true);
-        expect(rows[1].find('select.story-row__status-select').exists()).toBe(false);
-        expect(rows[1].find('.story-row__status').text()).toContain('backlog');
+        const rows = wrapper.findAll('.row');
+        expect(rows[0].find('select').exists()).toBe(true);
+        expect(rows[1].find('select').exists()).toBe(false);
+        expect(rows[1].find('.row__status').text()).toContain('backlog');
     });
 
     it('only offers legal status transitions from the current status', async () => {
@@ -96,7 +96,7 @@ describe('StoryList.vue', () => {
 
         // `done` stories are hidden by default; reveal it to inspect its select.
         await wrapper.find('.story-list__toggle input').setValue(true);
-        const options = wrapper.findAll('select.story-row__status-select option').map((o) => o.element.value);
+        const options = wrapper.findAll('select option').map((o) => o.element.value);
         // From `done`, only `done` (current, no-op) and `archived` are legal — no reopen inline.
         expect(options).toEqual(['done', 'archived']);
     });
@@ -110,12 +110,12 @@ describe('StoryList.vue', () => {
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        await wrapper.find('select.story-row__status-select').setValue('shaping');
+        await wrapper.find('select').setValue('shaping');
         await flushPromises();
 
         expect(onPatch).toHaveBeenCalledOnce();
         expect(onPatch.mock.calls[0][1]).toEqual({ status: 'shaping' });
-        expect(wrapper.find('.story-row__status-select').element.value).toBe('shaping');
+        expect(wrapper.find('select').element.value).toBe('shaping');
     });
 
     it('surfaces an inline error when a status change is rejected', async () => {
@@ -129,10 +129,10 @@ describe('StoryList.vue', () => {
 
         // `shaping` is a legal option from `backlog`; the API still rejects it
         // (e.g. the row was stale) and the message surfaces inline.
-        await wrapper.find('select.story-row__status-select').setValue('shaping');
+        await wrapper.find('select').setValue('shaping');
         await flushPromises();
 
-        expect(wrapper.find('.story-row__error').text()).toContain('Illegal transition.');
+        expect(wrapper.find('.row__error').text()).toContain('Illegal transition.');
     });
 
     it('opens the new-story form and appends a created story to the list', async () => {
@@ -140,7 +140,7 @@ describe('StoryList.vue', () => {
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        await wrapper.find('.story-list__new').trigger('click');
+        await wrapper.findAll('button').find((b) => b.text() === 'New story').trigger('click');
         const form = wrapper.findComponent(StoryForm);
         expect(form.exists()).toBe(true);
 

@@ -19,10 +19,11 @@ class BrandComponentsTest extends TestCase
     private const REQUIRED_CLASSES = [
         'field__label',
         'field__input',
-        'checklist__remove',
-        'checklist__toggle',
-        'story-row__status-cell',
-        'story-row__status-select',
+        'field__select',
+        'btn',
+        'card',
+        'row',
+        'modal',
         'story-edit__form',
         'sprint-detail__form',
         'auth-card',
@@ -95,8 +96,15 @@ class BrandComponentsTest extends TestCase
         );
     }
 
+    /**
+     * The dashboard CSS is a flat set of per-concern partials imported by
+     * app.css. Concatenate them all so these guards see every rule regardless
+     * of which partial it lives in.
+     */
     private function appCss(): string
     {
-        return file_get_contents(resource_path('css/app.css'));
+        $files = glob(resource_path('css/*.css'));
+
+        return implode("\n", array_map('file_get_contents', $files));
     }
 }

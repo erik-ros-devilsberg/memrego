@@ -35,7 +35,7 @@ const sortedProjects = computed(() =>
 
         <div v-else-if="error" class="projects-overview__status projects-overview__status--error">
             <p>Could not load projects.</p>
-            <button type="button" class="projects-overview__retry" @click="load">Retry</button>
+            <button type="button" class="btn btn--outline" @click="load">Retry</button>
         </div>
 
         <p v-else-if="projects.length === 0" class="projects-overview__status">
@@ -43,20 +43,17 @@ const sortedProjects = computed(() =>
         </p>
 
         <div v-else class="projects-overview__grid">
-            <article v-for="project in sortedProjects" :key="project.id" class="card">
+            <router-link
+                v-for="project in sortedProjects"
+                :key="project.id"
+                class="card card--link"
+                :to="`/projects/${project.slug}`"
+            >
                 <h3 class="card__title">{{ project.name }}</h3>
-                <p class="card__meta">
-                    <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>
-                    <span class="card__status-label">{{ project.status }}</span>
-                </p>
                 <p v-if="project.description" class="card__description">
                     {{ project.description }}
                 </p>
-                <router-link
-                    class="card__link"
-                    :to="`/projects/${project.slug}`"
-                >View →</router-link>
-            </article>
+            </router-link>
         </div>
     </section>
 </template>

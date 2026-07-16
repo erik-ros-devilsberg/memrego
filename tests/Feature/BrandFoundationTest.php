@@ -117,11 +117,14 @@ class BrandFoundationTest extends TestCase
 
     private function baseCss(): string
     {
-        return file_get_contents(resource_path('css/devilsberg/base.css'));
+        return file_get_contents(resource_path('css/base.css'));
     }
 
+    /** Every dashboard partial concatenated — the hex scan must cover them all. */
     private function appCss(): string
     {
-        return file_get_contents(resource_path('css/app.css'));
+        $files = glob(resource_path('css/*.css'));
+
+        return implode("\n", array_map('file_get_contents', $files));
     }
 }

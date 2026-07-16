@@ -1,9 +1,10 @@
 /* ==========================================
-   Base - Variables, Fonts, Reset, Typography
+   Base — tokens, fonts, reset, typography
+   The dashboard's single source of design tokens. Component partials
+   reference these vars only; no component rules live here.
    ========================================== */
 
-/* Font Faces
-   Brand fonts live in /public/fonts/ and are served directly by Laravel,
+/* Brand fonts live in /public/fonts/ and are served directly by Laravel,
    so these absolute URLs work in both dev (Vite) and production. */
 @font-face {
   font-family: 'Lemon Milk';
@@ -31,33 +32,50 @@
   font-weight: 400;
 }
 
-/* CSS Custom Properties — values are the canonical Devilsberg brand tokens. */
 :root {
-  /* Primary */
+  /* --- Brand palette (canonical Devilsberg tokens) --- */
   --onyx: #0a0a10;
   --ghost-white: #f7f7ff;
   --blue-slate: #586f7c;
   --hot-fuchsia: #ff3366;
   --sea-green: #058C42;
-
-  /* Supporting */
-  --grey-dark: #38464E;
   --gray-light: #E9EDF0;
   --gray-mid: #BECAD1;
-  --pink-pale: #FFE5EC;
-
-  /* Text */
-  --text-primary: #212135;
-  --text-secondary: #50507F;
-  --text-muted: #38464E;
-  --text-strong: #161C1F;
-  --accent-dark: #73001D;
 
   --font-title: 'Lemon Milk', sans-serif;
   --font-body: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-tag: 'Streetag', sans-serif;
 
   --article-max: 720px;
+
+  /* --- Semantic tokens: the knobs the whole dashboard turns on ---
+     Change one of these and every primitive that uses it restyles. */
+
+  /* Surfaces */
+  --surface: rgba(88, 111, 124, 0.12);   /* raised card/panel lift */
+  --surface-hover: rgba(88, 111, 124, 0.2);
+  --surface-solid: var(--onyx);          /* rows, modals, inputs */
+  --surface-input: rgba(88, 111, 124, 0.2);
+  --overlay: rgba(10, 10, 16, 0.9);      /* modal backdrop */
+
+  /* Ink */
+  --ink: var(--ghost-white);
+  --muted: var(--gray-mid);
+
+  /* Lines & accents */
+  --border: var(--blue-slate);
+  --danger: var(--hot-fuchsia);
+  --success: var(--sea-green);
+  --warning: #f59e0b;
+
+  /* Geometry */
+  --radius: 0.5rem;
+  --radius-sm: 0.4rem;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.2);
+  --shadow-card: 0 6px 30px rgba(0, 0, 0, 0.35);
 }
 
 /* Reset */
@@ -69,6 +87,8 @@
 
 html {
   scroll-behavior: smooth;
+  /* Larger base so the dashboard reads comfortably; scales every rem. */
+  font-size: 112.5%;
 }
 
 /* Dark-first: Onyx is the brand's dominant surface, Ghost White the text. */
@@ -80,33 +100,11 @@ body {
   background-color: var(--onyx);
 }
 
-/* Typography */
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-title);
   font-weight: 500;
   line-height: 1.2;
 }
 
-/* Container */
-.container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 2rem;
-}
-
-/* Sections */
-section {
-  position: relative;
-}
-
-
-
-/* Animations */
-@keyframes ripple-anim { to { transform: scale(4); opacity: 0; } }
+/* Spinners, if any. */
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes cta-pulse {
-  0%   { transform: scale(1); }
-  45%  { transform: scale(1.045); }
-  70%  { transform: scale(0.98); }
-  100% { transform: scale(1); }
-}

@@ -1,0 +1,56 @@
+/* ==========================================
+   Submissions — stakeholder intake list + request form.
+   Rows come from rows.css, the form from modals.css, fields from forms.css.
+   ========================================== */
+
+.submission-list__header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.75rem;
+}
+
+.submission-list__status {
+  color: var(--muted);
+}
+
+.submission-list__status--error {
+  color: var(--danger);
+}
+
+.submission-list__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Title + type-badge line at the top of a stacked submission row. */
+.submission-row__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.submission-row__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Feature/bug radio group in the request form. */
+.submission-form__type {
+  display: flex;
+  gap: 1rem;
+  border: none;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+.submission-form__type-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}

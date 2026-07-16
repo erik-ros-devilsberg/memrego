@@ -25,7 +25,7 @@ describe('StoryForm.vue', () => {
 
         await wrapper.find('textarea[name="description"]').setValue('Hello <b>world</b>');
 
-        const preview = wrapper.find('.story-form__preview');
+        const preview = wrapper.find('.field__preview');
         expect(preview.text()).toContain('Hello <b>world</b>');
         expect(preview.find('b').exists()).toBe(false); // not rendered as real HTML
     });
@@ -63,7 +63,7 @@ describe('StoryForm.vue', () => {
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.find('.story-form__error').text()).toContain('already been taken');
+        expect(wrapper.find('.field__error').text()).toContain('already been taken');
         expect(wrapper.emitted().created).toBeUndefined();
         expect(wrapper.emitted().close).toBeUndefined();
     });

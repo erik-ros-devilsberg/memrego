@@ -1,0 +1,29 @@
+/* ==========================================
+   Modal — one overlay + dialog shell, reused by the story and submission
+   forms (and any future dialog).
+   ========================================== */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  background: var(--overlay);
+  z-index: 50;
+}
+
+.modal {
+  width: min(40rem, 100%);
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-modal);
+}
+
+.modal__heading {
+  margin: 0 0 1rem;
+  font-family: var(--font-title);
+}

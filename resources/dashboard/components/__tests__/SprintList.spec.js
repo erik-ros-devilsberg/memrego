@@ -57,12 +57,12 @@ describe('SprintList.vue', () => {
         const groups = wrapper.findAll('.sprint-group');
         expect(groups).toHaveLength(3);
         expect(groups[0].text()).toContain('Proposed');
-        expect(groups[0].findAll('.sprint-row')).toHaveLength(1);
+        expect(groups[0].findAll('.row')).toHaveLength(1);
         expect(groups[1].text()).toContain('Approved');
         // approved + in_progress land in the same group
-        expect(groups[1].findAll('.sprint-row')).toHaveLength(2);
+        expect(groups[1].findAll('.row')).toHaveLength(2);
         expect(groups[2].text()).toContain('Recent');
-        expect(groups[2].findAll('.sprint-row')).toHaveLength(2);
+        expect(groups[2].findAll('.row')).toHaveLength(2);
     });
 
     it('hides empty groups', async () => {
@@ -80,11 +80,11 @@ describe('SprintList.vue', () => {
         const wrapper = mount(SprintList, mountOpts());
         await flushPromises();
 
-        const row = wrapper.find('.sprint-row');
+        const row = wrapper.find('.row');
         expect(row.text()).toContain('Build it');
         expect(row.text()).toContain('3');
         expect(row.text()).toContain('Ada Agent');
-        expect(row.find('.sprint-row__open').attributes('href'))
+        expect(row.find('a').attributes('href'))
             .toBe('/projects/kopplr-werkt/sprints/07-build');
     });
 

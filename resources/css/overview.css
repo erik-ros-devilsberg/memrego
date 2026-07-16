@@ -1,0 +1,23 @@
+/* ==========================================
+   Projects overview — the landing grid of project cards.
+   Cards themselves come from cards.css; this holds only the view layout.
+   ========================================== */
+
+.projects-overview__heading {
+  font-family: var(--font-title);
+  margin: 0 0 1.5rem;
+}
+
+.projects-overview__status {
+  color: var(--muted);
+}
+
+.projects-overview__status--error {
+  color: var(--danger);
+}
+
+.projects-overview__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}

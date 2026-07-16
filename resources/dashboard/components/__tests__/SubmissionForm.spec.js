@@ -63,7 +63,7 @@ describe('SubmissionForm.vue', () => {
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.find('.submission-form__error').text()).toContain('required');
+        expect(wrapper.find('.field__error').text()).toContain('required');
         expect(wrapper.emitted().saved).toBeUndefined();
         expect(wrapper.emitted().close).toBeUndefined();
     });

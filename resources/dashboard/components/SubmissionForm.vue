@@ -46,14 +46,14 @@ async function submit() {
 </script>
 
 <template>
-    <div class="submission-form__overlay" @click.self="emit('close')">
-        <div class="submission-form" role="dialog" aria-modal="true" aria-label="Submit a request">
-            <h3 class="submission-form__heading">
+    <div class="modal-overlay" @click.self="emit('close')">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="Submit a request">
+            <h3 class="modal__heading">
                 {{ editing ? 'Edit request' : 'Request a feature / report a bug' }}
             </h3>
 
             <form class="form" @submit.prevent="submit">
-                <p v-if="formError" class="submission-form__error">{{ formError }}</p>
+                <p v-if="formError" class="field__error">{{ formError }}</p>
 
                 <fieldset class="submission-form__type">
                     <label class="submission-form__type-option">
@@ -69,13 +69,13 @@ async function submit() {
                 <label class="field">
                     <span class="field__label">Title</span>
                     <input class="field__input" name="title" v-model="form.title" required />
-                    <span v-if="errors.title" class="submission-form__error">{{ errors.title[0] }}</span>
+                    <span v-if="errors.title" class="field__error">{{ errors.title[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Details</span>
                     <textarea class="field__input" name="body" v-model="form.body" rows="6" required></textarea>
-                    <span v-if="errors.body" class="submission-form__error">{{ errors.body[0] }}</span>
+                    <span v-if="errors.body" class="field__error">{{ errors.body[0] }}</span>
                 </label>
 
                 <div class="form__actions">

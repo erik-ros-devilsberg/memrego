@@ -53,8 +53,8 @@ describe('Overview.vue', () => {
         // Rendered alphabetically by name regardless of payload order.
         const titles = wrapper.findAll('.card__title').map((t) => t.text());
         expect(titles).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
-        // Link points at the per-project detail route (story 08).
-        expect(wrapper.find('.card__link').attributes('href')).toBe('/projects/devilsberg-os');
+        // The whole card is the link to the per-project detail route (story 08).
+        expect(cards[0].attributes('href')).toBe('/projects/devilsberg-os');
     });
 
     it('shows an empty state when no projects are visible', async () => {
@@ -74,8 +74,8 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('Could not load projects');
-        const retry = wrapper.find('.projects-overview__retry');
-        expect(retry.exists()).toBe(true);
+        const retry = wrapper.findAll('button').find((b) => b.text() === 'Retry');
+        expect(retry).toBeTruthy();
 
         // Retry re-runs the fetch; this time it succeeds.
         global.fetch = mockFetchOnce({

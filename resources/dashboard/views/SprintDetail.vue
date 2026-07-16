@@ -161,43 +161,43 @@ async function doCancel() {
                 <button
                     v-if="canApprove"
                     type="button"
-                    class="btn btn--primary sprint-detail__approve"
+                    class="btn btn--primary"
                     :disabled="acting"
                     @click="approve"
                 >Approve</button>
                 <button
                     v-if="canCancel"
                     type="button"
-                    class="btn btn--outline sprint-detail__cancel"
+                    class="btn btn--outline"
                     :disabled="acting"
                     @click="confirmingCancel = true"
                 >Cancel sprint</button>
             </div>
 
             <!-- Cancel confirmation prompt. -->
-            <div v-if="confirmingCancel" class="sprint-detail__confirm" role="dialog" aria-label="Confirm cancel">
+            <div v-if="confirmingCancel" class="row row--confirm" role="dialog" aria-label="Confirm cancel">
                 <p>Cancel this sprint? Its linked stories return to the backlog.</p>
-                <button type="button" class="btn btn--primary sprint-detail__confirm-cancel" :disabled="acting" @click="doCancel">
+                <button type="button" class="btn btn--danger" :disabled="acting" @click="doCancel">
                     Yes, cancel it
                 </button>
-                <button type="button" class="btn btn--outline sprint-detail__abort-cancel" @click="confirmingCancel = false">
+                <button type="button" class="btn btn--outline" @click="confirmingCancel = false">
                     Keep sprint
                 </button>
             </div>
 
             <form class="form sprint-detail__form" @submit.prevent="save">
-                <p v-if="formError" class="sprint-detail__error">{{ formError }}</p>
+                <p v-if="formError" class="field__error">{{ formError }}</p>
 
                 <label class="field">
                     <span class="field__label">Name</span>
                     <input class="field__input" name="name" v-model="form.name" required />
-                    <span v-if="errors.name" class="sprint-detail__error">{{ errors.name[0] }}</span>
+                    <span v-if="errors.name" class="field__error">{{ errors.name[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Goal</span>
                     <textarea class="field__input" name="goal" v-model="form.goal" rows="4"></textarea>
-                    <span v-if="errors.goal" class="sprint-detail__error">{{ errors.goal[0] }}</span>
+                    <span v-if="errors.goal" class="field__error">{{ errors.goal[0] }}</span>
                 </label>
 
                 <!-- Acceptance-criteria checklist editor. -->
@@ -208,11 +208,11 @@ async function doCancel() {
                         :key="index"
                         class="checklist__item"
                     >
-                        <input type="checkbox" class="checklist__toggle" v-model="item.done" />
+                        <input type="checkbox" v-model="item.done" />
                         <input type="text" class="checklist__text field__input" v-model="item.text" />
                         <button
                             type="button"
-                            class="btn btn--outline checklist__remove"
+                            class="btn btn--danger"
                             @click="removeItem(form.acceptance_criteria, index)"
                         >Remove</button>
                     </div>
@@ -229,11 +229,11 @@ async function doCancel() {
                         :key="index"
                         class="checklist__item"
                     >
-                        <input type="checkbox" class="checklist__toggle" v-model="item.done" />
+                        <input type="checkbox" v-model="item.done" />
                         <input type="text" class="checklist__text field__input" v-model="item.text" />
                         <button
                             type="button"
-                            class="btn btn--outline checklist__remove"
+                            class="btn btn--danger"
                             @click="removeItem(form.tasks, index)"
                         >Remove</button>
                     </div>
@@ -245,11 +245,11 @@ async function doCancel() {
                 <label class="field">
                     <span class="field__label">Risks &amp; open questions</span>
                     <textarea class="field__input" name="risks" v-model="form.risks" rows="3"></textarea>
-                    <span v-if="errors.risks" class="sprint-detail__error">{{ errors.risks[0] }}</span>
+                    <span v-if="errors.risks" class="field__error">{{ errors.risks[0] }}</span>
                 </label>
 
                 <div class="form__actions">
-                    <button type="submit" class="btn btn--primary sprint-detail__save" :disabled="submitting">Save</button>
+                    <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
                 </div>
 
                 <p v-if="saved" class="sprint-detail__saved" role="status">Saved.</p>

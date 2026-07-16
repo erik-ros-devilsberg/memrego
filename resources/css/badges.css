@@ -1,0 +1,30 @@
+/* ==========================================
+   Badge & status dot — small status primitives.
+   ========================================== */
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ghost-white);
+  background: var(--muted);
+  white-space: nowrap;
+}
+
+.badge--feature { background: var(--success); }
+.badge--bug { background: var(--danger); }
+
+.status-dot {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.status-dot--active { background: var(--success); }
+.status-dot--paused { background: var(--warning); }
+.status-dot--archived { background: var(--muted); }

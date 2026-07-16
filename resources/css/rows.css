@@ -1,0 +1,86 @@
+/* ==========================================
+   Row — the list-row surface primitive. One definition, reused by the
+   story, sprint and submission lists and the inline confirm boxes.
+   Layout variants are modifiers; the surface itself is defined once.
+   ========================================== */
+
+/* List container: resets a <ul>/<ol> into an even vertical stack. */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+}
+
+/* Two-column grid variant (main content + trailing control). */
+.row--grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+/* Vertical stack variant (submission bodies). */
+.row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+/* Roomier confirm/prompt box that wraps its controls. */
+.row--confirm {
+  padding: 1rem;
+  flex-wrap: wrap;
+}
+
+.row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.row__title { font-weight: 600; }
+
+.row__slug {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: ui-monospace, monospace;
+}
+
+.row__meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.row__status {
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+.row__body {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.row__error {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--danger);
+}

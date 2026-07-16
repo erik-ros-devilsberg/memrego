@@ -1,0 +1,81 @@
+/* ==========================================
+   User stories — list, inline status control, and the edit view.
+   Rows come from rows.css, the form from modals.css, fields from forms.css,
+   buttons from buttons.css. This holds only view-specific layout.
+   ========================================== */
+
+.story-list__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.story-list__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.story-list__status {
+  color: var(--muted);
+}
+
+.story-list__status--error {
+  color: var(--danger);
+}
+
+.story-list__empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Inline status cell (label + compact select) inside a row. */
+.story-status-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* --- Story edit view --- */
+
+.story-edit__back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+}
+
+.story-edit__heading {
+  font-family: var(--font-title);
+  margin: 0 0 1rem;
+}
+
+.story-edit__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.story-edit__saved {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+.story-edit__readonly {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1rem;
+}
+
+.story-edit__readonly dt {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.story-edit__readonly dd {
+  margin: 0;
+}

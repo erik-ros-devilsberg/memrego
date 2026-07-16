@@ -61,45 +61,45 @@ async function submit() {
 </script>
 
 <template>
-    <div class="story-form__overlay" @click.self="emit('close')">
-        <div class="story-form" role="dialog" aria-modal="true" aria-label="New story">
-            <h3 class="story-form__heading">New story</h3>
+    <div class="modal-overlay" @click.self="emit('close')">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="New story">
+            <h3 class="modal__heading">New story</h3>
 
             <form class="form" @submit.prevent="submit">
-                <p v-if="formError" class="story-form__error">{{ formError }}</p>
+                <p v-if="formError" class="field__error">{{ formError }}</p>
 
                 <label class="field">
                     <span class="field__label">Title</span>
                     <input class="field__input" name="title" v-model="form.title" required />
-                    <span v-if="errors.title" class="story-form__error">{{ errors.title[0] }}</span>
+                    <span v-if="errors.title" class="field__error">{{ errors.title[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Slug</span>
                     <input class="field__input" name="slug" v-model="form.slug" @input="onSlugInput" required />
-                    <span v-if="errors.slug" class="story-form__error">{{ errors.slug[0] }}</span>
+                    <span v-if="errors.slug" class="field__error">{{ errors.slug[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Description</span>
                     <textarea class="field__input" name="description" v-model="form.description" rows="6"></textarea>
-                    <span v-if="errors.description" class="story-form__error">{{ errors.description[0] }}</span>
+                    <span v-if="errors.description" class="field__error">{{ errors.description[0] }}</span>
                 </label>
-                <div class="story-form__preview-wrap">
+                <div class="field">
                     <span class="field__label">Preview</span>
                     <!-- Escaped by Vue's text interpolation — raw markdown is shown safely. -->
-                    <div class="story-form__preview">{{ form.description }}</div>
+                    <div class="field__preview">{{ form.description }}</div>
                 </div>
 
                 <label class="field">
                     <span class="field__label">Acceptance criteria</span>
                     <textarea class="field__input" name="acceptance_criteria" v-model="form.acceptance_criteria" rows="4"></textarea>
-                    <span v-if="errors.acceptance_criteria" class="story-form__error">{{ errors.acceptance_criteria[0] }}</span>
+                    <span v-if="errors.acceptance_criteria" class="field__error">{{ errors.acceptance_criteria[0] }}</span>
                 </label>
 
                 <label class="field">
                     <span class="field__label">Status</span>
-                    <select class="field__input" name="status" v-model="form.status">
+                    <select class="field__select" name="status" v-model="form.status">
                         <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
                     </select>
                 </label>

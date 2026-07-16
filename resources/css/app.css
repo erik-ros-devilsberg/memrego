@@ -1,963 +1,103 @@
-/* Devilsberg Central Planning — central stylesheet.
+/* Devilsberg Central Planning — dashboard stylesheet entry.
  *
- * Built on the BEM CSS that ships with the public marketing site
- * (../devilsberg.com/src/css/). The hub copies those modules in
- * `./devilsberg/` so it has a consistent visual identity without
- * depending on the marketing site at runtime. Add hub-specific
- * styles at the bottom of this file.
+ * This file is the import manifest plus the global app shell. Every other
+ * concern lives in its own flat partial. Design tokens live in base.css;
+ * components reference tokens only, never hardcoded values. The dashboard
+ * is self-contained — it does NOT import the marketing site's CSS.
  */
 
-@import './devilsberg/base.css';
-@import './devilsberg/layout.css';
-@import './devilsberg/components.css';
+@import url("base.css");
+@import url("buttons.css");
+@import url("cards.css");
+@import url("badges.css");
+@import url("forms.css");
+@import url("rows.css");
+@import url("modals.css");
+@import url("overview.css");
+@import url("project-detail.css");
+@import url("stories.css");
+@import url("sprints.css");
+@import url("submissions.css");
+@import url("auth.css");
+@import url("mobile.css");
 
-/* --- Dashboard-specific tweaks ----------------------------------- */
+/* --- App shell ---------------------------------------------------- */
 
 .dashboard-shell {
-    display: flex;
-    min-height: 100vh;
+  display: flex;
+  min-height: 100vh;
 }
 
 /* Left column: brand, project nav, and the user/logout block pinned to the base. */
 .dashboard-shell__sidebar {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    width: 15rem;
-    flex-shrink: 0;
-    padding: 1.5rem 1rem;
-    border-right: 1px solid var(--blue-slate);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  width: 15rem;
+  flex-shrink: 0;
+  padding: 1.5rem 1rem;
+  border-right: 1px solid var(--border);
 }
 
 .dashboard-shell__brand {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-    font-family: var(--font-title);
-    font-size: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  font-family: var(--font-title);
+  font-size: 1.1rem;
 }
 
 .dashboard-shell__logo {
-    height: 48px;
-    width: auto;
-    display: block;
+  height: 84px;
+  width: auto;
+  display: block;
 }
 
 .dashboard-shell__nav {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 /* Section label above the project links. */
 .dashboard-shell__nav-heading {
-    margin-top: 0.75rem;
-    padding: 0 0.6rem;
-    font-family: var(--font-title);
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--gray-mid);
+  margin-top: 0.75rem;
+  padding: 0 0.6rem;
+  font-family: var(--font-title);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
 }
 
 .dashboard-shell__nav-link {
-    padding: 0.4rem 0.6rem;
-    border-radius: 6px;
-    color: var(--ghost-white);
-    text-decoration: none;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+  color: var(--ink);
+  text-decoration: none;
 }
 
 .dashboard-shell__nav-link:hover {
-    background: rgba(88, 111, 124, 0.2);
+  background: var(--surface-hover);
 }
 
 /* Project links sit under Overview, visually secondary. */
 .dashboard-shell__nav-project {
-    color: var(--gray-mid);
-    font-size: 0.9rem;
+  color: var(--muted);
+  font-size: 0.9rem;
 }
 
 .dashboard-shell__main {
-    flex: 1;
-    padding: 1.5rem;
+  flex: 1;
+  padding: 1.5rem;
 }
 
 .dashboard-shell__user {
-    margin-top: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-}
-
-.dashboard-shell__logout {
-    background: transparent;
-    border: 1px solid currentColor;
-    padding: 0.25rem 0.75rem;
-    cursor: pointer;
-    font: inherit;
-    color: inherit;
-}
-
-/* --- Projects overview ------------------------------------------- */
-
-.projects-overview__heading {
-    font-family: var(--font-title, sans-serif);
-    margin: 0 0 1.5rem;
-}
-
-.projects-overview__status {
-    color: var(--gray-mid);
-}
-
-.projects-overview__status--error {
-    color: var(--hot-fuchsia);
-}
-
-.projects-overview__retry {
-    margin-top: 0.5rem;
-    background: transparent;
-    border: 1px solid currentColor;
-    padding: 0.25rem 0.75rem;
-    cursor: pointer;
-    font: inherit;
-    color: inherit;
-}
-
-.projects-overview__group {
-    margin-bottom: 2rem;
-}
-
-.projects-overview__group-title {
-    font-family: var(--font-title, sans-serif);
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--gray-mid);
-    margin: 0 0 0.75rem;
-}
-
-.projects-overview__grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-    gap: 1rem;
-}
-
-/* --- Card ---------------------------------------------------------
-   The one shared card/panel surface for the whole dashboard (overview
-   cards, project-detail sections). Raised off the page via a translucent
-   Blue Slate lift, no border. Add a modifier only for a real variant. */
-
-.card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem;
-    border-radius: 0.5rem;
-    background: rgba(88, 111, 124, 0.12);
-}
-
-.card__title {
-    margin: 0;
-    font-size: 1.05rem;
-    font-family: var(--font-title, sans-serif);
-}
-
-.card__meta {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--gray-mid);
-}
-
-.card__status-label {
-    text-transform: capitalize;
-}
-
-.card__description {
-    margin: 0;
-    font-size: 0.9rem;
-    color: var(--gray-mid);
-    /* Truncate long descriptions to three lines. */
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.card__link {
-    margin-top: auto;
-    align-self: flex-start;
-    font-size: 0.9rem;
-}
-
-/* --- Badges & status dots ---------------------------------------- */
-
-.badge {
-    display: inline-block;
-    padding: 0.1rem 0.5rem;
-    border-radius: 999px;
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #fff;
-    background: var(--gray-mid);
-    white-space: nowrap;
-}
-
-.status-dot {
-    display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    background: var(--gray-mid);
-}
-
-.status-dot--active { background: var(--sea-green); }
-.status-dot--paused { background: #f59e0b; }
-.status-dot--archived { background: var(--gray-mid); }
-
-/* --- Project detail (placeholder, fleshed out in story 08) ------- */
-
-.project-detail__back {
-    display: inline-block;
-    margin-bottom: 1rem;
-    font-size: 0.9rem;
-}
-
-.project-detail__heading {
-    font-family: var(--font-title, sans-serif);
-    margin: 0;
-}
-
-.project-detail__header {
-    margin-bottom: 1.5rem;
-}
-
-.project-detail__title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.project-detail__meta {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin: 0.5rem 0 0;
-    font-size: 0.9rem;
-    color: var(--gray-mid);
-}
-
-.project-detail__status-label {
-    text-transform: capitalize;
-}
-
-.project-detail__description {
-    margin: 0.75rem 0 0;
-    color: var(--gray-mid);
-    max-width: var(--article-max, 60ch);
-}
-
-.project-detail__section {
-    margin-bottom: 1rem;
-    padding: 1rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.5rem;
-    background: var(--onyx);
-}
-
-.project-detail__section-title {
-    margin: 0 0 0.5rem;
-    font-family: var(--font-title, sans-serif);
-    font-size: 1rem;
-}
-
-.project-detail__section-empty {
-    margin: 0;
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-.project-detail__no-access {
-    color: var(--gray-mid);
-}
-
-/* --- User stories list (story 10) -------------------------------- */
-
-.story-list__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 0.75rem;
-}
-
-.story-list__toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--gray-mid);
-}
-
-.story-list__status {
-    color: var(--gray-mid);
-}
-
-.story-list__status--error {
-    color: var(--hot-fuchsia);
-}
-
-.story-list__empty {
-    margin: 0;
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-.story-list__rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.story-row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-}
-
-.story-row__main {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-}
-
-.story-row__title {
-    font-weight: 600;
-}
-
-.story-row__slug {
-    font-size: 0.75rem;
-    color: var(--gray-mid);
-    font-family: ui-monospace, monospace;
-}
-
-.story-row__status {
-    text-transform: capitalize;
-    color: var(--gray-mid);
-    font-size: 0.85rem;
-}
-
-.story-row__error {
-    grid-column: 1 / -1;
-    margin: 0;
-    font-size: 0.8rem;
-    color: var(--hot-fuchsia);
-}
-
-/* --- Story form modal + edit view (story 10) --------------------- */
-
-.story-form__overlay {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 2rem 1rem;
-    overflow-y: auto;
-    background: rgba(10, 10, 16, 0.9);
-    z-index: 50;
-}
-
-.story-form {
-    width: min(40rem, 100%);
-    padding: 1.25rem 1.5rem;
-    border-radius: 0.5rem;
-    background: var(--onyx);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-}
-
-.story-form__heading,
-.story-edit__heading {
-    font-family: var(--font-title, sans-serif);
-    margin: 0 0 1rem;
-}
-
-.story-form__preview,
-.story-edit__preview {
-    white-space: pre-wrap;
-    word-break: break-word;
-    padding: 0.5rem 0.75rem;
-    border: 1px dashed var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-    font-size: 0.9rem;
-    color: var(--gray-mid);
-    min-height: 2.5rem;
-}
-
-.story-form__error,
-.story-edit__error {
-    color: var(--hot-fuchsia);
-    font-size: 0.8rem;
-}
-
-.story-edit__back {
-    display: inline-block;
-    margin-bottom: 1rem;
-    font-size: 0.9rem;
-}
-
-.story-edit__saved {
-    color: var(--sea-green);
-    font-size: 0.9rem;
-}
-
-.story-edit__confirm {
-    margin-top: 1rem;
-    padding: 1rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.story-edit__readonly {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 0.4rem 1rem;
-}
-
-.story-edit__readonly dt {
-    font-weight: 600;
-    color: var(--gray-mid);
-}
-
-.story-edit__readonly dd {
-    margin: 0;
-}
-
-/* --- Sprint list (story 12) ------------------------------------- */
-
-.sprint-group {
-    margin-bottom: 1.25rem;
-}
-
-.sprint-group__title {
-    margin: 0 0 0.5rem;
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--gray-mid);
-}
-
-.sprint-group__rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.sprint-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-}
-
-.sprint-row__main {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-}
-
-.sprint-row__name {
-    font-weight: 600;
-}
-
-.sprint-row__meta {
-    font-size: 0.8rem;
-    color: var(--gray-mid);
-}
-
-.sprint-list__empty,
-.sprint-list__status {
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-.sprint-list__status--error {
-    color: var(--hot-fuchsia);
-}
-
-/* --- Sprint detail + checklist editor (story 12) ---------------- */
-
-.sprint-detail__back {
-    display: inline-block;
-    margin-bottom: 1rem;
-    font-size: 0.9rem;
-}
-
-.sprint-detail__header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 0.75rem;
-}
-
-.sprint-detail__heading {
-    font-family: var(--font-title, sans-serif);
-    margin: 0;
-}
-
-.sprint-detail__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-}
-
-.sprint-detail__confirm {
-    margin-bottom: 1rem;
-    padding: 1rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.sprint-detail__error {
-    color: var(--hot-fuchsia);
-    font-size: 0.8rem;
-}
-
-.sprint-detail__saved {
-    color: var(--sea-green);
-    font-size: 0.9rem;
-}
-
-.checklist {
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    padding: 0.75rem;
-    margin: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.checklist__item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.checklist__text {
-    flex: 1;
-    min-width: 0;
-}
-
-.checklist__add {
-    align-self: flex-start;
-}
-
-.sprint-detail__stories {
-    margin-top: 1.5rem;
-}
-
-.sprint-detail__story-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-}
-
-.sprint-detail__story-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem 1rem;
-}
-
-.sprint-detail__story-status {
-    font-size: 0.8rem;
-    color: var(--gray-mid);
-    text-transform: capitalize;
-}
-
-.sprint-detail__stories-empty {
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-/* --- Form controls (story 15) ------------------------------------
-   Shared field/select styling for the dashboard write surfaces and the
-   auth forms. Brand pattern: Blue Slate labels, translucent Blue Slate
-   input backgrounds, Ghost White text on Onyx. */
-
-.field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    margin-bottom: 1rem;
-}
-
-.field--inline {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0;
-}
-
-.field__label {
-    font-family: var(--font-title);
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--blue-slate);
-}
-
-.field__input,
-.story-row__status-select {
-    width: 100%;
-    padding: 0.5rem 0.6rem;
-    font: inherit;
-    font-family: var(--font-body);
-    color: var(--ghost-white);
-    background: rgba(88, 111, 124, 0.2);
-    border: 1px solid var(--blue-slate);
-    border-radius: 4px;
-}
-
-.field__input:focus,
-.story-row__status-select:focus {
-    outline: none;
-    border-color: var(--hot-fuchsia);
-}
-
-.story-row__status-cell {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.story-row__status-select {
-    width: auto;
-    font-size: 0.85rem;
-    padding: 0.25rem 0.4rem;
-}
-
-/* --- Action buttons (story 15) -----------------------------------
-   The components reference bespoke action classes; give them the brand
-   button treatment (Blue Slate → Sea Green on hover). */
-
-.checklist__toggle,
-.checklist__remove,
-.story-edit__save,
-.story-edit__delete,
-.story-edit__confirm-delete,
-.story-edit__cancel-delete,
-.sprint-detail__save,
-.sprint-detail__approve,
-.sprint-detail__cancel,
-.sprint-detail__confirm-cancel,
-.sprint-detail__abort-cancel {
-    font-family: var(--font-title);
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--ghost-white);
-    background: var(--blue-slate);
-    border: none;
-    border-radius: 8px;
-    padding: 0.4rem 1rem;
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-}
-
-.checklist__toggle:hover,
-.checklist__remove:hover,
-.story-edit__save:hover,
-.story-edit__delete:hover,
-.story-edit__confirm-delete:hover,
-.story-edit__cancel-delete:hover,
-.sprint-detail__save:hover,
-.sprint-detail__approve:hover,
-.sprint-detail__cancel:hover,
-.sprint-detail__confirm-cancel:hover,
-.sprint-detail__abort-cancel:hover {
-    background: var(--sea-green);
-}
-
-.checklist__remove,
-.story-edit__delete,
-.story-edit__confirm-delete,
-.sprint-detail__cancel,
-.sprint-detail__confirm-cancel {
-    background: transparent;
-    border: 1px solid var(--hot-fuchsia);
-    color: var(--hot-fuchsia);
-}
-
-.checklist__remove:hover,
-.story-edit__delete:hover,
-.story-edit__confirm-delete:hover,
-.sprint-detail__cancel:hover,
-.sprint-detail__confirm-cancel:hover {
-    background: var(--hot-fuchsia);
-    color: var(--onyx);
-}
-
-/* Form wrappers and status/no-access messages. */
-
-.story-edit__form,
-.sprint-detail__form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.story-edit__status,
-.sprint-detail__status,
-.story-edit__no-access,
-.sprint-detail__no-access,
-.sprint-detail__stories-title,
-.story-edit__preview-wrap,
-.story-form__preview-wrap {
-    color: var(--gray-mid);
-}
-
-/* --- Auth flow (story 15) ----------------------------------------
-   Shared dark layout for login and the two-factor screens. */
-
-.auth-layout {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 2rem 1rem;
-    background: var(--onyx);
-}
-
-.auth-card {
-    width: min(26rem, 100%);
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    padding: 2rem;
-    background: var(--onyx);
-    border: 1px solid var(--blue-slate);
-    border-radius: 8px;
-    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
-}
-
-.auth-card__logo {
-    width: 50%;
-    height: auto;
-    align-self: center;
-    display: block;
-}
-
-.auth-card__heading {
-    font-family: var(--font-title);
-    font-size: 1.5rem;
-    margin: 0;
-    color: var(--ghost-white);
-}
-
-.auth-card__lead {
-    margin: 0;
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-.auth-card__errors {
-    list-style: none;
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--hot-fuchsia);
-    border-radius: 4px;
-    color: var(--hot-fuchsia);
-    font-size: 0.85rem;
-}
-
-.auth-card__codes {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.25rem 1rem;
-    font-family: ui-monospace, monospace;
-    color: var(--gray-mid);
-}
-
-.auth-card__secret {
-    color: var(--gray-mid);
-    word-break: break-all;
-    font-size: 0.85rem;
-}
-
-.auth-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.auth-form .btn,
-.auth-card .btn {
-    margin-top: 0.5rem;
-    align-self: flex-end;
-}
-
-/* --- Intake submissions (story 16) -------------------------------
-   Stakeholder request form + own-submissions list on the project page.
-   Mirrors the story-list / story-form treatment. */
-
-.badge--feature { background: var(--sea-green); }
-.badge--bug { background: var(--hot-fuchsia); }
-
-.submission-list__header {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 0.75rem;
-}
-
-.submission-list__status {
-    color: var(--gray-mid);
-}
-
-.submission-list__status--error {
-    color: var(--hot-fuchsia);
-}
-
-.submission-list__empty {
-    margin: 0;
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-}
-
-.submission-list__rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.submission-row {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--blue-slate);
-    border-radius: 0.4rem;
-    background: var(--onyx);
-}
-
-.submission-row__main {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-}
-
-.submission-row__title {
-    font-weight: 600;
-}
-
-.submission-row__body {
-    margin: 0;
-    color: var(--gray-mid);
-    font-size: 0.9rem;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.submission-row__meta {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-}
-
-.submission-row__status {
-    text-transform: capitalize;
-    color: var(--gray-mid);
-    font-size: 0.85rem;
-}
-
-.submission-form__overlay {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding: 2rem 1rem;
-    overflow-y: auto;
-    background: rgba(10, 10, 16, 0.9);
-    z-index: 50;
-}
-
-.submission-form {
-    width: min(40rem, 100%);
-    padding: 1.25rem 1.5rem;
-    border-radius: 0.5rem;
-    background: var(--onyx);
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-}
-
-.submission-form__heading {
-    font-family: var(--font-title, sans-serif);
-    margin: 0 0 1rem;
-}
-
-.submission-form__type {
-    display: flex;
-    gap: 1rem;
-    border: none;
-    padding: 0;
-    margin: 0 0 1rem;
-}
-
-.submission-form__type-option {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.9rem;
-    color: var(--gray-mid);
-}
-
-.submission-form__error {
-    color: var(--hot-fuchsia);
-    font-size: 0.8rem;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
 }

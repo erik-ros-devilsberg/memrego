@@ -87,7 +87,7 @@ function onCreated(story) {
             <button
                 v-if="canCreate"
                 type="button"
-                class="story-list__new btn btn--primary"
+                class="btn btn--primary"
                 @click="showForm = true"
             >New story</button>
         </div>
@@ -100,20 +100,20 @@ function onCreated(story) {
             No user stories yet.
         </p>
 
-        <ul v-else class="story-list__rows">
-            <li v-for="story in visibleStories" :key="story.slug" class="story-row">
-                <div class="story-row__main">
+        <ul v-else class="rows">
+            <li v-for="story in visibleStories" :key="story.slug" class="row row--grid">
+                <div class="row__main">
                     <router-link
-                        class="story-row__title"
+                        class="row__title"
                         :to="`/projects/${slug}/stories/${story.slug}`"
                     >{{ story.title }}</router-link>
-                    <span class="story-row__slug">{{ story.slug }}</span>
+                    <span class="row__slug">{{ story.slug }}</span>
                 </div>
 
-                <div class="story-row__status-cell">
+                <div class="story-status-cell">
                     <select
                         v-if="story.can?.update"
-                        class="story-row__status-select"
+                        class="field__select field__select--compact"
                         :value="story.status"
                         @change="changeStatus(story, $event)"
                     >
@@ -121,10 +121,10 @@ function onCreated(story) {
                             {{ statusLabel(s) }}
                         </option>
                     </select>
-                    <span v-else class="story-row__status">{{ statusLabel(story.status) }}</span>
+                    <span v-else class="row__status">{{ statusLabel(story.status) }}</span>
                 </div>
 
-                <p v-if="rowErrors[story.slug]" class="story-row__error">
+                <p v-if="rowErrors[story.slug]" class="row__error">
                     {{ rowErrors[story.slug] }}
                 </p>
             </li>

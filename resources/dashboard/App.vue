@@ -54,7 +54,7 @@ function logout() {
 
             <div class="dashboard-shell__user">
                 <span v-if="props.user">{{ props.user.name }}</span>
-                <button type="button" class="dashboard-shell__logout" @click="logout">Log out</button>
+                <button type="button" class="btn btn--outline" @click="logout">Log out</button>
             </div>
         </aside>
 

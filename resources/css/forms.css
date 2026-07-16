@@ -1,0 +1,70 @@
+/* ==========================================
+   Form controls — one field/input/select treatment for every dashboard
+   write surface and the auth forms. Blue Slate labels, translucent inputs,
+   Ghost White text, Hot Fuchsia focus.
+   ========================================== */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 1rem;
+}
+
+.field--inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0;
+}
+
+.field__label {
+  font-family: var(--font-title);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--border);
+}
+
+.field__input,
+.field__select {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  font: inherit;
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--surface-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.field__input:focus,
+.field__select:focus {
+  outline: none;
+  border-color: var(--danger);
+}
+
+/* Compact inline select (e.g. a status control inside a row). */
+.field__select--compact {
+  width: auto;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.4rem;
+}
+
+/* Escaped live preview / read-only content block. */
+.field__preview {
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+  font-size: 0.9rem;
+  color: var(--muted);
+  min-height: 2.5rem;
+}
+
+.field__error {
+  color: var(--danger);
+  font-size: 0.8rem;
+}

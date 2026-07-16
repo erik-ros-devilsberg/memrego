@@ -48,6 +48,10 @@ const mountOpts = (props = {}) => ({
     global: { stubs: routerLinkStub },
 });
 
+// Locate an action button by its visible label.
+const button = (wrapper, label) =>
+    wrapper.findAll('button').find((b) => b.text() === label);
+
 describe('SprintDetail.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
@@ -69,7 +73,7 @@ describe('SprintDetail.vue', () => {
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        const link = wrapper.find('.sprint-detail__story');
+        const link = wrapper.find('.sprint-detail__story-list a');
         expect(link.attributes('href')).toBe('/projects/kopplr-werkt/stories/03-login');
         expect(link.text()).toContain('Login flow');
     });
@@ -85,7 +89,8 @@ describe('SprintDetail.vue', () => {
         // edit first criterion text
         await wrapper.find('.checklist--criteria .checklist__item .checklist__text').setValue('Edited one');
         // remove the second criterion
-        await wrapper.findAll('.checklist--criteria .checklist__remove')[1].trigger('click');
+        const removes = wrapper.findAll('.checklist--criteria button').filter((b) => b.text() === 'Remove');
+        await removes[1].trigger('click');
         // add a task
         await wrapper.find('.checklist--tasks .checklist__add').trigger('click');
 
@@ -96,7 +101,7 @@ describe('SprintDetail.vue', () => {
         expect(body.acceptance_criteria).toHaveLength(1);
         expect(body.acceptance_criteria[0]).toMatchObject({ text: 'Edited one' });
         expect(body.tasks).toHaveLength(2);
-        expect(wrapper.find('.sprint-detail__saved').exists()).toBe(true);
+        expect(wrapper.find('[role="status"]').text()).toContain('Saved');
     });
 
     it('shows inline validation errors on a 422', async () => {
@@ -111,7 +116,7 @@ describe('SprintDetail.vue', () => {
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.find('.sprint-detail__error').text()).toContain('required');
+        expect(wrapper.find('.field__error').text()).toContain('required');
     });
 
     it('approves via PATCH and reflects the new status without reload', async () => {
@@ -122,13 +127,13 @@ describe('SprintDetail.vue', () => {
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        expect(wrapper.find('.sprint-detail__approve').exists()).toBe(true);
-        await wrapper.find('.sprint-detail__approve').trigger('click');
+        expect(button(wrapper, 'Approve')).toBeTruthy();
+        await button(wrapper, 'Approve').trigger('click');
         await flushPromises();
 
         expect(onApprove).toHaveBeenCalledOnce();
         // approved sprints no longer offer Approve
-        expect(wrapper.find('.sprint-detail__approve').exists()).toBe(false);
+        expect(button(wrapper, 'Approve')).toBeFalsy();
     });
 
     it('cancels only after confirmation', async () => {
@@ -139,16 +144,16 @@ describe('SprintDetail.vue', () => {
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        await wrapper.find('.sprint-detail__cancel').trigger('click');
+        await button(wrapper, 'Cancel sprint').trigger('click');
         expect(onCancel).not.toHaveBeenCalled();
 
-        await wrapper.find('.sprint-detail__confirm-cancel').trigger('click');
+        await button(wrapper, 'Yes, cancel it').trigger('click');
         await flushPromises();
 
         expect(onCancel).toHaveBeenCalledOnce();
         // a cancelled sprint offers neither approve nor cancel
-        expect(wrapper.find('.sprint-detail__approve').exists()).toBe(false);
-        expect(wrapper.find('.sprint-detail__cancel').exists()).toBe(false);
+        expect(button(wrapper, 'Approve')).toBeFalsy();
+        expect(button(wrapper, 'Cancel sprint')).toBeFalsy();
     });
 
     it('hides Approve on already-approved sprints but still offers Cancel', async () => {
@@ -156,7 +161,7 @@ describe('SprintDetail.vue', () => {
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        expect(wrapper.find('.sprint-detail__approve').exists()).toBe(false);
-        expect(wrapper.find('.sprint-detail__cancel').exists()).toBe(true);
+        expect(button(wrapper, 'Approve')).toBeFalsy();
+        expect(button(wrapper, 'Cancel sprint')).toBeTruthy();
     });
 });
