@@ -521,6 +521,10 @@ New BEM blocks appended to `resources/css/app.css`: `.sprint-group`/`.sprint-row
 
 ## Brand Dark Foundation (2026-07-02)
 
+> **Structure superseded** by *Dashboard CSS Architecture* (story 26): the CSS is now
+> split into flat per-concern partials and `base.css` moved to `resources/css/base.css`.
+> The brand *values* below (dark-first, palette, fonts) still hold; the file layout does not.
+
 First half of the brand-aligned redesign (story 15). The hub had been built light-first (`base.css` set a ghost-white body with white cards) while the Devilsberg brand is dark-first — Onyx (`#0a0a10`) is the dominant surface with Ghost White text. This sprint flipped the foundation.
 
 **Fonts** — The five brand font files (`LEMONMILK-Light/Medium/Bold.otf`, `OpenSans-VariableFont_wdth,wght.ttf`, `Streetag-Regular.ttf`) were copied into `public/fonts/` (sourced from `../devilsberg.com`). `base.css` declares `@font-face` for Lemon Milk at weights 300/500/700, Open Sans, and Streetag. `--font-body` is now Open Sans (was `system-ui`).
@@ -532,6 +536,11 @@ First half of the brand-aligned redesign (story 15). The hub had been built ligh
 **Testing** — `tests/Feature/BrandFoundationTest.php` (font files present, logo present, dark-first body, brand tokens, all `@font-face` weights, no non-brand hex literals) and a Vitest spec for the shell logo. These are file-content guards; visual correctness is human-reviewed.
 
 ## Brand Dark Components and Auth (2026-07-03)
+
+> **Structure superseded** by *Dashboard CSS Architecture* (story 26): the per-view action
+> buttons became one `.btn` system, the bespoke row/modal surfaces collapsed into shared
+> primitives, and classes named here (e.g. `.story-row__status-select`) no longer exist.
+> The brand treatment (dark surfaces, Blue Slate borders, Sea Green/Hot Fuchsia actions) still holds.
 
 Second half of story 15 — re-themed the dashboard components onto dark surfaces and gave the auth flow a shared brand layout.
 
@@ -760,4 +769,67 @@ mints `project:<slug>` scope tokens. `docs/agent-api.md` rewritten to match. Ful
 **Still pending.** Story `24-access-control-seam-tests` will lock this model
 end-to-end (cross-project human writes, role isolation, scoped bindings) now that
 the agent authorization model is finalized.
+
+## Dashboard CSS Architecture (2026-07-16)
+
+Story 26. **Replaces the CSS structure described in *Brand Dark Foundation* and
+*Brand Dark Components and Auth*** — read this section as the current truth for how
+the dashboard is styled. The brand *values* (dark-first Onyx/Ghost White, the
+palette, the fonts) are unchanged; only the file organisation and class system changed.
+
+**The problem.** `resources/css/app.css` had grown to a 993-line monolith of bespoke,
+near-duplicate rules (four separate list-row surfaces, two identical modal overlays,
+per-view headings), and it imported the public marketing site's `layout.css` +
+`components.css` wholesale for just three button classes. Reusing the marketing
+`.card`/`.card__title` names for the dark dashboard made them inherit the marketing
+theme's white-card rules (white border, near-black title), which had been papered over
+with counter-overrides. A single visual change meant hunting many rules.
+
+**The structure now** — a flat set of one-file-per-concern partials in `resources/css/`,
+mirroring the CREW-CRAFT planner (`crew-craft-code/planner/src/assets/`). `app.css` is
+the import manifest plus the global app shell; nothing else lives there. The marketing
+`devilsberg/` copy is **deleted and no longer imported** — the dashboard is self-contained.
+
+- `base.css` — **the only place raw values live.** `:root` holds the brand palette + a
+  semantic token layer (`--surface`, `--surface-hover`, `--surface-solid`, `--surface-input`,
+  `--overlay`, `--ink`, `--muted`, `--border`, `--danger`, `--success`, `--warning`,
+  `--radius`, `--radius-sm`, `--radius-pill`, `--shadow-*`), plus `@font-face`, reset,
+  typography. **Change one token → every consumer restyles.**
+- Primitives, one partial each, defined once and reused everywhere: `buttons.css`
+  (`.btn` + `--primary/--outline/--danger`, replacing both the marketing `.btn` and the
+  old per-view action buttons; uses `--success` — the old `.btn` referenced the undefined
+  `--forest-green`), `cards.css` (`.card` + `.card--link`), `rows.css` (`.row` +
+  `--grid/--stack/--confirm`, the one list-row surface), `modals.css` (`.modal-overlay`
+  + `.modal`), `badges.css`, `forms.css` (`.field*`).
+- View partials hold only view-specific layout composing the primitives: `overview.css`,
+  `project-detail.css`, `stories.css`, `sprints.css`, `submissions.css`, `auth.css`.
+- `mobile.css` — responsive overrides, imported last.
+
+**Convention.** Elements use the bare primitive class by default; a semantic class or
+modifier is added only when that element needs something specific (e.g. `.checklist__add`
+carries a layout tweak; `.project-detail__section` carries only a stacking gap over the
+shared `.card`). No component re-declares a surface a primitive already provides.
+
+**Test decoupling.** The Vitest specs previously located elements by styling class
+(`.story-row`, `.sprint-detail__approve`, …). Because the reorg collapses those classes,
+the specs were re-pointed to Vue-idiomatic handles — `emitted()`, `findComponent`,
+`[role="status"]`, and button-by-visible-label — so styling and tests are no longer
+coupled. Assertions themselves are unchanged.
+
+**Guard tests** (`BrandComponentsTest`, `BrandFoundationTest`) now concatenate all
+`resources/css/*.css` partials (rather than reading only `app.css`) and read
+`css/base.css`; the required-class list is the generic primitives. `AuthLayoutTest` is
+unchanged (`app.css` entry + `.auth-layout` intact).
+
+**Project detail layout.** The per-project page is a full-width masthead (project name in
+Lemon Milk, a status·repo readout, description, hairline divider) above a two-column
+section board. The `goals/stories/sprints/requests` cards flow into two balanced columns
+via CSS multicol (`columns: 2` on `.project-detail__sections`, `break-inside: avoid` on
+each `.card`) — chosen over a grid because it packs the very uneven card heights and
+**preserves the config-driven source order** the section-ordering test asserts. Collapses
+to one column ≤64rem.
+
+**Testing.** Full suite green — `php artisan test` 272, `npm run test:vue` 50. Vite build
+succeeds. The change-once property and file structure are guarded by the two brand tests;
+visual/render correctness remains human-reviewed (jsdom applies no CSS).
 

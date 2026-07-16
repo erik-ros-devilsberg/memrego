@@ -28,4 +28,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Unit-Test the Domain Layer | unit-test-domain-layer | done | Fast isolated unit tests for status classes, the story transition guard, token-ability matching, policies, and model logic. |
 | Agent Surface Authorizes as the Owner | agent-surface-authorizes-as-owner | done | Agent requests obey the owner's live role via the human policies; role changes propagate. |
 | Collapse Agent Tokens to a Project Scope | agent-token-project-scope | done | Token becomes authn + a project scope from the issuer's projects; fine-grained abilities removed. |
-| Dashboard CSS Reorganisation into Generic Primitives | dashboard-css-reorganisation | in-progress | Rebuild the dashboard CSS as token-driven generic primitives so one change restyles everything. |
+| Dashboard CSS Reorganisation into Generic Primitives | dashboard-css-reorganisation | done | Rebuild the dashboard CSS as token-driven generic primitives so one change restyles everything. |
