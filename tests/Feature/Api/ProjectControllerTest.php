@@ -175,4 +175,115 @@ class ProjectControllerTest extends TestCase
             ->deleteJson("/api/projects/{$project->slug}")
             ->assertStatus(403);
     }
+
+    // --- Story 14: goals & priorities ---
+
+    public function test_show_exposes_goals_priorities_and_the_can_block(): void
+    {
+        $project = Project::factory()->create([
+            'goals' => 'Ship the agentic loop.',
+            'priorities' => 'Close the MVP.',
+        ]);
+
+        $response = $this->actingAs($this->admin())
+            ->getJson("/api/projects/{$project->slug}");
+
+        $response->assertStatus(200)
+            ->assertJsonStructure([
+                'data' => [
+                    'id', 'slug', 'name', 'description', 'status', 'repo_url',
+                    'config', 'goals', 'priorities', 'can' => ['update'],
+                    'created_at', 'updated_at',
+                ],
+            ])
+            ->assertJsonPath('data.goals', 'Ship the agentic loop.')
+            ->assertJsonPath('data.priorities', 'Close the MVP.');
+    }
+
+    public function test_can_update_is_true_for_a_product_owner_and_false_for_a_reader(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $reader = $this->member('developer', $project);
+
+        $this->actingAs($owner)
+            ->getJson("/api/projects/{$project->slug}")
+            ->assertJsonPath('data.can.update', true);
+
+        $this->actingAs($reader)
+            ->getJson("/api/projects/{$project->slug}")
+            ->assertJsonPath('data.can.update', false);
+    }
+
+    public function test_product_owner_can_write_goals_and_priorities(): void
+    {
+        $project = Project::factory()->create(['goals' => null, 'priorities' => null]);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)
+            ->patchJson("/api/projects/{$project->slug}", [
+                'goals' => 'Long-term direction.',
+                'priorities' => 'What matters now.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.goals', 'Long-term direction.')
+            ->assertJsonPath('data.priorities', 'What matters now.');
+
+        $this->assertDatabaseHas('projects', [
+            'id' => $project->id,
+            'goals' => 'Long-term direction.',
+            'priorities' => 'What matters now.',
+        ]);
+    }
+
+    public function test_goals_and_priorities_are_nullable_on_write(): void
+    {
+        $project = Project::factory()->create(['goals' => 'x', 'priorities' => 'y']);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)
+            ->patchJson("/api/projects/{$project->slug}", ['goals' => null, 'priorities' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.goals', null)
+            ->assertJsonPath('data.priorities', null);
+    }
+
+    public function test_developer_cannot_write_goals(): void
+    {
+        $project = Project::factory()->create(['goals' => 'untouched']);
+        $developer = $this->member('developer', $project);
+
+        $this->actingAs($developer)
+            ->patchJson("/api/projects/{$project->slug}", ['goals' => 'hijack'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'goals' => 'untouched']);
+    }
+
+    public function test_stakeholder_cannot_write_priorities(): void
+    {
+        $project = Project::factory()->create(['priorities' => 'untouched']);
+        $stakeholder = $this->member('stakeholder', $project);
+
+        $this->actingAs($stakeholder)
+            ->patchJson("/api/projects/{$project->slug}", ['priorities' => 'hijack'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'priorities' => 'untouched']);
+    }
+
+    public function test_agent_token_cannot_write_goals(): void
+    {
+        // Even a product owner's token is confined to /api/agent/* by
+        // authvia:session and cannot reach the human project update route.
+        $project = Project::factory()->create(['goals' => 'untouched']);
+        $owner = $this->member('product-owner', $project);
+        $token = $owner->createToken('agent', ['project:'.$project->slug])->plainTextToken;
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/projects/{$project->slug}", ['goals' => 'hijack'])
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'goals' => 'untouched']);
+    }
 }

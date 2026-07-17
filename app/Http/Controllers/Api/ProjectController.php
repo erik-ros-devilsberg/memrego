@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateProjectRequest;
+use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ class ProjectController extends Controller
             ? Project::orderBy('name')->get()
             : $user->projects()->orderBy('name')->get();
 
-        return response()->json(['data' => $projects]);
+        return ProjectResource::collection($projects)->response();
     }
 
     public function show(Request $request, Project $project): JsonResponse
@@ -29,7 +30,7 @@ class ProjectController extends Controller
             abort(404);
         }
 
-        return response()->json(['data' => $project]);
+        return (new ProjectResource($project))->response();
     }
 
     public function store(StoreProjectRequest $request): JsonResponse
@@ -38,7 +39,7 @@ class ProjectController extends Controller
 
         $project = Project::create($request->validated() + ['config' => $request->input('config', [])]);
 
-        return response()->json(['data' => $project], 201);
+        return (new ProjectResource($project))->response()->setStatusCode(201);
     }
 
     public function update(UpdateProjectRequest $request, Project $project): JsonResponse
@@ -47,7 +48,7 @@ class ProjectController extends Controller
 
         $project->update($request->validated());
 
-        return response()->json(['data' => $project->fresh()]);
+        return (new ProjectResource($project->fresh()))->response();
     }
 
     public function destroy(Request $request, Project $project): JsonResponse
@@ -56,6 +57,6 @@ class ProjectController extends Controller
 
         $project->update(['status' => 'archived']);
 
-        return response()->json(['data' => $project->fresh()]);
+        return (new ProjectResource($project->fresh()))->response();
     }
 }

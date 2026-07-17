@@ -62,7 +62,7 @@ Landed the central organising entity — `Project` — together with the role mo
 
 **Data model**
 
-- `projects(id, slug unique, name, description, status, repo_url nullable, config json, timestamps)`. (The original `kind` enum column — `brand`/`agentic`/`oss`/`internal` — was **removed in story 21**; it was too rigid for real clients. Flexible, client-defined categorisation is a future story.)
+- `projects(id, slug unique, name, description, status, repo_url nullable, goals nullable, priorities nullable, config json, timestamps)`. `goals`/`priorities` (added story 14) are nullable markdown text — prose framing above the story/sprint layer, no lifecycle. (The original `kind` enum column — `brand`/`agentic`/`oss`/`internal` — was **removed in story 21**; it was too rigid for real clients. Flexible, client-defined categorisation is a future story.)
 - `project_user(id, project_id, user_id, role, timestamps)` with a unique compound index on `(project_id, user_id)`. `role` is `team` or `client`.
 - `users.is_admin` (added in the auth sprint) is the global super-user flag. Erik is admin. The pivot's `role` column scopes non-admins to specific projects.
 - `Project::users()` and `User::projects()` are symmetric belongs-to-many with `withPivot('role')` and `withTimestamps()`.
@@ -84,8 +84,10 @@ This is the pattern every later resource (user stories, sprints, agent tokens) f
 - `GET /api/projects` — admin returns all; non-admin returns only attached.
 - `GET /api/projects/{slug}` — admin always; non-admin returns 404 unless attached.
 - `POST /api/projects` — admin only.
-- `PATCH /api/projects/{slug}` — admin or team-role member.
+- `PATCH /api/projects/{slug}` — admin or team-role member. Writes `name`/`description`/`status`/`repo_url`/`config` and (story 14) `goals`/`priorities`, all via `UpdateProjectRequest`; the product owner writes, everyone else reads. Agent tokens cannot reach this route at all (`authvia:session`).
 - `DELETE /api/projects/{slug}` — admin only; sets `status = 'archived'` (never hard-deletes).
+
+**Read shape — `ProjectResource` (story 14).** All five `ProjectController` responses serialise through `App\Http\Resources\ProjectResource` (the first resource class in the app; other resources still hand-wrap). It emits the explicit field set plus `goals`/`priorities` and a `can: {update}` block derived from `ProjectPolicy` — the same convention the story resource's `present()` helper uses, so the SPA renders read-only vs editable from policy rather than re-deriving it. The `{data: ...}` envelope is unchanged (single resource and `::collection` both wrap in `data`). **No agent-facing project read path exists** — `/api/agent/*` exposes only stories, submissions, and sprints under a project, never the project resource, so story 14's "agents read goals via the existing project read path" criterion has no endpoint behind it; a read-only `GET /api/agent/projects/{slug}` is an open follow-up.
 
 **Seeding**
 
@@ -870,9 +872,17 @@ the layout won. The `project.config` JSON column stays and no migration was need
 `dashboard_sections` keys are simply inert.
 
 **Goals in the header.** Goals & priorities moved out of the section columns into the masthead,
-where they read as framing rather than as another list. It ships as an empty-state placeholder;
-story 14 fills it with real data. This supersedes story 14's original placement criterion, which
-specified a column section — 14's data model, API, and permission criteria are unaffected.
+where they read as framing rather than as another list. This superseded story 14's original
+placement criterion, which specified a column section — 14's data model, API, and permission
+criteria were unaffected. **Story 14 (2026-07-17) filled the placeholder with real data:** the
+masthead carries a compact, bounded framing readout opposite the project name (`.project-detail__framing`),
+showing goals if present else priorities. It is deliberately bounded — a fixed max-width plus a
+two-line clamp mean long prose truncates rather than stretching the header, and the empty state
+fills the same slot so a project with a paragraph and one with none produce the same header height
+(CSS correctness verified in the browser, not jsdom). Clicking it opens `GoalsModal.vue` on the
+shared `.modal-overlay`/`.modal` shell — editable for a product owner (PATCHes both fields), read-only
+for everyone else, gated by the resource's `can.update`. `GoalsModal.spec.js` covers the save path
+and the read-only branch (JS only).
 
 **Status dot carries status alone.** The status word is gone from the header for all three
 statuses. The dot moved into the title row after the project name and now carries `role="img"`,

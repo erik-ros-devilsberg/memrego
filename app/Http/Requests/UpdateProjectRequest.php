@@ -20,6 +20,8 @@ class UpdateProjectRequest extends FormRequest
             'status' => ['sometimes', Rule::in(['active', 'paused', 'archived'])],
             'repo_url' => ['sometimes', 'nullable', 'url'],
             'config' => ['sometimes', 'array'],
+            'goals' => ['sometimes', 'nullable', 'string'],
+            'priorities' => ['sometimes', 'nullable', 'string'],
         ];
     }
 }

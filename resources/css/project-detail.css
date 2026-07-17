@@ -94,11 +94,42 @@
   font-size: 0.9rem;
 }
 
-/* Goals and priorities close the masthead — framing for the work below,
-   not another card in the section board. */
-.project-detail__goals {
-  margin-top: 1.5rem;
-  max-width: var(--article-max);
+/* Compact framing readout, opposite the project name. It is bounded: a fixed
+   max-width plus a two-line clamp mean long prose truncates rather than growing
+   the masthead, and the empty state fills the same slot — so a project with a
+   paragraph of goals and one with none produce the same header height. */
+.project-detail__framing {
+  margin-left: auto;
+  flex: 0 1 22rem;
+  min-width: 0;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.project-detail__framing:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* Clamp to two lines; overflow is truncated with an ellipsis. */
+.project-detail__framing-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.project-detail__framing-empty {
+  font-style: italic;
 }
 
 .project-detail__no-access {

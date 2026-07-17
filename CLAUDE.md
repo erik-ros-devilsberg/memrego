@@ -74,6 +74,26 @@ composer dev
 - `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)
 - `php artisan agent:token <email> --name=<label> --ability=<ability>` — issue a scoped Sanctum token to a human user for an agent to use (agents are tokens, not accounts; there is no `make:agent`)
 
+## Code Style
+
+- PSR-4 autoloading. Format with **Pint** (`vendor/bin/pint`) — it is the source of truth for whitespace.
+- Indentation: 4 spaces (2 spaces for YAML), per `.editorconfig`.
+- Classes PascalCase (`SprintController`); methods/variables camelCase (`store()`, `$validatedData`); DB columns snake_case (`project_id`).
+- Group imports by type (models, requests, resources).
+- Controllers: authorize with policies and return explicit HTTP status codes; error responses via `response()->json()` with an explicit status.
+- Models: declare `$fillable`; name relationship methods to match the relation.
+- **Never use emojis** in code, comments, or commit messages.
+
+## Testing Standards
+
+- **Method names**: `test_` prefix describing the scenario (e.g. `test_only_product_owner_can_write`).
+- **Routes**: use the `route()` helper with route names, never hardcoded URLs — `route('sprints.index')`, `route('sprints.destroy', $sprint)`.
+- **Auth**: use `Sanctum::actingAs()` for authenticated requests.
+- **Organization**: split tests by controller action (Index / Store / Update / Destroy).
+- **Access rights**: test both authenticated and unauthenticated access; for policies, test each role's reach.
+- **Assertions**: use specific ones — `assertOk()`, `assertCreated()`, `assertUnauthorized()`, `assertForbidden()`.
+- **Do not run the full suite** with a bare `php artisan test` — it is resource intensive and times out. Run specific files or filter: `php artisan test tests/Feature/SprintTest.php --filter=test_name`.
+
 ## Agile Workflow
 
 This project uses the agile plugin. Follow these rules when building features.

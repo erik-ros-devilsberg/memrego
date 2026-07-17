@@ -1,9 +1,10 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { apiGet, ApiError } from '../api.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
 import SubmissionList from '../components/SubmissionList.vue';
+import GoalsModal from '../components/GoalsModal.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -12,6 +13,14 @@ const props = defineProps({
 const loading = ref(true);
 const noAccess = ref(false);
 const project = ref(null);
+const showGoals = ref(false);
+
+// The header readout shows goals if present, otherwise priorities.
+const framing = computed(() => project.value?.goals || project.value?.priorities || '');
+
+function onGoalsSaved(updated) {
+    project.value = updated;
+}
 
 async function load() {
     loading.value = true;
@@ -56,6 +65,21 @@ onMounted(load);
                         :aria-label="project.status"
                         :title="project.status"
                     ></span>
+
+                    <!-- Compact framing readout, opposite the name. It is bounded:
+                         long prose clamps rather than stretching the masthead, and
+                         the empty state occupies the same slot so header height
+                         never shifts. Clicking opens the goals/priorities modal. -->
+                    <button
+                        type="button"
+                        class="project-detail__framing"
+                        @click="showGoals = true"
+                    >
+                        <span v-if="framing" class="project-detail__framing-text">{{ framing }}</span>
+                        <span v-else class="project-detail__framing-empty">
+                            {{ project.can?.update ? 'Set goals & priorities' : 'No goals or priorities yet' }}
+                        </span>
+                    </button>
                 </div>
                 <p class="project-detail__meta">
                     <a
@@ -69,14 +93,14 @@ onMounted(load);
                 <p v-if="project.description" class="project-detail__description">
                     {{ project.description }}
                 </p>
-
-                <!-- Goals and priorities are project framing, so they sit in the
-                     masthead. Story 14 replaces this placeholder with real data. -->
-                <div data-section="goals" class="project-detail__goals">
-                    <h2 class="project-detail__section-title">Goals &amp; priorities</h2>
-                    <p class="project-detail__section-empty">No goals or priorities yet.</p>
-                </div>
             </header>
+
+            <GoalsModal
+                v-if="showGoals"
+                :project="project"
+                @saved="onGoalsSaved"
+                @close="showGoals = false"
+            />
 
             <div class="project-detail__sections">
                 <div class="project-detail__column project-detail__column--left">

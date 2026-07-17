@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config'])]
+#[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities'])]
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */

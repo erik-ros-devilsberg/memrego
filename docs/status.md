@@ -30,3 +30,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Collapse Agent Tokens to a Project Scope | agent-token-project-scope | done | Token becomes authn + a project scope from the issuer's projects; fine-grained abilities removed. |
 | Dashboard CSS Reorganisation into Generic Primitives | dashboard-css-reorganisation | done | Rebuild the dashboard CSS as token-driven generic primitives so one change restyles everything. |
 | Project Page Reorganisation | project-page-reorganisation | done | Fixed two-column project page, framing in the header, and modals freed from their column. |
+| Project Goals and Priorities | project-goals-and-priorities | done | Two prose fields on projects, read/write via the project resource, with a bounded header readout and edit modal. |
