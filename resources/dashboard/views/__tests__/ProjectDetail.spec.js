@@ -61,26 +61,6 @@ describe('ProjectDetail.vue', () => {
         expect(wrapper.find('.project-detail__repo').attributes('href')).toBe('https://example.com/repo');
     });
 
-    it('shows all sections in default order when config is empty', async () => {
-        global.fetch = mockFetch(project({ config: [] }));
-        const wrapper = mount(ProjectDetail, mountOpts);
-        await flushPromises();
-
-        const sections = wrapper.findAll('.project-detail__section');
-        expect(sections).toHaveLength(4);
-        const keys = sections.map((s) => s.attributes('data-section'));
-        expect(keys).toEqual(['goals', 'stories', 'sprints', 'submissions']);
-    });
-
-    it('honours dashboard_sections config to hide and reorder sections', async () => {
-        global.fetch = mockFetch(project({ config: { dashboard_sections: ['sprints', 'goals'] } }));
-        const wrapper = mount(ProjectDetail, mountOpts);
-        await flushPromises();
-
-        const keys = wrapper.findAll('.project-detail__section').map((s) => s.attributes('data-section'));
-        expect(keys).toEqual(['sprints', 'goals']); // stories hidden, order respected
-    });
-
     it('shows a no-access page on a 404', async () => {
         global.fetch = mockFetch({}, { ok: false, status: 404 });
         const wrapper = mount(ProjectDetail, mountOpts);

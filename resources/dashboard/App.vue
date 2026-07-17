@@ -54,12 +54,15 @@ function logout() {
 
             <div class="dashboard-shell__user">
                 <span v-if="props.user">{{ props.user.name }}</span>
-                <button type="button" class="btn btn--outline" @click="logout">Log out</button>
+                <button type="button" class="btn" @click="logout">Log out</button>
             </div>
         </aside>
 
         <main class="dashboard-shell__main">
-            <router-view />
+            <!-- Keyed by path so a route param change (project A -> project B)
+                 remounts the view. Without it Vue reuses the instance, onMounted
+                 never fires again, and the old project's data stays on screen. -->
+            <router-view :key="$route.path" />
         </main>
     </div>
 </template>

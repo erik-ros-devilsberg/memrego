@@ -168,7 +168,7 @@ async function doCancel() {
                 <button
                     v-if="canCancel"
                     type="button"
-                    class="btn btn--outline"
+                    class="btn"
                     :disabled="acting"
                     @click="confirmingCancel = true"
                 >Cancel sprint</button>
@@ -180,7 +180,7 @@ async function doCancel() {
                 <button type="button" class="btn btn--danger" :disabled="acting" @click="doCancel">
                     Yes, cancel it
                 </button>
-                <button type="button" class="btn btn--outline" @click="confirmingCancel = false">
+                <button type="button" class="btn" @click="confirmingCancel = false">
                     Keep sprint
                 </button>
             </div>
@@ -216,7 +216,7 @@ async function doCancel() {
                             @click="removeItem(form.acceptance_criteria, index)"
                         >Remove</button>
                     </div>
-                    <button type="button" class="btn btn--outline checklist__add" @click="addItem(form.acceptance_criteria)">
+                    <button type="button" class="btn checklist__add" @click="addItem(form.acceptance_criteria)">
                         Add criterion
                     </button>
                 </fieldset>
@@ -237,7 +237,7 @@ async function doCancel() {
                             @click="removeItem(form.tasks, index)"
                         >Remove</button>
                     </div>
-                    <button type="button" class="btn btn--outline checklist__add" @click="addItem(form.tasks)">
+                    <button type="button" class="btn checklist__add" @click="addItem(form.tasks)">
                         Add task
                     </button>
                 </fieldset>

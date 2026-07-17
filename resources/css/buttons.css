@@ -1,8 +1,9 @@
 /* ==========================================
    Button — the one button system for the dashboard.
    Replaces both the marketing .btn and the bespoke per-view action
-   buttons. Bare .btn is the default (Blue Slate -> Sea Green); modifiers
-   cover primary and destructive intents.
+   buttons. Bare .btn is the default; modifiers cover primary and
+   destructive intents. Every button keeps its own colour and brightens
+   on hover — no button borrows another's colour.
    ========================================== */
 
 .btn {
@@ -19,34 +20,19 @@
   border-radius: var(--radius);
   padding: 0.4rem 1rem;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  transition: filter 0.2s ease, color 0.2s ease;
 }
 
-.btn:hover { background: var(--success); }
+/* One hover rule for every variant: brighten whatever colour the button
+   already has. */
+.btn:hover { filter: brightness(1.15); }
 .btn:active { transform: scale(0.97); }
 
 /* Primary — the affirmative action in a group. */
 .btn--primary { background: var(--success); }
-.btn--primary:hover { background: var(--success); filter: brightness(1.15); }
-
-/* Outline — secondary / cancel. */
-.btn--outline {
-  background: transparent;
-  color: var(--ink);
-  border: 1px solid var(--border);
-}
-.btn--outline:hover {
-  background: var(--surface-hover);
-  border-color: var(--success);
-}
 
 /* Danger — destructive / cancel-a-thing. */
 .btn--danger {
-  background: transparent;
-  color: var(--danger);
-  border: 1px solid var(--danger);
-}
-.btn--danger:hover {
   background: var(--danger);
   color: var(--onyx);
 }

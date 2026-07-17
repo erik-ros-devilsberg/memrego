@@ -28,6 +28,6 @@ Agents read goals and priorities to decide what to shape and execute next when g
 
 ### Shared
 
-- The project detail page (story 08) "Goals & priorities" section renders the active goals sorted by `order`, then the priorities list in array order. The product owner gets inline edit controls; clients see a read-only view.
+- The project detail page header renders the active goals sorted by `order`, then the priorities list in array order. The product owner gets inline edit controls; clients see a read-only view. (Placement amended 2026-07-17 — story 27 moves goals and priorities out of the column sections and into the header, and retires the `dashboard_sections` config that the original "Goals & priorities" section slot depended on. Whichever of 14 and 27 lands second inherits the header layout.)
 - Agents can read (never write) both via the agent API (story 13) with abilities `project:<slug>:goals:read` and `project:<slug>:priorities:read`.
 - Tests cover: goal CRUD and reorder; priorities `GET`/`PUT` replace-all round-trip; read-only enforcement for both clients and agents on both resources; agent write attempts are denied.

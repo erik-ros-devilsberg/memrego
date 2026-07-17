@@ -4,18 +4,6 @@
    view-specific header and section layout. Everything is tokenised.
    ========================================== */
 
-.project-detail__back {
-  display: inline-block;
-  margin-bottom: 1.25rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.project-detail__back:hover {
-  color: var(--ink);
-}
-
 /* A divided masthead sets the project apart from its section stack. */
 .project-detail__header {
   margin-bottom: 2rem;
@@ -46,10 +34,6 @@
   color: var(--muted);
 }
 
-.project-detail__status-label {
-  text-transform: capitalize;
-}
-
 .project-detail__repo {
   color: var(--muted);
   text-decoration: none;
@@ -59,13 +43,6 @@
   color: var(--ink);
 }
 
-/* A hairline dot separates the repo link from the status. */
-.project-detail__repo::before {
-  content: "·";
-  margin-right: 0.6rem;
-  color: var(--border);
-}
-
 .project-detail__description {
   margin: 0.9rem 0 0;
   max-width: var(--article-max);
@@ -73,19 +50,30 @@
   line-height: 1.6;
 }
 
-/* Section board: cards flow into two balanced columns, keeping their
-   config-driven source order. Multicol packs the uneven card heights
-   (an empty Goals card next to a long Stories list) far better than a
-   rigid grid, and never splits a card across a column. */
+/* Section board: a fixed split — requests on the left, the work on the
+   right. Deliberate placement beats the old multicol flow, where a
+   section landed wherever the column packer put it. */
 .project-detail__sections {
-  columns: 2;
-  column-gap: 1.25rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
 }
 
-.project-detail__section {
-  break-inside: avoid;
-  /* column-gap handles horizontal spacing; this is the vertical rhythm. */
-  margin: 0 0 1.25rem;
+/* Stacks to one column on narrow screens; source order puts requests first. */
+@media (max-width: 60rem) {
+  .project-detail__sections {
+    grid-template-columns: 1fr;
+  }
+}
+
+.project-detail__column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  /* Grid children default to stretch; without this a short column's cards
+     grow to match the taller one. */
+  align-items: stretch;
 }
 
 /* Section titles read as quiet channel labels, not competing headlines,
@@ -104,6 +92,13 @@
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+/* Goals and priorities close the masthead — framing for the work below,
+   not another card in the section board. */
+.project-detail__goals {
+  margin-top: 1.5rem;
+  max-width: var(--article-max);
 }
 
 .project-detail__no-access {

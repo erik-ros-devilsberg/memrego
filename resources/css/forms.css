@@ -68,3 +68,21 @@
   color: var(--danger);
   font-size: 0.8rem;
 }
+
+/* Action row: buttons sit right, joined into one segmented control. */
+.form__actions {
+  display: flex;
+  justify-content: flex-end;
+  /* No gap — the buttons are meant to touch. */
+  gap: 0;
+}
+
+/* Square the corners where the pair meets, keeping the outer corners round.
+   :only-child guards the single-button rows, which stay fully rounded. */
+.form__actions .btn:not(:only-child):first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.form__actions .btn:not(:only-child):last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}

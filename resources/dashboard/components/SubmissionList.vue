@@ -88,7 +88,7 @@ function onSaved(saved) {
                     <button
                         v-if="s.can?.update"
                         type="button"
-                        class="btn btn--outline"
+                        class="btn"
                         @click="openEdit(s)"
                     >Edit</button>
                 </div>

@@ -196,7 +196,7 @@ async function doDelete() {
                 <button type="button" class="btn btn--danger" :disabled="deleting" @click="doDelete">
                     Yes, delete
                 </button>
-                <button type="button" class="btn btn--outline" @click="confirmingDelete = false">
+                <button type="button" class="btn" @click="confirmingDelete = false">
                     Cancel
                 </button>
             </div>

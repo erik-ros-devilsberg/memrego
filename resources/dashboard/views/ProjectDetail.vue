@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { apiGet, ApiError } from '../api.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
@@ -8,16 +8,6 @@ import SubmissionList from '../components/SubmissionList.vue';
 const props = defineProps({
     slug: { type: String, required: true },
 });
-
-// Default slot order. Goals is still a placeholder (story 14); stories, sprints,
-// and submissions (intake) are live.
-const DEFAULT_SECTIONS = ['goals', 'stories', 'sprints', 'submissions'];
-const SECTION_META = {
-    goals: { title: 'Goals & priorities', empty: 'No goals or priorities yet.' },
-    stories: { title: 'User stories', empty: 'No user stories yet.' },
-    sprints: { title: 'Sprints', empty: 'No sprints yet.' },
-    submissions: { title: 'Requests', empty: 'No requests yet.' },
-};
 
 const loading = ref(true);
 const noAccess = ref(false);
@@ -43,21 +33,10 @@ async function load() {
 }
 
 onMounted(load);
-
-// Resolve which sections to show, in which order, from project.config.
-const sections = computed(() => {
-    const configured = project.value?.config?.dashboard_sections;
-    const order = Array.isArray(configured) && configured.length > 0 ? configured : DEFAULT_SECTIONS;
-    return order
-        .filter((key) => SECTION_META[key])
-        .map((key) => ({ key, ...SECTION_META[key] }));
-});
 </script>
 
 <template>
     <section class="project-detail">
-        <router-link class="project-detail__back" to="/">← Back to projects</router-link>
-
         <p v-if="loading" class="projects-overview__status">Loading project…</p>
 
         <div v-else-if="noAccess" class="project-detail__no-access">
@@ -69,10 +48,16 @@ const sections = computed(() => {
             <header class="project-detail__header">
                 <div class="project-detail__title-row">
                     <h1 class="project-detail__heading">{{ project.name }}</h1>
+                    <!-- The dot is the only status indicator, so it names itself
+                         instead of leaning on a label beside it. -->
+                    <span
+                        :class="['status-dot', `status-dot--${project.status}`]"
+                        role="img"
+                        :aria-label="project.status"
+                        :title="project.status"
+                    ></span>
                 </div>
                 <p class="project-detail__meta">
-                    <span :class="['status-dot', `status-dot--${project.status}`]" aria-hidden="true"></span>
-                    <span class="project-detail__status-label">{{ project.status }}</span>
                     <a
                         v-if="project.repo_url"
                         class="project-detail__repo"
@@ -84,23 +69,32 @@ const sections = computed(() => {
                 <p v-if="project.description" class="project-detail__description">
                     {{ project.description }}
                 </p>
+
+                <!-- Goals and priorities are project framing, so they sit in the
+                     masthead. Story 14 replaces this placeholder with real data. -->
+                <div data-section="goals" class="project-detail__goals">
+                    <h2 class="project-detail__section-title">Goals &amp; priorities</h2>
+                    <p class="project-detail__section-empty">No goals or priorities yet.</p>
+                </div>
             </header>
 
-            <!-- Sections flow into balanced columns (CSS multicol) while keeping
-                 their config-driven DOM order. -->
             <div class="project-detail__sections">
-                <div
-                    v-for="section in sections"
-                    :key="section.key"
-                    :data-section="section.key"
-                    class="project-detail__section card"
-                >
-                    <h2 class="project-detail__section-title">{{ section.title }}</h2>
-                    <!-- Stories and sprints are live; goals (14) remains a placeholder. -->
-                    <StoryList v-if="section.key === 'stories'" :slug="slug" />
-                    <SprintList v-else-if="section.key === 'sprints'" :slug="slug" />
-                    <SubmissionList v-else-if="section.key === 'submissions'" :slug="slug" />
-                    <p v-else class="project-detail__section-empty">{{ section.empty }}</p>
+                <div class="project-detail__column project-detail__column--left">
+                    <div data-section="submissions" class="project-detail__section card">
+                        <h2 class="project-detail__section-title">Requests</h2>
+                        <SubmissionList :slug="slug" />
+                    </div>
+                </div>
+
+                <div class="project-detail__column project-detail__column--right">
+                    <div data-section="stories" class="project-detail__section card">
+                        <h2 class="project-detail__section-title">User stories</h2>
+                        <StoryList :slug="slug" />
+                    </div>
+                    <div data-section="sprints" class="project-detail__section card">
+                        <h2 class="project-detail__section-title">Sprints</h2>
+                        <SprintList :slug="slug" />
+                    </div>
                 </div>
             </div>
         </template>

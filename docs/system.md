@@ -363,7 +363,7 @@ Built out `/dashboard/projects/:slug` (`ProjectDetail.vue`) into the per-project
 
 Fetches `GET /api/projects/:slug` via `apiGet`. Follows the same view contract as the overview: loading → no-access → content. The metadata header reuses the `badge` and `status-dot` blocks from story 07.
 
-**Config-driven sections**
+**Config-driven sections** — *superseded by the Project Page Reorganisation sprint; see that section. Retained for history.*
 
 `project.config.dashboard_sections` (an array of section keys) controls slot order and visibility. The `sections` computed property filters the configured keys against a `SECTION_META` whitelist and falls back to the default order `['goals', 'stories', 'sprints']` when the config is absent, empty, or not an array. Each slot carries a `data-section` attribute so tests (and later sprints) can target it. Slot bodies are placeholders with a stable `.project-detail__section` wrapper so stories 09/11/14 can replace the body without touching the layout/config logic.
 
@@ -796,11 +796,11 @@ the import manifest plus the global app shell; nothing else lives there. The mar
   `--radius`, `--radius-sm`, `--radius-pill`, `--shadow-*`), plus `@font-face`, reset,
   typography. **Change one token → every consumer restyles.**
 - Primitives, one partial each, defined once and reused everywhere: `buttons.css`
-  (`.btn` + `--primary/--outline/--danger`, replacing both the marketing `.btn` and the
+  (`.btn` + `--primary/--danger`, replacing both the marketing `.btn` and the
   old per-view action buttons; uses `--success` — the old `.btn` referenced the undefined
   `--forest-green`), `cards.css` (`.card` + `.card--link`), `rows.css` (`.row` +
   `--grid/--stack/--confirm`, the one list-row surface), `modals.css` (`.modal-overlay`
-  + `.modal`), `badges.css`, `forms.css` (`.field*`).
+  + `.modal`), `badges.css`, `forms.css` (`.field*`, `.form__actions`).
 - View partials hold only view-specific layout composing the primitives: `overview.css`,
   `project-detail.css`, `stories.css`, `sprints.css`, `submissions.css`, `auth.css`.
 - `mobile.css` — responsive overrides, imported last.
@@ -809,6 +809,22 @@ the import manifest plus the global app shell; nothing else lives there. The mar
 modifier is added only when that element needs something specific (e.g. `.checklist__add`
 carries a layout tweak; `.project-detail__section` carries only a stacking gap over the
 shared `.card`). No component re-declares a surface a primitive already provides.
+
+**Button rules (amended 2026-07-17).** Buttons have **no borders and a single solid
+background** — no transparent or outlined variants. `.btn--outline` (transparent, 1px
+border, green border on hover) was therefore deleted and its 11 usages fell back to bare
+`.btn`; `.btn--danger` became a solid `--danger` fill. Hover is **one rule for every
+variant**: `.btn:hover { filter: brightness(1.15) }`, brightening whatever colour the
+button already carries. The old `.btn:hover { background: var(--success) }` was wrong —
+it turned every neutral button (Cancel, Log out, Retry) green on hover, i.e. disguised it
+as the primary action. The per-modifier hover rules were dropped as redundant once
+brightness applied to all.
+
+**Action rows.** `.form__actions` (four forms) was an unstyled div; it is now a
+right-aligned flex row with `gap: 0`, so a Cancel/submit pair touches and reads as one
+segmented control. The inner corners are squared via `:first-child`/`:last-child` while
+the outer corners keep `--radius`; a `:not(:only-child)` guard leaves single-button rows
+fully rounded.
 
 **Test decoupling.** The Vitest specs previously located elements by styling class
 (`.story-row`, `.sprint-detail__approve`, …). Because the reorg collapses those classes,
@@ -833,3 +849,53 @@ to one column ≤64rem.
 succeeds. The change-once property and file structure are guarded by the two brand tests;
 visual/render correctness remains human-reviewed (jsdom applies no CSS).
 
+
+## Project Page Reorganisation (2026-07-17)
+
+Replaced the project detail page's incidental multicol flow with a deliberate layout: requests
+left, the work (user stories, sprints) right, project framing in the header.
+
+**Layout.** `.project-detail__sections` is now a `grid-template-columns: 1fr 1fr` split, stacking
+to one column under 60rem with requests first. Each column is a flex stack of `.card` sections.
+The old `columns: 2` multicol packed uneven card heights better, but placement was whatever the
+column packer decided — the point of this sprint is that placement carries meaning.
+
+**`dashboard_sections` removed.** `project.config.dashboard_sections` is no longer read; the
+`DEFAULT_SECTIONS` / `SECTION_META` / `sections` computed machinery is gone and the four areas are
+rendered explicitly. This reverses the story 08 decision recorded above under "Config-driven
+sections", which justified the config as the thing that would keep stories 09/11/14 cheap. It
+never paid off — the section bodies became hardcoded component mounts anyway, so the config only
+ever reordered a fixed set. A fixed left/right layout and per-project ordering are contradictory;
+the layout won. The `project.config` JSON column stays and no migration was needed — stale
+`dashboard_sections` keys are simply inert.
+
+**Goals in the header.** Goals & priorities moved out of the section columns into the masthead,
+where they read as framing rather than as another list. It ships as an empty-state placeholder;
+story 14 fills it with real data. This supersedes story 14's original placement criterion, which
+specified a column section — 14's data model, API, and permission criteria are unaffected.
+
+**Status dot carries status alone.** The status word is gone from the header for all three
+statuses. The dot moved into the title row after the project name and now carries `role="img"`,
+`aria-label`, and `title`, since with the label gone it is the only status indicator and must name
+itself. The `active | paused | archived` enum and its API representation are unchanged — this was
+presentation only. The `.project-detail__repo::before` hairline separator went too: it divided the
+repo link from the status label that no longer exists.
+
+**Modals.** The story and submission overlays were trapped inside their own column: a multicol
+fragmentation context constrains `position: fixed` descendants, so the already-correct
+`inset: 0` overlay could not reach the viewport. Deleting the multicol removes the cause — no
+component or CSS change to the modals themselves. Considered and rejected: `<Teleport to="body">`,
+which fixes the symptom by moving the overlay out of the subtree but was unnecessary once the
+fragmentation context was gone.
+
+**Testing.** `ProjectDetail.spec.js` covers the JavaScript: the fetch/render path and the 404
+no-access branch. Tests asserting column placement, header contents, and the absence of the status
+word and back link were written and then deleted — with the template static, they restated markup
+without exercising logic. Layout and CSS correctness is verified in the browser, not in jsdom.
+Suite green: `npm run test:vue` 48.
+
+**Key decisions**
+
+- **Fixed layout beats per-project config.** Deliberate placement is the feature; `dashboard_sections` was optionality nobody used.
+- **The goals placeholder ships early.** Visible dead space in the masthead until story 14 lands, accepted so 14 only fills a slot that already exists.
+- **Equal halves despite uneven load.** The right column carries two sections to the left's one and will run longer — the very thing multicol smoothed. Revisit if it reads badly with real data.

@@ -105,7 +105,7 @@ async function submit() {
                 </label>
 
                 <div class="form__actions">
-                    <button type="button" class="btn btn--outline" @click="emit('close')">Cancel</button>
+                    <button type="button" class="btn" @click="emit('close')">Cancel</button>
                     <button type="submit" class="btn btn--primary" :disabled="submitting">Create story</button>
                 </div>
             </form>

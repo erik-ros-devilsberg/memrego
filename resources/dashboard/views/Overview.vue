@@ -35,7 +35,7 @@ const sortedProjects = computed(() =>
 
         <div v-else-if="error" class="projects-overview__status projects-overview__status--error">
             <p>Could not load projects.</p>
-            <button type="button" class="btn btn--outline" @click="load">Retry</button>
+            <button type="button" class="btn" @click="load">Retry</button>
         </div>
 
         <p v-else-if="projects.length === 0" class="projects-overview__status">
