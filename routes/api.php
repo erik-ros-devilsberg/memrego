@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\ProjectController;
+use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
@@ -49,6 +50,15 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::post('/projects/{project:slug}/submissions', [SubmissionController::class, 'store']);
         Route::get('/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'show']);
         Route::match(['put', 'patch'], '/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'update']);
+
+        // Membership management (project authorisation tab). {user} binds within
+        // the project's members() relation, so a non-member target is 404 (don't
+        // leak). `store` invites by email — attaching an existing user or creating
+        // a passwordless account for someone new.
+        Route::get('/projects/{project:slug}/members', [ProjectMemberController::class, 'index'])->name('api.projects.members.index');
+        Route::post('/projects/{project:slug}/members', [ProjectMemberController::class, 'store'])->name('api.projects.members.store');
+        Route::match(['put', 'patch'], '/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'update'])->name('api.projects.members.update');
+        Route::delete('/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'destroy'])->name('api.projects.members.destroy');
     });
 });
 

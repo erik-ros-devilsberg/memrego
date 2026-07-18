@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreProjectMemberRequest;
+use App\Http\Requests\UpdateProjectMemberRequest;
+use App\Http\Resources\MemberResource;
+use App\Models\Project;
+use App\Models\ProjectRole;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Manage the humans on a project and their pivot roles — the first UI surface
+ * for the `project_user` pivot. Admins have unrestricted reach; a product-owner
+ * runs their own team of developers and stakeholders (never another owner).
+ */
+class ProjectMemberController extends Controller
+{
+    public function index(Request $request, Project $project): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('viewMembers', $project);
+
+        $members = $project->users()->orderBy('name')->get();
+
+        return response()->json([
+            'data' => MemberResource::collection($members),
+            'meta' => [
+                // Drive the editable-vs-read-only tab and the role picker without
+                // the SPA re-deriving the rules.
+                'can_manage' => $request->user()->can('manageMembers', $project),
+                'assignable_roles' => ProjectRole::assignableBy($request->user(), $project),
+            ],
+        ]);
+    }
+
+    public function store(StoreProjectMemberRequest $request, Project $project): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('manageMembers', $project);
+        // A product-owner cannot grant product-owner — 403 on the role itself,
+        // checked before any user is created so a refused invite leaves nothing behind.
+        $this->authorize('assignRole', [$project, $request->input('role')]);
+
+        // Invite by email: attach an existing user, or create a passwordless
+        // account for someone new (they set a password via forgot-password).
+        $email = $request->input('email');
+        $user = User::firstOrCreate(
+            ['email' => $email],
+            ['name' => $request->input('name') ?: Str::before($email, '@'), 'is_admin' => false],
+        );
+
+        if ($project->users()->where('users.id', $user->id)->exists()) {
+            throw ValidationException::withMessages([
+                'email' => 'That person is already a member of this project.',
+            ]);
+        }
+
+        $project->users()->attach($user->id, ['role' => $request->input('role')]);
+
+        return (new MemberResource($this->member($project, $user->id)))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    public function update(UpdateProjectMemberRequest $request, Project $project, User $user): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('manageMember', [$project, $user]);
+        $this->authorize('assignRole', [$project, $request->input('role')]);
+
+        // Demoting the sole product-owner would leave the project unrunnable.
+        if ($this->wouldStrandProject($project, $user, $request->input('role'))) {
+            throw ValidationException::withMessages([
+                'role' => 'A project must keep at least one product-owner.',
+            ]);
+        }
+
+        $project->users()->updateExistingPivot($user->id, ['role' => $request->input('role')]);
+
+        return (new MemberResource($this->member($project, $user->id)))->response();
+    }
+
+    public function destroy(Request $request, Project $project, User $user): Response
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('manageMember', [$project, $user]);
+
+        // Removing the sole product-owner would leave the project unrunnable.
+        if ($this->wouldStrandProject($project, $user, null)) {
+            throw ValidationException::withMessages([
+                'role' => 'A project must keep at least one product-owner.',
+            ]);
+        }
+
+        $project->users()->detach($user->id);
+
+        return response()->noContent();
+    }
+
+    /**
+     * Non-visible projects return 404 (don't leak existence), matching the
+     * other project-scoped controllers.
+     */
+    private function guardProjectVisible(Request $request, Project $project): void
+    {
+        if (! $request->user()->can('view', $project)) {
+            abort(404);
+        }
+    }
+
+    /**
+     * Would changing $user to $newRole (or removing them when $newRole is null)
+     * leave the project with zero product-owners?
+     */
+    private function wouldStrandProject(Project $project, User $user, ?string $newRole): bool
+    {
+        $currentRole = $project->users()->where('users.id', $user->id)->value('project_user.role');
+
+        if ($currentRole !== ProjectRole::PRODUCT_OWNER || $newRole === ProjectRole::PRODUCT_OWNER) {
+            return false; // Not touching an owner, or keeping them an owner.
+        }
+
+        $ownerCount = $project->users()->wherePivot('role', ProjectRole::PRODUCT_OWNER)->count();
+
+        return $ownerCount <= 1;
+    }
+
+    /**
+     * Reload a member through the project relation so the pivot role is present
+     * for the resource.
+     */
+    private function member(Project $project, int $userId): User
+    {
+        return $project->users()->findOrFail($userId);
+    }
+}

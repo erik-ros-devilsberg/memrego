@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
 import { apiPost, apiPatch, ApiError } from '../api.js';
+import ProjectMembers from './ProjectMembers.vue';
 
 const props = defineProps({
     // The project to edit, or null to create a new one.
@@ -17,9 +18,10 @@ const isCreate = computed(() => props.project === null);
 // only a product owner (can.update) edits, everyone else reads.
 const canEdit = computed(() => isCreate.value || props.project?.can?.update === true);
 
-// The two later tabs ship in following sprints; show them disabled so the shell
-// is in place without pretending they work.
+// The Agent-tokens tab ships in a following sprint; show it disabled so the
+// shell is in place without pretending it works. The Authorisation tab is live.
 const tabs = ['Project', 'Authorisation', 'Agent tokens'];
+const enabledTabs = ['Project', 'Authorisation'];
 const activeTab = ref('Project');
 
 const form = reactive({
@@ -100,8 +102,8 @@ async function submit() {
         <div class="modal" role="dialog" aria-modal="true" aria-label="Project settings">
             <h3 class="modal__heading">{{ isCreate ? 'Add project' : project.name }}</h3>
 
-            <!-- Tab bar only in edit mode; the later tabs are disabled until
-                 their sprints land. Create mode is a single-purpose form. -->
+            <!-- Tab bar only in edit mode; the Agent-tokens tab stays disabled
+                 until its sprint lands. Create mode is a single-purpose form. -->
             <nav v-if="!isCreate" class="tabs" role="tablist">
                 <button
                     v-for="tab in tabs"
@@ -111,14 +113,20 @@ async function submit() {
                     class="tabs__tab"
                     :class="{ 'tabs__tab--active': activeTab === tab }"
                     :aria-selected="activeTab === tab"
-                    :disabled="tab !== 'Project'"
-                    :title="tab === 'Project' ? null : 'Coming soon'"
+                    :disabled="!enabledTabs.includes(tab)"
+                    :title="enabledTabs.includes(tab) ? null : 'Coming soon'"
                     @click="activeTab = tab"
                 >{{ tab }}</button>
             </nav>
 
+            <!-- Authorisation tab: manage the project's members and their roles. -->
+            <ProjectMembers
+                v-if="!isCreate && activeTab === 'Authorisation'"
+                :slug="project.slug"
+            />
+
             <!-- Editable Project tab. -->
-            <form v-if="canEdit" class="form" @submit.prevent="submit">
+            <form v-if="canEdit && activeTab === 'Project'" class="form" @submit.prevent="submit">
                 <p v-if="formError" class="field__error">{{ formError }}</p>
 
                 <label v-if="isCreate" class="field">
@@ -174,7 +182,7 @@ async function submit() {
             </form>
 
             <!-- Read-only Project tab for a viewer who cannot update. -->
-            <div v-else class="form">
+            <div v-else-if="!canEdit && activeTab === 'Project'" class="form">
                 <div class="field">
                     <span class="field__label">Name</span>
                     <p class="field__preview">{{ project.name }}</p>

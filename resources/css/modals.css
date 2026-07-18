@@ -19,7 +19,10 @@
   width: min(40rem, 100%);
   padding: 1.25rem 1.5rem;
   border-radius: var(--radius);
-  background: var(--surface-solid);
+  /* A subtle lift + border so the dialog reads clearly against the now-opaque
+     Onyx backdrop, which is otherwise the same colour as the surface. */
+  background: var(--surface);
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-modal);
 }
 
@@ -56,4 +59,36 @@
 .tabs__tab:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* Authorisation tab: member roster + add control. Reuses the row primitive;
+   only the trailing controls cluster and the add block need layout. */
+.project-members__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.project-members__add {
+  margin-top: 1rem;
+}
+
+/* The invite form is a borderless raised .card; only its inner text needs styling. */
+.project-members__invite-heading {
+  margin: 0 0 0.25rem;
+  font-family: var(--font-title);
+}
+
+.project-members__invite-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.project-members__status {
+  color: var(--muted);
+}
+
+.project-members__status--error {
+  color: var(--danger);
 }

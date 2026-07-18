@@ -82,12 +82,20 @@ config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is
 column for per-project tweaks. Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
 
-**Roles** (per-project pivot, agile vocabulary):
-- `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve.
+**Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
+- `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
+  adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
 - `developer` — executes: view stories/sprints and **update** a sprint; no create/delete/approve, no backlog authoring.
 - `stakeholder` — their projects only; read stories, no sprint writes, submits requests.
 - `is_admin` (global) bypasses all per-project checks. What you *do* is the pivot role; *how you log in*
   is the auth mechanism.
+
+**Membership management.** The `project_user` pivot is managed through the members API (below), gated by
+membership methods on `ProjectPolicy`: `viewMembers` (any member, read-only), `manageMembers` (product-owner
+adds members / the tab is editable), `manageMember` (act on a *specific* member — a PO may never touch another
+product-owner), and `assignRole` (a PO may assign only `developer`/`stakeholder`, so granting `product-owner`
+is 403). Admins bypass all four via `before()`. **Invariant:** a project must keep at least one product-owner —
+removing or demoting the sole owner is a 422 (even for an admin; they promote another owner first).
 
 **User stories** — `user_stories(project_id, slug, title, description md, acceptance_criteria md,
 status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` is **markdown prose**
@@ -126,6 +134,12 @@ Two surfaces, strictly separated by auth mechanism.
   dedicated `approve` (session-only) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy), capture-only. Product owner
   sees the whole queue, others only their own; `?status=`/`?type=` filters.
+- `/api/projects/{project:slug}/members` — the pivot management API (under `scopeBindings()`, so `{user}`
+  resolves within the project's members → 404 for a non-member). `index` returns the roster as
+  `MemberResource` (per-member `can:{update,remove}`) plus `meta:{can_manage, assignable_roles}`; `store`
+  attaches a user, `PATCH` changes role, `DELETE` (204) removes — each enforcing the membership policies and
+  the last-owner 422. `store` invites **by email**: it finds-or-creates the user (a new invitee gets a
+  passwordless account and sets a password via forgot-password — no invitation email is sent), then attaches.
 - `GET /api/whoami` — identity + `auth:session` marker.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
@@ -154,10 +168,14 @@ the user without a whoami round-trip; a hidden form POSTs `/logout`.
   (`grid-template-columns: 1fr 1fr`, stacking under 60rem, requests first). Layout is fixed and explicit
   — the old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys inert).
 - **`ProjectModal.vue`** — one component, two modes. Null `project` = create (editable slug, no tab bar);
-  a project = edit (tab bar `Project | Authorisation | Agent tokens`, the latter two disabled until their
-  sprints land). The Project tab edits all fields incl. `config` as raw JSON (parsed on submit: empty →
+  a project = edit (tab bar `Project | Authorisation | Agent tokens`; Agent-tokens stays disabled until its
+  sprint lands). The Project tab edits all fields incl. `config` as raw JSON (parsed on submit: empty →
   `{}`, bad JSON → local field error). PATCH/POST `/api/projects`; emits the saved resource so the header
   refreshes in place. A viewer without `can.update` gets a read-only rendering off the resource flag.
+- **`ProjectMembers.vue`** (Authorisation tab) — the roster from `/members`, driven by the response's
+  `can`/`meta` hints: per-member role `<select>` constrained to `assignable_roles` (so a PO is never offered
+  `product-owner`), a Remove button, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`.
+  Read-only for developers/stakeholders. Mutations reflect in place; the last-owner 422 surfaces inline.
 - **Stories** — `StoryList` (inline status `<select>` offering only legal transitions, mirrored from
   `UserStoryStatus`; the server stays authoritative), `StoryForm` modal (slug auto-suggests from title;
   markdown "preview" is escaped text interpolation — no markdown lib), `StoryEdit` view (reopen checkbox
@@ -209,6 +227,6 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
-- `ProjectModal` Authorisation and Agent-tokens tabs — shipped disabled; their sprints are next.
+- `ProjectModal` Agent-tokens tab — still shipped disabled; its sprint is next (per-project token create/list/revoke).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).

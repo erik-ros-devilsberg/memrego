@@ -56,7 +56,7 @@
   --surface-hover: rgba(88, 111, 124, 0.2);
   --surface-solid: var(--onyx);          /* rows, modals, inputs */
   --surface-input: rgba(88, 111, 124, 0.2);
-  --overlay: rgba(10, 10, 16, 0.9);      /* modal backdrop */
+  --overlay: var(--onyx);                /* modal backdrop — fully opaque */
 
   /* Ink */
   --ink: var(--ghost-white);
