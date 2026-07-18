@@ -131,7 +131,13 @@ This project uses the agile plugin. Follow these rules when building features.
 - `docs/user-stories/backlog/` — pending user stories (human-written)
 - `docs/user-stories/done/` — completed user stories (moved here by `/agile:wrap-sprint`)
 - `docs/sprints/` — active sprint plans (deleted after `/agile:wrap-sprint`)
-- `docs/system.md` — cumulative decisions and outcomes
+- `docs/system.md` — the current-state system reference, organised by topic
+
+**Keep `docs/system.md` tight.** It is a reference to what the system *is now*, not a
+changelog. `/agile:wrap-sprint` must edit the relevant topic section in place — never append
+a per-sprint entry. When a sprint reverses an earlier decision, rewrite that section to the
+new truth and delete the superseded prose; drop blow-by-blow narration and "considered and
+rejected" asides. Record only how things work now plus non-obvious decisions and gotchas.
 
 ### User story format
 

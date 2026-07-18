@@ -9,6 +9,7 @@ use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ProjectController extends Controller
 {
@@ -37,7 +38,14 @@ class ProjectController extends Controller
     {
         $this->authorize('create', Project::class);
 
-        $project = Project::create($request->validated() + ['config' => $request->input('config', [])]);
+        // Create the project and make its creator the product-owner in one
+        // transaction, so a new project always has someone who can run it.
+        $project = DB::transaction(function () use ($request) {
+            $project = Project::create($request->validated() + ['config' => $request->input('config', [])]);
+            $project->users()->attach($request->user()->id, ['role' => 'product-owner']);
+
+            return $project;
+        });
 
         return (new ProjectResource($project))->response()->setStatusCode(201);
     }

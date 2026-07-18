@@ -41,7 +41,7 @@
 .field__input:focus,
 .field__select:focus {
   outline: none;
-  border-color: var(--danger);
+  border-color: var(--gray-mid);
 }
 
 /* Compact inline select (e.g. a status control inside a row). */

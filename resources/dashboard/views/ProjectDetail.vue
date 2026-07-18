@@ -4,7 +4,7 @@ import { apiGet, ApiError } from '../api.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
 import SubmissionList from '../components/SubmissionList.vue';
-import GoalsModal from '../components/GoalsModal.vue';
+import ProjectModal from '../components/ProjectModal.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -13,12 +13,12 @@ const props = defineProps({
 const loading = ref(true);
 const noAccess = ref(false);
 const project = ref(null);
-const showGoals = ref(false);
+const showSettings = ref(false);
 
 // The header readout shows goals if present, otherwise priorities.
 const framing = computed(() => project.value?.goals || project.value?.priorities || '');
 
-function onGoalsSaved(updated) {
+function onProjectSaved(updated) {
     project.value = updated;
 }
 
@@ -66,20 +66,25 @@ onMounted(load);
                         :title="project.status"
                     ></span>
 
-                    <!-- Compact framing readout, opposite the name. It is bounded:
-                         long prose clamps rather than stretching the masthead, and
-                         the empty state occupies the same slot so header height
-                         never shifts. Clicking opens the goals/priorities modal. -->
+                    <!-- Compact framing readout, opposite the name. Read-only: it
+                         is a bounded excerpt of goals/priorities (long prose clamps
+                         rather than stretching the masthead, and the empty state
+                         holds the same slot so header height never shifts). Editing
+                         moved behind the gear button. -->
+                    <span class="project-detail__framing">
+                        <span v-if="framing" class="project-detail__framing-text">{{ framing }}</span>
+                        <span v-else class="project-detail__framing-empty">No goals or priorities yet</span>
+                    </span>
+
+                    <!-- Opens the project settings modal (data, and later the
+                         authorisation and agent-token tabs). -->
                     <button
                         type="button"
-                        class="project-detail__framing"
-                        @click="showGoals = true"
-                    >
-                        <span v-if="framing" class="project-detail__framing-text">{{ framing }}</span>
-                        <span v-else class="project-detail__framing-empty">
-                            {{ project.can?.update ? 'Set goals & priorities' : 'No goals or priorities yet' }}
-                        </span>
-                    </button>
+                        class="btn"
+                        aria-label="Project settings"
+                        title="Project settings"
+                        @click="showSettings = true"
+                    >&#9881;</button>
                 </div>
                 <p class="project-detail__meta">
                     <a
@@ -95,11 +100,11 @@ onMounted(load);
                 </p>
             </header>
 
-            <GoalsModal
-                v-if="showGoals"
+            <ProjectModal
+                v-if="showSettings"
                 :project="project"
-                @saved="onGoalsSaved"
-                @close="showGoals = false"
+                @saved="onProjectSaved"
+                @close="showSettings = false"
             />
 
             <div class="project-detail__sections">

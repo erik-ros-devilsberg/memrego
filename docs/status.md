@@ -31,3 +31,6 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Dashboard CSS Reorganisation into Generic Primitives | dashboard-css-reorganisation | done | Rebuild the dashboard CSS as token-driven generic primitives so one change restyles everything. |
 | Project Page Reorganisation | project-page-reorganisation | done | Fixed two-column project page, framing in the header, and modals freed from their column. |
 | Project Goals and Priorities | project-goals-and-priorities | done | Two prose fields on projects, read/write via the project resource, with a bounded header readout and edit modal. |
+| Project Modal Shell and Data Tab | project-modal-shell-and-data-tab | done | Settings modal behind a gear icon, header excerpt, project-data tab, and admin-only add-project button. |
+| Project Authorisation Tab | project-authorisation-tab | planned | Modal tab and membership API to manage project members and roles per the owner/admin rules. |
+| Agent Tokens Tab | agent-tokens-tab | planned | Modal tab and token API to create, list, and revoke per-project agent tokens with descriptions. |

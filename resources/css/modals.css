@@ -27,3 +27,33 @@
   margin: 0 0 1rem;
   font-family: var(--font-title);
 }
+
+/* Tab bar inside a modal — one row of buttons, the active one underlined.
+   Disabled tabs read as present-but-inert (features that ship later). */
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs__tab {
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-title);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.tabs__tab--active {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+.tabs__tab:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

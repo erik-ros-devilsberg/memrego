@@ -5,10 +5,22 @@ import App from '../App.vue';
 // The shell renders <router-link> and <router-view>; stub them so the
 // component mounts without a real router. (Not named `global` — that would
 // shadow Node's global object and break the fetch mock below.)
+// A ProjectModal stub that emits `created` when its button is clicked, so the
+// shell's list-append behaviour can be tested without the real modal/fetch.
+const ProjectModalStub = {
+    name: 'ProjectModal',
+    emits: ['created', 'saved', 'close'],
+    template: '<button class="modal-stub" @click="$emit(\'created\', { id: 9, slug: \'aaa-new\', name: \'AAA New\' })" />',
+};
+
 const mountGlobal = {
+    // The shell keys <router-view> on $route.path; provide it since these tests
+    // mount without a real router.
+    mocks: { $route: { path: '/' } },
     stubs: {
         'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
         'router-view': { template: '<div />' },
+        ProjectModal: ProjectModalStub,
     },
 };
 
@@ -21,8 +33,8 @@ function mockProjects(data = []) {
     });
 }
 
-async function mountShell() {
-    const wrapper = mount(App, { props: { user: { name: 'Erik' } }, global: mountGlobal });
+async function mountShell(user = { name: 'Erik' }) {
+    const wrapper = mount(App, { props: { user }, global: mountGlobal });
     await flushPromises();
     return wrapper;
 }
@@ -61,5 +73,30 @@ describe('App shell', () => {
         expect(projectLinks).toHaveLength(2);
         expect(projectLinks.map((a) => a.text())).toEqual(['Kopplr Werkt', 'DevilsbergOS']);
         expect(projectLinks[0].attributes('href')).toBe('/projects/kopplr-werkt');
+    });
+
+    it('shows the add-project button only to admins', async () => {
+        global.fetch = mockProjects();
+        const asAdmin = await mountShell({ name: 'Erik', is_admin: true });
+        expect(asAdmin.find('.dashboard-shell__add-project').exists()).toBe(true);
+
+        global.fetch = mockProjects();
+        const asMember = await mountShell({ name: 'Erik', is_admin: false });
+        expect(asMember.find('.dashboard-shell__add-project').exists()).toBe(false);
+    });
+
+    it('appends a created project to the nav list, sorted by name', async () => {
+        global.fetch = mockProjects([
+            { id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS' },
+        ]);
+        const wrapper = await mountShell({ name: 'Erik', is_admin: true });
+
+        // Open the modal, then let the stub emit `created`.
+        await wrapper.find('.dashboard-shell__add-project').trigger('click');
+        await wrapper.find('.modal-stub').trigger('click');
+        await flushPromises();
+
+        const names = wrapper.findAll('.dashboard-shell__nav-project').map((a) => a.text());
+        expect(names).toEqual(['AAA New', 'DevilsbergOS']);
     });
 });

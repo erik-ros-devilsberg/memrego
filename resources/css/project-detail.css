@@ -97,7 +97,8 @@
 /* Compact framing readout, opposite the project name. It is bounded: a fixed
    max-width plus a two-line clamp mean long prose truncates rather than growing
    the masthead, and the empty state fills the same slot — so a project with a
-   paragraph of goals and one with none produce the same header height. */
+   paragraph of goals and one with none produce the same header height. Read-only:
+   editing lives behind the gear button (.btn) beside it. */
 .project-detail__framing {
   margin-left: auto;
   flex: 0 1 22rem;
@@ -108,15 +109,8 @@
   border-radius: var(--radius);
   background: transparent;
   color: var(--muted);
-  font: inherit;
   font-size: 0.85rem;
   line-height: 1.4;
-  cursor: pointer;
-}
-
-.project-detail__framing:hover {
-  color: var(--ink);
-  border-color: var(--ink);
 }
 
 /* Clamp to two lines; overflow is truncated with an ellipsis. */

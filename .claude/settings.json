@@ -1,7 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "Bash(php artisan test *)"
+      "Bash(php artisan test *)",
+      "Bash(npm run test *)"
+    ],
+    "deny": [
+      "Bash(git stash)",
+      "Bash(git stash *)"
     ]
   }
 }

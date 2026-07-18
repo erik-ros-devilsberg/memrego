@@ -89,6 +89,13 @@
   font-size: 0.9rem;
 }
 
+/* Spacing only — the button look comes from .btn. Separates the action from
+   the project list and keeps it from stretching full width. */
+.dashboard-shell__add-project {
+  margin-top: 0.75rem;
+  align-self: flex-start;
+}
+
 .dashboard-shell__main {
   flex: 1;
   padding: 1.5rem;

@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { apiGet } from './api.js';
+import ProjectModal from './components/ProjectModal.vue';
 
 const props = defineProps({
     user: { type: Object, default: null },
@@ -10,6 +11,10 @@ const props = defineProps({
 // the list empty (Overview surfaces the real error state).
 const projects = ref([]);
 
+// Only system admins may create projects (ProjectPolicy::create).
+const isAdmin = computed(() => props.user?.is_admin === true);
+const showCreate = ref(false);
+
 onMounted(async () => {
     try {
         const payload = await apiGet('/api/projects');
@@ -18,6 +23,12 @@ onMounted(async () => {
         projects.value = [];
     }
 });
+
+// A freshly created project joins the sidebar list without a refetch.
+function onProjectCreated(project) {
+    projects.value = [...projects.value, project].sort((a, b) => a.name.localeCompare(b.name));
+    showCreate.value = false;
+}
 
 function logout() {
     const form = document.getElementById('dashboard-logout-form');
@@ -50,6 +61,14 @@ function logout() {
                         :to="`/projects/${project.slug}`"
                     >{{ project.name }}</router-link>
                 </template>
+
+                <!-- Admins add projects here, beneath the list. -->
+                <button
+                    v-if="isAdmin"
+                    type="button"
+                    class="btn dashboard-shell__add-project"
+                    @click="showCreate = true"
+                >+ Add project</button>
             </nav>
 
             <div class="dashboard-shell__user">
@@ -64,5 +83,13 @@ function logout() {
                  never fires again, and the old project's data stays on screen. -->
             <router-view :key="$route.path" />
         </main>
+
+        <!-- Create mode: no project passed. -->
+        <ProjectModal
+            v-if="showCreate"
+            :project="null"
+            @created="onProjectCreated"
+            @close="showCreate = false"
+        />
     </div>
 </template>

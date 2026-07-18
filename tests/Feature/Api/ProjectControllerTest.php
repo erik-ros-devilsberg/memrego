@@ -121,6 +121,46 @@ class ProjectControllerTest extends TestCase
         $this->assertDatabaseHas('projects', ['slug' => 'new-project']);
     }
 
+    public function test_create_attaches_the_creating_admin_as_product_owner(): void
+    {
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)->postJson('/api/projects', [
+            'slug' => 'owned-on-create',
+            'name' => 'Owned On Create',
+        ]);
+
+        $response->assertStatus(201);
+
+        // The creator can immediately run the project — a product-owner pivot
+        // row is written so they hold update rights without a second step.
+        $project = Project::where('slug', 'owned-on-create')->first();
+        $this->assertDatabaseHas('project_user', [
+            'project_id' => $project->id,
+            'user_id' => $admin->id,
+            'role' => 'product-owner',
+        ]);
+        $response->assertJsonPath('data.can.update', true);
+    }
+
+    public function test_create_persists_goals_and_priorities(): void
+    {
+        $this->actingAs($this->admin())->postJson('/api/projects', [
+            'slug' => 'framed-on-create',
+            'name' => 'Framed On Create',
+            'goals' => 'Ship it.',
+            'priorities' => 'MVP first.',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.goals', 'Ship it.')
+            ->assertJsonPath('data.priorities', 'MVP first.');
+
+        $this->assertDatabaseHas('projects', [
+            'slug' => 'framed-on-create',
+            'goals' => 'Ship it.',
+            'priorities' => 'MVP first.',
+        ]);
+    }
+
     public function test_non_admin_create_returns_403(): void
     {
         $project = Project::factory()->create();
