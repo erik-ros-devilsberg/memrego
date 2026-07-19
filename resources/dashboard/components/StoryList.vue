@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { apiGet, apiPatch, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useStoriesStore } from '../stores/stories.js';
 import { transitionOptions, STATUS_LABELS } from '../storyStatus.js';
 import StoryForm from './StoryForm.vue';
 
@@ -8,10 +9,11 @@ const props = defineProps({
     slug: { type: String, required: true },
 });
 
-const stories = ref([]);
-const canCreate = ref(false);
-const loading = ref(true);
-const loadError = ref(false);
+// This project's stories come from the shared store; the slug is fixed for the
+// component's life, so one reactive bucket drives the list.
+const storiesStore = useStoriesStore();
+const bucket = storiesStore.for(props.slug);
+
 const includeArchived = ref(false);
 const rowErrors = ref({}); // story slug -> inline error message
 const showForm = ref(false);
@@ -19,26 +21,12 @@ const showForm = ref(false);
 // Statuses hidden from the default view; the toggle reveals them.
 const HIDDEN_BY_DEFAULT = ['done', 'archived'];
 
-async function load() {
-    loading.value = true;
-    loadError.value = false;
-    try {
-        const payload = await apiGet(`/api/projects/${props.slug}/stories`);
-        stories.value = Array.isArray(payload.data) ? payload.data : [];
-        canCreate.value = payload.meta?.can_create ?? false;
-    } catch {
-        loadError.value = true;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(load);
+onMounted(() => storiesStore.load(props.slug));
 
 const visibleStories = computed(() =>
     includeArchived.value
-        ? stories.value
-        : stories.value.filter((s) => !HIDDEN_BY_DEFAULT.includes(s.status)),
+        ? bucket.items
+        : bucket.items.filter((s) => !HIDDEN_BY_DEFAULT.includes(s.status)),
 );
 
 function statusLabel(status) {
@@ -56,12 +44,8 @@ async function changeStatus(story, event) {
     }
     rowErrors.value = { ...rowErrors.value, [story.slug]: null };
     try {
-        const payload = await apiPatch(
-            `/api/projects/${props.slug}/stories/${story.slug}`,
-            { status: target },
-        );
-        // Swap in the server's authoritative copy (carries the fresh `can` block).
-        stories.value = stories.value.map((s) => (s.slug === story.slug ? payload.data : s));
+        // The store PATCHes and swaps in the server's authoritative copy.
+        await storiesStore.update(props.slug, story.slug, { status: target });
     } catch (e) {
         const message = e instanceof ApiError && e.body?.errors?.status?.[0]
             ? e.body.errors.status[0]
@@ -69,11 +53,6 @@ async function changeStatus(story, event) {
         rowErrors.value = { ...rowErrors.value, [story.slug]: message };
         event.target.value = story.status; // revert the select
     }
-}
-
-function onCreated(story) {
-    stories.value = [...stories.value, story];
-    showForm.value = false;
 }
 </script>
 
@@ -85,15 +64,15 @@ function onCreated(story) {
                 Show done &amp; archived
             </label>
             <button
-                v-if="canCreate"
+                v-if="bucket.canCreate"
                 type="button"
                 class="btn btn--primary"
                 @click="showForm = true"
             >New story</button>
         </div>
 
-        <p v-if="loading" class="story-list__status">Loading stories…</p>
-        <p v-else-if="loadError" class="story-list__status story-list__status--error">
+        <p v-if="bucket.loading" class="story-list__status">Loading stories…</p>
+        <p v-else-if="bucket.error" class="story-list__status story-list__status--error">
             Could not load stories.
         </p>
         <p v-else-if="visibleStories.length === 0" class="story-list__empty">
@@ -130,10 +109,11 @@ function onCreated(story) {
             </li>
         </ul>
 
+        <!-- The form creates through the store, so the list updates reactively;
+             it only needs to close when the form is done. -->
         <StoryForm
             v-if="showForm"
             :slug="slug"
-            @created="onCreated"
             @close="showForm = false"
         />
     </div>

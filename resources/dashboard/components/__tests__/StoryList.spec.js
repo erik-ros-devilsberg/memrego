@@ -21,12 +21,20 @@ function story(overrides = {}) {
     };
 }
 
-// A fetch mock that answers the stories index and any PATCH with given payloads.
+// A fetch mock that answers the stories index, a POST (echoing the body as a new
+// story), and any PATCH with the given handler.
 function mockApi({ index = [], canCreate = true, onPatch } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (method === 'GET' && url.endsWith('/stories')) {
             return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: canCreate } }) };
+        }
+        if (url.includes('/sanctum/csrf-cookie')) {
+            return { ok: true, status: 204, json: async () => null };
+        }
+        if (method === 'POST') {
+            const body = JSON.parse(opts.body);
+            return { ok: true, status: 201, json: async () => ({ data: { id: 99, status: 'backlog', can: { update: true, delete: true }, ...body } }) };
         }
         if (method === 'PATCH') {
             return onPatch(url, JSON.parse(opts.body));
@@ -135,19 +143,20 @@ describe('StoryList.vue', () => {
         expect(wrapper.find('.row__error').text()).toContain('Illegal transition.');
     });
 
-    it('opens the new-story form and appends a created story to the list', async () => {
+    it('creates a story through the store and appends it to the list', async () => {
         global.fetch = mockApi({ index: [story({ id: 1, slug: '01-a', title: 'Existing' })] });
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
         await wrapper.findAll('button').find((b) => b.text() === 'New story').trigger('click');
-        const form = wrapper.findComponent(StoryForm);
-        expect(form.exists()).toBe(true);
+        expect(wrapper.findComponent(StoryForm).exists()).toBe(true);
 
-        form.vm.$emit('created', story({ id: 2, slug: '02-b', title: 'Brand new' }));
+        await wrapper.find('input[name="title"]').setValue('Brand new');
+        await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
+        // The store appends the created story; the list reflects it and closes.
         expect(wrapper.text()).toContain('Brand new');
-        expect(wrapper.findComponent(StoryForm).exists()).toBe(false); // modal closed
+        expect(wrapper.findComponent(StoryForm).exists()).toBe(false);
     });
 });

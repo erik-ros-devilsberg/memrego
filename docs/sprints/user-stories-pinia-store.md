@@ -2,7 +2,7 @@
 sprint: User Stories Pinia Store
 stories:
   - 31-user-stories-pinia-store
-status: planned
+status: in-progress
 created: 2026-07-19
 ---
 
@@ -16,31 +16,32 @@ and the single-story edit view share one source of truth.
 
 ## Acceptance Criteria
 
-- [ ] A `stories` Pinia store keyed by project slug, following the story-29
+- [x] A `stories` Pinia store keyed by project slug, following the story-29
       conventions.
-- [ ] Actions cover `load` (cached per slug), `create`, `update`, and
-      status/lifecycle transitions (e.g. reopen); each mutates store state so
-      all consumers update reactively.
-- [ ] `StoryList.vue`, `StoryForm.vue`, and `StoryEdit.vue` read/write through
+- [x] Actions cover `load` (cached per slug), `create`, `update` (one PATCH
+      action for status-only and full edits incl. `reopen`), and `remove`
+      (soft-archive); each mutates store state so all consumers update reactively.
+- [x] `StoryList.vue`, `StoryForm.vue`, and `StoryEdit.vue` read/write through
       the store, not direct API calls
       (`/api/projects/{slug}/stories[/{storySlug}]`).
-- [ ] `StoryEdit.vue` resolves its story from the store (fetching by slug when
-      not present); a change there updates the list without a reload.
-- [ ] Per-story `can` flags and any `meta` are preserved from the resource.
-- [ ] Loading/error states are handled; existing behaviour is unchanged.
-- [ ] No backend change.
+- [x] `StoryEdit.vue` resolves its story from the store (index carries full
+      fields; fetch by slug only for a cold deep-link); save/delete update the
+      list without a reload.
+- [x] Per-story `can` flags and the list's `can_create` meta are preserved.
+- [x] Loading/error states are handled; existing behaviour is unchanged.
+- [x] No backend change.
 
 ## Tasks
 
-- [ ] Write tests for the stories store: `load` caches per slug; `create`,
-      `update`, and reopen/status transitions mutate the slug's list; edit-view
-      resolution by slug works.
-- [ ] Update `StoryList`/`StoryForm`/`StoryEdit` specs to assert they read/write
-      via the store.
-- [ ] Implement `resources/dashboard/stores/stories.js` keyed by slug.
-- [ ] Refactor `StoryList.vue`, `StoryForm.vue`, and `StoryEdit.vue` onto the
+- [x] Write tests for the stories store: `load` caches/de-dupes per slug, buckets
+      independent, `create` appends, `update` replaces, `findStory`/`fetchOne`,
+      `remove` reflects the archived status.
+- [x] Update `StoryList`/`StoryForm`/`StoryEdit` specs to the store (list's
+      create test now drives the real store path end-to-end).
+- [x] Implement `resources/dashboard/stores/stories.js` keyed by slug.
+- [x] Refactor `StoryList.vue`, `StoryForm.vue`, and `StoryEdit.vue` onto the
       store.
-- [ ] Run `npm run test:vue` for the affected specs and get them green.
+- [x] Run `npm run test:vue` (all 98 pass) and `npm run build` (compiles).
 
 ## Risks and Open Questions
 

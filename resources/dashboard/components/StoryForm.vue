@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref, watch } from 'vue';
-import { apiPost, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useStoriesStore } from '../stores/stories.js';
 import { slugify } from '../text.js';
 import { STATUSES, STATUS_LABELS } from '../storyStatus.js';
 
@@ -9,6 +10,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['created', 'close']);
+
+const storiesStore = useStoriesStore();
 
 const form = reactive({
     title: '',
@@ -39,14 +42,15 @@ async function submit() {
     errors.value = {};
     formError.value = null;
     try {
-        const payload = await apiPost(`/api/projects/${props.slug}/stories`, {
+        // Create through the store so the list reflects the new story reactively.
+        const created = await storiesStore.create(props.slug, {
             title: form.title,
             slug: form.slug,
             description: form.description,
             acceptance_criteria: form.acceptance_criteria,
             status: form.status,
         });
-        emit('created', payload.data);
+        emit('created', created);
         emit('close');
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {

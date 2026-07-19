@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { apiGet, apiPatch, apiDelete, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useStoriesStore } from '../stores/stories.js';
 import { STATUSES, STATUS_LABELS } from '../storyStatus.js';
 
 const props = defineProps({
@@ -10,6 +11,7 @@ const props = defineProps({
 });
 
 const router = useRouter();
+const storiesStore = useStoriesStore();
 
 const story = ref(null);
 const loading = ref(true);
@@ -49,8 +51,11 @@ async function load() {
     loading.value = true;
     noAccess.value = false;
     try {
-        const payload = await apiGet(`/api/projects/${props.slug}/stories/${props.storySlug}`);
-        hydrate(payload.data);
+        // Resolve from the store's cached list (the index carries full fields);
+        // only hit the API for a cold deep-link the list has not loaded.
+        const data = storiesStore.findStory(props.slug, props.storySlug)
+            ?? await storiesStore.fetchOne(props.slug, props.storySlug);
+        hydrate(data);
     } catch (e) {
         // 404/403 (and any failure) collapse to a friendly no-access view.
         noAccess.value = true;
@@ -78,11 +83,9 @@ async function save() {
         if (reopen.value) {
             body.reopen = true;
         }
-        const payload = await apiPatch(
-            `/api/projects/${props.slug}/stories/${props.storySlug}`,
-            body,
-        );
-        hydrate(payload.data);
+        // Save through the store so the list reflects the change without a reload.
+        const updated = await storiesStore.update(props.slug, props.storySlug, body);
+        hydrate(updated);
         saved.value = true;
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
@@ -98,8 +101,9 @@ async function save() {
 async function doDelete() {
     deleting.value = true;
     try {
-        await apiDelete(`/api/projects/${props.slug}/stories/${props.storySlug}`);
-        // Delete soft-archives server-side; send the user back to the project.
+        // Delete soft-archives server-side; the store folds the archived story
+        // back into the cached list, then send the user back to the project.
+        await storiesStore.remove(props.slug, props.storySlug);
         router.push(`/projects/${props.slug}`);
     } catch {
         formError.value = 'Could not delete the story. Please try again.';
