@@ -35,7 +35,7 @@ describe('ProjectMembers.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('offers only the assignable roles to a product-owner (no product-owner option)', async () => {
+    it('offers only the assignable roles in the invite form (no product-owner option)', async () => {
         mockApi({
             members: [member()],
             canManage: true,
@@ -45,9 +45,26 @@ describe('ProjectMembers.vue', () => {
         const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        const options = wrapper.find('select').findAll('option').map((o) => o.element.value);
+        // The role is read-only on the card; the constrained roles appear in the invite form.
+        await wrapper.get('.project-members__add .btn').trigger('click');
+        const options = wrapper.get('select[aria-label="Role to assign"]').findAll('option').map((o) => o.element.value);
         expect(options).toEqual(['developer', 'stakeholder']);
         expect(options).not.toContain('product-owner');
+    });
+
+    it('shows the role as read-only text on the card (no select)', async () => {
+        mockApi({
+            members: [member({ role: 'developer' })],
+            canManage: true,
+            assignableRoles: ['developer', 'stakeholder'],
+        });
+
+        const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        // No inline role editor on the roster; the role is plain text.
+        expect(wrapper.find('.rows select').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Developer');
     });
 
     it('renders read-only with no controls for a non-manager', async () => {
@@ -65,7 +82,7 @@ describe('ProjectMembers.vue', () => {
         expect(wrapper.text()).toContain('Ada Dev');
     });
 
-    it('PATCHes the new role when a role is changed', async () => {
+    it('does not DELETE until the removal is confirmed, then drops the row', async () => {
         let sent = null;
         mockApi({
             members: [member()],
@@ -76,31 +93,41 @@ describe('ProjectMembers.vue', () => {
         const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.find('select').setValue('stakeholder');
+        // Clicking Remove opens the confirm dialog but sends nothing yet.
+        await wrapper.get('.rows .btn--danger').trigger('click');
         await flushPromises();
+        expect(sent).toBeNull();
+        expect(wrapper.find('.modal--confirm').exists()).toBe(true);
 
-        expect(sent.method).toBe('PATCH');
-        expect(sent.url).toBe('/api/projects/kopplr-werkt/members/1');
-        expect(sent.body).toEqual({ role: 'stakeholder' });
-    });
-
-    it('DELETEs and drops the row when a member is removed', async () => {
-        let sent = null;
-        mockApi({
-            members: [member()],
-            assignableRoles: ['developer', 'stakeholder'],
-            write: (w) => { sent = w; },
-        });
-
-        const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
-        await flushPromises();
-
-        await wrapper.get('.btn--danger').trigger('click');
+        // Confirming fires the DELETE and drops the row.
+        await wrapper.get('.modal--confirm .btn--danger').trigger('click');
         await flushPromises();
 
         expect(sent.method).toBe('DELETE');
         expect(sent.url).toBe('/api/projects/kopplr-werkt/members/1');
         expect(wrapper.text()).not.toContain('Ada Dev');
+    });
+
+    it('does not DELETE when the removal is cancelled', async () => {
+        let sent = null;
+        mockApi({
+            members: [member()],
+            assignableRoles: ['developer', 'stakeholder'],
+            write: (w) => { sent = w; },
+        });
+
+        const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await wrapper.get('.rows .btn--danger').trigger('click');
+        await flushPromises();
+        // Cancel dismisses the dialog and leaves the member in place.
+        await wrapper.get('.modal--confirm .btn').trigger('click');
+        await flushPromises();
+
+        expect(sent).toBeNull();
+        expect(wrapper.find('.modal--confirm').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Ada Dev');
     });
 
     it('POSTs email, name and role when a member is invited', async () => {

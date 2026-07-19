@@ -80,6 +80,35 @@ class ProjectPolicy
         return in_array($role, ProjectRole::assignableBy($user, $project), true);
     }
 
+    // --- Agent token management (project agent-tokens tab) ---
+
+    /**
+     * Who may see the token list: any member (developers/stakeholders see only
+     * their own tokens — the controller scopes the rows; owners/admins see all).
+     */
+    public function viewTokens(User $user, Project $project): bool
+    {
+        return $this->membership($user, $project) !== null;
+    }
+
+    /**
+     * Who may mint a token scoped to this project: any member. The token's reach
+     * equals the creator's live role, so there is no elevation to guard against.
+     */
+    public function createToken(User $user, Project $project): bool
+    {
+        return $this->membership($user, $project) !== null;
+    }
+
+    /**
+     * Who may see every token on the project and revoke any of them: the
+     * product-owner (admins bypass). Others are confined to their own tokens.
+     */
+    public function manageProjectTokens(User $user, Project $project): bool
+    {
+        return $this->membership($user, $project) === ProjectRole::PRODUCT_OWNER;
+    }
+
     private function membership(User $user, Project $project): ?string
     {
         return $project->users()

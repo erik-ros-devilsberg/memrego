@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from '../api.js';
+import { apiGet, apiPost, apiDelete, ApiError } from '../api.js';
+import ConfirmDialog from './ConfirmDialog.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -57,19 +58,15 @@ function report(e) {
         : 'Could not save.';
 }
 
-async function changeRole(member, role) {
-    error.value = null;
-    try {
-        const payload = await apiPatch(`/api/projects/${props.slug}/members/${member.id}`, { role });
-        members.value = members.value.map((m) => (m.id === member.id ? payload.data : m));
-    } catch (e) {
-        report(e);
-        // Reload so the <select> snaps back to the authoritative role.
-        await load();
-    }
-}
+// The member awaiting a removal confirmation, or null when the dialog is closed.
+const pendingRemove = ref(null);
 
-async function remove(member) {
+async function remove() {
+    const member = pendingRemove.value;
+    pendingRemove.value = null;
+    if (!member) {
+        return;
+    }
     error.value = null;
     try {
         await apiDelete(`/api/projects/${props.slug}/members/${member.id}`);
@@ -117,42 +114,18 @@ async function invite() {
             <p v-if="error" class="field__error">{{ error }}</p>
 
             <ul class="rows">
-                <li v-for="m in members" :key="m.id" class="row">
-                    <div class="row__main">
-                        <span class="row__title">{{ m.name }}</span>
-                        <span class="row__meta">{{ m.email }}</span>
-                    </div>
+                <li v-for="m in members" :key="m.id" class="card">
+                    <span class="row__title">{{ m.name }}</span>
+                    <span class="row__meta">{{ m.email }} · {{ label(m.role) }}</span>
 
-                    <div class="project-members__controls">
-                        <!-- Editable role for a member the actor may manage; plain
-                             text otherwise (read-only for developers/stakeholders,
-                             and for another product-owner a manager can't touch). -->
-                        <select
-                            v-if="m.can?.update"
-                            class="field__select field__select--compact"
-                            :aria-label="`Role for ${m.name}`"
-                            :value="m.role"
-                            @change="changeRole(m, $event.target.value)"
-                        >
-                            <option v-for="role in assignableRoles" :key="role" :value="role">
-                                {{ label(role) }}
-                            </option>
-                        </select>
-                        <span v-else class="row__status">{{ label(m.role) }}</span>
-
-                        <button
-                            v-if="m.can?.remove"
-                            type="button"
-                            class="btn btn--danger"
-                            @click="remove(m)"
-                        >Remove</button>
+                    <div v-if="m.can?.remove" class="form__actions">
+                        <button type="button" class="btn btn--danger" @click="pendingRemove = m">Remove</button>
                     </div>
                 </li>
             </ul>
 
-            <!-- Invite control, managers only. When open it is a clearly bounded
-                 panel: a distinct bordered surface so it reads as its own area,
-                 and clicks inside it never bubble out to dismiss anything. -->
+            <!-- Invite control, managers only. When open it is a bounded .card
+                 panel and clicks inside it never bubble out to dismiss anything. -->
             <div v-if="canManage" class="project-members__add">
                 <button v-if="!inviting" type="button" class="btn" @click="openInvite">Invite member</button>
 
@@ -201,5 +174,14 @@ async function invite() {
                 </form>
             </div>
         </template>
+
+        <ConfirmDialog
+            v-if="pendingRemove"
+            title="Remove member"
+            :message="`Remove ${pendingRemove.name} from this project? They lose access to it immediately.`"
+            confirm-label="Remove"
+            @confirm="remove"
+            @cancel="pendingRemove = null"
+        />
     </div>
 </template>

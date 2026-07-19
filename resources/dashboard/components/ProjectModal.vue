@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue';
 import { apiPost, apiPatch, ApiError } from '../api.js';
 import ProjectMembers from './ProjectMembers.vue';
+import ProjectTokens from './ProjectTokens.vue';
 
 const props = defineProps({
     // The project to edit, or null to create a new one.
@@ -18,10 +19,9 @@ const isCreate = computed(() => props.project === null);
 // only a product owner (can.update) edits, everyone else reads.
 const canEdit = computed(() => isCreate.value || props.project?.can?.update === true);
 
-// The Agent-tokens tab ships in a following sprint; show it disabled so the
-// shell is in place without pretending it works. The Authorisation tab is live.
+// All three tabs are live.
 const tabs = ['Project', 'Authorisation', 'Agent tokens'];
-const enabledTabs = ['Project', 'Authorisation'];
+const enabledTabs = tabs;
 const activeTab = ref('Project');
 
 const form = reactive({
@@ -122,6 +122,12 @@ async function submit() {
             <!-- Authorisation tab: manage the project's members and their roles. -->
             <ProjectMembers
                 v-if="!isCreate && activeTab === 'Authorisation'"
+                :slug="project.slug"
+            />
+
+            <!-- Agent tokens tab: create, list, and revoke this project's tokens. -->
+            <ProjectTokens
+                v-if="!isCreate && activeTab === 'Agent tokens'"
                 :slug="project.slug"
             />
 

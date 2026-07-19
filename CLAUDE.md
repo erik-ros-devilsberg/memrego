@@ -82,6 +82,7 @@ composer dev
 - Group imports by type (models, requests, resources).
 - Controllers: authorize with policies and return explicit HTTP status codes; error responses via `response()->json()` with an explicit status.
 - Models: declare `$fillable`; name relationship methods to match the relation.
+- **Destructive actions need confirmation.** Any UI action that revokes, removes, or deletes must route through the shared `ConfirmDialog.vue` before it fires — never call the destroy endpoint straight from the button. Never use the browser's native `confirm()`.
 - **Never use emojis** in code, comments, or commit messages.
 
 ## Testing Standards

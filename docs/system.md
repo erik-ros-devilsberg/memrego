@@ -51,7 +51,8 @@ acts *as that human*, and a token is authentication plus a project scope — nev
 - **`agent:token {email} --project=<slug> (repeatable) | --all`** mints a token whose abilities are
   pure project scopes (`["project:<slug>", ...]`). It refuses a project the owner has no role on
   (admins reach all), requires at least one project, and mints nothing on any violation. `--all`
-  enumerates the owner's memberships at issue time (not a live marker).
+  enumerates the owner's memberships at issue time (not a live marker). The dashboard's agent-tokens
+  tab mints the single-project equivalent (see the tokens API); both produce the same `project:<slug>` scope.
 - **Effective access = (token's project scope) ∩ (owner's live role).** Two things must hold per
   request: the URL's project is named in the token (else 403), and the owner's current role permits
   the action through the **same policies the human dashboard uses**. An agent can never exceed its
@@ -97,6 +98,12 @@ product-owner), and `assignRole` (a PO may assign only `developer`/`stakeholder`
 is 403). Admins bypass all four via `before()`. **Invariant:** a project must keep at least one product-owner —
 removing or demoting the sole owner is a 422 (even for an admin; they promote another owner first).
 
+**Agent-token management.** The project's agent tokens are managed through the tokens API (below), gated by
+`viewTokens`/`createToken` (any member) and `manageProjectTokens` (product-owner; admins bypass) on
+`ProjectPolicy`. Any member mints a token they own; a developer/stakeholder sees and revokes only their own,
+an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
+(owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
+
 **User stories** — `user_stories(project_id, slug, title, description md, acceptance_criteria md,
 status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` is **markdown prose**
 ("what we want"). `UserStoryStatus` is the one real state machine: `backlog|shaping|in_sprint|done|
@@ -140,6 +147,11 @@ Two surfaces, strictly separated by auth mechanism.
   attaches a user, `PATCH` changes role, `DELETE` (204) removes — each enforcing the membership policies and
   the last-owner 422. `store` invites **by email**: it finds-or-creates the user (a new invitee gets a
   passwordless account and sets a password via forgot-password — no invitation email is sent), then attaches.
+- `/api/projects/{project:slug}/tokens` — the project's agent tokens (not under `scopeBindings()`: `{token}`
+  binds by id, the controller verifies its `project:<slug>` scope → 404 otherwise). `index` returns
+  `TokenResource` rows (owner block + `can:{revoke}`) scoped to the actor's reach plus `meta:{can_create}`;
+  `store` (name required, description optional) mints a token on the acting user and returns `plain_text_token`
+  **once**; `DELETE` (204) revokes. Reach: any member creates/lists-own/revokes-own, owner/admin lists+revokes all.
 - `GET /api/whoami` — identity + `auth:session` marker.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
@@ -168,14 +180,17 @@ the user without a whoami round-trip; a hidden form POSTs `/logout`.
   (`grid-template-columns: 1fr 1fr`, stacking under 60rem, requests first). Layout is fixed and explicit
   — the old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys inert).
 - **`ProjectModal.vue`** — one component, two modes. Null `project` = create (editable slug, no tab bar);
-  a project = edit (tab bar `Project | Authorisation | Agent tokens`; Agent-tokens stays disabled until its
-  sprint lands). The Project tab edits all fields incl. `config` as raw JSON (parsed on submit: empty →
-  `{}`, bad JSON → local field error). PATCH/POST `/api/projects`; emits the saved resource so the header
-  refreshes in place. A viewer without `can.update` gets a read-only rendering off the resource flag.
+  a project = edit (tab bar `Project | Authorisation | Agent tokens`, all three live). The Project tab edits
+  all fields incl. `config` as raw JSON (parsed on submit: empty → `{}`, bad JSON → local field error).
+  PATCH/POST `/api/projects`; emits the saved resource so the header refreshes in place. A viewer without
+  `can.update` gets a read-only rendering off the resource flag.
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from `/members`, driven by the response's
   `can`/`meta` hints: per-member role `<select>` constrained to `assignable_roles` (so a PO is never offered
   `product-owner`), a Remove button, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`.
   Read-only for developers/stakeholders. Mutations reflect in place; the last-owner 422 surfaces inline.
+- **`ProjectTokens.vue`** (Agent tokens tab) — token list from `/tokens` with owner/last-used and a per-row
+  Revoke gated on `can.revoke`; a borderless `.card` create form (name required, description optional); and a
+  one-time plaintext reveal panel shown once after create. Create button gated on `meta.can_create`.
 - **Stories** — `StoryList` (inline status `<select>` offering only legal transitions, mirrored from
   `UserStoryStatus`; the server stays authoritative), `StoryForm` modal (slug auto-suggests from title;
   markdown "preview" is escaped text interpolation — no markdown lib), `StoryEdit` view (reopen checkbox
@@ -227,6 +242,5 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
-- `ProjectModal` Agent-tokens tab — still shipped disabled; its sprint is next (per-project token create/list/revoke).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).

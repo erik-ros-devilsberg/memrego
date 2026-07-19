@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionContro
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
+use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
@@ -60,6 +61,13 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::match(['put', 'patch'], '/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'update'])->name('api.projects.members.update');
         Route::delete('/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'destroy'])->name('api.projects.members.destroy');
     });
+
+    // Agent tokens scoped to a project (agent-tokens tab). Not under scopeBindings:
+    // {token} is a personal access token bound by id, not a project relation —
+    // the controller verifies the token's project scope and 404s otherwise.
+    Route::get('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'index'])->name('api.projects.tokens.index');
+    Route::post('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'store'])->name('api.projects.tokens.store');
+    Route::delete('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'destroy'])->name('api.projects.tokens.destroy');
 });
 
 /*
