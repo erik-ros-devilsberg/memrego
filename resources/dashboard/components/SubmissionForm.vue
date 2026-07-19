@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref, computed } from 'vue';
-import { apiPost, apiPatch, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useSubmissionsStore } from '../stores/submissions.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -9,6 +10,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['saved', 'close']);
+
+const submissionsStore = useSubmissionsStore();
 
 const editing = computed(() => props.submission !== null);
 
@@ -29,10 +32,11 @@ async function submit() {
     try {
         // The description is optional — a title often says it all; send null when blank.
         const body = { type: form.type, title: form.title, body: form.body || null };
-        const payload = editing.value
-            ? await apiPatch(`/api/projects/${props.slug}/submissions/${props.submission.id}`, body)
-            : await apiPost(`/api/projects/${props.slug}/submissions`, body);
-        emit('saved', payload.data);
+        // Write through the store so the list reflects the change without a reload.
+        const saved = editing.value
+            ? await submissionsStore.update(props.slug, props.submission.id, body)
+            : await submissionsStore.create(props.slug, body);
+        emit('saved', saved);
         emit('close');
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {

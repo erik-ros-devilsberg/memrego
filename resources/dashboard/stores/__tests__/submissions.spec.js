@@ -1,0 +1,123 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { setActivePinia, createPinia } from 'pinia';
+import { useSubmissionsStore } from '../submissions.js';
+
+function submission(overrides = {}) {
+    return { id: 1, type: 'bug', title: 'Login broken', body: 'Details', status: 'new', can: { update: true }, ...overrides };
+}
+
+// Route fetch by URL + method: the /submissions GET answers the list; POST/PATCH
+// echo the sent body merged onto a base row.
+function mockApi({ index = [], canCreate = true, write } = {}) {
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        const method = opts.method ?? 'GET';
+        if (method === 'GET' && url.endsWith('/submissions')) {
+            return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: canCreate } }) };
+        }
+        if (url.includes('/sanctum/csrf-cookie')) {
+            return { ok: true, status: 204, json: async () => null };
+        }
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        if (write) write({ url, method, body });
+        if (method === 'POST') {
+            return { ok: true, status: 201, json: async () => ({ data: { id: 99, status: 'new', can: { update: true }, ...body } }) };
+        }
+        // PATCH
+        const id = Number(url.split('/').pop());
+        return { ok: true, status: 200, json: async () => ({ data: { ...submission({ id }), ...body } }) };
+    });
+}
+
+describe('submissions store', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('loads a project bucket with items and the can_create meta', async () => {
+        mockApi({ index: [submission()], canCreate: true });
+        const store = useSubmissionsStore();
+
+        await store.load('kopplr-werkt');
+        const bucket = store.for('kopplr-werkt');
+
+        expect(bucket.items).toHaveLength(1);
+        expect(bucket.canCreate).toBe(true);
+        expect(bucket.loaded).toBe(true);
+        expect(bucket.loading).toBe(false);
+    });
+
+    it('caches the load per slug — a second call does not refetch, force does', async () => {
+        mockApi({ index: [submission()] });
+        const store = useSubmissionsStore();
+
+        await store.load('kopplr-werkt');
+        await store.load('kopplr-werkt');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+
+        await store.load('kopplr-werkt', { force: true });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps buckets independent per project slug', async () => {
+        mockApi({ index: [submission({ id: 1, title: 'A' })] });
+        const store = useSubmissionsStore();
+
+        await store.load('one');
+        await store.load('two');
+
+        // Two GETs (one per slug); each bucket is its own list.
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(store.for('one').items).toHaveLength(1);
+        expect(store.for('two').items).toHaveLength(1);
+        expect(store.for('one')).not.toBe(store.for('two'));
+    });
+
+    it('de-dupes concurrent loads of the same slug', async () => {
+        mockApi({ index: [submission()] });
+        const store = useSubmissionsStore();
+
+        await Promise.all([store.load('kopplr-werkt'), store.load('kopplr-werkt')]);
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('sets error on a failed load', async () => {
+        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+        const store = useSubmissionsStore();
+
+        await store.load('kopplr-werkt');
+
+        expect(store.for('kopplr-werkt').error).toBe(true);
+    });
+
+    it('create posts and prepends the new submission (newest first)', async () => {
+        let sent = null;
+        mockApi({ index: [submission({ id: 1, title: 'Existing' })], write: (w) => { sent = w; } });
+        const store = useSubmissionsStore();
+        await store.load('kopplr-werkt');
+
+        const created = await store.create('kopplr-werkt', { type: 'feature', title: 'Brand new', body: null });
+
+        expect(sent.method).toBe('POST');
+        expect(sent.url).toBe('/api/projects/kopplr-werkt/submissions');
+        expect(created.title).toBe('Brand new');
+        expect(store.for('kopplr-werkt').items.map((s) => s.title)).toEqual(['Brand new', 'Existing']);
+    });
+
+    it('update patches and replaces the submission in place', async () => {
+        let sent = null;
+        mockApi({ index: [submission({ id: 1, title: 'Before' })], write: (w) => { sent = w; } });
+        const store = useSubmissionsStore();
+        await store.load('kopplr-werkt');
+
+        const updated = await store.update('kopplr-werkt', 1, { title: 'After' });
+
+        expect(sent.method).toBe('PATCH');
+        expect(sent.url).toBe('/api/projects/kopplr-werkt/submissions/1');
+        expect(updated.title).toBe('After');
+        expect(store.for('kopplr-werkt').items).toHaveLength(1);
+        expect(store.for('kopplr-werkt').items[0].title).toBe('After');
+    });
+});

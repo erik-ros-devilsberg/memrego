@@ -1,34 +1,22 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { apiGet } from '../api.js';
+import { useSubmissionsStore } from '../stores/submissions.js';
 import SubmissionForm from './SubmissionForm.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-const submissions = ref([]);
-const canCreate = ref(false);
-const loading = ref(true);
-const loadError = ref(false);
+// Read this project's submissions from the shared store. The slug is fixed for
+// the component's life (the detail view remounts per project), so a single
+// reactive bucket is enough — its fields drive the list.
+const submissionsStore = useSubmissionsStore();
+const bucket = submissionsStore.for(props.slug);
+
 const showForm = ref(false);
 const editing = ref(null); // the submission being edited, or null for a new one
 
-async function load() {
-    loading.value = true;
-    loadError.value = false;
-    try {
-        const payload = await apiGet(`/api/projects/${props.slug}/submissions`);
-        submissions.value = Array.isArray(payload.data) ? payload.data : [];
-        canCreate.value = payload.meta?.can_create ?? false;
-    } catch {
-        loadError.value = true;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(load);
+onMounted(() => submissionsStore.load(props.slug));
 
 function openNew() {
     editing.value = null;
@@ -44,40 +32,29 @@ function close() {
     showForm.value = false;
     editing.value = null;
 }
-
-// Replace an edited row in place; prepend a brand-new one so it's seen first.
-function onSaved(saved) {
-    const index = submissions.value.findIndex((s) => s.id === saved.id);
-    if (index === -1) {
-        submissions.value = [saved, ...submissions.value];
-    } else {
-        submissions.value = submissions.value.map((s) => (s.id === saved.id ? saved : s));
-    }
-    close();
-}
 </script>
 
 <template>
     <div class="submission-list">
         <div class="submission-list__header">
             <button
-                v-if="canCreate"
+                v-if="bucket.canCreate"
                 type="button"
                 class="btn btn--primary"
                 @click="openNew"
             >New request</button>
         </div>
 
-        <p v-if="loading" class="submission-list__status">Loading requests…</p>
-        <p v-else-if="loadError" class="submission-list__status submission-list__status--error">
+        <p v-if="bucket.loading" class="submission-list__status">Loading requests…</p>
+        <p v-else-if="bucket.error" class="submission-list__status submission-list__status--error">
             Could not load requests.
         </p>
-        <p v-else-if="submissions.length === 0" class="submission-list__empty">
+        <p v-else-if="bucket.items.length === 0" class="submission-list__empty">
             No requests yet.
         </p>
 
         <ul v-else class="rows">
-            <li v-for="s in submissions" :key="s.id" class="row row--stack">
+            <li v-for="s in bucket.items" :key="s.id" class="row row--stack">
                 <div class="submission-row__head">
                     <span :class="['badge', `badge--${s.type}`]">{{ s.type }}</span>
                     <span class="row__title">{{ s.title }}</span>
@@ -95,11 +72,12 @@ function onSaved(saved) {
             </li>
         </ul>
 
+        <!-- The form writes through the store, so the list updates reactively;
+             it only needs to close when the form is done. -->
         <SubmissionForm
             v-if="showForm"
             :slug="slug"
             :submission="editing"
-            @saved="onSaved"
             @close="close"
         />
     </div>

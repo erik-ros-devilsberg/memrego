@@ -15,19 +15,29 @@ function submission(overrides = {}) {
     };
 }
 
-// A fetch mock that answers the submissions index; writes are exercised through
-// the SubmissionForm child, which is stubbed in most cases.
+// Answer the submissions index (GET) plus the writes the list now drives through
+// the store: POST echoes the sent body as a new row; PATCH merges it onto id.
 function mockApi({ index = [], canCreate = true } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (method === 'GET' && url.endsWith('/submissions')) {
             return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: canCreate } }) };
         }
-        throw new Error(`unexpected ${method} ${url}`);
+        if (url.includes('/sanctum/csrf-cookie')) {
+            return { ok: true, status: 204, json: async () => null };
+        }
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        if (method === 'POST') {
+            return { ok: true, status: 201, json: async () => ({ data: { id: 99, status: 'new', can: { update: true }, ...body } }) };
+        }
+        // PATCH
+        const id = Number(url.split('/').pop());
+        return { ok: true, status: 200, json: async () => ({ data: { ...submission({ id }), ...body } }) };
     });
 }
 
 const mountOpts = (props = {}) => ({ props: { slug: 'kopplr-werkt', ...props } });
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
 
 describe('SubmissionList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -48,7 +58,7 @@ describe('SubmissionList.vue', () => {
         global.fetch = mockApi({ index: [submission()], canCreate: false });
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
-        expect(wrapper.findAll('button').some((b) => b.text() === 'New request')).toBe(false);
+        expect(button(wrapper, 'New request')).toBeUndefined();
     });
 
     it('offers Edit only on rows the caller may update', async () => {
@@ -66,36 +76,35 @@ describe('SubmissionList.vue', () => {
         expect(rows[1].findAll('button').some((b) => b.text() === 'Edit')).toBe(false);
     });
 
-    it('opens the form and prepends a newly created submission', async () => {
+    it('creates a request through the store and shows it, newest first', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1, title: 'Existing' })] });
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        await wrapper.findAll('button').find((b) => b.text() === 'New request').trigger('click');
-        const form = wrapper.findComponent(SubmissionForm);
-        expect(form.exists()).toBe(true);
-
-        form.vm.$emit('saved', submission({ id: 2, title: 'Brand new' }));
+        await button(wrapper, 'New request').trigger('click');
+        await wrapper.find('input[name="title"]').setValue('Brand new');
+        await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.text()).toContain('Brand new');
-        expect(wrapper.findComponent(SubmissionForm).exists()).toBe(false); // closed
+        // The store prepends the new request; the list reflects it and closes.
+        expect(wrapper.findAll('.row__title').map((t) => t.text())).toEqual(['Brand new', 'Existing']);
+        expect(wrapper.findComponent(SubmissionForm).exists()).toBe(false);
     });
 
-    it('replaces an edited submission in place after save', async () => {
+    it('edits a request through the store, replacing it in place', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1, title: 'Before' })] });
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        await wrapper.findAll('button').find((b) => b.text() === 'Edit').trigger('click');
+        await button(wrapper, 'Edit').trigger('click');
         const form = wrapper.findComponent(SubmissionForm);
         expect(form.props('submission')).toMatchObject({ id: 1 });
 
-        form.vm.$emit('saved', submission({ id: 1, title: 'After' }));
+        await wrapper.find('input[name="title"]').setValue('After');
+        await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.text()).toContain('After');
-        expect(wrapper.text()).not.toContain('Before');
+        expect(wrapper.findAll('.row__title').map((t) => t.text())).toEqual(['After']);
         expect(wrapper.findAll('.row')).toHaveLength(1);
     });
 });
