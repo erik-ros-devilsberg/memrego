@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { apiGet, ApiError } from '../api.js';
+import { useRouter } from 'vue-router';
+import { ApiError } from '../api.js';
+import { useProjectsStore } from '../stores/projects.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
 import SubmissionList from '../components/SubmissionList.vue';
@@ -9,6 +11,9 @@ import ProjectModal from '../components/ProjectModal.vue';
 const props = defineProps({
     slug: { type: String, required: true },
 });
+
+const router = useRouter();
+const projectsStore = useProjectsStore();
 
 const loading = ref(true);
 const noAccess = ref(false);
@@ -20,14 +25,20 @@ const framing = computed(() => project.value?.goals || project.value?.priorities
 
 function onProjectSaved(updated) {
     project.value = updated;
+    // The slug is this view's route key; if it changed, move to the new URL so
+    // the address bar and the slug-keyed child lists stay in sync.
+    if (updated.slug !== props.slug) {
+        router.replace(`/projects/${updated.slug}`);
+    }
 }
 
 async function load() {
     loading.value = true;
     noAccess.value = false;
     try {
-        const payload = await apiGet(`/api/projects/${props.slug}`);
-        project.value = payload.data;
+        // Use the project already in the store (e.g. from the Overview list);
+        // only hit the API when this is a cold deep-link the store hasn't seen.
+        project.value = projectsStore.find(props.slug) ?? await projectsStore.fetchOne(props.slug);
     } catch (e) {
         // The API returns 404 for non-visible projects (don't leak existence);
         // 403 may also surface. Both mean "no access" to the user.
@@ -55,36 +66,38 @@ onMounted(load);
 
         <template v-else-if="project">
             <header class="project-detail__header">
+                <!-- Two columns mirroring the section board below: the name on
+                     the left, a column-wide framing card on the right. -->
                 <div class="project-detail__title-row">
-                    <h1 class="project-detail__heading">{{ project.name }}</h1>
-                    <!-- The dot is the only status indicator, so it names itself
-                         instead of leaning on a label beside it. -->
-                    <span
-                        :class="['status-dot', `status-dot--${project.status}`]"
-                        role="img"
-                        :aria-label="project.status"
-                        :title="project.status"
-                    ></span>
+                    <div class="project-detail__identity">
+                        <h1 class="project-detail__heading">{{ project.name }}</h1>
+                        <!-- The dot is the only status indicator, so it names itself
+                             instead of leaning on a label beside it. -->
+                        <span
+                            :class="['status-dot', `status-dot--${project.status}`]"
+                            role="img"
+                            :aria-label="project.status"
+                            :title="project.status"
+                        ></span>
+                    </div>
 
-                    <!-- Compact framing readout, opposite the name. Read-only: it
-                         is a bounded excerpt of goals/priorities (long prose clamps
-                         rather than stretching the masthead, and the empty state
-                         holds the same slot so header height never shifts). Editing
-                         moved behind the gear button. -->
-                    <span class="project-detail__framing">
+                    <!-- Column-wide framing readout, opposite the name. Read-only:
+                         it is a bounded, single-line excerpt of goals/priorities
+                         (long prose clamps rather than stretching the masthead, and
+                         the empty state holds the same slot so header height never
+                         shifts). The gear sits inside the card and opens settings. -->
+                    <div class="card project-detail__framing">
                         <span v-if="framing" class="project-detail__framing-text">{{ framing }}</span>
                         <span v-else class="project-detail__framing-empty">No goals or priorities yet</span>
-                    </span>
 
-                    <!-- Opens the project settings modal (data, and later the
-                         authorisation and agent-token tabs). -->
-                    <button
-                        type="button"
-                        class="btn"
-                        aria-label="Project settings"
-                        title="Project settings"
-                        @click="showSettings = true"
-                    >&#9881;</button>
+                        <button
+                            type="button"
+                            class="btn project-detail__framing-gear"
+                            aria-label="Project settings"
+                            title="Project settings"
+                            @click="showSettings = true"
+                        >&#9881;</button>
+                    </div>
                 </div>
                 <p class="project-detail__meta">
                     <a

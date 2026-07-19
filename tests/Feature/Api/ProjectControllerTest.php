@@ -193,6 +193,44 @@ class ProjectControllerTest extends TestCase
             ->assertStatus(403);
     }
 
+    public function test_product_owner_can_change_the_slug(): void
+    {
+        $project = Project::factory()->create(['slug' => 'old-slug']);
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)
+            ->patchJson("/api/projects/{$project->slug}", ['slug' => 'new-slug'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.slug', 'new-slug');
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'slug' => 'new-slug']);
+    }
+
+    public function test_slug_must_be_unique_on_update(): void
+    {
+        $project = Project::factory()->create(['slug' => 'mine']);
+        Project::factory()->create(['slug' => 'taken']);
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)
+            ->patchJson("/api/projects/{$project->slug}", ['slug' => 'taken'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrorFor('slug');
+    }
+
+    public function test_updating_a_project_may_keep_its_own_slug(): void
+    {
+        // The uniqueness rule must ignore the row being updated, so a no-op slug
+        // (or any other field change) does not trip a self-collision.
+        $project = Project::factory()->create(['slug' => 'keep-me']);
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)
+            ->patchJson("/api/projects/{$project->slug}", ['slug' => 'keep-me', 'name' => 'Renamed'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.name', 'Renamed');
+    }
+
     public function test_admin_destroy_archives_without_deleting(): void
     {
         $project = Project::factory()->create(['status' => 'active']);

@@ -64,9 +64,60 @@
   min-height: 2.5rem;
 }
 
+/* Read-only view (no editing): values are plain text on the surrounding
+   surface, with no field box, border, or fill. */
+.form--readonly .field__preview {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  min-height: 0;
+}
+
 .field__error {
   color: var(--danger);
   font-size: 0.8rem;
+}
+
+/* A read-only value paired with an inline control on the same line — e.g. an
+   existing project's slug shown beside its Edit button. */
+.field__readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+}
+
+/* Segmented single-select control — .btn buttons joined into one bar, the
+   chosen one green (.btn--primary), the rest grey. Same join treatment as
+   .form__actions, with a hairline between neighbours so adjacent grey buttons
+   stay legible. */
+.segmented {
+  display: flex;
+  gap: 0;
+}
+
+.segmented .btn {
+  border-radius: 0;
+}
+
+.segmented .btn:not(:first-child) {
+  border-left: 1px solid var(--surface);
+}
+
+.segmented .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.segmented .btn:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 /* Action row: buttons sit right, joined into one segmented control. */

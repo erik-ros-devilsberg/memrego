@@ -20,6 +20,14 @@
   color: var(--ink);
 }
 
+/* The slug under a project title — a quiet monospace identifier. */
+.card__slug {
+  margin: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
 .card__meta {
   display: flex;
   align-items: center;

@@ -29,6 +29,22 @@ describe('SubmissionForm.vue', () => {
         expect(wrapper.emitted().close).toBeTruthy();
     });
 
+    it('POSTs with a null body when the description is left blank', async () => {
+        const fetchMock = vi.fn().mockResolvedValue({
+            ok: true, status: 201, json: async () => ({ data: { id: 8, type: 'feature', title: 'Dark mode', body: null, status: 'new' } }),
+        });
+        global.fetch = fetchMock;
+
+        const wrapper = mount(SubmissionForm, mountOpts());
+        // Title only — the description says nothing more.
+        await wrapper.find('input[name="title"]').setValue('Dark mode');
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+
+        const [, opts] = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST');
+        expect(JSON.parse(opts.body)).toEqual({ type: 'feature', title: 'Dark mode', body: null });
+    });
+
     it('pre-fills from an existing submission and PATCHes it in edit mode', async () => {
         const existing = { id: 42, type: 'feature', title: 'Dark mode', body: 'Please', status: 'new' };
         const fetchMock = vi.fn().mockResolvedValue({

@@ -15,6 +15,7 @@ class UpdateProjectRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'slug' => ['sometimes', 'string', 'max:255', Rule::unique('projects', 'slug')->ignore($this->route('project'))],
             'name' => ['sometimes', 'string', 'max:255'],
             'description' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', Rule::in(['active', 'paused', 'archived'])],

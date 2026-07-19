@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import App from '../App.vue';
+import { useProjectsStore } from '../stores/projects.js';
 
 // The shell renders <router-link> and <router-view>; stub them so the
 // component mounts without a real router. (Not named `global` — that would
@@ -71,8 +72,10 @@ describe('App shell', () => {
 
         const projectLinks = wrapper.findAll('.dashboard-shell__nav-project');
         expect(projectLinks).toHaveLength(2);
-        expect(projectLinks.map((a) => a.text())).toEqual(['Kopplr Werkt', 'DevilsbergOS']);
-        expect(projectLinks[0].attributes('href')).toBe('/projects/kopplr-werkt');
+        // The store name-sorts the list (as the backend and Overview do), so the
+        // sidebar shows DevilsbergOS before Kopplr Werkt regardless of fetch order.
+        expect(projectLinks.map((a) => a.text())).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
+        expect(projectLinks[0].attributes('href')).toBe('/projects/devilsberg-os');
     });
 
     it('shows the add-project button only to admins', async () => {
@@ -85,15 +88,15 @@ describe('App shell', () => {
         expect(asMember.find('.dashboard-shell__add-project').exists()).toBe(false);
     });
 
-    it('appends a created project to the nav list, sorted by name', async () => {
+    it('reflects a project added to the store in the nav, sorted by name', async () => {
         global.fetch = mockProjects([
             { id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS' },
         ]);
         const wrapper = await mountShell({ name: 'Erik', is_admin: true });
 
-        // Open the modal, then let the stub emit `created`.
-        await wrapper.find('.dashboard-shell__add-project').trigger('click');
-        await wrapper.find('.modal-stub').trigger('click');
+        // Creation flows through the projects store (the modal calls its create
+        // action); the sidebar reads the store, so a new project shows reactively.
+        useProjectsStore().upsert({ id: 9, slug: 'aaa-new', name: 'AAA New' });
         await flushPromises();
 
         const names = wrapper.findAll('.dashboard-shell__nav-project').map((a) => a.text());

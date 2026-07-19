@@ -170,20 +170,32 @@ render error states and inline 422s. Every data view follows: loading → (error
 The Blade shell writes `window.__DASHBOARD_BOOT__` (`{user:{id,name,email,is_admin}}`) so the SPA reads
 the user without a whoami round-trip; a hidden form POSTs `/logout`.
 
-- **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list, and (admins only,
-  gated on `user.is_admin`) a "+ Add project" button that opens `ProjectModal` in create mode. A new
-  project is pushed into the local list and re-sorted — no refetch.
-- **Overview** — flat alphabetical card grid of visible projects on the shared `.card`.
-- **Project detail (`ProjectDetail.vue`)** — full-width masthead (name, status dot with `role="img"`
-  + `aria-label`, repo, a **read-only bounded goals/priorities excerpt**, and a gear button opening
-  `ProjectModal`) above a two-column section board: **requests left; stories + sprints right**
+**State layer — Pinia stores** (`resources/dashboard/stores/`, registered via `createPinia()` in
+`app.js`). A store is the single source of truth for its entity so every consumer stays in sync with no
+refetch; `api.js` stays the transport and the resource's `can`/`meta` are preserved, never re-derived.
+The **projects store** (`stores/projects.js`) is the reference pattern the per-entity stores copy:
+setup-style `defineStore`, state = list + `loading`/`error`/`loaded`, a `load` that is cached (no refetch
+once loaded) and de-dupes concurrent calls into one request, and `create`/`update`/`fetchOne`/`find`/
+`upsert` that mutate state (dedup by id, name-sorted). Because the sidebar, Overview, `ProjectDetail`,
+and `ProjectModal` all read/write this one store, a create or edit shows in every place at once.
+
+- **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list (rendered from the
+  projects store, name-sorted), and (admins only, gated on `user.is_admin`) a "+ Add project" button that
+  opens `ProjectModal` in create mode. Load is triggered on mount; the store de-dupes with Overview's.
+- **Overview** — flat alphabetical card grid of the visible projects from the projects store, on the
+  shared `.card`.
+- **Project detail (`ProjectDetail.vue`)** — resolves its project from the projects store (`find`, else
+  `fetchOne` by slug for a cold deep-link); a slug rename `router.replace`s to the new URL. Full-width
+  masthead (name, status dot with `role="img"` + `aria-label`, repo, a **read-only bounded
+  goals/priorities excerpt**, and a gear button opening `ProjectModal`) above a two-column section board:
+  **requests left; stories + sprints right**
   (`grid-template-columns: 1fr 1fr`, stacking under 60rem, requests first). Layout is fixed and explicit
   — the old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys inert).
 - **`ProjectModal.vue`** — one component, two modes. Null `project` = create (editable slug, no tab bar);
   a project = edit (tab bar `Project | Authorisation | Agent tokens`, all three live). The Project tab edits
   all fields incl. `config` as raw JSON (parsed on submit: empty → `{}`, bad JSON → local field error).
-  PATCH/POST `/api/projects`; emits the saved resource so the header refreshes in place. A viewer without
-  `can.update` gets a read-only rendering off the resource flag.
+  Create/update go through the projects store's actions (not direct API calls); emits the saved resource
+  so the header refreshes in place. A viewer without `can.update` gets a read-only rendering off the flag.
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from `/members`, driven by the response's
   `can`/`meta` hints: per-member role `<select>` constrained to `assignable_roles` (so a PO is never offered
   `product-owner`), a Remove button, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`.
@@ -227,6 +239,9 @@ self-contained.
   never CSS or static markup (jsdom applies no CSS; layout is human-reviewed in the browser).
 - Vitest specs locate elements by Vue-idiomatic handles (`emitted()`, `findComponent`, `role`, visible
   label), **not** styling classes, so styling and tests stay decoupled.
+- A global setup (`resources/dashboard/test-setup.js`, wired via `vitest.config.js` `setupFiles`)
+  `setActivePinia(createPinia())` before each test, so store state never leaks between tests and
+  store-using components resolve their store without each mount installing the plugin.
 - **Unit suite** (`tests/Unit/`, mirrors `app/`): status classes, the `UserStoryStatus` transition guard
   (illegal cases outnumber legal), policies (no-role/wrong-role/cross-project/admin-bypass/approval gate),
   pure model casts/relations.
@@ -242,5 +257,7 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
+- Per-entity Pinia stores (`30`-`34`) — submissions, user stories, sprints, members, and agent tokens
+  still fetch/mutate in their own components; migrate each onto the projects-store pattern.
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).

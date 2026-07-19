@@ -27,7 +27,8 @@ async function submit() {
     errors.value = {};
     formError.value = null;
     try {
-        const body = { type: form.type, title: form.title, body: form.body };
+        // The description is optional — a title often says it all; send null when blank.
+        const body = { type: form.type, title: form.title, body: form.body || null };
         const payload = editing.value
             ? await apiPatch(`/api/projects/${props.slug}/submissions/${props.submission.id}`, body)
             : await apiPost(`/api/projects/${props.slug}/submissions`, body);
@@ -48,6 +49,7 @@ async function submit() {
 <template>
     <div class="modal-overlay" @click.self="emit('close')">
         <div class="modal" role="dialog" aria-modal="true" aria-label="Submit a request">
+            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
             <h3 class="modal__heading">
                 {{ editing ? 'Edit request' : 'Request a feature / report a bug' }}
             </h3>
@@ -73,8 +75,8 @@ async function submit() {
                 </label>
 
                 <label class="field">
-                    <span class="field__label">Details</span>
-                    <textarea class="field__input" name="body" v-model="form.body" rows="6" required></textarea>
+                    <span class="field__label">Details (optional)</span>
+                    <textarea class="field__input" name="body" v-model="form.body" rows="6"></textarea>
                     <span v-if="errors.body" class="field__error">{{ errors.body[0] }}</span>
                 </label>
 

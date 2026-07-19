@@ -9,5 +9,6 @@ export default defineConfig({
         environment: 'jsdom',
         globals: true,
         include: ['resources/**/*.spec.js'],
+        setupFiles: ['resources/dashboard/test-setup.js'],
     },
 });

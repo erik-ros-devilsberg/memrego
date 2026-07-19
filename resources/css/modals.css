@@ -16,6 +16,7 @@
 }
 
 .modal {
+  position: relative; /* anchors the top-left close button */
   width: min(40rem, 100%);
   padding: 1.25rem 1.5rem;
   border-radius: var(--radius);
@@ -26,8 +27,35 @@
   box-shadow: var(--shadow-modal);
 }
 
+/* Close (X) in the top-left corner of every modal; the heading is indented so
+   it never sits under the button. */
+.modal__close {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.modal__close:hover {
+  color: var(--ink);
+  background: var(--surface-hover);
+}
+
 .modal__heading {
   margin: 0 0 1rem;
+  padding-left: 2.25rem;
   font-family: var(--font-title);
 }
 

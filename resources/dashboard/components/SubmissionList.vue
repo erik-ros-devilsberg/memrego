@@ -82,7 +82,7 @@ function onSaved(saved) {
                     <span :class="['badge', `badge--${s.type}`]">{{ s.type }}</span>
                     <span class="row__title">{{ s.title }}</span>
                 </div>
-                <p class="row__body">{{ s.body }}</p>
+                <p v-if="s.body" class="row__body">{{ s.body }}</p>
                 <div class="submission-row__foot">
                     <span class="row__status">{{ s.status }}</span>
                     <button

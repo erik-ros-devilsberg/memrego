@@ -63,6 +63,7 @@ async function submit() {
 <template>
     <div class="modal-overlay" @click.self="emit('close')">
         <div class="modal" role="dialog" aria-modal="true" aria-label="New story">
+            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
             <h3 class="modal__heading">New story</h3>
 
             <form class="form" @submit.prevent="submit">

@@ -53,6 +53,8 @@ describe('Overview.vue', () => {
         // Rendered alphabetically by name regardless of payload order.
         const titles = wrapper.findAll('.card__title').map((t) => t.text());
         expect(titles).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
+        // Each card carries its slug under the title.
+        expect(wrapper.findAll('.card__slug').map((s) => s.text())).toEqual(['devilsberg-os', 'kopplr-werkt']);
         // The whole card is the link to the per-project detail route (story 08).
         expect(cards[0].attributes('href')).toBe('/projects/devilsberg-os');
     });

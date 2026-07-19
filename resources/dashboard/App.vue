@@ -1,32 +1,28 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { apiGet } from './api.js';
+import { storeToRefs } from 'pinia';
+import { useProjectsStore } from './stores/projects.js';
 import ProjectModal from './components/ProjectModal.vue';
 
 const props = defineProps({
     user: { type: Object, default: null },
 });
 
-// The sidebar lists the projects the user can see; a failed fetch just leaves
-// the list empty (Overview surfaces the real error state).
-const projects = ref([]);
+// The sidebar lists the projects the user can see, straight from the shared
+// projects store — the same source the Overview grid reads. A failed load just
+// leaves the list empty here (Overview surfaces the real error state).
+const projectsStore = useProjectsStore();
+const { projects } = storeToRefs(projectsStore);
 
 // Only system admins may create projects (ProjectPolicy::create).
 const isAdmin = computed(() => props.user?.is_admin === true);
 const showCreate = ref(false);
 
-onMounted(async () => {
-    try {
-        const payload = await apiGet('/api/projects');
-        projects.value = payload.data ?? [];
-    } catch {
-        projects.value = [];
-    }
-});
+onMounted(() => projectsStore.load());
 
-// A freshly created project joins the sidebar list without a refetch.
-function onProjectCreated(project) {
-    projects.value = [...projects.value, project].sort((a, b) => a.name.localeCompare(b.name));
+// The modal creates through the store, so the new project is already in the
+// list; the shell only needs to close the modal.
+function onProjectCreated() {
     showCreate.value = false;
 }
 

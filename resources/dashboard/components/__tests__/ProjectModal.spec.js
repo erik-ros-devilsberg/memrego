@@ -52,7 +52,7 @@ describe('ProjectModal.vue', () => {
         expect(wrapper.emitted('close')).toBeTruthy();
     });
 
-    it('updates a project (PATCH without slug) and emits saved when opened with one', async () => {
+    it('updates a project (PATCH) and emits saved when opened with one', async () => {
         const sentPayload = mockWrite('PATCH');
 
         const wrapper = mount(ProjectModal, { props: { project: project() } });
@@ -64,9 +64,95 @@ describe('ProjectModal.vue', () => {
         expect(global.fetch).toHaveBeenCalledWith('/api/projects/kopplr-werkt', expect.objectContaining({ method: 'PATCH' }));
         const payload = sentPayload();
         expect(payload.name).toBe('Renamed');
-        // Slug is immutable — never sent on update.
+        // An untouched slug never rides along on the update.
         expect(payload).not.toHaveProperty('slug');
         expect(wrapper.emitted('saved')[0][0]).toMatchObject({ name: 'Renamed' });
+    });
+
+    it('autofills the slug from the name in create mode', async () => {
+        global.fetch = vi.fn();
+
+        const wrapper = mount(ProjectModal, { props: { project: null } });
+
+        await wrapper.find('input[name="name"]').setValue('My New Project!');
+        expect(wrapper.find('input[name="slug"]').element.value).toBe('my-new-project');
+    });
+
+    it('stops autofilling the slug once it is edited by hand', async () => {
+        global.fetch = vi.fn();
+
+        const wrapper = mount(ProjectModal, { props: { project: null } });
+
+        await wrapper.find('input[name="slug"]').setValue('custom-slug');
+        await wrapper.find('input[name="name"]').setValue('Totally Different');
+        expect(wrapper.find('input[name="slug"]').element.value).toBe('custom-slug');
+    });
+
+    it('shows the slug read-only behind an Edit button on an existing project', async () => {
+        global.fetch = vi.fn();
+
+        const wrapper = mount(ProjectModal, { props: { project: project() } });
+
+        // No slug input until Edit is clicked; the value shows as read-only text.
+        expect(wrapper.find('input[name="slug"]').exists()).toBe(false);
+        expect(wrapper.find('.field__readout').text()).toContain('kopplr-werkt');
+
+        await wrapper.find('.field__readout .btn').trigger('click');
+        expect(wrapper.find('input[name="slug"]').exists()).toBe(true);
+    });
+
+    it('sends the changed slug on update', async () => {
+        const sentPayload = mockWrite('PATCH');
+
+        const wrapper = mount(ProjectModal, { props: { project: project() } });
+
+        await wrapper.find('.field__readout .btn').trigger('click'); // Edit
+        await wrapper.find('input[name="slug"]').setValue('renamed-slug');
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+
+        // The PATCH still targets the original slug in the URL, carrying the new one in the body.
+        expect(global.fetch).toHaveBeenCalledWith('/api/projects/kopplr-werkt', expect.objectContaining({ method: 'PATCH' }));
+        expect(sentPayload().slug).toBe('renamed-slug');
+    });
+
+    it('cancels a slug edit, restoring it and never sending it', async () => {
+        const sentPayload = mockWrite('PATCH');
+
+        const wrapper = mount(ProjectModal, { props: { project: project() } });
+
+        await wrapper.find('.field__readout .btn').trigger('click'); // Edit
+        await wrapper.find('input[name="slug"]').setValue('discard-me');
+        await wrapper.find('.field .form__actions .btn').trigger('click'); // Cancel
+
+        // The input is gone and the original slug is back.
+        expect(wrapper.find('input[name="slug"]').exists()).toBe(false);
+        expect(wrapper.find('.field__readout').text()).toContain('kopplr-werkt');
+
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+        expect(sentPayload()).not.toHaveProperty('slug');
+    });
+
+    it('picks a status from the segmented control and sends the chosen one', async () => {
+        const sentPayload = mockWrite('PATCH');
+
+        const wrapper = mount(ProjectModal, { props: { project: project({ status: 'active' }) } });
+
+        const status = (text) => wrapper.findAll('.segmented .btn').find((b) => b.text() === text);
+
+        // The current status is the green (selected) button; the rest are grey.
+        expect(status('active').classes()).toContain('btn--primary');
+        expect(status('paused').classes()).not.toContain('btn--primary');
+
+        // Picking another moves the selection to it.
+        await status('paused').trigger('click');
+        expect(status('paused').classes()).toContain('btn--primary');
+        expect(status('active').classes()).not.toContain('btn--primary');
+
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+        expect(sentPayload().status).toBe('paused');
     });
 
     it('renders read-only and never writes for a viewer who cannot update', async () => {

@@ -58,14 +58,34 @@ class SubmissionControllerTest extends TestCase
         ]);
     }
 
-    public function test_create_requires_type_title_body(): void
+    public function test_create_requires_type_and_title(): void
     {
         $project = Project::factory()->create();
         $user = $this->member('stakeholder', $project);
 
+        // The body (description) is optional, so it is never a required-field error.
         $this->actingAs($user)->postJson("/api/projects/{$project->slug}/submissions", [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['type', 'title', 'body']);
+            ->assertJsonValidationErrors(['type', 'title'])
+            ->assertJsonMissingValidationErrors('body');
+    }
+
+    public function test_create_allows_a_missing_body(): void
+    {
+        // Sometimes the title says it all — a request needs no description.
+        $project = Project::factory()->create();
+        $user = $this->member('stakeholder', $project);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->slug}/submissions", [
+            'type' => SubmissionType::FEATURE,
+            'title' => 'Dark mode',
+        ])->assertStatus(201);
+
+        $this->assertDatabaseHas('submissions', [
+            'project_id' => $project->id,
+            'title' => 'Dark mode',
+            'body' => null,
+        ]);
     }
 
     public function test_create_rejects_an_unknown_type(): void

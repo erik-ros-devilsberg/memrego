@@ -11,10 +11,28 @@
   border-bottom: 1px solid var(--border);
 }
 
+/* Two columns matching the section board below (same 1fr 1fr + gap), so the
+   framing card lines up with the right-hand column of sections. */
 .project-detail__title-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  align-items: center;
+}
+
+/* Left column: the name and its status dot. */
+.project-detail__identity {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Stack to one column on narrow screens, mirroring the section board. */
+@media (max-width: 60rem) {
+  .project-detail__title-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .project-detail__heading {
@@ -94,36 +112,43 @@
   font-size: 0.9rem;
 }
 
-/* Compact framing readout, opposite the project name. It is bounded: a fixed
-   max-width plus a two-line clamp mean long prose truncates rather than growing
-   the masthead, and the empty state fills the same slot — so a project with a
-   paragraph of goals and one with none produce the same header height. Read-only:
-   editing lives behind the gear button (.btn) beside it. */
+/* Framing readout filling the right column, opposite the project name. Its
+   surface is the shared .card, laid out as a row: the single-line excerpt takes
+   the space, the settings gear sits inside at the end. The single-line clamp
+   keeps it no taller than the title, so the details never stretch the header —
+   a project with a paragraph of goals and one with none share a masthead height. */
 .project-detail__framing {
-  margin-left: auto;
-  flex: 0 1 22rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
   min-width: 0;
-  text-align: left;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: transparent;
+  padding: 0.4rem 0.5rem 0.4rem 0.8rem;
   color: var(--muted);
   font-size: 0.85rem;
   line-height: 1.4;
 }
 
-/* Clamp to two lines; overflow is truncated with an ellipsis. */
+/* The excerpt takes the row; overflow clamps to a single line with an ellipsis. */
 .project-detail__framing-text {
+  flex: 1;
+  min-width: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
   overflow: hidden;
 }
 
+/* The empty-state text fills the same slot so the card keeps its shape. */
 .project-detail__framing-empty {
+  flex: 1;
+  min-width: 0;
   font-style: italic;
+}
+
+/* Gear sits inside the framing card; it must not shrink away. */
+.project-detail__framing-gear {
+  flex: none;
 }
 
 .project-detail__no-access {

@@ -43,6 +43,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             aria-modal="true"
             :aria-label="title"
         >
+            <button type="button" class="modal__close" aria-label="Close" @click="emit('cancel')">&times;</button>
             <h3 class="modal__heading">{{ title }}</h3>
             <p v-if="message" class="modal__message">{{ message }}</p>
             <div class="form__actions">

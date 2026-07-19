@@ -21,7 +21,7 @@ class UpdateSubmissionRequest extends FormRequest
         return [
             'type' => ['sometimes', 'required', Rule::in(SubmissionType::all())],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'body' => ['sometimes', 'required', 'string'],
+            'body' => ['sometimes', 'nullable', 'string'],
         ];
     }
 }
