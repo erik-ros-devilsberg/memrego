@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { apiGet, apiPost, apiDelete, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useMembersStore } from '../stores/members.js';
 import ConfirmDialog from './ConfirmDialog.vue';
 
 const props = defineProps({
@@ -14,14 +15,12 @@ const ROLE_LABELS = {
     stakeholder: 'Stakeholder',
 };
 
-const members = ref([]);
-const canManage = ref(false);
-// Roles this actor may assign — admins get all three, a product-owner gets
-// developer/stakeholder, so the picker never offers product-owner to an owner.
-const assignableRoles = ref([]);
+// The roster + its manage/assignable-role meta come from the shared store. The
+// slug is fixed for the component's life, so one reactive bucket drives the view.
+const membersStore = useMembersStore();
+const bucket = membersStore.for(props.slug);
 
-const loading = ref(true);
-const loadError = ref(false);
+// Inline save error for the invite/remove writes (form-local UX state).
 const error = ref(null);
 
 // The invite-member form state.
@@ -30,22 +29,7 @@ const newEmail = ref('');
 const newName = ref('');
 const newRole = ref('');
 
-async function load() {
-    loading.value = true;
-    loadError.value = false;
-    try {
-        const payload = await apiGet(`/api/projects/${props.slug}/members`);
-        members.value = Array.isArray(payload.data) ? payload.data : [];
-        canManage.value = payload.meta?.can_manage ?? false;
-        assignableRoles.value = payload.meta?.assignable_roles ?? [];
-    } catch {
-        loadError.value = true;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(load);
+onMounted(() => membersStore.load(props.slug));
 
 function label(role) {
     return ROLE_LABELS[role] ?? role;
@@ -69,8 +53,7 @@ async function remove() {
     }
     error.value = null;
     try {
-        await apiDelete(`/api/projects/${props.slug}/members/${member.id}`);
-        members.value = members.value.filter((m) => m.id !== member.id);
+        await membersStore.remove(props.slug, member.id);
     } catch (e) {
         report(e);
     }
@@ -80,7 +63,7 @@ function openInvite() {
     error.value = null;
     newEmail.value = '';
     newName.value = '';
-    newRole.value = assignableRoles.value[0] ?? '';
+    newRole.value = bucket.assignableRoles[0] ?? '';
     inviting.value = true;
 }
 
@@ -90,12 +73,11 @@ async function invite() {
         return;
     }
     try {
-        const payload = await apiPost(`/api/projects/${props.slug}/members`, {
+        await membersStore.invite(props.slug, {
             email: newEmail.value,
             name: newName.value || null,
             role: newRole.value,
         });
-        members.value = [...members.value, payload.data].sort((a, b) => a.name.localeCompare(b.name));
         inviting.value = false;
     } catch (e) {
         report(e);
@@ -105,8 +87,8 @@ async function invite() {
 
 <template>
     <div class="project-members">
-        <p v-if="loading" class="project-members__status">Loading members…</p>
-        <p v-else-if="loadError" class="project-members__status project-members__status--error">
+        <p v-if="bucket.loading" class="project-members__status">Loading members…</p>
+        <p v-else-if="bucket.error" class="project-members__status project-members__status--error">
             Could not load members.
         </p>
 
@@ -114,7 +96,7 @@ async function invite() {
             <p v-if="error" class="field__error">{{ error }}</p>
 
             <ul class="rows">
-                <li v-for="m in members" :key="m.id" class="card">
+                <li v-for="m in bucket.members" :key="m.id" class="card">
                     <span class="row__title">{{ m.name }}</span>
                     <span class="row__meta">{{ m.email }} · {{ label(m.role) }}</span>
 
@@ -126,7 +108,7 @@ async function invite() {
 
             <!-- Invite control, managers only. When open it is a bounded .card
                  panel and clicks inside it never bubble out to dismiss anything. -->
-            <div v-if="canManage" class="project-members__add">
+            <div v-if="bucket.canManage" class="project-members__add">
                 <button v-if="!inviting" type="button" class="btn" @click="openInvite">Invite member</button>
 
                 <form
@@ -161,7 +143,7 @@ async function invite() {
                     <label class="field">
                         <span class="field__label">Role</span>
                         <select class="field__select" aria-label="Role to assign" v-model="newRole" required>
-                            <option v-for="role in assignableRoles" :key="role" :value="role">
+                            <option v-for="role in bucket.assignableRoles" :key="role" :value="role">
                                 {{ label(role) }}
                             </option>
                         </select>

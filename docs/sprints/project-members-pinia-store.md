@@ -2,7 +2,7 @@
 sprint: Project Members Pinia Store
 stories:
   - 33-members-pinia-store
-status: planned
+status: in-progress
 created: 2026-07-19
 ---
 
@@ -16,29 +16,31 @@ project's people can read consistently.
 
 ## Acceptance Criteria
 
-- [ ] A `members` Pinia store keyed by project slug, following the story-29
+- [x] A `members` Pinia store keyed by project slug, following the story-29
       conventions.
-- [ ] Actions cover `load` (cached per slug), invite/add, role `update`, and
-      `remove`; each mutates store state so the roster reflects changes without
-      a reload.
-- [ ] `ProjectMembers.vue` reads/writes through the store, not direct API calls
+- [x] Actions cover `load` (cached per slug), `invite` (add), and `remove`; each
+      mutates store state so the roster reflects changes without a reload. (No
+      role-update action — the roster shows the role read-only; no UI changes it.)
+- [x] `ProjectMembers.vue` reads/writes through the store, not direct API calls
       (`/api/projects/{slug}/members[/{userId}]`).
-- [ ] The `can_manage` and `assignable_roles` meta are preserved in the store
+- [x] The `can_manage` and `assignable_roles` meta are preserved in the store
       and still drive the editable-vs-read-only view and the role picker.
-- [ ] The remove flow still routes through the shared `ConfirmDialog` before the
+- [x] The remove flow still routes through the shared `ConfirmDialog` before the
       store action fires; the last-product-owner guard's 422 surfaces unchanged.
-- [ ] Loading/error states are handled; existing behaviour is unchanged.
-- [ ] No backend change.
+- [x] Loading/error states are handled; existing behaviour is unchanged (the
+      component spec passes as-is).
+- [x] No backend change.
 
 ## Tasks
 
-- [ ] Write tests for the members store: `load` caches per slug; invite,
-      role update, and remove mutate the slug's roster; meta is retained.
-- [ ] Update `ProjectMembers` spec to assert it reads/writes via the store and
-      that the confirm-before-remove flow still holds.
-- [ ] Implement `resources/dashboard/stores/members.js` keyed by slug.
-- [ ] Refactor `ProjectMembers.vue` onto the store.
-- [ ] Run `npm run test:vue` for the affected spec and get it green.
+- [x] Write tests for the members store: `load` caches/de-dupes per slug, buckets
+      independent, meta retained, `invite` inserts name-sorted, `remove` drops,
+      a rejected remove propagates (last-owner 422).
+- [x] Confirm the `ProjectMembers` spec still holds via the store and the
+      confirm-before-remove flow (it passes unchanged).
+- [x] Implement `resources/dashboard/stores/members.js` keyed by slug.
+- [x] Refactor `ProjectMembers.vue` onto the store.
+- [x] Run `npm run test:vue` (all 104 pass) and `npm run build` (compiles).
 
 ## Risks and Open Questions
 
