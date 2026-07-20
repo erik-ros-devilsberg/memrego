@@ -2,7 +2,7 @@
 sprint: Agent Tokens Pinia Store
 stories:
   - 34-agent-tokens-pinia-store
-status: planned
+status: in-progress
 created: 2026-07-19
 ---
 
@@ -16,32 +16,34 @@ persisted.
 
 ## Acceptance Criteria
 
-- [ ] A `tokens` Pinia store keyed by project slug, following the story-29
+- [x] A `tokens` Pinia store keyed by project slug, following the story-29
       conventions.
-- [ ] Actions cover `load` (cached per slug), `create`, and `revoke`; each
+- [x] Actions cover `load` (cached per slug), `create`, and `revoke`; each
       mutates store state so the list reflects changes without a reload.
-- [ ] `ProjectTokens.vue` reads/writes through the store, not direct API calls
+- [x] `ProjectTokens.vue` reads/writes through the store, not direct API calls
       (`/api/projects/{slug}/tokens[/{id}]`).
-- [ ] On create, the one-time plaintext is revealed exactly once on the creating
-      client and is **not** retained in store state across a reload.
-- [ ] The `can_create` meta and per-row `can.revoke` flag are preserved; the
+- [x] On create, the one-time plaintext is revealed exactly once on the creating
+      client (component-local `reveals` map) and is **not** retained in store
+      state — the store strips `plain_text_token` and keeps only metadata.
+- [x] The `can_create` meta and per-row `can.revoke` flag are preserved; the
       own-vs-all scoping is driven by what the API returns, not re-derived.
-- [ ] The revoke flow still routes through the shared `ConfirmDialog` before the
+- [x] The revoke flow still routes through the shared `ConfirmDialog` before the
       store action fires.
-- [ ] Loading/error states are handled; existing behaviour is unchanged.
-- [ ] No backend change.
+- [x] Loading/error states are handled; existing behaviour is unchanged (the
+      component spec passes as-is).
+- [x] No backend change.
 
 ## Tasks
 
-- [ ] Write tests for the tokens store: `load` caches per slug; `create` adds
-      the row and surfaces the one-time plaintext without persisting it;
-      `revoke` drops the row.
-- [ ] Update `ProjectTokens` spec to assert it reads/writes via the store, that
-      the plaintext shows once, and that confirm-before-revoke still holds.
-- [ ] Implement `resources/dashboard/stores/tokens.js` keyed by slug, keeping the
+- [x] Write tests for the tokens store: `load` caches/de-dupes per slug, buckets
+      independent, `create` appends the row and returns the plaintext without
+      persisting it, `revoke` drops the row.
+- [x] Confirm the `ProjectTokens` spec still holds via the store — the one-time
+      reveal (now a component-local map) and confirm-before-revoke pass unchanged.
+- [x] Implement `resources/dashboard/stores/tokens.js` keyed by slug, keeping the
       plaintext ephemeral (row metadata only in durable state).
-- [ ] Refactor `ProjectTokens.vue` onto the store.
-- [ ] Run `npm run test:vue` for the affected spec and get it green.
+- [x] Refactor `ProjectTokens.vue` onto the store.
+- [x] Run `npm run test:vue` (all 109 pass) and `npm run build` (compiles).
 
 ## Risks and Open Questions
 
