@@ -1,12 +1,15 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { apiGet, apiPatch, ApiError } from '../api.js';
+import { ApiError } from '../api.js';
+import { useSprintsStore } from '../stores/sprints.js';
 import { sprintStatusLabel } from '../sprintStatus.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
 });
+
+const sprintsStore = useSprintsStore();
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -50,8 +53,9 @@ async function load() {
     loading.value = true;
     noAccess.value = false;
     try {
-        const payload = await apiGet(`/api/projects/${props.slug}/sprints/${props.sprintSlug}`);
-        hydrate(payload.data);
+        // Always fetch through the store — the list summary lacks the `stories`
+        // relation this view needs; the result folds into the store either way.
+        hydrate(await sprintsStore.fetchOne(props.slug, props.sprintSlug));
     } catch (e) {
         // 404/403 (and any failure) collapse to a friendly no-access view.
         noAccess.value = true;
@@ -94,11 +98,8 @@ async function save() {
             acceptance_criteria: form.acceptance_criteria,
             tasks: form.tasks,
         };
-        const payload = await apiPatch(
-            `/api/projects/${props.slug}/sprints/${props.sprintSlug}`,
-            body,
-        );
-        hydrate(payload.data);
+        // Save through the store so the list reflects any name/status change.
+        hydrate(await sprintsStore.update(props.slug, props.sprintSlug, body));
         saved.value = true;
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
@@ -117,10 +118,8 @@ async function transition(action) {
     acting.value = true;
     formError.value = null;
     try {
-        const payload = await apiPatch(
-            `/api/projects/${props.slug}/sprints/${props.sprintSlug}/${action}`,
-        );
-        hydrate(payload.data);
+        // Approve/cancel through the store so the list picks up the new status.
+        hydrate(await sprintsStore.transition(props.slug, props.sprintSlug, action));
     } catch {
         formError.value = `Could not ${action} the sprint. Please try again.`;
     } finally {

@@ -179,6 +179,15 @@ once loaded) and de-dupes concurrent calls into one request, and `create`/`updat
 `upsert` that mutate state (dedup by id, name-sorted). Because the sidebar, Overview, `ProjectDetail`,
 and `ProjectModal` all read/write this one store, a create or edit shows in every place at once.
 
+The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
+…meta }`), backs the per-project entities: **submissions** (`stores/submissions.js`), **user stories**
+(`stores/stories.js`), **members** (`stores/members.js`), and **agent tokens** (`stores/tokens.js`).
+Sprints are the one entity still fetching in-component. A store owns all its API writes, so its list and
+any detail/edit view stay in sync without a reload; the list component holds no mutation logic of its own.
+One nuance is the agent-token plaintext: it is returned once on create, so the store strips it and keeps
+only metadata, handing the secret back to the component for a single ephemeral, component-local reveal
+that a reload can never resurrect.
+
 - **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list (rendered from the
   projects store, name-sorted), and (admins only, gated on `user.is_admin`) a "+ Add project" button that
   opens `ProjectModal` in create mode. Load is triggered on mount; the store de-dupes with Overview's.
@@ -196,21 +205,25 @@ and `ProjectModal` all read/write this one store, a create or edit shows in ever
   all fields incl. `config` as raw JSON (parsed on submit: empty → `{}`, bad JSON → local field error).
   Create/update go through the projects store's actions (not direct API calls); emits the saved resource
   so the header refreshes in place. A viewer without `can.update` gets a read-only rendering off the flag.
-- **`ProjectMembers.vue`** (Authorisation tab) — the roster from `/members`, driven by the response's
-  `can`/`meta` hints: per-member role `<select>` constrained to `assignable_roles` (so a PO is never offered
-  `product-owner`), a Remove button, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`.
+- **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug), driven
+  by the response's `can`/`meta` hints: role shown read-only, a Remove button behind the shared
+  `ConfirmDialog`, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`
+  (`assignable_roles` constrains the invite role picker so a PO is never offered `product-owner`).
   Read-only for developers/stakeholders. Mutations reflect in place; the last-owner 422 surfaces inline.
-- **`ProjectTokens.vue`** (Agent tokens tab) — token list from `/tokens` with owner/last-used and a per-row
-  Revoke gated on `can.revoke`; a borderless `.card` create form (name required, description optional); and a
-  one-time plaintext reveal panel shown once after create. Create button gated on `meta.can_create`.
-- **Stories** — `StoryList` (inline status `<select>` offering only legal transitions, mirrored from
-  `UserStoryStatus`; the server stays authoritative), `StoryForm` modal (slug auto-suggests from title;
-  markdown "preview" is escaped text interpolation — no markdown lib), `StoryEdit` view (reopen checkbox
-  on `done`, delete = soft-archive).
+- **`ProjectTokens.vue`** (Agent tokens tab) — token list from the tokens store with owner/last-used and a
+  per-row Revoke (behind the shared `ConfirmDialog`) gated on `can.revoke`; a borderless `.card` create form
+  (name required, description optional); and a one-time plaintext reveal shown once after create, held in a
+  component-local ephemeral map (never in store state). Create button gated on `meta.can_create`.
+- **Stories** — all three share the stories store (keyed by slug): `StoryList` (inline status `<select>`
+  offering only legal transitions, mirrored from `UserStoryStatus`; the server stays authoritative),
+  `StoryForm` modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no
+  markdown lib), `StoryEdit` view (resolves its story from the store, reopen checkbox on `done`, delete =
+  soft-archive that the store folds back into the list).
 - **Sprints** — `SprintList` buckets into Proposed / Approved·In-progress / Recent; `SprintDetail` edits
   name/goal/risks plus a `{text,done}` checklist editor, and Approve/Cancel hit dedicated endpoints and
-  re-derive controls from the returned sprint.
-- **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle).
+  re-derive controls from the returned sprint. **Still fetches in-component — the one entity not yet on a store.**
+- **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
+  the submissions store.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the
 authority and rejects illegal moves with 422.
@@ -257,7 +270,7 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
-- Per-entity Pinia stores (`30`-`34`) — submissions, user stories, sprints, members, and agent tokens
-  still fetch/mutate in their own components; migrate each onto the projects-store pattern.
+- Sprints Pinia store (`32`) — `SprintList`/`SprintDetail` still fetch/mutate in-component; migrate them
+  onto the projects-store pattern (the last entity without a store).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).

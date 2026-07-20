@@ -35,8 +35,8 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Project Authorisation Tab | project-authorisation-tab | done | Modal tab and membership API to manage project members and roles per the owner/admin rules. |
 | Agent Tokens Tab | agent-tokens-tab | done | Modal tab and token API to create, list, and revoke per-project agent tokens with descriptions. |
 | Pinia Foundation and Projects Store | pinia-foundation-and-projects-store | done | Introduce Pinia and a projects store so the sidebar and Overview share one source of truth. |
-| Submissions Pinia Store | submissions-pinia-store | in-progress | Per-project submissions store so created and edited requests reflect everywhere without reload. |
-| User Stories Pinia Store | user-stories-pinia-store | in-progress | Per-project user-stories store shared by the list and single-story edit view. |
-| Sprints Pinia Store | sprints-pinia-store | planned | Per-project sprints store shared by the sprint list and review/approve view. |
-| Project Members Pinia Store | project-members-pinia-store | in-progress | Per-project members store so the roster is one source of truth across surfaces. |
-| Agent Tokens Pinia Store | agent-tokens-pinia-store | in-progress | Per-project tokens store preserving the one-time-plaintext reveal without persisting it. |
+| Submissions Pinia Store | submissions-pinia-store | done | Per-project submissions store so created and edited requests reflect everywhere without reload. |
+| User Stories Pinia Store | user-stories-pinia-store | done | Per-project user-stories store shared by the list and single-story edit view. |
+| Sprints Pinia Store | sprints-pinia-store | in-progress | Per-project sprints store shared by the sprint list and review/approve view. |
+| Project Members Pinia Store | project-members-pinia-store | done | Per-project members store so the roster is one source of truth across surfaces. |
+| Agent Tokens Pinia Store | agent-tokens-pinia-store | done | Per-project tokens store preserving the one-time-plaintext reveal without persisting it. |

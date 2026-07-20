@@ -1,37 +1,26 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { apiGet } from '../api.js';
+import { computed, onMounted } from 'vue';
+import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, sprintStatusLabel } from '../sprintStatus.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-const sprints = ref([]);
-const loading = ref(true);
-const loadError = ref(false);
+// The sprint list comes from the shared store; the slug is fixed for the
+// component's life, so one reactive bucket drives the view. An approve/cancel in
+// the detail view folds back into this bucket, so a sprint moves groups here too.
+const sprintsStore = useSprintsStore();
+const bucket = sprintsStore.for(props.slug);
 
-async function load() {
-    loading.value = true;
-    loadError.value = false;
-    try {
-        const payload = await apiGet(`/api/projects/${props.slug}/sprints`);
-        sprints.value = Array.isArray(payload.data) ? payload.data : [];
-    } catch {
-        loadError.value = true;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(load);
+onMounted(() => sprintsStore.load(props.slug));
 
 // Bucket sprints by status into the configured display groups, dropping any
 // group that ends up empty so the section stays compact.
 const groups = computed(() =>
     SPRINT_GROUPS.map((group) => ({
         ...group,
-        sprints: sprints.value.filter((s) => group.statuses.includes(s.status)),
+        sprints: bucket.sprints.filter((s) => group.statuses.includes(s.status)),
     })).filter((group) => group.sprints.length > 0),
 );
 
@@ -47,11 +36,11 @@ function formatWhen(value) {
 
 <template>
     <div class="sprint-list">
-        <p v-if="loading" class="sprint-list__status">Loading sprints…</p>
-        <p v-else-if="loadError" class="sprint-list__status sprint-list__status--error">
+        <p v-if="bucket.loading" class="sprint-list__status">Loading sprints…</p>
+        <p v-else-if="bucket.error" class="sprint-list__status sprint-list__status--error">
             Could not load sprints.
         </p>
-        <p v-else-if="sprints.length === 0" class="sprint-list__empty">
+        <p v-else-if="bucket.sprints.length === 0" class="sprint-list__empty">
             No sprints yet.
         </p>
 

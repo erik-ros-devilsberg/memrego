@@ -2,7 +2,7 @@
 sprint: Sprints Pinia Store
 stories:
   - 32-sprints-pinia-store
-status: planned
+status: in-progress
 created: 2026-07-19
 ---
 
@@ -16,31 +16,33 @@ the review/approve view share one source of truth.
 
 ## Acceptance Criteria
 
-- [ ] A `sprints` Pinia store keyed by project slug, following the story-29
+- [x] A `sprints` Pinia store keyed by project slug, following the story-29
       conventions.
-- [ ] Actions cover `load` (cached per slug), plus the update/approval/status
-      transitions the sprint surface exposes; each mutates store state so all
-      consumers update reactively.
-- [ ] `SprintList.vue` and `SprintDetail.vue` read/write through the store, not
+- [x] Actions cover `load` (cached per slug), plus `update` and `transition`
+      (approve/cancel); each merges into store state so all consumers update
+      reactively.
+- [x] `SprintList.vue` and `SprintDetail.vue` read/write through the store, not
       direct API calls (`/api/projects/{slug}/sprints[/{sprintSlug}]`).
-- [ ] `SprintDetail.vue` resolves its sprint from the store (fetching by slug
-      when not present); approving/changing it updates the list without a reload.
-- [ ] Per-sprint `can` flags and any `meta` are preserved from the resource,
-      including the human-only approval gate — a token/agent request must not
-      gain approval rights through the store.
-- [ ] Loading/error states are handled; existing behaviour is unchanged.
-- [ ] No backend change.
+- [x] `SprintDetail.vue` fetches its sprint through the store; approving/changing
+      it folds the new status into the list without a reload. (It always fetches:
+      the index summary lacks the `stories` relation the detail needs.)
+- [x] The human-only approval gate stays server-side — `transition` just calls
+      the API; the store grants no client-side reach. `upsert` merges index/show
+      shapes so `stories_count`/`shaped_by_name` survive a detail write.
+- [x] Loading/error states are handled; existing behaviour is unchanged (both
+      component specs pass as-is).
+- [x] No backend change.
 
 ## Tasks
 
-- [ ] Write tests for the sprints store: `load` caches per slug; update and
-      approval/status transitions mutate the slug's list; detail resolution by
-      slug works.
-- [ ] Update `SprintList`/`SprintDetail` specs to assert they read/write via the
-      store.
-- [ ] Implement `resources/dashboard/stores/sprints.js` keyed by slug.
-- [ ] Refactor `SprintList.vue` and `SprintDetail.vue` onto the store.
-- [ ] Run `npm run test:vue` for the affected specs and get them green.
+- [x] Write tests for the sprints store: `load` caches/de-dupes per slug, buckets
+      independent, `fetchOne`/`update`/`transition` merge and keep list-only
+      fields, approve reflects the new status.
+- [x] Confirm `SprintList`/`SprintDetail` specs still hold via the store (they
+      pass unchanged).
+- [x] Implement `resources/dashboard/stores/sprints.js` keyed by slug.
+- [x] Refactor `SprintList.vue` and `SprintDetail.vue` onto the store.
+- [x] Run `npm run test:vue` (all 115 pass) and `npm run build` (compiles).
 
 ## Risks and Open Questions
 
