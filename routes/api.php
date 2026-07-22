@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
+use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
@@ -33,6 +34,14 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     // the story binds by slug scoped to that project's stories() relation.
     Route::apiResource('projects.stories', UserStoryController::class)
         ->scoped(['story' => 'slug']);
+
+    // Up/down votes on a story. Human-only: being on this session surface is the
+    // enforcement — an agent token cannot reach here. Upsert via PUT, withdraw
+    // via DELETE; both bind the story by slug scoped to the project.
+    Route::scopeBindings()->group(function () {
+        Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote']);
+        Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw']);
+    });
 
     // Sprints nested under a project. Only the actions the story asks for
     // (no destroy) plus the dedicated approve/cancel transitions.

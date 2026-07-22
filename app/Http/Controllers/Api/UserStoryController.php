@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
+use App\Http\Resources\UserStoryResource;
 use App\Models\Project;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -18,10 +19,15 @@ class UserStoryController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $stories = $project->stories()->orderBy('slug')->get();
+        // Batch the vote aggregates + the viewer's own vote so the list carries
+        // up/down counts and `my_vote` without an N+1.
+        $stories = $project->stories()
+            ->withVotesFor($request->user()->id)
+            ->orderBy('slug')
+            ->get();
 
         return response()->json([
-            'data' => $stories->map(fn (UserStory $story) => $this->present($request, $story)),
+            'data' => UserStoryResource::collection($stories)->resolve($request),
             'meta' => [
                 // Drives the "New story" button in the SPA without it having to guess.
                 'can_create' => $request->user()->can('create', [UserStory::class, $project]),
@@ -33,7 +39,7 @@ class UserStoryController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        return response()->json(['data' => $this->present($request, $story)]);
+        return $this->respondWith($request, $story);
     }
 
     public function store(StoreUserStoryRequest $request, Project $project): JsonResponse
@@ -46,7 +52,7 @@ class UserStoryController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        return response()->json(['data' => $this->present($request, $story)], 201);
+        return $this->respondWith($request, $story, 201);
     }
 
     public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
@@ -68,7 +74,7 @@ class UserStoryController extends Controller
 
         $story->update($request->safe()->except('reopen'));
 
-        return response()->json(['data' => $this->present($request, $story->fresh())]);
+        return $this->respondWith($request, $story->fresh());
     }
 
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
@@ -78,7 +84,7 @@ class UserStoryController extends Controller
 
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
 
-        return response()->json(['data' => $this->present($request, $story->fresh())]);
+        return $this->respondWith($request, $story->fresh());
     }
 
     /**
@@ -92,20 +98,13 @@ class UserStoryController extends Controller
     }
 
     /**
-     * Serialise a story with a `can` block so the SPA can render read-only vs
-     * editable views from the policy rather than re-deriving permissions.
-     *
-     * @return array<string, mixed>
+     * Hydrate the story's vote data for the viewer and wrap it in the shared
+     * resource, so a single story response matches the index shape exactly.
      */
-    private function present(Request $request, UserStory $story): array
+    private function respondWith(Request $request, UserStory $story, int $status = 200): JsonResponse
     {
-        $user = $request->user();
+        $story->loadVotesFor($request->user()->id);
 
-        return $story->toArray() + [
-            'can' => [
-                'update' => $user->can('update', $story),
-                'delete' => $user->can('delete', $story),
-            ],
-        ];
+        return (new UserStoryResource($story))->response()->setStatusCode($status);
     }
 }

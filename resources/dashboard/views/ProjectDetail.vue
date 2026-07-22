@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../api.js';
 import { useProjectsStore } from '../stores/projects.js';
+import { roleLabel } from '../roles.js';
 import StoryList from '../components/StoryList.vue';
 import SprintList from '../components/SprintList.vue';
 import SubmissionList from '../components/SubmissionList.vue';
@@ -79,6 +80,13 @@ onMounted(load);
                             :aria-label="project.status"
                             :title="project.status"
                         ></span>
+                        <!-- The viewer's own role on this project, so read-only
+                             surfaces (settings, backlog) are self-explanatory. -->
+                        <span
+                            v-if="project.role"
+                            class="badge"
+                            :title="`Your role on this project: ${roleLabel(project.role)}`"
+                        >{{ roleLabel(project.role) }}</span>
                     </div>
 
                     <!-- Column-wide framing readout, opposite the name. Read-only:

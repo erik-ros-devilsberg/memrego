@@ -4,6 +4,7 @@ import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { transitionOptions, STATUS_LABELS } from '../storyStatus.js';
 import StoryForm from './StoryForm.vue';
+import VoteControl from './VoteControl.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -89,18 +90,22 @@ async function changeStatus(story, event) {
                     <span class="row__slug">{{ story.slug }}</span>
                 </div>
 
-                <div class="story-status-cell">
-                    <select
-                        v-if="story.can?.update"
-                        class="field__select field__select--compact"
-                        :value="story.status"
-                        @change="changeStatus(story, $event)"
-                    >
-                        <option v-for="s in optionsFor(story)" :key="s" :value="s">
-                            {{ statusLabel(s) }}
-                        </option>
-                    </select>
-                    <span v-else class="row__status">{{ statusLabel(story.status) }}</span>
+                <div class="story-row__trailing">
+                    <VoteControl :slug="slug" :story="story" />
+
+                    <div class="story-status-cell">
+                        <select
+                            v-if="story.can?.update"
+                            class="field__select field__select--compact"
+                            :value="story.status"
+                            @change="changeStatus(story, $event)"
+                        >
+                            <option v-for="s in optionsFor(story)" :key="s" :value="s">
+                                {{ statusLabel(s) }}
+                            </option>
+                        </select>
+                        <span v-else class="row__status">{{ statusLabel(story.status) }}</span>
+                    </div>
                 </div>
 
                 <p v-if="rowErrors[story.slug]" class="row__error">

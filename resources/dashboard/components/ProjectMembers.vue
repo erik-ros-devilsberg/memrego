@@ -2,18 +2,12 @@
 import { onMounted, ref } from 'vue';
 import { ApiError } from '../api.js';
 import { useMembersStore } from '../stores/members.js';
+import { roleLabel } from '../roles.js';
 import ConfirmDialog from './ConfirmDialog.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
 });
-
-// Human labels for the role strings the API stores.
-const ROLE_LABELS = {
-    'product-owner': 'Product owner',
-    developer: 'Developer',
-    stakeholder: 'Stakeholder',
-};
 
 // The roster + its manage/assignable-role meta come from the shared store. The
 // slug is fixed for the component's life, so one reactive bucket drives the view.
@@ -32,7 +26,7 @@ const newRole = ref('');
 onMounted(() => membersStore.load(props.slug));
 
 function label(role) {
-    return ROLE_LABELS[role] ?? role;
+    return roleLabel(role);
 }
 
 // Surface the API's inline message (e.g. the last-owner guard) or a generic fallback.

@@ -41,6 +41,70 @@
   gap: 0.4rem;
 }
 
+/* Trailing group in a story row: the vote control beside the status cell. */
+.story-row__trailing {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Up/down vote control — a pair of pill buttons with counts, shared by the
+   story list rows and the detail view. */
+.vote-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.vote-control__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-solid);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.vote-control__btn:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--muted);
+}
+
+.vote-control__btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.vote-control__btn--up.vote-control__btn--active {
+  background: var(--success);
+  border-color: transparent;
+  color: var(--ghost-white);
+}
+
+.vote-control__btn--down.vote-control__btn--active {
+  background: var(--danger);
+  border-color: transparent;
+  color: var(--ghost-white);
+}
+
+/* Story detail heading paired with the vote control on one line. */
+.story-edit__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.story-edit__title-row .story-edit__heading {
+  margin: 0;
+}
+
 /* --- Story edit view --- */
 
 .story-edit__back {

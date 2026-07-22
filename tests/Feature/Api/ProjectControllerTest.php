@@ -270,12 +270,27 @@ class ProjectControllerTest extends TestCase
             ->assertJsonStructure([
                 'data' => [
                     'id', 'slug', 'name', 'description', 'status', 'repo_url',
-                    'config', 'goals', 'priorities', 'can' => ['update'],
+                    'config', 'goals', 'priorities', 'role', 'can' => ['update'],
                     'created_at', 'updated_at',
                 ],
             ])
             ->assertJsonPath('data.goals', 'Ship the agentic loop.')
             ->assertJsonPath('data.priorities', 'Close the MVP.');
+    }
+
+    public function test_show_exposes_the_viewers_own_role(): void
+    {
+        $project = Project::factory()->create();
+        $stakeholder = $this->member('stakeholder', $project);
+
+        $this->actingAs($stakeholder)
+            ->getJson("/api/projects/{$project->slug}")
+            ->assertJsonPath('data.role', 'stakeholder');
+
+        // An admin who is not a project member reads as 'admin'.
+        $this->actingAs($this->admin())
+            ->getJson("/api/projects/{$project->slug}")
+            ->assertJsonPath('data.role', 'admin');
     }
 
     public function test_can_update_is_true_for_a_product_owner_and_false_for_a_reader(): void

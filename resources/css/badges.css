@@ -9,8 +9,8 @@
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ghost-white);
-  background: var(--muted);
+  color: var(--ink);
+  background: var(--surface);
   white-space: nowrap;
 }
 

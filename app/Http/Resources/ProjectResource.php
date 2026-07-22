@@ -20,6 +20,11 @@ class ProjectResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $user = $request->user();
+        // The viewer's own role on this project, so the SPA can show "why this is
+        // read-only" context. An admin who is not a member reads as 'admin'.
+        $role = $this->roleFor($user) ?? ($user?->is_admin ? 'admin' : null);
+
         return [
             'id' => $this->id,
             'slug' => $this->slug,
@@ -32,8 +37,9 @@ class ProjectResource extends JsonResource
             'priorities' => $this->priorities,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
+            'role' => $role,
             'can' => [
-                'update' => (bool) $request->user()?->can('update', $this->resource),
+                'update' => (bool) $user?->can('update', $this->resource),
             ],
         ];
     }

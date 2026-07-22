@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { STATUSES, STATUS_LABELS } from '../storyStatus.js';
+import VoteControl from '../components/VoteControl.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -126,7 +127,12 @@ async function doDelete() {
         </div>
 
         <template v-else-if="story">
-            <h1 class="story-edit__heading">{{ story.title }}</h1>
+            <div class="story-edit__title-row">
+                <h1 class="story-edit__heading">{{ story.title }}</h1>
+                <!-- Votes fold into the store's cached list; hydrate the local
+                     copy so the counts here update in place too. -->
+                <VoteControl :slug="slug" :story="story" @updated="hydrate" />
+            </div>
 
             <!-- Editable form for users who can update the story. -->
             <form v-if="canEdit" class="form story-edit__form" @submit.prevent="save">

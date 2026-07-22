@@ -134,4 +134,59 @@ describe('stories store', () => {
         expect(archived.status).toBe('archived');
         expect(store.for('kopplr-werkt').items[0].status).toBe('archived');
     });
+
+    // A fetch mock for the vote endpoints: PUT /vote echoes the direction back as
+    // fresh counts + my_vote; DELETE /vote clears them. Both return the full story
+    // so the store's upsert-by-id folds them into the cached list.
+    function mockVoteApi({ base }) {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/sanctum/csrf-cookie')) {
+                return { ok: true, status: 204, json: async () => null };
+            }
+            if (method === 'PUT' && url.endsWith('/vote')) {
+                const { direction } = JSON.parse(opts.body);
+                return { ok: true, status: 200, json: async () => ({ data: { ...base, up_votes: direction === 'up' ? 1 : 0, down_votes: direction === 'down' ? 1 : 0, my_vote: direction } }) };
+            }
+            if (method === 'DELETE' && url.endsWith('/vote')) {
+                return { ok: true, status: 200, json: async () => ({ data: { ...base, up_votes: 0, down_votes: 0, my_vote: null } }) };
+            }
+            throw new Error(`unexpected ${method} ${url}`);
+        });
+    }
+
+    it('vote PUTs the direction and folds the fresh tally into the cached list', async () => {
+        const base = story({ id: 1, slug: '01-first', up_votes: 0, down_votes: 0, my_vote: null });
+        mockVoteApi({ base });
+        const store = useStoriesStore();
+        store.for('kopplr-werkt').items = [base];
+
+        const updated = await store.vote('kopplr-werkt', '01-first', 'up');
+
+        expect(global.fetch).toHaveBeenCalledWith(
+            '/api/projects/kopplr-werkt/stories/01-first/vote',
+            expect.objectContaining({ method: 'PUT', body: JSON.stringify({ direction: 'up' }) }),
+        );
+        expect(updated.up_votes).toBe(1);
+        expect(updated.my_vote).toBe('up');
+        expect(store.for('kopplr-werkt').items[0].up_votes).toBe(1);
+        expect(store.for('kopplr-werkt').items[0].my_vote).toBe('up');
+    });
+
+    it('withdrawVote DELETEs and clears the viewer vote in the cached list', async () => {
+        const base = story({ id: 1, slug: '01-first', up_votes: 1, down_votes: 0, my_vote: 'up' });
+        mockVoteApi({ base });
+        const store = useStoriesStore();
+        store.for('kopplr-werkt').items = [base];
+
+        const updated = await store.withdrawVote('kopplr-werkt', '01-first');
+
+        expect(global.fetch).toHaveBeenCalledWith(
+            '/api/projects/kopplr-werkt/stories/01-first/vote',
+            expect.objectContaining({ method: 'DELETE' }),
+        );
+        expect(updated.my_vote).toBeNull();
+        expect(store.for('kopplr-werkt').items[0].up_votes).toBe(0);
+        expect(store.for('kopplr-werkt').items[0].my_vote).toBeNull();
+    });
 });

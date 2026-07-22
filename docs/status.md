@@ -37,6 +37,7 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Pinia Foundation and Projects Store | pinia-foundation-and-projects-store | done | Introduce Pinia and a projects store so the sidebar and Overview share one source of truth. |
 | Submissions Pinia Store | submissions-pinia-store | done | Per-project submissions store so created and edited requests reflect everywhere without reload. |
 | User Stories Pinia Store | user-stories-pinia-store | done | Per-project user-stories store shared by the list and single-story edit view. |
-| Sprints Pinia Store | sprints-pinia-store | in-progress | Per-project sprints store shared by the sprint list and review/approve view. |
+| Sprints Pinia Store | sprints-pinia-store | done | Per-project sprints store shared by the sprint list and review/approve view. |
 | Project Members Pinia Store | project-members-pinia-store | done | Per-project members store so the roster is one source of truth across surfaces. |
 | Agent Tokens Pinia Store | agent-tokens-pinia-store | done | Per-project tokens store preserving the one-time-plaintext reveal without persisting it. |
+| Story Votes | story-votes | in-progress | Human members up/down vote user stories; counts in list and detail, human-only. |

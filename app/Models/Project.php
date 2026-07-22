@@ -53,4 +53,19 @@ class Project extends Model
     {
         return $this->status === 'archived';
     }
+
+    /**
+     * The given user's pivot role on this project, or null if they are not a
+     * member. Drives the read-only-vs-editable context shown in the SPA.
+     */
+    public function roleFor(?User $user): ?string
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        return $this->users()
+            ->where('users.id', $user->id)
+            ->value('project_user.role');
+    }
 }

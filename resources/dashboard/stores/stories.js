@@ -11,7 +11,7 @@
 // api.js stays the transport; the resource's `can`/`meta` are preserved.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPost, apiPatch, apiDelete } from '../api.js';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../api.js';
 
 export const useStoriesStore = defineStore('stories', () => {
     const bySlug = ref({});
@@ -94,5 +94,21 @@ export const useStoriesStore = defineStore('stories', () => {
         return payload?.data ?? null;
     }
 
-    return { for: forSlug, load, findStory, fetchOne, create, update, remove };
+    // Cast/switch the viewer's up or down vote. The server returns the full story
+    // with fresh up/down counts and my_vote; fold it in so every surface (list
+    // rows, detail) reflects the new tally without a reload.
+    async function vote(projectSlug, storySlug, direction) {
+        const payload = await apiPut(`/api/projects/${projectSlug}/stories/${storySlug}/vote`, { direction });
+        upsert(forSlug(projectSlug), payload.data);
+        return payload.data;
+    }
+
+    // Withdraw the viewer's vote; the returned story carries the recomputed tally.
+    async function withdrawVote(projectSlug, storySlug) {
+        const payload = await apiDelete(`/api/projects/${projectSlug}/stories/${storySlug}/vote`);
+        upsert(forSlug(projectSlug), payload.data);
+        return payload.data;
+    }
+
+    return { for: forSlug, load, findStory, fetchOne, create, update, remove, vote, withdrawVote };
 });

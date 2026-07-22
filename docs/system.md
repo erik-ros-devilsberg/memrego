@@ -181,12 +181,14 @@ and `ProjectModal` all read/write this one store, a create or edit shows in ever
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
 …meta }`), backs the per-project entities: **submissions** (`stores/submissions.js`), **user stories**
-(`stores/stories.js`), **members** (`stores/members.js`), and **agent tokens** (`stores/tokens.js`).
-Sprints are the one entity still fetching in-component. A store owns all its API writes, so its list and
-any detail/edit view stay in sync without a reload; the list component holds no mutation logic of its own.
-One nuance is the agent-token plaintext: it is returned once on create, so the store strips it and keeps
-only metadata, handing the secret back to the component for a single ephemeral, component-local reveal
-that a reload can never resurrect.
+(`stores/stories.js`), **sprints** (`stores/sprints.js`), **members** (`stores/members.js`), and **agent
+tokens** (`stores/tokens.js`). A store owns all its API writes, so its list and any detail/edit view stay
+in sync without a reload; the list component holds no mutation logic of its own.
+
+Two stores carry a wrinkle. The **sprints** store merges by id (`upsert`) because index and show return
+different shapes — the summary has `stories_count`/`shaped_by_name`, the detail has `stories` — so neither
+write drops the other's fields. The **agent-token** plaintext is returned once on create; the store keeps
+only metadata and hands the secret to the component for a single ephemeral reveal.
 
 - **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list (rendered from the
   projects store, name-sorted), and (admins only, gated on `user.is_admin`) a "+ Add project" button that
@@ -219,9 +221,10 @@ that a reload can never resurrect.
   `StoryForm` modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no
   markdown lib), `StoryEdit` view (resolves its story from the store, reopen checkbox on `done`, delete =
   soft-archive that the store folds back into the list).
-- **Sprints** — `SprintList` buckets into Proposed / Approved·In-progress / Recent; `SprintDetail` edits
-  name/goal/risks plus a `{text,done}` checklist editor, and Approve/Cancel hit dedicated endpoints and
-  re-derive controls from the returned sprint. **Still fetches in-component — the one entity not yet on a store.**
+- **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
+  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus a `{text,done}` checklist editor, and
+  Approve/Cancel hit dedicated endpoints. Every write folds back into the list, so a status change moves
+  the sprint between groups without a reload.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
   the submissions store.
 
@@ -270,7 +273,5 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
-- Sprints Pinia store (`32`) — `SprintList`/`SprintDetail` still fetch/mutate in-component; migrate them
-  onto the projects-store pattern (the last entity without a store).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
