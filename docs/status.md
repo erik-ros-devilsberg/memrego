@@ -40,4 +40,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Sprints Pinia Store | sprints-pinia-store | done | Per-project sprints store shared by the sprint list and review/approve view. |
 | Project Members Pinia Store | project-members-pinia-store | done | Per-project members store so the roster is one source of truth across surfaces. |
 | Agent Tokens Pinia Store | agent-tokens-pinia-store | done | Per-project tokens store preserving the one-time-plaintext reveal without persisting it. |
-| Story Votes | story-votes | in-progress | Human members up/down vote user stories; counts in list and detail, human-only. |
+| Story Votes | story-votes | done | Human members up/down vote user stories; counts in list and detail, human-only. |
+| Story Comments | story-comments | done | Human members comment on stories; authors edit their own; owners and admins moderate deletes. |

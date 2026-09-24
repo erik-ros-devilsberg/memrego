@@ -31,9 +31,12 @@ class StoryVoteControllerTest extends TestCase
         return UserStory::factory()->create(['project_id' => $project->id]);
     }
 
-    private function voteUrl(Project $project, UserStory $story): string
+    /**
+     * Cast and withdraw share one URL (PUT vs DELETE); both route names resolve to it.
+     */
+    private function voteUrl(Project $project, UserStory $story, string $name = 'api.projects.stories.vote'): string
     {
-        return "/api/projects/{$project->slug}/stories/{$story->slug}/vote";
+        return route($name, ['project' => $project->slug, 'story' => $story->slug]);
     }
 
     // --- Access ---------------------------------------------------------------
@@ -165,7 +168,7 @@ class StoryVoteControllerTest extends TestCase
         $this->actingAs($member)->putJson($this->voteUrl($project, $story), ['direction' => 'up'])->assertOk();
 
         $this->actingAs($member)
-            ->deleteJson($this->voteUrl($project, $story))
+            ->deleteJson($this->voteUrl($project, $story, 'api.projects.stories.vote.withdraw'))
             ->assertOk()
             ->assertJsonPath('data.up_votes', 0)
             ->assertJsonPath('data.my_vote', null);
@@ -180,7 +183,7 @@ class StoryVoteControllerTest extends TestCase
         $member = $this->member('stakeholder', $project);
 
         $this->actingAs($member)
-            ->deleteJson($this->voteUrl($project, $story))
+            ->deleteJson($this->voteUrl($project, $story, 'api.projects.stories.vote.withdraw'))
             ->assertOk()
             ->assertJsonPath('data.my_vote', null);
     }
@@ -207,7 +210,7 @@ class StoryVoteControllerTest extends TestCase
 
         // a reads the story detail: same tally, but their own vote is up.
         $this->actingAs($a)
-            ->getJson("/api/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson(route('projects.stories.show', ['project' => $project->slug, 'story' => $story->slug]))
             ->assertOk()
             ->assertJsonPath('data.up_votes', 2)
             ->assertJsonPath('data.down_votes', 1)
@@ -224,7 +227,7 @@ class StoryVoteControllerTest extends TestCase
         $this->actingAs($member)->putJson($this->voteUrl($project, $one), ['direction' => 'up'])->assertOk();
 
         $response = $this->actingAs($member)
-            ->getJson("/api/projects/{$project->slug}/stories")
+            ->getJson(route('projects.stories.index', ['project' => $project->slug]))
             ->assertOk();
 
         // Every story row carries the three vote fields; the voted one reflects

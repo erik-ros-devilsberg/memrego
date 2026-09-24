@@ -34,6 +34,10 @@ function statusLabel(status) {
     return STATUS_LABELS[status] ?? status;
 }
 
+function commentLabel(count = 0) {
+    return count === 1 ? '1 comment' : `${count} comments`;
+}
+
 function optionsFor(story) {
     return transitionOptions(story.status);
 }
@@ -92,6 +96,7 @@ async function changeStatus(story, event) {
 
                 <div class="story-row__trailing">
                     <VoteControl :slug="slug" :story="story" />
+                    <span class="row__meta">{{ commentLabel(story.comment_count) }}</span>
 
                     <div class="story-status-cell">
                         <select

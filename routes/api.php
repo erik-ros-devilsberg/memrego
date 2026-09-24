@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
+use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
@@ -39,8 +40,16 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     // enforcement — an agent token cannot reach here. Upsert via PUT, withdraw
     // via DELETE; both bind the story by slug scoped to the project.
     Route::scopeBindings()->group(function () {
-        Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote']);
-        Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw']);
+        Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote'])->name('api.projects.stories.vote');
+        Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw'])->name('api.projects.stories.vote.withdraw');
+
+        // Comments on a story. Human-only for the same reason as votes. {comment}
+        // binds by id scoped to the story's comments() relation, so a comment
+        // from another story is a 404.
+        Route::get('/projects/{project:slug}/stories/{story:slug}/comments', [StoryCommentController::class, 'index'])->name('api.projects.stories.comments.index');
+        Route::post('/projects/{project:slug}/stories/{story:slug}/comments', [StoryCommentController::class, 'store'])->name('api.projects.stories.comments.store');
+        Route::patch('/projects/{project:slug}/stories/{story:slug}/comments/{comment}', [StoryCommentController::class, 'update'])->name('api.projects.stories.comments.update');
+        Route::delete('/projects/{project:slug}/stories/{story:slug}/comments/{comment}', [StoryCommentController::class, 'destroy'])->name('api.projects.stories.comments.destroy');
     });
 
     // Sprints nested under a project. Only the actions the story asks for

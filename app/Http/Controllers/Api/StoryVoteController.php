@@ -67,7 +67,7 @@ class StoryVoteController extends Controller
      */
     private function respondWith(Request $request, UserStory $story): JsonResponse
     {
-        $story->loadVotesFor($request->user()->id);
+        $story->loadEngagementFor($request->user()->id);
 
         return (new UserStoryResource($story))->response();
     }

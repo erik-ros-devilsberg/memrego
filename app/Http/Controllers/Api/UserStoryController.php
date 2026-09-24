@@ -19,10 +19,10 @@ class UserStoryController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        // Batch the vote aggregates + the viewer's own vote so the list carries
-        // up/down counts and `my_vote` without an N+1.
+        // Batch the vote/comment aggregates + the viewer's own vote so the list carries
+        // up/down counts, `comment_count` and `my_vote` without an N+1.
         $stories = $project->stories()
-            ->withVotesFor($request->user()->id)
+            ->withEngagementFor($request->user()->id)
             ->orderBy('slug')
             ->get();
 
@@ -103,7 +103,7 @@ class UserStoryController extends Controller
      */
     private function respondWith(Request $request, UserStory $story, int $status = 200): JsonResponse
     {
-        $story->loadVotesFor($request->user()->id);
+        $story->loadEngagementFor($request->user()->id);
 
         return (new UserStoryResource($story))->response()->setStatusCode($status);
     }

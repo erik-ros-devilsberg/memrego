@@ -110,5 +110,16 @@ export const useStoriesStore = defineStore('stories', () => {
         return payload.data;
     }
 
-    return { for: forSlug, load, findStory, fetchOne, create, update, remove, vote, withdrawVote };
+    // Nudge a cached story's comment_count after the comments store adds or
+    // removes one, so the list shows the new count without refetching. A no-op
+    // when the story is not cached.
+    function adjustCommentCount(projectSlug, storySlug, delta) {
+        const bucket = forSlug(projectSlug);
+        const story = findStory(projectSlug, storySlug);
+        if (story) {
+            upsert(bucket, { ...story, comment_count: Math.max(0, (story.comment_count ?? 0) + delta) });
+        }
+    }
+
+    return { for: forSlug, load, findStory, fetchOne, create, update, remove, vote, withdrawVote, adjustCommentCount };
 });

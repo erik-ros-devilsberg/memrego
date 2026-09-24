@@ -124,6 +124,24 @@ The hub's front door: **anyone in the project may submit; only the product owner
 surface is capture-only (no destroy). `SubmissionStatus` = `new|promoted|declined`; triage
 (promote/decline/hard-delete) exists only on the agent surface.
 
+**Story votes and comments** — the stakeholder's voice on the backlog, **human-only** (their routes live
+only on the session surface; there is no agent route). Any member may vote or comment on any visible
+story, whatever its status.
+- `story_votes(user_story_id, user_id, value)`. `value` is a signed `±1` (`StoryVote::UP/DOWN`), and a
+  unique `(story, user)` index makes a re-vote replace rather than duplicate. Votes cascade on story and user
+  delete.
+- `story_comments(user_story_id, user_id?, body, edited_at?)`. Body is plain text, max 2000 characters.
+  Comments cascade on story delete; a deleted author nulls `user_id` and the comment stays (shown as
+  "Deleted user"). "Edited" means `edited_at` is set, which the update stamps. It is deliberately not
+  inferred from `updated_at`, which has only second precision.
+- `StoryCommentPolicy`: **update is author-only, with no admin bypass** (moderators remove comments, they
+  never rewrite them). **Delete** is allowed for the author, the project's product-owner, or an admin.
+- Story payloads carry `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and
+  `comment_count`. They come from `UserStory::scopeWithEngagementFor($userId)` for lists and
+  `loadEngagementFor()` for a single story: count sub-queries plus the viewer's own vote, loaded under a
+  user-constrained `votes` relation, so there is no N+1. Every endpoint that returns a story must
+  hydrate through one of these, or the SPA's cached row loses its counts.
+
 Status vocabularies are `final` const classes (not PHP enums); status columns store plain strings.
 
 ## REST API
@@ -137,6 +155,12 @@ Two surfaces, strictly separated by auth mechanism.
 - `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; a `present()`
   helper adds `can:{update,delete}` and index adds `meta.can_create`. `store` stamps `created_by`;
   destroy archives.
+- `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
+  it. Both return the full story with fresh counts.
+- `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
+  `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
+  Returns `StoryCommentResource` (`author{id,name}|null`, `edited`, `can:{update,delete}`). `DELETE`
+  returns 204.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` (session-only) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy), capture-only. Product owner
@@ -220,7 +244,13 @@ only metadata and hands the secret to the component for a single ephemeral revea
   offering only legal transitions, mirrored from `UserStoryStatus`; the server stays authoritative),
   `StoryForm` modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no
   markdown lib), `StoryEdit` view (resolves its story from the store, reopen checkbox on `done`, delete =
-  soft-archive that the store folds back into the list).
+  soft-archive that the store folds back into the list). `VoteControl` (up/down pills; clicking the
+  active direction withdraws the vote, with no confirm) appears on list rows and in the detail header. List
+  rows also show "N comments".
+- **Comments** — `StoryComments.vue` on `StoryEdit`, backed by `stores/comments.js`, which is keyed by
+  **project + story slug** (not project alone). It has an add box, a newest-first list, inline edit, and a
+  delete behind `ConfirmDialog`, all gated on each comment's `can`. Adding or deleting a comment calls the
+  stories store's `adjustCommentCount`, so the list count updates without a refetch.
 - **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
   Recent; `SprintDetail` (`views/`) edits name/goal/risks plus a `{text,done}` checklist editor, and
   Approve/Cancel hit dedicated endpoints. Every write folds back into the list, so a status change moves
@@ -275,3 +305,8 @@ self-contained.
   (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
+- The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
+  `ConfirmDialog`, which breaks the destructive-action rule.
+- Sprint tasks are `{text, done}` JSON with no assignee, so work cannot yet be assigned to a developer.
+- N+1 role lookups on list endpoints (story index measured: 3 extra queries per row from the `can` block)
+  — story `36-single-role-lookup-no-n-plus-one`.

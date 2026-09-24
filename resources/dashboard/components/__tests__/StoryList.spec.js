@@ -159,4 +159,22 @@ describe('StoryList.vue', () => {
         expect(wrapper.text()).toContain('Brand new');
         expect(wrapper.findComponent(StoryForm).exists()).toBe(false);
     });
+
+    it('shows each story comment count next to the votes', async () => {
+        global.fetch = mockApi({
+            index: [
+                story({ id: 1, slug: '01-a', comment_count: 3 }),
+                story({ id: 2, slug: '02-b', comment_count: 1 }),
+                story({ id: 3, slug: '03-c', comment_count: 0 }),
+            ],
+        });
+        const wrapper = mount(StoryList, mountOpts());
+        await flushPromises();
+
+        const rows = wrapper.findAll('li');
+        expect(rows[0].text()).toContain('3 comments');
+        expect(rows[1].text()).toContain('1 comment');
+        expect(rows[1].text()).not.toContain('1 comments');
+        expect(rows[2].text()).toContain('0 comments');
+    });
 });
