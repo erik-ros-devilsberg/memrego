@@ -24,7 +24,10 @@ class UserStoryController extends Controller
         $stories = $project->stories()
             ->withEngagementFor($request->user()->id)
             ->orderBy('slug')
-            ->get();
+            ->get()
+            // Hand every row the already-bound project so the `can` checks don't
+            // lazy-load it once per story.
+            ->each(fn (UserStory $story) => $story->setRelation('project', $project));
 
         return response()->json([
             'data' => UserStoryResource::collection($stories)->resolve($request),

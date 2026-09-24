@@ -71,7 +71,20 @@ sprints, and submissions hang off a project.
 
 **The policy pattern:**
 - `Policy::before()` returns true for `is_admin` (short-circuits everything).
-- Membership + role resolve from the `project_user` pivot; policies compare against role strings.
+- Membership + role resolve through **one lookup, `User::roleOn($project)`**. It reads the user's
+  `projects` relation as a property, so Eloquent loads the memberships once and every later check in the
+  request answers from memory (the CREW-CRAFT `$user->privileges` pattern). Every policy,
+  `Project::roleFor()`, `ProjectRole::assignableBy()` and the submission controllers' `canSeeAll()` use it.
+  Do not query `project_user.role` for the caller anywhere else. The one deliberate exception is the
+  last-owner guard in `ProjectMemberController`, a single fresh read of the *target* in a write path.
+  Policies compare the result against role strings.
+- The loaded memberships are not refreshed within a request after a membership write. That is accepted:
+  no request re-checks a role in a way that could flip after its own write.
+- **List endpoints are constant-query.** Rows get the already-bound project via
+  `setRelation('project', $project)`, so `can` checks never lazy-load it. `manageMember` reads a roster
+  row's `pivot.role` (guarded by `pivot.project_id`) instead of loading each member's memberships.
+  `IndexQueryCountTest` pins every human list endpoint: its query count must be the same for 1 row as for
+  4, and it must pass with lazy loading prevented.
 - **Existence privacy:** non-member reads return **404** (don't leak slugs/ids); attached-but-
   unauthorised writes return **403**.
 - Model↔Policy auto-discovery; no explicit registration.
@@ -297,6 +310,11 @@ self-contained.
 - Guard tests (`BrandComponentsTest`, `BrandFoundationTest`) concatenate all `resources/css/*.css` partials
   and assert the primitive class set + change-once property.
 - Data providers use the `#[DataProvider('name')]` attribute (the `@dataProvider` docblock isn't honoured).
+- **Membership changes between requests in one test:** the auth guard reuses one `User` object across a
+  test's requests, and `roleOn()` answers from that object's loaded memberships. After changing a user's
+  membership mid-test, act with `$user->fresh()` or call `$this->app['auth']->forgetGuards()` (as
+  `OwnerAuthorizationTest::asAgent()` does). Production builds a fresh user per request, so this is
+  test-only.
 - **Don't run the full suite** with a bare `php artisan test` — filter by file/name (see CLAUDE.md).
 
 ## Open follow-ups
@@ -308,5 +326,3 @@ self-contained.
 - The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
   `ConfirmDialog`, which breaks the destructive-action rule.
 - Sprint tasks are `{text, done}` JSON with no assignee, so work cannot yet be assigned to a developer.
-- N+1 role lookups on list endpoints (story index measured: 3 extra queries per row from the `can` block)
-  — story `36-single-role-lookup-no-n-plus-one`.

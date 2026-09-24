@@ -26,28 +26,21 @@ class UserStoryPolicy
 
     public function view(User $user, UserStory $userStory): bool
     {
-        return $this->membership($user, $userStory->project) !== null;
+        return $user->roleOn($userStory->project) !== null;
     }
 
     public function create(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'product-owner';
+        return $user->roleOn($project) === 'product-owner';
     }
 
     public function update(User $user, UserStory $userStory): bool
     {
-        return $this->membership($user, $userStory->project) === 'product-owner';
+        return $user->roleOn($userStory->project) === 'product-owner';
     }
 
     public function delete(User $user, UserStory $userStory): bool
     {
-        return $this->membership($user, $userStory->project) === 'product-owner';
-    }
-
-    private function membership(User $user, Project $project): ?string
-    {
-        return $project->users()
-            ->where('users.id', $user->id)
-            ->value('project_user.role');
+        return $user->roleOn($userStory->project) === 'product-owner';
     }
 }

@@ -39,6 +39,18 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
+    /**
+     * This user's pivot role on the project, or null when not a member. Reads the
+     * `projects` relation as a property, so Eloquent loads the memberships once
+     * and every later check in the request is answered from memory (the pattern
+     * from CREW-CRAFT's AuthorisationService). Admin is not a role here: the
+     * policies' `before()` handles it.
+     */
+    public function roleOn(Project $project): ?string
+    {
+        return $this->projects->firstWhere('id', $project->id)?->pivot->role;
+    }
+
     public function belongsToProject(Project|string $project): bool
     {
         $projectId = $project instanceof Project

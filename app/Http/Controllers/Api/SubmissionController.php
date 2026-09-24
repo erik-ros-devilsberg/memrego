@@ -34,7 +34,10 @@ class SubmissionController extends Controller
             $query->where('type', $request->string('type'));
         }
 
-        $submissions = $query->get();
+        // Hand every row the already-bound project so the per-row `can` check
+        // doesn't lazy-load it.
+        $submissions = $query->get()
+            ->each(fn (Submission $submission) => $submission->setRelation('project', $project));
 
         return response()->json([
             'data' => $submissions->map(fn (Submission $s) => $this->present($request, $s)),
@@ -101,9 +104,7 @@ class SubmissionController extends Controller
             return true;
         }
 
-        $role = $project->users()->where('users.id', $user->id)->value('project_user.role');
-
-        return $role === 'product-owner';
+        return $user->roleOn($project) === 'product-owner';
     }
 
     /**

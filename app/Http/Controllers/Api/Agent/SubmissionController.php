@@ -111,8 +111,6 @@ class SubmissionController extends Controller
             return true;
         }
 
-        $role = $project->users()->where('users.id', $user->id)->value('project_user.role');
-
-        return $role === 'product-owner';
+        return $user->roleOn($project) === 'product-owner';
     }
 }

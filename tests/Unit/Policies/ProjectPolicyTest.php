@@ -84,4 +84,47 @@ class ProjectPolicyTest extends TestCase
         $this->assertFalse($user->can('view', $foreign));
         $this->assertFalse($user->can('update', $foreign));
     }
+
+    public function test_manage_member_reads_the_roster_role_of_a_member_loaded_through_this_project(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $this->member('developer', $project);
+        $this->member('product-owner', $project);
+
+        // Roster rows carry their role in `pivot`; the decision must match it.
+        foreach ($project->users as $row) {
+            $expected = $row->pivot->role !== 'product-owner';
+            $this->assertSame($expected, $owner->can('manageMember', [$project, $row]), "row role {$row->pivot->role}");
+        }
+    }
+
+    public function test_manage_member_ignores_a_pivot_from_another_project(): void
+    {
+        $here = Project::factory()->create();
+        $elsewhere = Project::factory()->create();
+        $owner = $this->member('product-owner', $here);
+        $target = $this->member('developer', $here);
+        $elsewhere->users()->attach($target->id, ['role' => 'product-owner']);
+
+        // Loaded through the other project's roster, the target's pivot says
+        // product-owner. On this project they are a developer, so the owner may
+        // manage them.
+        $viaElsewhere = $elsewhere->users()->whereKey($target->id)->first();
+
+        $this->assertSame('product-owner', $viaElsewhere->pivot->role);
+        $this->assertTrue($owner->can('manageMember', [$here, $viaElsewhere]));
+    }
+
+    public function test_manage_member_falls_back_to_the_lookup_without_a_pivot(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $otherOwner = $this->member('product-owner', $project);
+        $developer = $this->member('developer', $project);
+
+        // Freshly fetched users (as the update/destroy routes bind them) have no pivot.
+        $this->assertFalse($owner->can('manageMember', [$project, User::find($otherOwner->id)]));
+        $this->assertTrue($owner->can('manageMember', [$project, User::find($developer->id)]));
+    }
 }

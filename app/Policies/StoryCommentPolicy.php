@@ -26,6 +26,6 @@ class StoryCommentPolicy
             return true;
         }
 
-        return $comment->userStory->project->roleFor($user) === ProjectRole::PRODUCT_OWNER;
+        return $user->roleOn($comment->userStory->project) === ProjectRole::PRODUCT_OWNER;
     }
 }

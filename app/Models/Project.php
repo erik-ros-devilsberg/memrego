@@ -64,8 +64,6 @@ class Project extends Model
             return null;
         }
 
-        return $this->users()
-            ->where('users.id', $user->id)
-            ->value('project_user.role');
+        return $user->roleOn($this);
     }
 }
