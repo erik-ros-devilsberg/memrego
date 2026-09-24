@@ -37,9 +37,6 @@ class StoreSprintRequest extends FormRequest
             'acceptance_criteria' => ['nullable', 'array'],
             'acceptance_criteria.*.text' => ['required_with:acceptance_criteria', 'string'],
             'acceptance_criteria.*.done' => ['boolean'],
-            'tasks' => ['nullable', 'array'],
-            'tasks.*.text' => ['required_with:tasks', 'string'],
-            'tasks.*.done' => ['boolean'],
             'risks' => ['nullable', 'string'],
             // `approved` is excluded — agents cannot approve a sprint.
             'status' => ['nullable', Rule::in(SprintStatus::agentAssignable())],

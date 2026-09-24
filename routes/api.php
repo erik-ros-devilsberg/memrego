@@ -1,12 +1,14 @@
 <?php
 
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
+use App\Http\Controllers\Api\Agent\SprintTaskController as AgentSprintTaskController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
+use App\Http\Controllers\Api\SprintTaskController;
 use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
@@ -61,6 +63,15 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::match(['put', 'patch'], '/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'update']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/approve', [SprintController::class, 'approve']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
+
+        // Tasks within a sprint; {task} binds by id scoped to the sprint's
+        // tasks(), so a task from another sprint or project is a 404.
+        // `assignee` sets, changes or clears who holds the task.
+        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/tasks', [SprintTaskController::class, 'index'])->name('api.projects.sprints.tasks.index');
+        Route::post('/projects/{project:slug}/sprints/{sprint:slug}/tasks', [SprintTaskController::class, 'store'])->name('api.projects.sprints.tasks.store');
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}', [SprintTaskController::class, 'update'])->name('api.projects.sprints.tasks.update');
+        Route::put('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}/assignee', [SprintTaskController::class, 'assign'])->name('api.projects.sprints.tasks.assign');
+        Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}', [SprintTaskController::class, 'destroy'])->name('api.projects.sprints.tasks.destroy');
 
         // Intake submissions nested under a project; {submission} binds by id
         // scoped to the project's submissions() relation. Capture only — no
@@ -126,5 +137,15 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show']);
         Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update']);
         Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy']);
+
+        // Tasks: the project-wide list (`?assignee=me`, `?status=open,in_progress`)
+        // is how an agent finds its human's work; the sprint-scoped routes claim,
+        // start, hand over and finish. Same rules as the human surface.
+        Route::get('tasks', [AgentSprintTaskController::class, 'projectIndex']);
+        Route::get('sprints/{sprint:slug}/tasks', [AgentSprintTaskController::class, 'index']);
+        Route::post('sprints/{sprint:slug}/tasks', [AgentSprintTaskController::class, 'store']);
+        Route::patch('sprints/{sprint:slug}/tasks/{task}', [AgentSprintTaskController::class, 'update']);
+        Route::put('sprints/{sprint:slug}/tasks/{task}/assignee', [AgentSprintTaskController::class, 'assign']);
+        Route::delete('sprints/{sprint:slug}/tasks/{task}', [AgentSprintTaskController::class, 'destroy']);
     });
 });

@@ -73,6 +73,30 @@ class SprintControllerTest extends TestCase
             ->assertJsonPath('data.stories', []);
     }
 
+    public function test_legacy_tasks_json_is_ignored_on_create_and_update(): void
+    {
+        $project = Project::factory()->create();
+        $token = $this->agentToken($project, 'write');
+
+        // Tasks are their own resource now; the old checklist field is dropped.
+        $this->asAgent($token)
+            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+                'slug' => 'legacy', 'name' => 'Legacy',
+                'tasks' => [['text' => 'build', 'done' => false]],
+            ])
+            ->assertStatus(201)
+            ->assertJsonMissingPath('data.tasks');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/legacy", [
+                'tasks' => [['text' => 'build', 'done' => true]],
+            ])
+            ->assertOk()
+            ->assertJsonMissingPath('data.tasks');
+
+        $this->assertDatabaseCount('sprint_tasks', 0);
+    }
+
     public function test_store_creates_sprint_and_links_stories(): void
     {
         $project = Project::factory()->create();

@@ -1,0 +1,104 @@
+<?php
+
+namespace Tests\Feature\Api\SprintTasks;
+
+use App\Models\Project;
+use App\Models\SprintTaskStatus;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+class IndexTest extends TestCase
+{
+    use RefreshDatabase;
+    use SprintTaskHelpers;
+
+    public static function memberRoles(): array
+    {
+        return ['product-owner' => ['product-owner'], 'developer' => ['developer'], 'stakeholder' => ['stakeholder']];
+    }
+
+    public function test_unauthenticated_gets_401(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+            ->assertUnauthorized();
+    }
+
+    public function test_non_member_gets_404(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->actingAs($this->outsider())
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+            ->assertNotFound();
+    }
+
+    public function test_agent_token_is_rejected_on_the_human_surface(): void
+    {
+        $project = Project::factory()->create();
+        $member = $this->member('developer', $project);
+
+        $this->withHeader('Authorization', 'Bearer '.$this->bearer($member, $project))
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+            ->assertForbidden();
+    }
+
+    public function test_sprint_from_another_project_is_404(): void
+    {
+        $project = Project::factory()->create();
+        $member = $this->member('developer', $project);
+        $foreignSprint = $this->sprint(Project::factory()->create());
+
+        $this->actingAs($member)
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $foreignSprint)))
+            ->assertNotFound();
+    }
+
+    #[DataProvider('memberRoles')]
+    public function test_every_member_lists_tasks_in_position_order(string $role): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $dev = $this->member('developer', $project);
+        $second = $this->task($sprint, ['position' => 2, 'text' => 'Second']);
+        $first = $this->task($sprint, ['position' => 1, 'text' => 'First', 'assignee_id' => $dev->id, 'status' => SprintTaskStatus::IN_PROGRESS]);
+        $this->task($this->sprint($project), ['text' => 'Other sprint']);
+
+        $this->actingAs($this->member($role, $project))
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $first->id)
+            ->assertJsonPath('data.0.text', 'First')
+            ->assertJsonPath('data.0.status', 'in_progress')
+            ->assertJsonPath('data.0.position', 1)
+            ->assertJsonPath('data.0.assignee.id', $dev->id)
+            ->assertJsonPath('data.0.assignee.name', $dev->name)
+            ->assertJsonPath('data.1.id', $second->id)
+            ->assertJsonPath('data.1.assignee', null);
+    }
+
+    public function test_can_block_reflects_the_viewer(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $dev = $this->member('developer', $project);
+        $this->task($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
+        $this->task($sprint, ['position' => 2]);
+
+        $this->actingAs($dev)
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->assertOk()
+            ->assertJsonPath('data.0.can.update', true)
+            ->assertJsonPath('data.0.can.delete', false)
+            ->assertJsonPath('data.0.can.change_status', true)
+            ->assertJsonPath('data.1.can.change_status', false);
+
+        $this->actingAs($this->member('stakeholder', $project))
+            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->assertJsonPath('data.0.can.update', false)
+            ->assertJsonPath('data.0.can.change_status', false);
+    }
+}

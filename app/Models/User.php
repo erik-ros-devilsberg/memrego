@@ -32,6 +32,17 @@ class User extends Authenticatable
         ];
     }
 
+    protected static function booted(): void
+    {
+        // The FK unassigns a deleted user's tasks; reopen any they were working
+        // on so nothing sits "in progress" with nobody on it.
+        static::deleting(function (User $user) {
+            SprintTask::where('assignee_id', $user->id)
+                ->where('status', SprintTaskStatus::IN_PROGRESS)
+                ->update(['status' => SprintTaskStatus::OPEN]);
+        });
+    }
+
     public function projects(): BelongsToMany
     {
         return $this->belongsToMany(Project::class)

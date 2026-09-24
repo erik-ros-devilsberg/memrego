@@ -21,7 +21,6 @@ function sprint(overrides = {}) {
             { text: 'Criterion one', done: false },
             { text: 'Criterion two', done: true },
         ],
-        tasks: [{ text: 'Task one', done: false }],
         stories: [
             { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint' },
         ],
@@ -56,16 +55,16 @@ describe('SprintDetail.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('populates fields and checklist editors from the loaded sprint', async () => {
+    it('populates fields and the criteria checklist from the loaded sprint', async () => {
         global.fetch = mockApi({ show: sprint() });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
         expect(wrapper.find('input[name="name"]').element.value).toBe('First sprint');
         expect(wrapper.find('textarea[name="goal"]').element.value).toBe('Ship the thing');
-        // two acceptance criteria + one task
         expect(wrapper.findAll('.checklist--criteria .checklist__item')).toHaveLength(2);
-        expect(wrapper.findAll('.checklist--tasks .checklist__item')).toHaveLength(1);
+        // Tasks are their own resource now; the old JSON checklist editor is gone.
+        expect(wrapper.find('.checklist--tasks').exists()).toBe(false);
     });
 
     it('links each story through to its edit view', async () => {
@@ -78,7 +77,7 @@ describe('SprintDetail.vue', () => {
         expect(link.text()).toContain('Login flow');
     });
 
-    it('adds, edits, removes checklist items and saves them via PATCH', async () => {
+    it('edits and removes criteria and saves them via PATCH, without tasks', async () => {
         const onPatch = vi.fn(async (url, body) => ({
             ok: true, status: 200, json: async () => ({ data: sprint(body) }),
         }));
@@ -91,8 +90,6 @@ describe('SprintDetail.vue', () => {
         // remove the second criterion
         const removes = wrapper.findAll('.checklist--criteria button').filter((b) => b.text() === 'Remove');
         await removes[1].trigger('click');
-        // add a task
-        await wrapper.find('.checklist--tasks .checklist__add').trigger('click');
 
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
@@ -100,7 +97,7 @@ describe('SprintDetail.vue', () => {
         const body = onPatch.mock.calls[0][1];
         expect(body.acceptance_criteria).toHaveLength(1);
         expect(body.acceptance_criteria[0]).toMatchObject({ text: 'Edited one' });
-        expect(body.tasks).toHaveLength(2);
+        expect(body).not.toHaveProperty('tasks');
         expect(wrapper.find('[role="status"]').text()).toContain('Saved');
     });
 

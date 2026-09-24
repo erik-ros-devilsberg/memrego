@@ -26,7 +26,6 @@ class SprintFactory extends Factory
             'name' => $name,
             'goal' => fake()->paragraph(),
             'acceptance_criteria' => [['text' => fake()->sentence(), 'done' => false]],
-            'tasks' => [['text' => fake()->sentence(), 'done' => false]],
             'risks' => null,
             'status' => SprintStatus::PROPOSED,
             'shaped_by' => null,

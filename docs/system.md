@@ -123,14 +123,43 @@ status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` i
 archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can't silently regress;
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
 
-**Sprints** — `sprints(project_id, slug, name, goal, acceptance_criteria json, tasks json, risks?,
+**Sprints** — `sprints(project_id, slug, name, goal, acceptance_criteria json, risks?,
 status, shaped_by?, approved_by?, approved_at?, ...)` + `sprint_story` pivot (named explicitly).
-`acceptance_criteria`/`tasks` are structured `{text, done}` checklists ("what we're doing now").
+`acceptance_criteria` is a structured `{text, done}` checklist ("what we're doing now"). Tasks are **not**
+a sprint field any more (see Sprint tasks); a legacy `tasks` array on sprint writes is ignored.
 `SprintStatus` (`proposed|approved|in_progress|done|cancelled`) is a **validated set with no
 transition rules** — deliberate contrast with stories; a mistake is trivial to fix. `agentAssignable()`
 excludes `approved`. Setting sprint status **cascades to linked stories** (approved→`in_sprint`,
 done→`done`, cancelled→`backlog`) as a direct system action, bypassing story-status rules. Sprint↔story
 sync + cascade live in the `SyncsSprintStories` trait, shared by human and agent controllers.
+
+**Sprint tasks** — the unit of **parallel work** within a sprint. `sprint_tasks(sprint_id, position, text,
+status, assignee_id?, ...)`. Tasks are deleted with their sprint and have no link to user stories (by
+decision: "covers the stories" can itself be a task).
+- `SprintTaskStatus` is `open|in_progress|done` and free to move, with two rules. Only an **assigned** task
+  can be `in_progress` (422). **Any change of assignee resets the task to `open`**, and re-assigning the
+  same person is a no-op.
+- `SprintTaskPolicy`:
+  - any member reads;
+  - product-owner and developer create and edit text;
+  - product-owner deletes;
+  - status changes by the assignee or a product-owner;
+  - assignment: a product-owner assigns anyone; a developer **claims** an unassigned task for themselves
+    only, and **hands over or releases** their own;
+  - admins bypass via `before()`.
+  The assignee must be a developer or product-owner of the project; that is a controller 422, not a
+  policy rule.
+- **Assignment is compare-and-set.** The write only lands if the assignee is still the one the request
+  authorised against, and otherwise it is a 409. This stops two parallel claims from silently overwriting
+  each other. Two agents of the *same* human are not a conflict, because a repeat claim is a no-op.
+- Tasks are released (unassigned and reopened; done tasks keep their assignee) when the member is
+  **removed** from the project or **demoted to stakeholder**. A deleted user's tasks are nulled by the FK,
+  and in-progress ones are reopened by a `User::deleting` hook.
+- All reads and writes go through the `Concerns\ManagesSprintTasks` trait, shared by the human and agent
+  controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two tasks created at
+  the same instant can tie. That is accepted as cosmetic.
+- The data migration `move_sprint_tasks_json_to_table` converted the old JSON checklists (`done` →
+  `done`, else `open`) and dropped `sprints.tasks`. Its `down()` rebuilds the JSON.
 
 **Submissions** — `submissions(project_id, user_id, type[feature|bug], title, body md, status, ...)`.
 The hub's front door: **anyone in the project may submit; only the product owner triages.** Human
@@ -176,6 +205,11 @@ Two surfaces, strictly separated by auth mechanism.
   returns 204.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` (session-only) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
+- `…/sprints/{sprint:slug}/tasks`: index (position order, constant-query), `POST` (appended, open,
+  unassigned), `PATCH …/tasks/{task}` (`text` and/or `status`, each authorised on its own), `PUT
+  …/tasks/{task}/assignee {user_id|null}` (409 on a lost race), and `DELETE` (204). `{task}` is scoped to
+  the sprint. Returns `SprintTaskResource` with `can:{update,delete,change_status}`; there is no assign flag,
+  because that right depends on the target.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy), capture-only. Product owner
   sees the whole queue, others only their own; `?status=`/`?type=` filters.
 - `/api/projects/{project:slug}/members` — the pivot management API (under `scopeBindings()`, so `{user}`
@@ -196,8 +230,14 @@ sprints, and submissions, each mirroring the human controllers' authorization (o
 `guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
 payloads (no `can` blocks). Agent submissions are **broader** than the human surface — they can triage
 (status change) and hard-delete. **No approve route** (approval is human-only), and agent sprint
-requests validate status against `agentAssignable()` so `approved` is rejected 422. `docs/agent-api.md`
-is the integration contract.
+requests validate status against `agentAssignable()` so `approved` is rejected 422.
+- **Agent tasks** mirror the human task routes, plus a project-wide `GET /api/agent/projects/{p}/tasks`
+  (`?assignee=me`, `?status=open,in_progress`; ordered by sprint slug, then position). This is how an agent
+  finds its human's work. Payloads are lean and carry the sprint slug.
+- An out-of-scope token is refused with **403** by `project.scope` on every agent route. A non-visible
+  project is 404.
+
+`docs/agent-api.md` is the integration contract.
 
 ## Dashboard SPA
 
@@ -265,7 +305,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   delete behind `ConfirmDialog`, all gated on each comment's `can`. Adding or deleting a comment calls the
   stories store's `adjustCommentCount`, so the list count updates without a refetch.
 - **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
-  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus a `{text,done}` checklist editor, and
+  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus the acceptance-criteria `{text,done}` checklist (there is no
+  task UI yet; tasks are API-only), and
   Approve/Cancel hit dedicated endpoints. Every write folds back into the list, so a status change moves
   the sprint between groups without a reload.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
@@ -325,4 +366,7 @@ self-contained.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
 - The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
   `ConfirmDialog`, which breaks the destructive-action rule.
-- Sprint tasks are `{text, done}` JSON with no assignee, so work cannot yet be assigned to a developer.
+- There is no dashboard UI for sprint tasks yet; they are API-only (human and agent). The old sprint
+  checklist editor was removed.
+- Pre-existing and unrelated: `BrandComponentsTest::test_modal_overlay_uses_the_brand_value` fails (CSS
+  unchanged since `5a78ea2`), and Pint flags `app/Models/UserStoryStatus.php`.

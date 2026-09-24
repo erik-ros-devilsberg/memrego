@@ -54,7 +54,7 @@ create a sprint (the developer role can't), and cannot touch any other project.
   deletes return `204` with no body.
 - Payloads are **lean** — no dashboard `can` permission blocks or `meta` hints.
 - Project is bound by `{slug}`; stories and sprints bind by their own `slug`,
-  submissions bind by numeric `id`.
+  submissions and tasks bind by numeric `id`.
 
 ---
 
@@ -206,3 +206,85 @@ PATCH /api/agent/projects/devilsberg-os/sprints/harden-login
 ```
 
 `DELETE .../sprints/harden-login` → `204` (no body).
+
+Sprints have **no `tasks` field** any more: a `tasks` array sent on create or
+update is ignored, and responses don't include one. Tasks are their own
+resource (below).
+
+## Tasks
+
+Tasks are how a sprint is worked in parallel. Each task has a `text`, a
+`position` within its sprint, a `status`, and an optional `assignee`. An agent
+acts as its human, so **"my tasks" means the tasks assigned to the token's
+owner**. How a developer splits those between their own agents is up to them,
+and `in_progress` is the signal that one of them has started a task.
+
+**Status flow:** `open → in_progress → done`, and tasks may move back. Only an
+**assigned** task can be `in_progress` (otherwise `422`). **Any change of
+assignee resets the task to `open`**; re-assigning the same person is a no-op.
+
+**Rules** (the owner's live role, the same as the dashboard):
+
+| Action | Who |
+|---|---|
+| Read | any member |
+| Create, edit text | product-owner, developer |
+| Delete | product-owner |
+| Change status | the task's assignee, or a product-owner |
+| Assign anyone / reassign / unassign | product-owner |
+| Claim an unassigned task (for themselves only) | developer |
+| Hand over or release a task assigned to them | developer |
+
+The assignee must be a **developer or product-owner of the project**
+(otherwise `422` on `user_id`). When a member is removed from a project, or
+demoted to stakeholder, their `open`/`in_progress` tasks there are unassigned
+and reopened.
+
+**Assignment is compare-and-set.** A change of assignee only lands if the task
+is still held by whoever it was when the request read it. If another request
+got there first (for example, two developers claiming the same task), the loser
+gets **`409`** and the winner keeps the task. Reload the task and pick another.
+
+| Method & path | Purpose |
+|---|---|
+| `GET /projects/{slug}/tasks` | All tasks on the project, ordered by sprint slug then position. Filters: `?assignee=me`, `?status=open,in_progress` (unknown status → `422`) |
+| `GET /projects/{slug}/sprints/{sprint-slug}/tasks` | One sprint's tasks, in position order |
+| `POST /projects/{slug}/sprints/{sprint-slug}/tasks` | Create `{ "text": "..." }`, appended at the end, `open`, unassigned |
+| `PATCH /projects/{slug}/sprints/{sprint-slug}/tasks/{id}` | Edit `text` and/or change `status` |
+| `PUT /projects/{slug}/sprints/{sprint-slug}/tasks/{id}/assignee` | Set, change or clear the assignee: `{ "user_id": 7 }` or `{ "user_id": null }` (`user_id` is required, even when null) |
+| `DELETE /projects/{slug}/sprints/{sprint-slug}/tasks/{id}` | Delete → `204` |
+
+A task id from another sprint or project → `404`.
+
+Find work, claim it, start, finish:
+
+```http
+GET /api/agent/projects/devilsberg-os/tasks?assignee=me&status=open
+```
+```json
+{ "data": [ { "id": 42, "sprint": "harden-login", "sprint_id": 5, "position": 1,
+  "text": "Add rate limiting", "status": "open",
+  "assignee": { "id": 7, "name": "Ada" } } ] }
+```
+
+```http
+PUT /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/43/assignee
+{ "user_id": 7 }
+
+PATCH /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42
+{ "status": "in_progress" }
+
+PATCH /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42
+{ "status": "done" }
+```
+
+Hand a task to a colleague (it resets to `open` for them):
+
+```http
+PUT /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42/assignee
+{ "user_id": 9 }
+```
+
+Two agents of the **same** human can still both claim and start the same `open`
+task, because a repeat claim by the same person is a no-op, not a conflict.
+Check `status` before starting, and treat `in_progress` as taken.

@@ -15,15 +15,15 @@ const sprint = ref(null);
 const loading = ref(true);
 const noAccess = ref(false);
 
-// Editable form. The two checklists hold plain `{text, done}` rows that the
-// editor mutates directly; they're cloned from the API response so editing
-// never touches the loaded sprint until a save lands.
+// Editable form. The criteria checklist holds plain `{text, done}` rows that
+// the editor mutates directly; they're cloned from the API response so editing
+// never touches the loaded sprint until a save lands. (Tasks are their own API
+// resource now, not part of the sprint form.)
 const form = reactive({
     name: '',
     goal: '',
     risks: '',
     acceptance_criteria: [],
-    tasks: [],
 });
 
 const errors = ref({});
@@ -46,7 +46,6 @@ function hydrate(data) {
     form.goal = data.goal ?? '';
     form.risks = data.risks ?? '';
     form.acceptance_criteria = cloneItems(data.acceptance_criteria);
-    form.tasks = cloneItems(data.tasks);
 }
 
 async function load() {
@@ -96,7 +95,6 @@ async function save() {
             goal: form.goal,
             risks: form.risks,
             acceptance_criteria: form.acceptance_criteria,
-            tasks: form.tasks,
         };
         // Save through the store so the list reflects any name/status change.
         hydrate(await sprintsStore.update(props.slug, props.sprintSlug, body));
@@ -217,27 +215,6 @@ async function doCancel() {
                     </div>
                     <button type="button" class="btn checklist__add" @click="addItem(form.acceptance_criteria)">
                         Add criterion
-                    </button>
-                </fieldset>
-
-                <!-- Tasks checklist editor (same shape as criteria). -->
-                <fieldset class="checklist checklist--tasks">
-                    <legend class="field__label">Tasks</legend>
-                    <div
-                        v-for="(item, index) in form.tasks"
-                        :key="index"
-                        class="checklist__item"
-                    >
-                        <input type="checkbox" v-model="item.done" />
-                        <input type="text" class="checklist__text field__input" v-model="item.text" />
-                        <button
-                            type="button"
-                            class="btn btn--danger"
-                            @click="removeItem(form.tasks, index)"
-                        >Remove</button>
-                    </div>
-                    <button type="button" class="btn checklist__add" @click="addItem(form.tasks)">
-                        Add task
                     </button>
                 </fieldset>
 

@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\SprintTask;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
@@ -141,6 +142,37 @@ class IndexQueryCountTest extends TestCase
             "/api/projects/{$project->slug}/sprints",
             fn () => Sprint::factory()->create(['project_id' => $project->id]),
         );
+    }
+
+    // --- Sprint tasks -----------------------------------------------------------
+
+    public function test_sprint_tasks_index_is_constant(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $viewer = $this->member('developer', $project);
+
+        // Each task has a different assignee, so a per-row assignee lookup shows.
+        $this->assertConstantQueries(
+            $viewer,
+            route('api.projects.sprints.tasks.index', ['project' => $project->slug, 'sprint' => $sprint->slug]),
+            fn () => SprintTask::factory()->create([
+                'sprint_id' => $sprint->id,
+                'assignee_id' => $this->member('developer', $project)->id,
+            ]),
+        );
+    }
+
+    public function test_sprint_tasks_index_does_not_lazy_load(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $viewer = $this->member('developer', $project);
+        foreach (range(1, 3) as $i) {
+            SprintTask::factory()->create(['sprint_id' => $sprint->id, 'assignee_id' => $this->member('developer', $project)->id]);
+        }
+
+        $this->assertNoLazyLoading($viewer, route('api.projects.sprints.tasks.index', ['project' => $project->slug, 'sprint' => $sprint->slug]), 3);
     }
 
     // --- Submissions ------------------------------------------------------------

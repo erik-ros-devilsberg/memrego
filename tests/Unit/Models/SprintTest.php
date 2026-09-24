@@ -21,21 +21,20 @@ class SprintTest extends TestCase
         $this->assertSame($criteria, $sprint->acceptance_criteria);
     }
 
-    public function test_tasks_casts_to_and_from_an_array(): void
+    public function test_tasks_are_no_longer_a_sprint_attribute(): void
     {
-        $tasks = [['text' => 'Write the test', 'done' => true]];
+        // Tasks moved to their own `sprint_tasks` resource; a legacy `tasks`
+        // array on a sprint write is not mass-assignable.
+        $sprint = new Sprint(['tasks' => [['text' => 'Write the test', 'done' => true]]]);
 
-        $sprint = new Sprint(['tasks' => $tasks]);
-
-        $this->assertSame($tasks, $sprint->tasks);
+        $this->assertArrayNotHasKey('tasks', $sprint->getAttributes());
     }
 
     public function test_array_cast_columns_accept_null(): void
     {
-        $sprint = new Sprint(['acceptance_criteria' => null, 'tasks' => null]);
+        $sprint = new Sprint(['acceptance_criteria' => null]);
 
         $this->assertNull($sprint->acceptance_criteria);
-        $this->assertNull($sprint->tasks);
     }
 
     public function test_array_casts_survive_a_json_encode_decode_round_trip(): void
@@ -43,8 +42,8 @@ class SprintTest extends TestCase
         // Mimic persistence: the array is JSON-encoded into the attribute, then
         // decoded back on read. Set the raw JSON and confirm the accessor decodes.
         $sprint = new Sprint;
-        $sprint->setRawAttributes(['tasks' => json_encode([['text' => 'x', 'done' => false]])]);
+        $sprint->setRawAttributes(['acceptance_criteria' => json_encode([['text' => 'x', 'done' => false]])]);
 
-        $this->assertSame([['text' => 'x', 'done' => false]], $sprint->tasks);
+        $this->assertSame([['text' => 'x', 'done' => false]], $sprint->acceptance_criteria);
     }
 }
