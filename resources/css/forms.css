@@ -80,6 +80,12 @@
   font-size: 0.8rem;
 }
 
+/* "Saved." confirmation shown after a form writes successfully. */
+.form__saved {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
 /* A read-only value paired with an inline control on the same line — e.g. an
    existing project's slug shown beside its Edit button. */
 .field__readout {

@@ -92,7 +92,7 @@ describe('StoryEdit.vue', () => {
         expect(wrapper.find('.field__error').text()).toContain('already been taken');
     });
 
-    it('deletes only after confirmation and navigates back to the project', async () => {
+    it('deletes only after confirmation and navigates back to the stories page', async () => {
         const onDelete = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: story({ status: 'archived' }) }) }));
         global.fetch = mockApi({ show: story(), onDelete });
         const wrapper = mount(StoryEdit, mountOpts);
@@ -108,7 +108,7 @@ describe('StoryEdit.vue', () => {
         await flushPromises();
 
         expect(onDelete).toHaveBeenCalledOnce();
-        expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt');
+        expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt/stories');
     });
     it('mounts the comments panel for this story, for editors and read-only viewers alike', async () => {
         for (const can of [{ update: true, delete: true }, { update: false, delete: false }]) {

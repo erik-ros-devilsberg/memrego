@@ -1,152 +1,119 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { ApiError } from '../api.js';
+import { computed, provide, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 import { roleLabel } from '../roles.js';
-import StoryList from '../components/StoryList.vue';
-import SprintList from '../components/SprintList.vue';
-import SubmissionList from '../components/SubmissionList.vue';
-import ProjectModal from '../components/ProjectModal.vue';
 
+// The project layout: a lean header, the project menu, and the page for the
+// current menu item rendered below it. The project loads here once, and the
+// child pages read it from the projects store.
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-const router = useRouter();
+const route = useRoute();
 const projectsStore = useProjectsStore();
 
 const loading = ref(true);
 const noAccess = ref(false);
-const project = ref(null);
-const showSettings = ref(false);
 
-// The header readout shows goals if present, otherwise priorities.
-const framing = computed(() => project.value?.goals || project.value?.priorities || '');
+// Read from the store, so a save on the Settings page shows up here at once.
+// Tracked by id, not slug: a slug rename replaces the store entry before the
+// URL catches up, and a slug lookup would briefly find nothing.
+const projectId = ref(null);
+const project = computed(() => projectsStore.projects.find((p) => p.id === projectId.value) ?? null);
 
-function onProjectSaved(updated) {
-    project.value = updated;
-    // The slug is this view's route key; if it changed, move to the new URL so
-    // the address bar and the slug-keyed child lists stay in sync.
-    if (updated.slug !== props.slug) {
-        router.replace(`/projects/${updated.slug}`);
-    }
+// Child pages (Settings) read the loaded project from here.
+provide('project', project);
+
+// The project menu, in display order. `path` is relative to the project; each
+// route names its menu item in `meta.menu`, which marks the item active.
+const menu = [
+    { key: 'dashboard', label: 'Dashboard', path: '' },
+    { key: 'requests', label: 'Requests', path: 'requests' },
+    { key: 'stories', label: 'Stories', path: 'stories' },
+    { key: 'sprints', label: 'Sprints', path: 'sprints' },
+    { key: 'roadmaps', label: 'Roadmaps', path: 'roadmaps' },
+    { key: 'settings', label: 'Settings', path: 'settings' },
+];
+
+const activeMenu = computed(() => route.meta.menu);
+
+function linkTo(item) {
+    return item.path ? `/projects/${props.slug}/${item.path}` : `/projects/${props.slug}`;
 }
 
 async function load() {
-    loading.value = true;
     noAccess.value = false;
+    // Use the project already in the store (e.g. from the Overview list, or
+    // just renamed on Settings); only hit the API on a cold deep-link.
+    const cached = projectsStore.find(props.slug);
+    if (cached) {
+        projectId.value = cached.id;
+        loading.value = false;
+        return;
+    }
+    loading.value = true;
     try {
-        // Use the project already in the store (e.g. from the Overview list);
-        // only hit the API when this is a cold deep-link the store hasn't seen.
-        project.value = projectsStore.find(props.slug) ?? await projectsStore.fetchOne(props.slug);
-    } catch (e) {
+        projectId.value = (await projectsStore.fetchOne(props.slug)).id;
+    } catch {
         // The API returns 404 for non-visible projects (don't leak existence);
-        // 403 may also surface. Both mean "no access" to the user.
-        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) {
-            noAccess.value = true;
-        } else {
-            noAccess.value = true; // any failure → safe, friendly fallback
-        }
+        // 403 may also surface. Any failure gets the same friendly fallback.
+        noAccess.value = true;
     } finally {
         loading.value = false;
     }
 }
 
-onMounted(load);
+// Re-run when the slug changes (a rename on Settings), not only on mount.
+watch(() => props.slug, load, { immediate: true });
 </script>
 
 <template>
     <section class="project-detail">
         <p v-if="loading" class="projects-overview__status">Loading project…</p>
 
-        <div v-else-if="noAccess" class="project-detail__no-access">
+        <div v-else-if="noAccess || !project" class="project-detail__no-access">
             <h1 class="project-detail__heading">No access</h1>
             <p>You don't have access to this project, or it doesn't exist.</p>
         </div>
 
-        <template v-else-if="project">
+        <template v-else>
             <header class="project-detail__header">
-                <!-- Two columns mirroring the section board below: the name on
-                     the left, a column-wide framing card on the right. -->
-                <div class="project-detail__title-row">
-                    <div class="project-detail__identity">
-                        <h1 class="project-detail__heading">{{ project.name }}</h1>
-                        <!-- The dot is the only status indicator, so it names itself
-                             instead of leaning on a label beside it. -->
-                        <span
-                            :class="['status-dot', `status-dot--${project.status}`]"
-                            role="img"
-                            :aria-label="project.status"
-                            :title="project.status"
-                        ></span>
-                        <!-- The viewer's own role on this project, so read-only
-                             surfaces (settings, backlog) are self-explanatory. -->
-                        <span
-                            v-if="project.role"
-                            class="badge"
-                            :title="`Your role on this project: ${roleLabel(project.role)}`"
-                        >{{ roleLabel(project.role) }}</span>
-                    </div>
-
-                    <!-- Column-wide framing readout, opposite the name. Read-only:
-                         it is a bounded, single-line excerpt of goals/priorities
-                         (long prose clamps rather than stretching the masthead, and
-                         the empty state holds the same slot so header height never
-                         shifts). The gear sits inside the card and opens settings. -->
-                    <div class="card project-detail__framing">
-                        <span v-if="framing" class="project-detail__framing-text">{{ framing }}</span>
-                        <span v-else class="project-detail__framing-empty">No goals or priorities yet</span>
-
-                        <button
-                            type="button"
-                            class="btn project-detail__framing-gear"
-                            aria-label="Project settings"
-                            title="Project settings"
-                            @click="showSettings = true"
-                        >&#9881;</button>
-                    </div>
+                <div class="project-detail__identity">
+                    <h1 class="project-detail__heading">{{ project.name }}</h1>
+                    <!-- The dot is the only status indicator, so it names itself
+                         instead of leaning on a label beside it. -->
+                    <span
+                        :class="['status-dot', `status-dot--${project.status}`]"
+                        role="img"
+                        :aria-label="project.status"
+                        :title="project.status"
+                    ></span>
+                    <!-- The viewer's own role on this project, so read-only
+                         surfaces (settings, backlog) are self-explanatory. -->
+                    <span
+                        v-if="project.role"
+                        class="badge"
+                        :title="`Your role on this project: ${roleLabel(project.role)}`"
+                    >{{ roleLabel(project.role) }}</span>
                 </div>
-                <p class="project-detail__meta">
-                    <a
-                        v-if="project.repo_url"
-                        class="project-detail__repo"
-                        :href="project.repo_url"
-                        target="_blank"
-                        rel="noopener"
-                    >repo ↗</a>
-                </p>
-                <p v-if="project.description" class="project-detail__description">
-                    {{ project.description }}
-                </p>
+
+                <nav class="tabs" aria-label="Project">
+                    <router-link
+                        v-for="item in menu"
+                        :key="item.key"
+                        :to="linkTo(item)"
+                        class="tabs__tab"
+                        :class="{ 'tabs__tab--active': activeMenu === item.key }"
+                        :aria-current="activeMenu === item.key ? 'page' : null"
+                    >{{ item.label }}</router-link>
+                </nav>
             </header>
 
-            <ProjectModal
-                v-if="showSettings"
-                :project="project"
-                @saved="onProjectSaved"
-                @close="showSettings = false"
-            />
-
-            <div class="project-detail__sections">
-                <div class="project-detail__column project-detail__column--left">
-                    <div data-section="submissions" class="project-detail__section card">
-                        <h2 class="project-detail__section-title">Requests</h2>
-                        <SubmissionList :slug="slug" />
-                    </div>
-                </div>
-
-                <div class="project-detail__column project-detail__column--right">
-                    <div data-section="stories" class="project-detail__section card">
-                        <h2 class="project-detail__section-title">User stories</h2>
-                        <StoryList :slug="slug" />
-                    </div>
-                    <div data-section="sprints" class="project-detail__section card">
-                        <h2 class="project-detail__section-title">Sprints</h2>
-                        <SprintList :slug="slug" />
-                    </div>
-                </div>
-            </div>
+            <!-- Keyed by path so moving between two stories (or sprints) remounts
+                 the page and loads the new record. -->
+            <router-view :key="$route.path" />
         </template>
     </section>
 </template>

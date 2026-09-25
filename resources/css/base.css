@@ -39,6 +39,7 @@
   --cerulean: #397390;
   --rosy-copper: #db504a;
   --sea-green: #058C42;
+  --gray-light: #E9EDF0;
 
   --font-title: 'Lemon Milk', sans-serif;
   --font-body: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -64,6 +65,7 @@
 
   /* Lines & accents */
   --border: var(--cerulean);
+  --neutral: var(--gray-light);          /* plain / cancel button fill */
   --danger: var(--rosy-copper);
   --success: var(--sea-green);
   --warning: #f59e0b;

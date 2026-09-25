@@ -14,8 +14,8 @@
   letter-spacing: 0.08em;
   text-decoration: none;
   text-align: center;
-  color: var(--ink-inverse);
-  background: var(--border);
+  color: var(--ink);
+  background: var(--neutral);
   border: none;
   border-radius: var(--radius);
   padding: 0.4rem 1rem;
@@ -27,6 +27,14 @@
    already has. */
 .btn:hover { filter: brightness(1.15); }
 .btn:active { transform: scale(0.97); }
+
+/* The plain grey button would brighten to white against a white modal, so
+   it darkens slightly instead. */
+.btn:not(.btn--primary, .btn--danger):hover { filter: brightness(0.95); }
+
+/* Filled intents carry light text. */
+.btn--primary,
+.btn--danger { color: var(--ink-inverse); }
 
 /* Primary — the affirmative action in a group. */
 .btn--primary { background: var(--success); }

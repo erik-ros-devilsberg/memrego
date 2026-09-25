@@ -47,3 +47,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Members and Tokens Without N+1 | members-and-tokens-without-n-plus-one | done | Members and tokens endpoints cost constant queries regardless of roster or token count. |
 | Sprint Tasks Resource | sprint-tasks-resource | done | Tasks as their own table with status, assignment rules, and a human API. |
 | Agent Task API | agent-task-api | done | Agents list, claim, start, hand over and finish their human's tasks. |
+| Project Header Menu | project-header-menu | done | Lean project header with a six-item menu; each area gets its own page. |

@@ -74,16 +74,15 @@ function logout() {
         </aside>
 
         <main class="dashboard-shell__main">
-            <!-- Keyed by path so a route param change (project A -> project B)
-                 remounts the view. Without it Vue reuses the instance, onMounted
-                 never fires again, and the old project's data stays on screen. -->
-            <router-view :key="$route.path" />
+            <!-- Keyed by project so moving to another project remounts the view
+                 and the old project's data never stays on screen. Within one
+                 project the layout stays mounted while its menu pages change;
+                 other routes fall back to their path. -->
+            <router-view :key="$route.params.slug ?? $route.path" />
         </main>
 
-        <!-- Create mode: no project passed. -->
         <ProjectModal
             v-if="showCreate"
-            :project="null"
             @created="onProjectCreated"
             @close="showCreate = false"
         />

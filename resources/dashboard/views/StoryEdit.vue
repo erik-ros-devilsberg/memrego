@@ -119,9 +119,9 @@ async function doDelete() {
     deleting.value = true;
     try {
         // Delete soft-archives server-side; the store folds the archived story
-        // back into the cached list, then send the user back to the project.
+        // back into the cached list, then send the user back to the stories page.
         await storiesStore.remove(props.slug, props.storySlug);
-        router.push(`/projects/${props.slug}`);
+        router.push(`/projects/${props.slug}/stories`);
     } catch {
         formError.value = 'Could not delete the story. Please try again.';
         confirmingDelete.value = false;
@@ -133,8 +133,6 @@ async function doDelete() {
 
 <template>
     <section class="story-edit">
-        <router-link class="story-edit__back" :to="`/projects/${slug}`">← Back to project</router-link>
-
         <p v-if="loading" class="story-edit__status">Loading story…</p>
 
         <div v-else-if="noAccess" class="story-edit__no-access">
@@ -214,7 +212,7 @@ async function doDelete() {
                     </div>
                 </div>
 
-                <p v-if="saved" class="story-edit__saved" role="status">Saved.</p>
+                <p v-if="saved" class="form__saved" role="status">Saved.</p>
             </form>
 
             <!-- Read-only rendering for users without edit rights. -->

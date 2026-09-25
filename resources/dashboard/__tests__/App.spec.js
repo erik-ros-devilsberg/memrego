@@ -15,9 +15,9 @@ const ProjectModalStub = {
 };
 
 const mountGlobal = {
-    // The shell keys <router-view> on $route.path; provide it since these tests
-    // mount without a real router.
-    mocks: { $route: { path: '/' } },
+    // The shell keys <router-view> on $route.params.slug, falling back to
+    // $route.path; provide both since these tests mount without a real router.
+    mocks: { $route: { path: '/', params: {} } },
     stubs: {
         'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
         'router-view': { template: '<div />' },

@@ -278,8 +278,8 @@ refetch; `api.js` stays the transport and the resource's `can`/`meta` are preser
 The **projects store** (`stores/projects.js`) is the reference pattern the per-entity stores copy:
 setup-style `defineStore`, state = list + `loading`/`error`/`loaded`, a `load` that is cached (no refetch
 once loaded) and de-dupes concurrent calls into one request, and `create`/`update`/`fetchOne`/`find`/
-`upsert` that mutate state (dedup by id, name-sorted). Because the sidebar, Overview, `ProjectDetail`,
-and `ProjectModal` all read/write this one store, a create or edit shows in every place at once.
+`upsert` that mutate state (dedup by id, name-sorted). Because the sidebar, Overview, the project layout
+and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
 …meta }`), backs the per-project entities: **submissions** (`stores/submissions.js`), **user stories**
@@ -294,21 +294,41 @@ only metadata and hands the secret to the component for a single ephemeral revea
 
 - **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list (rendered from the
   projects store, name-sorted), and (admins only, gated on `user.is_admin`) a "+ Add project" button that
-  opens `ProjectModal` in create mode. Load is triggered on mount; the store de-dupes with Overview's.
+  opens the create-only `ProjectModal`. Load is triggered on mount; the store de-dupes with Overview's.
+  Its `<router-view>` is keyed by `$route.params.slug ?? $route.path`, so moving to another project
+  remounts, but the project layout stays mounted across its own pages.
 - **Overview** — flat alphabetical card grid of the visible projects from the projects store, on the
   shared `.card`.
-- **Project detail (`ProjectDetail.vue`)** — resolves its project from the projects store (`find`, else
-  `fetchOne` by slug for a cold deep-link); a slug rename `router.replace`s to the new URL. Full-width
-  masthead (name, status dot with `role="img"` + `aria-label`, repo, a **read-only bounded
-  goals/priorities excerpt**, and a gear button opening `ProjectModal`) above a two-column section board:
-  **requests left; stories + sprints right**
-  (`grid-template-columns: 1fr 1fr`, stacking under 60rem, requests first). Layout is fixed and explicit
-  — the old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys inert).
-- **`ProjectModal.vue`** — one component, two modes. Null `project` = create (editable slug, no tab bar);
-  a project = edit (tab bar `Project | Authorisation | Agent tokens`, all three live). The Project tab edits
-  all fields incl. `config` as raw JSON (parsed on submit: empty → `{}`, bad JSON → local field error).
-  Create/update go through the projects store's actions (not direct API calls); emits the saved resource
-  so the header refreshes in place. A viewer without `can.update` gets a read-only rendering off the flag.
+- **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders a lean header
+  (name, status dot with `role="img"` + `aria-label`, role badge) and a `.tabs` menu of `router-link`s:
+  Dashboard, Requests, Stories, Sprints, Roadmaps, Settings. Below it sits a `<router-view>` keyed by
+  path. Every child route names its menu item in `meta.menu`, which drives `tabs__tab--active` and
+  `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
+  list's item.
+  - The project loads once: from the store, else `fetchOne` on a cold deep-link.
+  - **It is tracked by id, not slug.** A slug rename replaces the store entry before the URL changes, so
+    a slug lookup would briefly find nothing, show "No access" and unmount the form mid-save.
+  - Child pages get the project via `provide('project')`. A non-visible project shows "No access" with
+    no menu on every child route.
+  - Child routes:
+    - `''` → `ProjectDashboard`: the fixed two-column board, **requests left; stories + sprints right**
+      (`1fr 1fr`, stacking under 60rem).
+    - `requests`/`stories`/`sprints` → `ProjectSection`: one list full width, picked by a `section` route
+      prop.
+    - `roadmaps` → `ProjectRoadmaps`, a placeholder with no API call.
+    - `settings` → `ProjectSettings`.
+    - `stories/:storySlug` → `StoryEdit`; `sprints/:sprintSlug` → `SprintDetail`.
+  - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
+    inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
+    Settings.
+- **`ProjectForm.vue`** — the project form, shared by both callers. Null `project` = create (free slug that
+  auto-follows the name, Cancel emits `cancel`). A project = edit (slug read-only behind Edit, no Cancel).
+  It edits all fields incl. `config` as raw JSON (parsed on submit: empty or `[]` → `{}`, bad JSON → local
+  field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
+  `can.update` gets a read-only rendering.
+  - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
+  - **`ProjectSettings.vue`** is the Settings page: a `Project | Authorisation | Agent tokens` tab bar,
+    "Saved." after a write, and a `router.replace` to `/projects/<new>/settings` on a slug rename.
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug), driven
   by the response's `can`/`meta` hints: role shown read-only, a Remove button behind the shared
   `ConfirmDialog`, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`
@@ -323,7 +343,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no markdown
   lib), `StoryEdit` view (resolves its story from the store, a status `<select>` offering only legal
   transitions mirrored from `UserStoryStatus`, reopen checkbox on `done`, delete = soft-archive that the
-  store folds back into the list), and `VoteControl` (up/down arrows + both counts, `aria-pressed` on the
+  store folds back into the list, then back to the Stories page), and `VoteControl` (up/down arrows + both counts, `aria-pressed` on the
   viewer's own direction). Clicking the active direction withdraws; a vote is low-stakes so there is no
   confirm. The control writes through the store, which folds the returned story back into the cached
   list, and emits it so a parent holding its own copy re-hydrates.
@@ -353,15 +373,23 @@ self-contained.
 - **`base.css` is the only place raw values live**: brand palette + a semantic token layer (`--surface*`,
   `--overlay`, `--ink`, `--muted`, `--border`, `--danger/success/warning`, `--radius*`, `--shadow-*`) plus
   `@font-face`, reset, typography. **Change one token → every consumer restyles.**
-- Primitives, defined once and reused: `buttons.css` (`.btn` + `--primary/--danger`; no borders, single
-  solid fill, one hover rule `filter: brightness(1.15)` for all variants), `cards.css`, `rows.css`,
-  `modals.css`, `badges.css`, `forms.css`. View partials hold only view-specific layout.
+- Primitives, defined once and reused:
+  - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
+    brighten on hover; the plain grey button darkens instead.
+  - `cards.css`, `rows.css`, `badges.css`.
+  - `modals.css`, which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
+    used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
+    narrow screens.
+  - `forms.css`, incl. the shared `.form__saved` confirmation.
+
+  View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
   No component re-declares a surface a primitive already provides.
 - Theme is light-first: palette is indigo-ink, petal-frost, cerulean, rosy-copper (+ sea-green for
   success). Page is a neutral off-white (**not** petal-frost) with white solid surfaces, indigo-ink text,
-  cerulean borders and panel tints, rosy-copper danger. Text on filled buttons and badges
-  (`--ink-inverse`) is white; petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
+  cerulean borders and panel tints, rosy-copper danger. Plain/cancel buttons are light grey
+  (`--neutral`) with ink text; primary/danger buttons and badges carry white text (`--ink-inverse`) —
+  petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
   has no other warning colour. The logo is still the white PNG and needs a dark variant on this theme.
 
 ## Testing conventions
@@ -403,4 +431,8 @@ self-contained.
   `ConfirmDialog`, which breaks the destructive-action rule.
 - There is no dashboard UI for sprint tasks yet; they are API-only (human and agent). The old sprint
   checklist editor was removed.
+- The dashboard cannot create a sprint (the human `POST` sprints API exists, but has no UI yet); sprints
+  arrive only via agents. The Roadmaps menu page is a placeholder until that feature is built.
+- Story `39-project-switcher-no-sidebar` (backlog) replaces the left sidebar with a header-row project
+  switcher.
 - Pint flags `app/Models/UserStoryStatus.php`.

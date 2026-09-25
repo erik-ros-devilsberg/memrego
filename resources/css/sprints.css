@@ -27,12 +27,6 @@
 
 /* --- Sprint detail --- */
 
-.sprint-detail__back {
-  display: inline-block;
-  margin-bottom: 1rem;
-  font-size: 0.9rem;
-}
-
 .sprint-detail__header {
   display: flex;
   align-items: center;

@@ -137,8 +137,6 @@ async function doCancel() {
 
 <template>
     <section class="sprint-detail">
-        <router-link class="sprint-detail__back" :to="`/projects/${slug}`">← Back to project</router-link>
-
         <p v-if="loading" class="sprint-detail__status">Loading sprint…</p>
 
         <div v-else-if="noAccess" class="sprint-detail__no-access">
