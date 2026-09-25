@@ -1,4 +1,8 @@
-"""`hub submissions ...`: requests (bugs and features) filed against a project."""
+"""`hub submissions ...`: requests (bugs and features) filed against a project.
+
+Triage has its own commands, because the status follows the covering story:
+`attach` promotes, `detach` returns the request to `new`, and `decline` /
+`reopen` only work on a request without a story."""
 
 from . import add_action, add_resource, body_from
 
@@ -18,10 +22,24 @@ def create(client, args):
 
 
 def update(client, args):
-    body = body_from(args, dict(FIELDS, status="status", story_id="user_story_id"))
-    if args.unlink_story:
-        body["user_story_id"] = None
-    return client.request("PATCH", client.project_path("submissions", args.id), body=body)
+    return client.request("PATCH", client.project_path("submissions", args.id), body=body_from(args, FIELDS))
+
+
+def attach(client, args):
+    path = client.project_path("submissions", args.id, "story")
+    return client.request("PUT", path, body={"user_story_id": args.story_id})
+
+
+def detach(client, args):
+    return client.request("DELETE", client.project_path("submissions", args.id, "story"))
+
+
+def decline(client, args):
+    return client.request("POST", client.project_path("submissions", args.id, "decline"))
+
+
+def reopen(client, args):
+    return client.request("POST", client.project_path("submissions", args.id, "reopen"))
 
 
 def delete(client, args):
@@ -41,15 +59,24 @@ def register(resources, common):
     parser.add_argument("--title", required=True)
     parser.add_argument("--body", help="the details")
 
-    parser = add_action(actions, common, "update", "edit or triage a submission", update)
+    parser = add_action(actions, common, "update", "edit a submission's content", update)
     parser.add_argument("id", type=int)
     parser.add_argument("--type", help="bug or feature")
     parser.add_argument("--title")
     parser.add_argument("--body")
-    parser.add_argument("--status", help="triage status, e.g. promoted or declined")
-    link = parser.add_mutually_exclusive_group()
-    link.add_argument("--story-id", type=int, help="link the user story (id) that covers this request")
-    link.add_argument("--unlink-story", action="store_true", help="remove the story link")
+
+    parser = add_action(actions, common, "attach", "attach the covering story; promotes the request", attach)
+    parser.add_argument("id", type=int)
+    parser.add_argument("--story-id", type=int, required=True, help="the user story's numeric id")
+
+    parser = add_action(actions, common, "detach", "remove the covering story; the request goes back to new", detach)
+    parser.add_argument("id", type=int)
+
+    parser = add_action(actions, common, "decline", "decline a request that has no story", decline)
+    parser.add_argument("id", type=int)
+
+    parser = add_action(actions, common, "reopen", "set a declined request back to new", reopen)
+    parser.add_argument("id", type=int)
 
     parser = add_action(actions, common, "delete", "delete a submission", delete)
     parser.add_argument("id", type=int)

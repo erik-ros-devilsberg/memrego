@@ -9,8 +9,9 @@ allowed-tools:
 # Hub requests
 
 A request (API: submission) is what someone asks of a project: a `bug` or a `feature`, with a title
-and a body. Anyone on the project may file one. The product owner triages it: status `new` →
-`promoted` or `declined`, and optionally links the story that answers it.
+and a body. Anyone on the project may file one. Its status says whether it needs attention: `new`
+(needs a decision), `promoted` (a story is attached: we are doing it), `declined` (we are not). The
+status follows the story: attaching one promotes the request, detaching it returns it to `new`.
 
 The token acts as its human and only reaches the project(s) it was minted for. Run commands from the
 repo root; the project defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>` overrides).
@@ -33,15 +34,17 @@ File one (`--body` is markdown and optional):
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions create --type bug --title "Stories page does nothing" --body "Clicking a story shows no detail."
 ```
 
-Triage: promote or decline:
+Attach the story that answers it (the story's numeric `id`, from `stories list`); this promotes it.
+Detach it again, and the request goes back to `new`:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --status promoted
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions attach 5 --story-id 1
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions detach 5
 ```
 
-Link the story that answers it (the story's numeric `id`, from `stories list`), or remove the link:
+Decline a request, or reopen a declined one (only while no story is attached; detach first):
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --story-id 1
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --unlink-story
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions decline 5
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions reopen 5
 ```
 
 Edit the text of a request (the submitter or the product owner, at any status):
@@ -56,9 +59,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions delete 5
 
 ## Rules
 
-- Triage (status, story link) is the product owner's decision. Propose it; only do it when the human
-  asks or clearly delegated it.
-- When a story is written for a request, link it with `--story-id`.
+- Triage (attach, detach, decline, reopen) is the product owner's decision. Propose it; only do it
+  when the human asks or clearly delegated it.
+- When a story is written for a request, attach it with `submissions attach`.
 - Types: `bug`, `feature`. Statuses: `new`, `promoted`, `declined`.
 
 ## Exit codes

@@ -9,7 +9,7 @@
 // the transport; the resource's `can`/`meta` are preserved as-is.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPost, apiPatch } from '../api.js';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../api.js';
 
 export const useSubmissionsStore = defineStore('submissions', () => {
     // Per-project buckets keyed by slug. A ref of a plain object is deeply
@@ -61,13 +61,36 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         return payload.data;
     }
 
-    async function update(slug, id, body) {
-        const payload = await apiPatch(`/api/projects/${slug}/submissions/${id}`, body);
-        // Replace the edited row in place.
+    // Replace a row in place with the server's version of it.
+    function replace(slug, submission) {
         const bucket = forSlug(slug);
-        bucket.items = bucket.items.map((s) => (s.id === payload.data.id ? payload.data : s));
-        return payload.data;
+        bucket.items = bucket.items.map((s) => (s.id === submission.id ? submission : s));
+        return submission;
     }
 
-    return { for: forSlug, load, create, update };
+    async function update(slug, id, body) {
+        return replace(slug, (await apiPatch(`/api/projects/${slug}/submissions/${id}`, body)).data);
+    }
+
+    // Triage: the status follows the covering story, so each action returns the
+    // row with its new status.
+    const base = (slug, id) => `/api/projects/${slug}/submissions/${id}`;
+
+    async function attachStory(slug, id, storyId) {
+        return replace(slug, (await apiPut(`${base(slug, id)}/story`, { user_story_id: storyId })).data);
+    }
+
+    async function detachStory(slug, id) {
+        return replace(slug, (await apiDelete(`${base(slug, id)}/story`)).data);
+    }
+
+    async function decline(slug, id) {
+        return replace(slug, (await apiPost(`${base(slug, id)}/decline`)).data);
+    }
+
+    async function reopen(slug, id) {
+        return replace(slug, (await apiPost(`${base(slug, id)}/reopen`)).data);
+    }
+
+    return { for: forSlug, load, create, update, attachStory, detachStory, decline, reopen };
 });

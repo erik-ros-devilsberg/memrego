@@ -44,14 +44,28 @@ class SubmissionsTest(CommandCase):
         opener = self.call("submissions", "create", "--type", "bug", "--title", "Broken")
         self.assertEqual(opener.last_json(), {"type": "bug", "title": "Broken"})
 
-    def test_update(self):
-        opener = self.call("submissions", "update", "7", "--status", "promoted", "--story-id", "12")
+    def test_update_edits_content_only(self):
+        opener = self.call("submissions", "update", "7", "--title", "Clearer", "--type", "bug")
         self.assert_request(opener, "PATCH", PROJECT + "/submissions/7",
-                            body={"status": "promoted", "user_story_id": 12})
+                            body={"title": "Clearer", "type": "bug"})
 
-    def test_update_can_unlink_the_story(self):
-        opener = self.call("submissions", "update", "7", "--unlink-story")
-        self.assertEqual(opener.last_json(), {"user_story_id": None})
+    def test_update_has_no_triage_options(self):
+        for flag in (["--status", "promoted"], ["--story-id", "12"], ["--unlink-story"]):
+            code, _, _, _ = run(["submissions", "update", "7", *flag])
+            self.assertNotEqual(code, 0, flag)
+
+    def test_attach(self):
+        opener = self.call("submissions", "attach", "7", "--story-id", "12")
+        self.assert_request(opener, "PUT", PROJECT + "/submissions/7/story", body={"user_story_id": 12})
+
+    def test_detach(self):
+        self.assert_request(self.call("submissions", "detach", "7"), "DELETE", PROJECT + "/submissions/7/story")
+
+    def test_decline(self):
+        self.assert_request(self.call("submissions", "decline", "7"), "POST", PROJECT + "/submissions/7/decline")
+
+    def test_reopen(self):
+        self.assert_request(self.call("submissions", "reopen", "7"), "POST", PROJECT + "/submissions/7/reopen")
 
     def test_delete(self):
         opener = self.call("submissions", "delete", "7", opener=FakeOpener((204, None)))

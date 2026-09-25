@@ -168,24 +168,29 @@ decision: "covers the stories" can itself be a task).
 
 **Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
 status, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
-triages.** `SubmissionStatus` = `new|promoted|declined`, free to move in any direction (a decision
-can be reopened). Hard delete exists only on the agent surface.
+triages.** `SubmissionStatus` = `new|promoted|declined` answers "does this need attention?": `new`
+needs a decision, `promoted` means a story is attached (we are doing it), `declined` means we are
+not. Hard delete exists only on the agent surface.
 
 `user_story_id` is the **covering story** — what answers the request, recorded at triage. It is a
 single nullable FK, not a pivot: one request, one story that answers it (several submissions may
 point at the same story). Declared `nullOnDelete`, because the record of what someone asked for must
 outlive the story that answered it — a hard story delete clears the link and keeps the submission,
-and archiving (what `destroy` actually does) leaves the link intact. Setting it is optional and
-independent of `status`: a submission can be promoted before its story is written, and linked
-without being promoted.
+and archiving (what `destroy` actually does) leaves the link intact. A hard story delete therefore
+leaves a `promoted` request without a story; nothing corrects that automatically.
 
-**Two abilities, split per field, and neither freezes on triage.** `update` (content: `type`, `title`,
-`body`) belongs to the submitter or the product owner at any status. `triage` (`status` and
-`user_story_id`) belongs to the product owner alone (admins bypass), also at any status, so a
-submitter can never promote or link their own request. Both controllers share one
-`UpdateSubmissionRequest` and the `AuthorizesSubmissionFields` trait: triage fields need `triage`,
-the rest (or an empty payload) needs `update`, and a mixed payload needs both or is refused whole.
-Edits after triage are not recorded anywhere yet (story `45-request-change-log`).
+**The status follows the story.** Attaching a story promotes the request (from `new` or `declined`),
+detaching returns it to `new`; `promoted` is never set by hand. Decline and reopen (`new` ⇄
+`declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
+Rows from before this rule were not migrated and may still be inconsistent.
+
+**Two abilities, neither frozen by triage.** `update` (content: `type`, `title`, `body`, via `PATCH`)
+belongs to the submitter or the product owner at any status; `PATCH` refuses `status` and
+`user_story_id` (422, `prohibited`) rather than dropping them. `triage` (the four triage endpoints)
+belongs to the product owner alone (admins bypass), so a submitter can never promote or decline their
+own request. Both controllers share `UpdateSubmissionRequest`, `AttachSubmissionStoryRequest` and the
+`TriagesSubmissions` trait (the state changes). Edits after triage are not recorded anywhere yet
+(story `45-request-change-log`).
 
 **Story votes and comments** — the stakeholder's voice on the backlog, **human-only** (their routes live
 only on the session surface; there is no agent route). Any member may vote or comment on any visible
@@ -236,8 +241,9 @@ Two surfaces, strictly separated by auth mechanism.
   the sprint. Returns `SprintTaskResource` with `can:{update,delete,change_status}`; there is no assign flag,
   because that right depends on the target.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Product owner sees the
-  whole queue, others only their own; `?status=`/`?type=` filters. `PATCH` edits content and triages
-  (the per-field split above). Payloads carry `can:{update,triage}` and the covering story as a lean
+  whole queue, others only their own; `?status=`/`?type=` filters. `PATCH` edits content only.
+  Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
+  `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
   query). A `user_story_id` on another project is a 422 whose message does not reveal whether that
   story exists (the `exists` rule is constrained by `project_id` rather than checked afterwards).
@@ -257,8 +263,8 @@ Two surfaces, strictly separated by auth mechanism.
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
 `guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
-payloads (no `can` blocks). Agent submission updates are identical to the human ones (same request,
-same per-field split); the one extra power is hard delete (product owner). **No approve or sign-off route**
+payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
+ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve or sign-off route**
 (both are human-only), no vote or comment routes (both are session-only); agent sprint writes share
 the human requests, so `approved` and `done` are rejected 422.
 - **Agent tasks** mirror the human task routes, plus a project-wide `GET /api/agent/projects/{p}/tasks`
@@ -284,7 +290,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   ones; the per-endpoint mapping lives in the CLI:
   - `setup` — check-only: the three variables set (names, never values), `.env` gitignored, `whoami`
     works and the token's scope includes the project. The human sets the config.
-  - `requests` — submissions: list, file, triage (proposed, not done unasked), link the covering story.
+  - `requests` — submissions: list, file, edit, triage (`attach`/`detach`/`decline`/`reopen`; proposed,
+    not done unasked).
   - `backlog` — stories (with the status transition table) and sprints; approval is human-only.
   - `work` — the task loop: `--mine`, claim, `in_progress`, `done`, hand back; splitting a sprint.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
@@ -431,10 +438,10 @@ only metadata and hands the secret to the component for a single ephemeral revea
   status update to `in_progress`) replace Approve. Every write folds back into the list, so a status change moves
   the sprint between groups without a reload.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
-  the submissions store. A row's header leads with the status and ends with the type pill. Rows with
-  `can.triage` swap the status text for a status select and add a covering-story select ("No story" plus
-  the project's stories, loaded from the stories store only when some row is triageable); each change
-  PATCHes through the store, and a failed save shows an error and resets the select. Both components
+  the submissions store. A row's header leads with the (read-only) status and ends with the type pill.
+  Rows with `can.triage` add a covering-story select ("No story" plus the project's stories, loaded from
+  the stories store only when some row is triageable) that attaches/detaches, and, while no story is
+  attached, Decline or Reopen. A failed triage shows an error and resets the select. Both components
   render the covering story as a link to its edit view; the form never edits it.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the

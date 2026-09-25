@@ -42,9 +42,9 @@
   gap: 0.5rem;
 }
 
-/* The covering story sits on the left; the edit control is pushed to the far
-   end. */
-.submission-row__foot > .btn {
+/* The covering story sits on the left; the buttons (Decline/Reopen, Edit) are
+   pushed together to the far end. */
+.submission-row__foot > .btn:first-of-type {
   margin-left: auto;
 }
 

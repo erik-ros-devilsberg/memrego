@@ -81,6 +81,11 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::post('/projects/{project:slug}/submissions', [SubmissionController::class, 'store']);
         Route::get('/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'show']);
         Route::match(['put', 'patch'], '/projects/{project:slug}/submissions/{submission}', [SubmissionController::class, 'update']);
+        // Triage: the status follows the covering story.
+        Route::put('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'attachStory']);
+        Route::delete('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'detachStory']);
+        Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
+        Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);
 
         // Membership management (project authorisation tab). {user} binds within
         // the project's members() relation, so a non-member target is 404 (don't
@@ -122,13 +127,17 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::match(['put', 'patch'], 'stories/{story:slug}', [AgentUserStoryController::class, 'update']);
         Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy']);
 
-        // Full CRUD on submissions. Broader than the human surface: `update`
-        // triages (changes status) and `destroy` hard-deletes — each still
-        // bounded by the owner's role.
+        // Full CRUD on submissions plus the triage endpoints, matching the human
+        // surface; `destroy` (hard delete) is the one extra power, still bounded
+        // by the owner's role.
         Route::get('submissions', [AgentSubmissionController::class, 'index']);
         Route::post('submissions', [AgentSubmissionController::class, 'store']);
         Route::get('submissions/{submission}', [AgentSubmissionController::class, 'show']);
         Route::match(['put', 'patch'], 'submissions/{submission}', [AgentSubmissionController::class, 'update']);
+        Route::put('submissions/{submission}/story', [AgentSubmissionController::class, 'attachStory']);
+        Route::delete('submissions/{submission}/story', [AgentSubmissionController::class, 'detachStory']);
+        Route::post('submissions/{submission}/decline', [AgentSubmissionController::class, 'decline']);
+        Route::post('submissions/{submission}/reopen', [AgentSubmissionController::class, 'reopen']);
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
 
         // Full CRUD on sprints. No approve route — approval is human-only, and

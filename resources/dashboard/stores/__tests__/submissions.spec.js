@@ -120,4 +120,33 @@ describe('submissions store', () => {
         expect(store.for('kopplr-werkt').items).toHaveLength(1);
         expect(store.for('kopplr-werkt').items[0].title).toBe('After');
     });
+
+    it('runs the triage endpoints and replaces the row with the result', async () => {
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (method === 'GET') {
+                return { ok: true, status: 200, json: async () => ({ data: [submission({ id: 7 })], meta: { can_create: true } }) };
+            }
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            sent.push({ method, url, body: opts.body ? JSON.parse(opts.body) : null });
+            return { ok: true, status: 200, json: async () => ({ data: submission({ id: 7, status: `after-${sent.length}` }) }) };
+        });
+        const store = useSubmissionsStore();
+        await store.load('kopplr-werkt');
+
+        await store.attachStory('kopplr-werkt', 7, 12);
+        await store.detachStory('kopplr-werkt', 7);
+        await store.decline('kopplr-werkt', 7);
+        await store.reopen('kopplr-werkt', 7);
+
+        const base = '/api/projects/kopplr-werkt/submissions/7';
+        expect(sent).toEqual([
+            { method: 'PUT', url: `${base}/story`, body: { user_story_id: 12 } },
+            { method: 'DELETE', url: `${base}/story`, body: null },
+            { method: 'POST', url: `${base}/decline`, body: null },
+            { method: 'POST', url: `${base}/reopen`, body: null },
+        ]);
+        expect(store.for('kopplr-werkt').items.map((s) => s.status)).toEqual(['after-4']);
+    });
 });

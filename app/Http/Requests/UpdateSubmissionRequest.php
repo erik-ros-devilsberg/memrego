@@ -2,15 +2,14 @@
 
 namespace App\Http\Requests;
 
-use App\Models\SubmissionStatus;
 use App\Models\SubmissionType;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Submission update, shared by the human and agent surfaces: the content fields
- * plus the triage fields (`status`, `user_story_id`). Which of them the caller may
- * set is decided per field in the controller (AuthorizesSubmissionFields).
+ * Submission content edit, shared by the human and agent surfaces. Triage (the
+ * status and the covering story) has its own endpoints, so those fields are
+ * refused here rather than silently dropped.
  */
 class UpdateSubmissionRequest extends FormRequest
 {
@@ -28,17 +27,21 @@ class UpdateSubmissionRequest extends FormRequest
             'type' => ['sometimes', 'required', Rule::in(SubmissionType::all())],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'body' => ['sometimes', 'nullable', 'string'],
-            'status' => ['sometimes', 'required', Rule::in(SubmissionStatus::all())],
-            // The covering story must live on the same project. Constraining the
-            // exists rule rather than checking after the fact means a story from
-            // another project fails as plainly "invalid" — the error never says
-            // whether it exists elsewhere.
-            'user_story_id' => [
-                'sometimes',
-                'nullable',
-                'integer',
-                Rule::exists('user_stories', 'id')->where('project_id', $this->route('project')->id),
-            ],
+            'status' => ['prohibited'],
+            'user_story_id' => ['prohibited'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        $hint = 'Triage has its own endpoints: attach or detach the story, decline or reopen.';
+
+        return [
+            'status.prohibited' => $hint,
+            'user_story_id.prohibited' => $hint,
         ];
     }
 }

@@ -19,10 +19,10 @@ const editing = ref(null); // the submission being edited, or null for a new one
 
 onMounted(() => submissionsStore.load(props.slug));
 
-// Triage: the product owner (or an admin) sets a request's status and the story
-// that covers it right in the row. The project's stories are only fetched once
-// some row is triageable, so other roles never pay for the picker.
-const statuses = ['new', 'promoted', 'declined'];
+// Triage: the product owner (or an admin) attaches the covering story (which
+// promotes the request), detaches it (back to new), or declines / reopens a
+// request without a story. The project's stories are only fetched once some row
+// is triageable, so other roles never pay for the picker.
 const storiesStore = useStoriesStore();
 const stories = storiesStore.for(props.slug);
 const canTriageAny = computed(() => bucket.items.some((s) => s.can?.triage));
@@ -30,25 +30,34 @@ watch(canTriageAny, (yes) => { if (yes) storiesStore.load(props.slug); }, { imme
 
 const triageError = ref(false);
 
-// On failure the row's data is unchanged, so Vue won't re-render the select;
-// put it back to the saved value by hand.
-async function triage(submission, fields, select, saved) {
+async function triage(call) {
     triageError.value = false;
     try {
-        await submissionsStore.update(props.slug, submission.id, fields);
+        await call();
+        return true;
     } catch {
         triageError.value = true;
-        select.value = saved;
+        return false;
     }
 }
 
-function setStatus(submission, select) {
-    triage(submission, { status: select.value }, select, submission.status);
+// On failure the row's data is unchanged, so Vue won't re-render the select;
+// put it back to the saved value by hand.
+async function setStory(submission, select) {
+    const ok = await triage(() => (select.value === ''
+        ? submissionsStore.detachStory(props.slug, submission.id)
+        : submissionsStore.attachStory(props.slug, submission.id, Number(select.value))));
+    if (!ok) {
+        select.value = submission.user_story_id ?? '';
+    }
 }
 
-function setStory(submission, select) {
-    const id = select.value === '' ? null : Number(select.value);
-    triage(submission, { user_story_id: id }, select, submission.user_story_id ?? '');
+function decline(submission) {
+    triage(() => submissionsStore.decline(props.slug, submission.id));
+}
+
+function reopen(submission) {
+    triage(() => submissionsStore.reopen(props.slug, submission.id));
 }
 
 function openNew() {
@@ -95,17 +104,7 @@ function close() {
                 <!-- Status leads (it is what a submitter checks for); the type
                      pill sits at the far end. -->
                 <div class="submission-row__head">
-                    <select
-                        v-if="s.can?.triage"
-                        class="field__select field__select--compact"
-                        name="status"
-                        aria-label="Request status"
-                        :value="s.status"
-                        @change="setStatus(s, $event.target)"
-                    >
-                        <option v-for="st in statuses" :key="st" :value="st">{{ st }}</option>
-                    </select>
-                    <span v-else class="row__status">{{ s.status }}</span>
+                    <span class="row__status">{{ s.status }}</span>
                     <span class="row__title">{{ s.title }}</span>
                     <span :class="['badge', `badge--${s.type}`, 'submission-row__type']">{{ s.type }}</span>
                 </div>
@@ -122,6 +121,21 @@ function close() {
                         <option value="">No story</option>
                         <option v-for="story in stories.items" :key="story.id" :value="story.id">{{ story.title }}</option>
                     </select>
+                    <!-- Only a request without a story has a status of its own. -->
+                    <template v-if="s.can?.triage && !s.user_story_id">
+                        <button
+                            v-if="s.status === 'declined'"
+                            type="button"
+                            class="btn"
+                            @click="reopen(s)"
+                        >Reopen</button>
+                        <button
+                            v-else
+                            type="button"
+                            class="btn"
+                            @click="decline(s)"
+                        >Decline</button>
+                    </template>
                     <!-- Where the request ended up. -->
                     <router-link
                         v-if="s.user_story"

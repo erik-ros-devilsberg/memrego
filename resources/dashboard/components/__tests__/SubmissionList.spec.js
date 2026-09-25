@@ -30,8 +30,9 @@ const projectStories = [
 ];
 
 // Answer the submissions and stories indexes (GET) plus the writes the list
-// drives through the store: POST echoes the sent body as a new row; PATCH merges
-// it onto the indexed row with that id.
+// drives through the store: POST /submissions echoes the sent body as a new row;
+// PATCH merges it onto the indexed row with that id; the triage endpoints apply
+// the server's status rules to that row.
 function mockApi({ index = [], canCreate = true, fail = false } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
@@ -45,16 +46,23 @@ function mockApi({ index = [], canCreate = true, fail = false } = {}) {
             return { ok: true, status: 204, json: async () => null };
         }
         const body = opts.body ? JSON.parse(opts.body) : null;
-        if (method === 'POST') {
+        if (method === 'POST' && url.endsWith('/submissions')) {
             return { ok: true, status: 201, json: async () => ({ data: { id: 99, status: 'new', can: { update: true }, ...body } }) };
         }
-        // PATCH
         if (fail) {
             return { ok: false, status: 422, json: async () => ({ message: 'nope' }) };
         }
-        const id = Number(url.split('/').pop());
-        const current = index.find((s) => s.id === id) ?? submission({ id });
-        return { ok: true, status: 200, json: async () => ({ data: { ...current, ...body } }) };
+        const [, idPart, action] = url.match(/\/submissions\/(\d+)(?:\/(\w+))?$/);
+        const current = index.find((s) => s.id === Number(idPart)) ?? submission({ id: Number(idPart) });
+        const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data: { ...current, ...data } }) });
+        if (action === 'story' && method === 'PUT') {
+            const story = projectStories.find((st) => st.id === body.user_story_id);
+            return ok({ status: 'promoted', user_story_id: story.id, user_story: { slug: story.slug, title: story.title, status: story.status } });
+        }
+        if (action === 'story' && method === 'DELETE') return ok({ status: 'new', user_story_id: null, user_story: null });
+        if (action === 'decline') return ok({ status: 'declined' });
+        if (action === 'reopen') return ok({ status: 'new' });
+        return ok(body); // PATCH
     });
 }
 
@@ -63,9 +71,10 @@ const mountOpts = (props = {}) => ({
     global: { stubs: routerLinkStub },
 });
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
-const patches = (fetch) => fetch.mock.calls
-    .filter(([, opts]) => opts?.method === 'PATCH')
-    .map(([url, opts]) => ({ url, body: JSON.parse(opts.body) }));
+// Every write the list sent, as method + url (+ body when there is one).
+const writes = (fetch) => fetch.mock.calls
+    .filter(([url, opts]) => opts?.method && opts.method !== 'GET' && !url.includes('csrf'))
+    .map(([url, opts]) => (opts.body ? { method: opts.method, url, body: JSON.parse(opts.body) } : { method: opts.method, url }));
 
 describe('SubmissionList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -94,12 +103,14 @@ describe('SubmissionList.vue', () => {
         expect(head.at(-1).text()).toBe('bug');
     });
 
-    it('puts the status control in the header for a triager', async () => {
+    it('shows the status read-only in the header, even for a triager', async () => {
         global.fetch = mockApi({ index: [submission({ can: { update: true, triage: true } })] });
         const wrapper = mount(SubmissionList, mountOpts());
         await flushPromises();
 
-        expect(wrapper.find('.submission-row__head > select[name="status"]').exists()).toBe(true);
+        // The status follows the story, so there is no status control.
+        expect(wrapper.find('select[name="status"]').exists()).toBe(false);
+        expect(wrapper.find('.submission-row__head > .row__status').text()).toBe('new');
         expect(wrapper.find('.submission-row__head > :last-child').classes()).toContain('badge');
     });
 
@@ -182,19 +193,18 @@ describe('SubmissionList.vue', () => {
 
     describe('triage', () => {
         const triageable = (overrides = {}) => submission({ can: { update: true, triage: true }, ...overrides });
+        const base = '/api/projects/kopplr-werkt/submissions/7';
 
-        it('shows status and story controls only on rows the caller may triage', async () => {
-            global.fetch = mockApi({
-                index: [triageable({ id: 1 }), submission({ id: 2 })],
-            });
+        it('shows the story select and Decline only on rows the caller may triage', async () => {
+            global.fetch = mockApi({ index: [triageable({ id: 1 }), submission({ id: 2 })] });
             const wrapper = mount(SubmissionList, mountOpts());
             await flushPromises();
 
             const [mine, theirs] = wrapper.findAll('.row');
-            expect(mine.find('select[name="status"]').exists()).toBe(true);
             expect(mine.find('select[name="user_story_id"]').exists()).toBe(true);
+            expect(mine.findAll('button').some((b) => b.text() === 'Decline')).toBe(true);
             expect(theirs.find('select').exists()).toBe(false);
-            expect(theirs.find('.row__status').text()).toContain('new');
+            expect(theirs.findAll('button').some((b) => ['Decline', 'Reopen'].includes(b.text()))).toBe(false);
         });
 
         it('does not load the project stories when no row can be triaged', async () => {
@@ -205,56 +215,59 @@ describe('SubmissionList.vue', () => {
             expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/stories'))).toBe(false);
         });
 
-        it('sets the status through the store, including back to new', async () => {
-            global.fetch = mockApi({ index: [triageable({ id: 7, status: 'promoted' })] });
-            const wrapper = mount(SubmissionList, mountOpts());
-            await flushPromises();
-
-            const select = wrapper.find('select[name="status"]');
-            expect(select.element.value).toBe('promoted');
-            expect(select.findAll('option').map((o) => o.element.value)).toEqual(['new', 'promoted', 'declined']);
-
-            await select.setValue('new');
-            await flushPromises();
-
-            expect(patches(global.fetch)).toEqual([
-                { url: '/api/projects/kopplr-werkt/submissions/7', body: { status: 'new' } },
-            ]);
-            expect(wrapper.find('select[name="status"]').element.value).toBe('new');
-        });
-
-        it('links, changes and clears the covering story', async () => {
+        it('attaching a story promotes the request; detaching returns it to new', async () => {
             global.fetch = mockApi({ index: [triageable({ id: 7 })] });
             const wrapper = mount(SubmissionList, mountOpts());
             await flushPromises();
 
             const select = () => wrapper.find('select[name="user_story_id"]');
-            // "No story" plus every story on the project.
             expect(select().findAll('option').map((o) => o.text())).toEqual(['No story', 'Dark mode', 'Light mode']);
-            expect(select().element.value).toBe('');
 
             await select().setValue('13');
             await flushPromises();
+            expect(wrapper.find('.row__status').text()).toBe('promoted');
+            // A request with a story can be neither declined nor reopened.
+            expect(button(wrapper, 'Decline')).toBeUndefined();
+
             await select().setValue('');
             await flushPromises();
+            expect(wrapper.find('.row__status').text()).toBe('new');
 
-            expect(patches(global.fetch).map((p) => p.body)).toEqual([
-                { user_story_id: 13 },
-                { user_story_id: null },
+            expect(writes(global.fetch)).toEqual([
+                { method: 'PUT', url: `${base}/story`, body: { user_story_id: 13 } },
+                { method: 'DELETE', url: `${base}/story` },
             ]);
         });
 
-        it('says so when a triage change fails', async () => {
+        it('declines a request without a story, and reopens it', async () => {
+            global.fetch = mockApi({ index: [triageable({ id: 7 })] });
+            const wrapper = mount(SubmissionList, mountOpts());
+            await flushPromises();
+
+            await button(wrapper, 'Decline').trigger('click');
+            await flushPromises();
+            expect(wrapper.find('.row__status').text()).toBe('declined');
+
+            await button(wrapper, 'Reopen').trigger('click');
+            await flushPromises();
+            expect(wrapper.find('.row__status').text()).toBe('new');
+
+            expect(writes(global.fetch)).toEqual([
+                { method: 'POST', url: `${base}/decline` },
+                { method: 'POST', url: `${base}/reopen` },
+            ]);
+        });
+
+        it('says so when a triage change fails, and resets the story select', async () => {
             global.fetch = mockApi({ index: [triageable({ id: 7 })], fail: true });
             const wrapper = mount(SubmissionList, mountOpts());
             await flushPromises();
 
-            await wrapper.find('select[name="status"]').setValue('declined');
+            await wrapper.find('select[name="user_story_id"]').setValue('12');
             await flushPromises();
 
             expect(wrapper.find('.submission-list__status--error').text()).toContain('Could not save');
-            // The control falls back to what is actually saved.
-            expect(wrapper.find('select[name="status"]').element.value).toBe('new');
+            expect(wrapper.find('select[name="user_story_id"]').element.value).toBe('');
         });
     });
 });

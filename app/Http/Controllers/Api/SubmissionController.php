@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Concerns\AuthorizesSubmissionFields;
+use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
@@ -14,7 +15,7 @@ use Illuminate\Http\Request;
 
 class SubmissionController extends Controller
 {
-    use AuthorizesSubmissionFields;
+    use TriagesSubmissions;
 
     public function index(Request $request, Project $project): JsonResponse
     {
@@ -82,10 +83,49 @@ class SubmissionController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $fields = $request->validated();
-        $this->authorizeSubmissionFields($submission, $fields);
+        $this->authorize('update', $submission);
 
-        $submission->update($fields);
+        $submission->update($request->validated());
+
+        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+    }
+
+    public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('triage', $submission);
+
+        $this->promoteWithStory($submission, $request->integer('user_story_id'));
+
+        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+    }
+
+    public function detachStory(Request $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('triage', $submission);
+
+        $this->demoteWithoutStory($submission);
+
+        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+    }
+
+    public function decline(Request $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('triage', $submission);
+
+        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED);
+
+        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+    }
+
+    public function reopen(Request $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('triage', $submission);
+
+        $this->setUnlinkedStatus($submission, SubmissionStatus::NEW);
 
         return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }

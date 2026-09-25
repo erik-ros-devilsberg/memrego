@@ -309,19 +309,116 @@ class SubmissionControllerTest extends TestCase
         $this->assertLessThanOrEqual(1, $storyQueries);
     }
 
-    public function test_product_owner_can_promote_decline_and_reopen(): void
+    // --- triage: status follows the attached story -------------------------
+
+    private function url(Project $project, Submission $s, string $action = ''): string
+    {
+        return "/api/projects/{$project->slug}/submissions/{$s->id}".($action === '' ? '' : "/{$action}");
+    }
+
+    public function test_attaching_a_story_promotes_the_request_from_new_or_declined(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+
+        foreach ([SubmissionStatus::NEW, SubmissionStatus::DECLINED] as $status) {
+            $s = Submission::factory()->create(['project_id' => $project->id, 'status' => $status]);
+
+            $this->actingAs($owner)->putJson($this->url($project, $s, 'story'), ['user_story_id' => $story->id])
+                ->assertStatus(200)
+                ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
+                ->assertJsonPath('data.user_story.slug', $story->slug)
+                ->assertJsonPath('data.can.triage', true);
+        }
+    }
+
+    public function test_attaching_again_replaces_the_story(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        [$first, $second] = UserStory::factory()->count(2)->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::PROMOTED,
+            'user_story_id' => $first->id,
+        ]);
+
+        $this->actingAs($owner)->putJson($this->url($project, $s, 'story'), ['user_story_id' => $second->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
+            ->assertJsonPath('data.user_story.slug', $second->slug);
+    }
+
+    public function test_detaching_the_story_returns_the_request_to_new(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::PROMOTED,
+            'user_story_id' => $story->id,
+        ]);
+
+        $this->actingAs($owner)->deleteJson($this->url($project, $s, 'story'))
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::NEW)
+            ->assertJsonPath('data.user_story', null);
+    }
+
+    public function test_product_owner_declines_and_reopens_a_request_without_a_story(): void
     {
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
         $s = Submission::factory()->create(['project_id' => $project->id]);
-        $url = "/api/projects/{$project->slug}/submissions/{$s->id}";
 
-        // Every move is allowed, including back to new after a decision.
-        foreach ([SubmissionStatus::PROMOTED, SubmissionStatus::DECLINED, SubmissionStatus::NEW] as $status) {
-            $this->actingAs($owner)->patchJson($url, ['status' => $status])
-                ->assertStatus(200)
-                ->assertJsonPath('data.status', $status);
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'))
+            ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::DECLINED);
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'reopen'))
+            ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::NEW);
+    }
+
+    public function test_decline_and_reopen_are_refused_while_a_story_is_attached(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::PROMOTED,
+            'user_story_id' => $story->id,
+        ]);
+
+        foreach (['decline', 'reopen'] as $action) {
+            $this->actingAs($owner)->postJson($this->url($project, $s, $action))
+                ->assertStatus(422)->assertJsonValidationErrors('user_story_id');
         }
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $s->id,
+            'status' => SubmissionStatus::PROMOTED,
+            'user_story_id' => $story->id,
+        ]);
+    }
+
+    public function test_attaching_needs_a_story_on_the_same_project(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $foreign = UserStory::factory()->create();
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->putJson($this->url($project, $s, 'story'), ['user_story_id' => $foreign->id])
+            ->assertStatus(422)->assertJsonValidationErrors('user_story_id');
+        $this->actingAs($owner)->putJson($this->url($project, $s, 'story'), [])
+            ->assertStatus(422)->assertJsonValidationErrors('user_story_id');
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $s->id,
+            'status' => SubmissionStatus::NEW,
+            'user_story_id' => null,
+        ]);
     }
 
     public function test_admin_can_triage(): void
@@ -330,34 +427,11 @@ class SubmissionControllerTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $s = Submission::factory()->create(['project_id' => $project->id]);
 
-        $this->actingAs($this->admin())->patchJson("/api/projects/{$project->slug}/submissions/{$s->id}", [
-            'status' => SubmissionStatus::PROMOTED,
-            'user_story_id' => $story->id,
-        ])->assertStatus(200)
-            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
-            ->assertJsonPath('data.user_story.slug', $story->slug);
+        $this->actingAs($this->admin())->putJson($this->url($project, $s, 'story'), ['user_story_id' => $story->id])
+            ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::PROMOTED);
     }
 
-    public function test_product_owner_can_link_change_and_clear_the_covering_story_after_triage(): void
-    {
-        $project = Project::factory()->create();
-        $owner = $this->member('product-owner', $project);
-        [$first, $second] = UserStory::factory()->count(2)->create(['project_id' => $project->id]);
-        $s = Submission::factory()->create([
-            'project_id' => $project->id,
-            'status' => SubmissionStatus::PROMOTED,
-        ]);
-        $url = "/api/projects/{$project->slug}/submissions/{$s->id}";
-
-        $this->actingAs($owner)->patchJson($url, ['user_story_id' => $first->id])
-            ->assertStatus(200)->assertJsonPath('data.user_story.slug', $first->slug);
-        $this->actingAs($owner)->patchJson($url, ['user_story_id' => $second->id])
-            ->assertStatus(200)->assertJsonPath('data.user_story.slug', $second->slug);
-        $this->actingAs($owner)->patchJson($url, ['user_story_id' => null])
-            ->assertStatus(200)->assertJsonPath('data.user_story', null);
-    }
-
-    public function test_developers_and_stakeholders_cannot_triage_even_their_own_submission(): void
+    public function test_developers_and_stakeholders_cannot_triage_even_their_own_request(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
@@ -365,10 +439,11 @@ class SubmissionControllerTest extends TestCase
         foreach (['developer', 'stakeholder'] as $role) {
             $user = $this->member($role, $project);
             $s = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $user->id]);
-            $url = "/api/projects/{$project->slug}/submissions/{$s->id}";
 
-            $this->actingAs($user)->patchJson($url, ['status' => SubmissionStatus::PROMOTED])->assertStatus(403);
-            $this->actingAs($user)->patchJson($url, ['user_story_id' => $story->id])->assertStatus(403);
+            $this->actingAs($user)->putJson($this->url($project, $s, 'story'), ['user_story_id' => $story->id])->assertStatus(403);
+            $this->actingAs($user)->deleteJson($this->url($project, $s, 'story'))->assertStatus(403);
+            $this->actingAs($user)->postJson($this->url($project, $s, 'decline'))->assertStatus(403);
+            $this->actingAs($user)->postJson($this->url($project, $s, 'reopen'))->assertStatus(403);
 
             $this->assertDatabaseHas('submissions', [
                 'id' => $s->id,
@@ -378,44 +453,23 @@ class SubmissionControllerTest extends TestCase
         }
     }
 
-    public function test_a_mixed_payload_needs_both_abilities(): void
+    public function test_patch_refuses_status_and_story(): void
     {
-        // The submitter may edit the title but not triage: the whole write is
-        // refused rather than half-applied.
-        $project = Project::factory()->create();
-        $alice = $this->member('stakeholder', $project);
-        $s = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id]);
-
-        $this->actingAs($alice)->patchJson("/api/projects/{$project->slug}/submissions/{$s->id}", [
-            'title' => 'Sneaky',
-            'status' => SubmissionStatus::PROMOTED,
-        ])->assertStatus(403);
-
-        $this->assertDatabaseMissing('submissions', ['id' => $s->id, 'title' => 'Sneaky']);
-    }
-
-    public function test_triage_rejects_an_unknown_status(): void
-    {
+        // Triage has its own endpoints; a content edit must not smuggle it in.
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
         $s = Submission::factory()->create(['project_id' => $project->id]);
 
-        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/submissions/{$s->id}", [
-            'status' => 'shelved',
-        ])->assertStatus(422)->assertJsonValidationErrors('status');
-    }
+        $this->actingAs($owner)->patchJson($this->url($project, $s), [
+            'status' => SubmissionStatus::DECLINED,
+            'user_story_id' => $story->id,
+        ])->assertStatus(422)->assertJsonValidationErrors(['status', 'user_story_id']);
 
-    public function test_linking_a_story_from_another_project_fails_validation(): void
-    {
-        $project = Project::factory()->create();
-        $owner = $this->member('product-owner', $project);
-        $foreign = UserStory::factory()->create();
-        $s = Submission::factory()->create(['project_id' => $project->id]);
-
-        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/submissions/{$s->id}", [
-            'user_story_id' => $foreign->id,
-        ])->assertStatus(422)->assertJsonValidationErrors('user_story_id');
-
-        $this->assertDatabaseHas('submissions', ['id' => $s->id, 'user_story_id' => null]);
+        $this->assertDatabaseHas('submissions', [
+            'id' => $s->id,
+            'status' => SubmissionStatus::NEW,
+            'user_story_id' => null,
+        ]);
     }
 }

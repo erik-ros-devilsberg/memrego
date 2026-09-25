@@ -114,160 +114,6 @@ class SubmissionControllerTest extends TestCase
         ]);
     }
 
-    public function test_update_can_triage_status(): void
-    {
-        $project = Project::factory()->create();
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        // Triage: a product owner's agent can move a submission out of `new`.
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'status' => SubmissionStatus::PROMOTED,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED);
-
-        $this->assertDatabaseHas('submissions', [
-            'id' => $submission->id,
-            'status' => SubmissionStatus::PROMOTED,
-        ]);
-    }
-
-    public function test_update_rejects_an_unknown_status(): void
-    {
-        $project = Project::factory()->create();
-        $submission = Submission::factory()->create(['project_id' => $project->id]);
-        $token = $this->agentToken($project, 'write');
-
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'status' => 'nonsense',
-            ])
-            ->assertStatus(422);
-    }
-
-    public function test_update_links_a_covering_story_while_promoting(): void
-    {
-        $project = Project::factory()->create();
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        // Triage in one request: accept the request and record what answers it.
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'status' => SubmissionStatus::PROMOTED,
-                'user_story_id' => $story->id,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
-            ->assertJsonPath('data.user_story.slug', $story->slug);
-
-        $this->assertDatabaseHas('submissions', [
-            'id' => $submission->id,
-            'user_story_id' => $story->id,
-        ]);
-    }
-
-    public function test_update_links_without_changing_status(): void
-    {
-        $project = Project::factory()->create();
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        // The two fields are independent — a link does not imply a promotion.
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'user_story_id' => $story->id,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SubmissionStatus::NEW);
-
-        $this->assertDatabaseHas('submissions', [
-            'id' => $submission->id,
-            'user_story_id' => $story->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-    }
-
-    public function test_update_promotes_without_a_link(): void
-    {
-        $project = Project::factory()->create();
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        // Nor does a promotion require the story to exist yet.
-        $response = $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'status' => SubmissionStatus::PROMOTED,
-            ])
-            ->assertStatus(200);
-
-        $this->assertArrayHasKey('user_story', $response->json('data'));
-        $this->assertNull($response->json('data.user_story'));
-    }
-
-    public function test_update_clears_the_link_with_an_explicit_null(): void
-    {
-        $project = Project::factory()->create();
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'user_story_id' => $story->id,
-            'status' => SubmissionStatus::PROMOTED,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'user_story_id' => null,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.user_story', null)
-            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED);
-
-        $this->assertDatabaseHas('submissions', [
-            'id' => $submission->id,
-            'user_story_id' => null,
-        ]);
-    }
-
-    public function test_the_link_stays_correctable_after_triage(): void
-    {
-        // Pointing at the wrong story is a mistake you only discover later, so
-        // the link stays fixable after the submission has left `new`.
-        $project = Project::factory()->create();
-        $wrong = UserStory::factory()->create(['project_id' => $project->id]);
-        $right = UserStory::factory()->create(['project_id' => $project->id]);
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'user_story_id' => $wrong->id,
-            'status' => SubmissionStatus::PROMOTED,
-        ]);
-        $token = $this->agentToken($project, 'write');
-
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'user_story_id' => $right->id,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.user_story.slug', $right->slug);
-    }
-
     public function test_a_promoted_submission_stays_editable_for_its_content(): void
     {
         // Triage no longer freezes the record: the content stays correctable.
@@ -294,7 +140,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $response = $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+            ->putJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}/story", [
                 'user_story_id' => $elsewhere->id,
             ])
             ->assertStatus(422)
@@ -303,62 +149,6 @@ class SubmissionControllerTest extends TestCase
         // The message must not distinguish "wrong project" from "does not exist".
         $this->assertStringNotContainsString($elsewhere->slug, $response->getContent());
         $this->assertStringNotContainsString('project', strtolower($response->json('errors.user_story_id.0')));
-    }
-
-    public function test_an_unknown_story_id_is_rejected(): void
-    {
-        $project = Project::factory()->create();
-        $submission = Submission::factory()->create(['project_id' => $project->id]);
-        $token = $this->agentToken($project, 'write');
-
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'user_story_id' => 999999,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('user_story_id');
-    }
-
-    public function test_a_stakeholder_owner_cannot_triage_their_own_submission(): void
-    {
-        // Triage (status and link) is the product owner's call — even on a
-        // submission the caller filed and is otherwise allowed to edit.
-        $project = Project::factory()->create();
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $agent = User::factory()->create();
-        $project->users()->attach($agent->id, ['role' => 'stakeholder']);
-        $submission = Submission::factory()->create([
-            'project_id' => $project->id,
-            'user_id' => $agent->id,
-            'status' => SubmissionStatus::NEW,
-        ]);
-        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
-
-        // The ordinary edit still works for them...
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'title' => 'Clearer title',
-            ])
-            ->assertStatus(200);
-
-        // ...but neither triage field does: no self-promotion, no self-linking.
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'status' => SubmissionStatus::PROMOTED,
-            ])
-            ->assertStatus(403);
-
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
-                'user_story_id' => $story->id,
-            ])
-            ->assertStatus(403);
-
-        $this->assertDatabaseHas('submissions', [
-            'id' => $submission->id,
-            'status' => SubmissionStatus::NEW,
-            'user_story_id' => null,
-        ]);
     }
 
     public function test_index_and_show_expose_the_covering_story_block(): void
@@ -410,5 +200,80 @@ class SubmissionControllerTest extends TestCase
             ->assertStatus(204);
 
         $this->assertDatabaseMissing('submissions', ['id' => $submission->id]);
+    }
+
+    // --- triage: status follows the attached story -------------------------
+
+    public function test_triage_endpoints_move_the_status_with_the_story(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'write');
+        $base = "/api/agent/projects/{$project->slug}/submissions/{$submission->id}";
+
+        $this->asAgent($token)->putJson("{$base}/story", ['user_story_id' => $story->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
+            ->assertJsonPath('data.user_story.slug', $story->slug)
+            ->assertJsonMissingPath('data.can');
+
+        // Declining a request that has a story is refused: detach first.
+        $this->asAgent($token)->postJson("{$base}/decline")->assertStatus(422);
+
+        $this->asAgent($token)->deleteJson("{$base}/story")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::NEW)
+            ->assertJsonPath('data.user_story', null);
+
+        $this->asAgent($token)->postJson("{$base}/decline")
+            ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::DECLINED);
+        $this->asAgent($token)->postJson("{$base}/reopen")
+            ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::NEW);
+    }
+
+    public function test_a_stakeholder_owner_cannot_triage_their_own_submission(): void
+    {
+        // Triage is the product owner's call, even on a submission the caller
+        // filed and may otherwise edit.
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => 'stakeholder']);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $agent->id,
+        ]);
+        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $base = "/api/agent/projects/{$project->slug}/submissions/{$submission->id}";
+
+        $this->asAgent($token)->patchJson($base, ['title' => 'Clearer title'])->assertStatus(200);
+
+        $this->asAgent($token)->putJson("{$base}/story", ['user_story_id' => $story->id])->assertStatus(403);
+        $this->asAgent($token)->deleteJson("{$base}/story")->assertStatus(403);
+        $this->asAgent($token)->postJson("{$base}/decline")->assertStatus(403);
+        $this->asAgent($token)->postJson("{$base}/reopen")->assertStatus(403);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'status' => SubmissionStatus::NEW,
+            'user_story_id' => null,
+        ]);
+    }
+
+    public function test_patch_refuses_status_and_story(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'status' => SubmissionStatus::PROMOTED,
+                'user_story_id' => $story->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['status', 'user_story_id']);
     }
 }
