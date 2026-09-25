@@ -69,6 +69,7 @@ composer dev
 - `php artisan migrate:fresh` — drop everything and re-run all migrations (local only)
 - `php artisan test` — run the PHPUnit suite (runs against the MariaDB `central_planning_test` database, see `phpunit.xml`)
 - `npm run test:vue` — run the Vitest component suite (jsdom, see `vitest.config.js`)
+- `python3 -m unittest discover plugins/hub/tests` — run the hub CLI's Python tests (stdlib, no network)
 - `php artisan tinker` — interactive REPL against the app
 - `composer install` / `npm install` — install backend / frontend deps
 - `php artisan make:admin <email>` — create an admin user (CLI-only, public registration is disabled)
@@ -94,6 +95,31 @@ composer dev
 - **Access rights**: test both authenticated and unauthenticated access; for policies, test each role's reach.
 - **Assertions**: use specific ones — `assertOk()`, `assertCreated()`, `assertUnauthorized()`, `assertForbidden()`.
 - **Do not run the full suite** with a bare `php artisan test` — it is resource intensive and times out. Run specific files or filter: `php artisan test tests/Feature/SprintTest.php --filter=test_name`.
+
+## Dogfooding: the hub is the backlog
+
+This project is developed **through the hub itself**. The hub (running locally via `composer dev`) holds
+this project's requests and stories; the `plugins/hub` CLI is how agents read and write them.
+
+**This is experimental.** The goal is to learn how working through the hub feels before other projects
+rely on it. Expect the CLI, the config and this workflow to change; when something is awkward or
+breaks, say so — that feedback is the point, and it becomes a request or story in the hub.
+
+- **CLI**: `python3 plugins/hub/bin/hub <resource> <action> [options]` (`--help` at every level).
+  Resources: `whoami`, `submissions` (= requests), `stories`, `sprints`, `tasks`.
+- **Config** is in this repo's `.env`: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`,
+  `AGILE_AGENTIC_PROJECT`. Never print or read out the token.
+- **"Requests" means hub submissions.** When asked about requests, list them from the hub
+  (`hub submissions list`), not from files.
+- **New stories go into the hub.** Create them with `hub stories create` without asking — that is the
+  point. Link the request a story answers with `hub submissions update <id> --story-id <story id>`.
+  Also write the local file in `docs/user-stories/backlog/`, because the agile plugin below still
+  reads files; keep both copies in step until the agile flow moves into the hub.
+- Writing through the hub API is normal use and is allowed. The dev-database ban covers migrations
+  and artisan DB commands, not API calls.
+- **Plugins, not to be confused:** `agile` (in `../private-claude-plugins`) is the file-based workflow
+  below, in production across projects — do not change it. `agl` (same repo) is an earlier,
+  unfinished API client — ignore it. `hub` (`plugins/hub` here) is the new API client this project uses.
 
 ## Agile Workflow
 

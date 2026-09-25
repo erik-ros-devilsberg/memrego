@@ -4,8 +4,9 @@ import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 
-// The "Change" button in the header row: a menu of the visible projects that
-// switches to the one picked. Admins also get "+ Add project" at the end,
+// The "Change" button in the header row: a menu of the Overview and the
+// visible projects that switches to the one picked. Admins also get
+// "+ Add project" at the end,
 // which the header answers by opening the create modal.
 const props = defineProps({
     // The project currently shown, or null off-project (the Overview).
@@ -32,9 +33,10 @@ async function open() {
     isOpen.value = true;
     document.addEventListener('mousedown', onOutside);
     await nextTick();
-    // Start on the current project, so Enter right away is a no-op pick.
+    // Start on the current entry, so Enter right away is a no-op pick. The
+    // Overview is item 0, so a project's item index is its list index + 1.
     const current = projects.value.findIndex((p) => p.slug === props.currentSlug);
-    focusItem(current === -1 ? 0 : current);
+    focusItem(current + 1);
 }
 
 function close({ refocus = false } = {}) {
@@ -79,9 +81,9 @@ function onKeydown(event) {
     }
 }
 
-function pick(project) {
+function go(path) {
     close();
-    router.push(`/projects/${project.slug}`);
+    router.push(path);
 }
 
 function add() {
@@ -130,19 +132,28 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             @keydown="onKeydown"
         >
             <button
+                :ref="(el) => { if (el) items[0] = el; }"
+                type="button"
+                role="menuitem"
+                class="project-switcher__item"
+                :aria-current="currentSlug === null ? 'true' : null"
+                @click="go('/')"
+            >Overview</button>
+
+            <button
                 v-for="(project, i) in projects"
                 :key="project.id"
-                :ref="(el) => { if (el) items[i] = el; }"
+                :ref="(el) => { if (el) items[i + 1] = el; }"
                 type="button"
                 role="menuitem"
                 class="project-switcher__item"
                 :aria-current="project.slug === currentSlug ? 'true' : null"
-                @click="pick(project)"
+                @click="go(`/projects/${project.slug}`)"
             >{{ project.name }}</button>
 
             <button
                 v-if="canAdd"
-                :ref="(el) => { if (el) items[projects.length] = el; }"
+                :ref="(el) => { if (el) items[projects.length + 1] = el; }"
                 type="button"
                 role="menuitem"
                 class="project-switcher__item project-switcher__item--add"

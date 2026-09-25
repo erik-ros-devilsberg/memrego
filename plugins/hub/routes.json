@@ -1,0 +1,28 @@
+[
+    {"method": "GET", "uri": "api/agent/whoami", "example": ["whoami"]},
+
+    {"method": "GET", "uri": "api/agent/projects/{project}/submissions", "example": ["submissions", "list"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/submissions", "example": ["submissions", "create", "--type", "bug", "--title", "Login fails"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "show", "7"]},
+    {"method": "PATCH", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "update", "7", "--status", "promoted", "--story-id", "12"]},
+    {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "delete", "7"]},
+
+    {"method": "GET", "uri": "api/agent/projects/{project}/stories", "example": ["stories", "list"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/stories", "example": ["stories", "create", "--slug", "login", "--title", "Login"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "show", "login"]},
+    {"method": "PATCH", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "update", "login", "--status", "done"]},
+    {"method": "DELETE", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "delete", "login"]},
+
+    {"method": "GET", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "list"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--criterion", "Works", "--story", "login"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "show", "hub-cli"]},
+    {"method": "PATCH", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "update", "hub-cli", "--done-criterion", "Works"]},
+    {"method": "DELETE", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "delete", "hub-cli"]},
+
+    {"method": "GET", "uri": "api/agent/projects/{project}/tasks", "example": ["tasks", "list", "--mine", "--status", "open,in_progress"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}/tasks", "example": ["tasks", "list", "--sprint", "hub-cli"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/sprints/{sprint}/tasks", "example": ["tasks", "create", "hub-cli", "--text", "Write tests"]},
+    {"method": "PATCH", "uri": "api/agent/projects/{project}/sprints/{sprint}/tasks/{task}", "example": ["tasks", "update", "hub-cli", "3", "--status", "in_progress"]},
+    {"method": "DELETE", "uri": "api/agent/projects/{project}/sprints/{sprint}/tasks/{task}", "example": ["tasks", "delete", "hub-cli", "3"]},
+    {"method": "PUT", "uri": "api/agent/projects/{project}/sprints/{sprint}/tasks/{task}/assignee", "example": ["tasks", "assign", "hub-cli", "3", "--me"]}
+]

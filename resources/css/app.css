@@ -34,7 +34,7 @@
 
 /* --- Header row ---------------------------------------------------- */
 
-/* Three columns: identity + switcher on the left, the logo dead centre, the
+/* Three columns: title + switcher on the left, the logo dead centre, the
    user on the right. The two outer columns share the leftover width equally,
    so the logo stays centred on the page whatever sits beside it. */
 .app-header {
@@ -80,14 +80,6 @@
   border-bottom: 1px solid var(--border);
 }
 
-/* Name, status dot and role badge on one line; may shrink before wrapping. */
-.app-header__identity {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-}
-
 .app-header__user {
   display: flex;
   align-items: center;
@@ -95,7 +87,7 @@
   justify-self: end;
 }
 
-/* On a phone the logo gets its own centred row on top; identity + switcher
+/* On a phone the logo gets its own centred row on top; title + switcher
    and the user share the row below. */
 @media (max-width: 40rem) {
   .app-header {

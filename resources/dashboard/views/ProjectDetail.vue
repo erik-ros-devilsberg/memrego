@@ -77,18 +77,11 @@ watch(() => props.slug, load, { immediate: true });
         <AppHeader>
             <template v-if="!loading && !noAccess && project">
                 <h1 class="app-header__title">{{ project.name }}</h1>
-                <!-- The dot is the only status indicator, so it names itself
-                     instead of leaning on a label beside it. -->
+            </template>
+            <!-- The viewer's own role on this project, so read-only
+                 surfaces (settings, backlog) are self-explanatory. -->
+            <template v-if="!loading && !noAccess && project?.role" #meta>
                 <span
-                    :class="['status-dot', `status-dot--${project.status}`]"
-                    role="img"
-                    :aria-label="project.status"
-                    :title="project.status"
-                ></span>
-                <!-- The viewer's own role on this project, so read-only
-                     surfaces (settings, backlog) are self-explanatory. -->
-                <span
-                    v-if="project.role"
                     class="badge"
                     :title="`Your role on this project: ${roleLabel(project.role)}`"
                 >{{ roleLabel(project.role) }}</span>

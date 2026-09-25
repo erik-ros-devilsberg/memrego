@@ -4,10 +4,10 @@ import { useRoute } from 'vue-router';
 import ProjectModal from './ProjectModal.vue';
 import ProjectSwitcher from './ProjectSwitcher.vue';
 
-// The header row every page starts with: the logo (home to the Overview), the
-// page's identity in the default slot (a project's name, status and role), the
-// project switcher, and the signed-in user with Log out. It replaces the old
-// left sidebar.
+// The header row every page starts with: the page title in the default slot,
+// the project switcher right after it, then the `meta` slot (a project's role
+// badge); the logo (home to the Overview) in the centre; and the signed-in user
+// with Log out. It replaces the old left sidebar.
 const route = useRoute();
 const user = inject('user', null);
 
@@ -25,17 +25,17 @@ function logout() {
 
 <template>
     <header class="app-header">
-        <!-- Left: the page's identity and the project switcher. -->
+        <!-- Left: the page title, the project switcher, then the page's meta. -->
         <div class="app-header__start">
-            <div class="app-header__identity">
-                <slot />
-            </div>
+            <slot />
 
             <ProjectSwitcher
                 :current-slug="currentSlug"
                 :can-add="isAdmin"
                 @add="showCreate = true"
             />
+
+            <slot name="meta" />
         </div>
 
         <!-- Centre: the logo, home to the Overview. -->

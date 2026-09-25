@@ -1,0 +1,148 @@
+"""Config, HTTP and errors: everything the resource commands share.
+
+Standard library only, so the CLI runs anywhere Python 3.9+ does.
+"""
+
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+URL_VAR = "AGILE_AGENTIC_API_URL"
+TOKEN_VAR = "AGILE_AGENTIC_ACCESS_TOKEN"
+PROJECT_VAR = "AGILE_AGENTIC_PROJECT"
+
+# Exit codes. An agent branches on these, so they are part of the contract.
+EXIT_GENERIC = 1
+EXIT_AUTH = 2        # 401: token missing, wrong or revoked
+EXIT_FORBIDDEN = 3   # 403: out of the token's scope, or the owner's role forbids it
+EXIT_NOT_FOUND = 4   # 404
+EXIT_VALIDATION = 5  # 422: the API names the fields
+EXIT_CONFIG = 6      # a required setting is missing
+EXIT_NETWORK = 7     # the API could not be reached
+
+STATUS_EXIT = {401: EXIT_AUTH, 403: EXIT_FORBIDDEN, 404: EXIT_NOT_FOUND, 422: EXIT_VALIDATION}
+
+
+class HubError(Exception):
+    """A failure with a message for stderr and an exit code for the agent."""
+
+    def __init__(self, message, exit_code=EXIT_GENERIC):
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+def read_env_file(path):
+    """Parse a .env file into a dict. Handles `KEY=value`, an optional
+    `export ` prefix, quoted values and comments; nothing more exotic."""
+    values = {}
+    try:
+        with open(path) as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return values
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        key, value = line.split("=", 1)
+        value = value.strip()
+        if value[:1] in ("'", '"') and value[0] in value[1:]:
+            # Quoted: keep what is between the quotes, drop anything after.
+            value = value[1:value.index(value[0], 1)]
+        elif " #" in value:
+            value = value[:value.index(" #")].rstrip()
+        values[key.strip()] = value
+    return values
+
+
+class Config:
+    """Settings from the environment first, then the working directory's .env."""
+
+    def __init__(self, environ, cwd, project_override=None):
+        file_values = read_env_file(os.path.join(cwd, ".env"))
+
+        def get(name):
+            return environ.get(name) or file_values.get(name) or None
+
+        self.url = get(URL_VAR)
+        self.token = get(TOKEN_VAR)
+        self._project = project_override or get(PROJECT_VAR)
+
+    def require(self):
+        """Fail before any request when the connection settings are missing.
+        The message names the variable, never a value."""
+        for name, value in ((URL_VAR, self.url), (TOKEN_VAR, self.token)):
+            if not value:
+                raise HubError(f"Missing {name}. Set it in the environment or in .env.", EXIT_CONFIG)
+
+    @property
+    def project(self):
+        if not self._project:
+            raise HubError(f"Missing {PROJECT_VAR}. Set it in the environment or .env, or pass --project.",
+                           EXIT_CONFIG)
+        return self._project
+
+
+def segment(value):
+    """Escape one path segment, so a slug can never change the route."""
+    return urllib.parse.quote(str(value), safe="")
+
+
+class Client:
+    """Talks to /api/agent. `opener` is urllib's urlopen, swapped out in tests."""
+
+    def __init__(self, config, opener=None):
+        config.require()
+        self.config = config
+        self.base = config.url.rstrip("/") + "/api/agent"
+        self.opener = opener or urllib.request.urlopen
+
+    def project_path(self, *parts):
+        """`/projects/<project>/<parts...>`, every part escaped."""
+        return "/" + "/".join(segment(p) for p in ("projects", self.config.project) + parts)
+
+    def request(self, method, path, body=None, query=None):
+        """Send one request; return the decoded JSON, or None for an empty reply."""
+        url = self.base + path
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+
+        headers = {"Authorization": "Bearer " + self.config.token, "Accept": "application/json"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+
+        request = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with self.opener(request, timeout=30) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as error:
+            raise http_failure(error) from None
+        except urllib.error.URLError as error:
+            raise HubError(f"Could not reach {self.config.url}: {error.reason}", EXIT_NETWORK) from None
+
+        return json.loads(raw.decode()) if raw else None
+
+
+def http_failure(error):
+    """Turn an HTTP error into a HubError: status, the API's message, and for
+    422 every field error on its own line."""
+    try:
+        payload = json.loads(error.read().decode())
+    except (ValueError, UnicodeDecodeError):
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+
+    lines = [f"HTTP {error.code}: {payload.get('message') or error.reason}"]
+    for field, messages in (payload.get("errors") or {}).items():
+        for message in messages if isinstance(messages, list) else [messages]:
+            lines.append(f"  {field}: {message}")
+
+    return HubError("\n".join(lines), STATUS_EXIT.get(error.code, EXIT_GENERIC))

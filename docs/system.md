@@ -297,8 +297,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   `$route.params.slug ?? $route.path`. Moving to another project remounts, but the project layout stays
   mounted across its own pages.
 - **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
-  - It is a `1fr auto 1fr` grid. The left column holds an identity slot (a page title in
-    `.app-header__title`) and the `ProjectSwitcher`. The logo sits dead centre and links to `/` (it
+  - It is a `1fr auto 1fr` grid. The left column holds, in order: the default slot (a page title in
+    `.app-header__title`), the `ProjectSwitcher`, and a `meta` slot. The logo sits dead centre and links to `/` (it
     replaced the Overview link). The user and Log out sit on the right. Under 40rem the logo takes its
     own row on top.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
@@ -306,10 +306,11 @@ only metadata and hands the secret to the component for a single ephemeral revea
   - The logo is a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
 - **`ProjectSwitcher.vue`** — the "Change project" button: an icon-only, inline SVG of up/down chevrons,
   with `aria-label`/`title`. It opens a menu, `aria-haspopup="menu"` with `aria-expanded`.
-  - The panel is a `.card` on the opaque `--surface-solid` with `role="menu"`, listing the store's
-    projects (name-sorted) as `menuitem` buttons. The current project carries `aria-current="true"`.
+  - The panel is a `.card` on the opaque `--surface-solid` with `role="menu"`, listing "Overview" (to `/`)
+    first, then the store's projects (name-sorted), as `menuitem` buttons. The current entry carries
+    `aria-current="true"` (the Overview when off-project).
     Admins get "+ Add project" last.
-  - It opens with focus on the current project. ArrowUp/Down move focus with wrap-around, Escape closes
+  - It opens with focus on the current entry. ArrowUp/Down move focus with wrap-around, Escape closes
     and refocuses the button, and picking pushes `/projects/<slug>`.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
@@ -317,8 +318,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   carries `.app-header--ruled`, a bottom border, because there is no project menu to draw the dividing
   line. Below it is a flat alphabetical card grid of the visible projects on the shared `.card`.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
-  the project's identity in the slot (name, status dot with `role="img"` + `aria-label`, role badge).
-  The header row shows on loading and no-access too, with an empty slot. Below it is a `.tabs` menu of
+  the project name in the default slot and the viewer's role badge in `meta`. There is no project
+  status indicator in the header. The header row shows on loading and no-access too, with empty slots. Below it is a `.tabs` menu of
   `router-link`s:
   Dashboard, Requests, Stories, Sprints, Roadmaps, Settings. Below it sits a `<router-view>` keyed by
   path. Every child route names its menu item in `meta.menu`, which drives `tabs__tab--active` and

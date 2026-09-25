@@ -1,0 +1,64 @@
+"""`hub stories ...`: the project's user stories, addressed by slug."""
+
+from . import add_action, add_resource, body_from
+
+FIELDS = {
+    "title": "title",
+    "description": "description",
+    "acceptance_criteria": "acceptance_criteria",
+    "status": "status",
+}
+
+
+def list_(client, args):
+    return client.request("GET", client.project_path("stories"))
+
+
+def show(client, args):
+    return client.request("GET", client.project_path("stories", args.slug))
+
+
+def create(client, args):
+    body = body_from(args, dict(slug="slug", **FIELDS))
+    return client.request("POST", client.project_path("stories"), body=body)
+
+
+def update(client, args):
+    body = body_from(args, dict(new_slug="slug", **FIELDS))
+    if args.reopen:
+        body["reopen"] = True
+    return client.request("PATCH", client.project_path("stories", args.slug), body=body)
+
+
+def delete(client, args):
+    return client.request("DELETE", client.project_path("stories", args.slug))
+
+
+def add_fields(parser):
+    parser.add_argument("--description")
+    parser.add_argument("--acceptance-criteria", help="free text, e.g. a markdown list")
+    parser.add_argument("--status")
+
+
+def register(resources, common):
+    actions = add_resource(resources, "stories", "the project's user stories")
+
+    add_action(actions, common, "list", "list the project's stories", list_)
+
+    parser = add_action(actions, common, "show", "show one story", show)
+    parser.add_argument("slug")
+
+    parser = add_action(actions, common, "create", "create a story", create)
+    parser.add_argument("--slug", required=True)
+    parser.add_argument("--title", required=True)
+    add_fields(parser)
+
+    parser = add_action(actions, common, "update", "edit a story or change its status", update)
+    parser.add_argument("slug")
+    parser.add_argument("--new-slug", help="rename the story's slug")
+    parser.add_argument("--title")
+    add_fields(parser)
+    parser.add_argument("--reopen", action="store_true", help="reopen a done story")
+
+    parser = add_action(actions, common, "delete", "delete a story", delete)
+    parser.add_argument("slug")

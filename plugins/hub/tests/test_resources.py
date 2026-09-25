@@ -1,0 +1,171 @@
+"""Each command builds the right method, path, query and body."""
+
+import unittest
+from urllib.parse import parse_qs, urlsplit
+
+from helpers import FakeOpener, run
+
+PROJECT = "/api/agent/projects/central-planning"
+
+
+class CommandCase(unittest.TestCase):
+    def call(self, *argv, opener=None):
+        code, _, err, opener = run(list(argv), opener=opener)
+        self.assertEqual(code, 0, err)
+        return opener
+
+    def assert_request(self, opener, method, path, body=None, query=None):
+        request = opener.last
+        url = urlsplit(request.full_url)
+        self.assertEqual(request.get_method(), method)
+        self.assertEqual(url.path, path)
+        self.assertEqual(parse_qs(url.query), query or {})
+        self.assertEqual(opener.last_json(), body)
+
+
+class WhoamiTest(CommandCase):
+    def test_whoami(self):
+        self.assert_request(self.call("whoami"), "GET", "/api/agent/whoami")
+
+
+class SubmissionsTest(CommandCase):
+    def test_list(self):
+        self.assert_request(self.call("submissions", "list"), "GET", PROJECT + "/submissions")
+
+    def test_show(self):
+        self.assert_request(self.call("submissions", "show", "7"), "GET", PROJECT + "/submissions/7")
+
+    def test_create(self):
+        opener = self.call("submissions", "create", "--type", "feature", "--title", "Dark mode", "--body", "Please")
+        self.assert_request(opener, "POST", PROJECT + "/submissions",
+                            body={"type": "feature", "title": "Dark mode", "body": "Please"})
+
+    def test_create_sends_only_given_options(self):
+        opener = self.call("submissions", "create", "--type", "bug", "--title", "Broken")
+        self.assertEqual(opener.last_json(), {"type": "bug", "title": "Broken"})
+
+    def test_update(self):
+        opener = self.call("submissions", "update", "7", "--status", "promoted", "--story-id", "12")
+        self.assert_request(opener, "PATCH", PROJECT + "/submissions/7",
+                            body={"status": "promoted", "user_story_id": 12})
+
+    def test_update_can_unlink_the_story(self):
+        opener = self.call("submissions", "update", "7", "--unlink-story")
+        self.assertEqual(opener.last_json(), {"user_story_id": None})
+
+    def test_delete(self):
+        opener = self.call("submissions", "delete", "7", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/submissions/7")
+
+
+class StoriesTest(CommandCase):
+    def test_list(self):
+        self.assert_request(self.call("stories", "list"), "GET", PROJECT + "/stories")
+
+    def test_show(self):
+        self.assert_request(self.call("stories", "show", "login"), "GET", PROJECT + "/stories/login")
+
+    def test_create(self):
+        opener = self.call("stories", "create", "--slug", "login", "--title", "Login",
+                           "--description", "Why", "--acceptance-criteria", "- works", "--status", "backlog")
+        self.assert_request(opener, "POST", PROJECT + "/stories", body={
+            "slug": "login", "title": "Login", "description": "Why",
+            "acceptance_criteria": "- works", "status": "backlog",
+        })
+
+    def test_update(self):
+        opener = self.call("stories", "update", "login", "--new-slug", "sign-in", "--status", "done", "--reopen")
+        self.assert_request(opener, "PATCH", PROJECT + "/stories/login",
+                            body={"slug": "sign-in", "status": "done", "reopen": True})
+
+    def test_delete(self):
+        opener = self.call("stories", "delete", "login", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/stories/login")
+
+
+class SprintsTest(CommandCase):
+    def test_list(self):
+        self.assert_request(self.call("sprints", "list"), "GET", PROJECT + "/sprints")
+
+    def test_show(self):
+        self.assert_request(self.call("sprints", "show", "hub-cli"), "GET", PROJECT + "/sprints/hub-cli")
+
+    def test_create(self):
+        opener = self.call("sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--goal", "A client",
+                           "--risks", "Few", "--status", "planned",
+                           "--criterion", "One", "--done-criterion", "Two", "--criterion", "Three",
+                           "--story", "40-agent-skills", "--story", "41-more")
+        self.assert_request(opener, "POST", PROJECT + "/sprints", body={
+            "slug": "hub-cli", "name": "Hub CLI", "goal": "A client", "risks": "Few", "status": "planned",
+            # Order is kept across the two criterion options.
+            "acceptance_criteria": [
+                {"text": "One", "done": False},
+                {"text": "Two", "done": True},
+                {"text": "Three", "done": False},
+            ],
+            "stories": ["40-agent-skills", "41-more"],
+        })
+
+    def test_update(self):
+        opener = self.call("sprints", "update", "hub-cli", "--new-slug", "hub-client", "--status", "in_progress")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli",
+                            body={"slug": "hub-client", "status": "in_progress"})
+
+    def test_delete(self):
+        opener = self.call("sprints", "delete", "hub-cli", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/sprints/hub-cli")
+
+
+class TasksTest(CommandCase):
+    def test_list_project_wide(self):
+        self.assert_request(self.call("tasks", "list"), "GET", PROJECT + "/tasks")
+
+    def test_list_mine_by_status(self):
+        opener = self.call("tasks", "list", "--mine", "--status", "open,in_progress")
+        self.assert_request(opener, "GET", PROJECT + "/tasks",
+                            query={"assignee": ["me"], "status": ["open,in_progress"]})
+
+    def test_list_one_sprint(self):
+        opener = self.call("tasks", "list", "--sprint", "hub-cli")
+        self.assert_request(opener, "GET", PROJECT + "/sprints/hub-cli/tasks")
+
+    def test_sprint_list_rejects_the_project_wide_filters(self):
+        code, _, err, opener = run(["tasks", "list", "--sprint", "hub-cli", "--mine"])
+        self.assertEqual(code, 1)
+        self.assertIn("--sprint", err)
+        self.assertEqual(opener.requests, [])
+
+    def test_create(self):
+        opener = self.call("tasks", "create", "hub-cli", "--text", "Write tests")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/tasks", body={"text": "Write tests"})
+
+    def test_update(self):
+        opener = self.call("tasks", "update", "hub-cli", "3", "--status", "done")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/tasks/3", body={"status": "done"})
+
+    def test_delete(self):
+        opener = self.call("tasks", "delete", "hub-cli", "3", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/sprints/hub-cli/tasks/3")
+
+    def test_assign_to_a_user(self):
+        opener = self.call("tasks", "assign", "hub-cli", "3", "--user", "5")
+        self.assert_request(opener, "PUT", PROJECT + "/sprints/hub-cli/tasks/3/assignee", body={"user_id": 5})
+
+    def test_assign_to_me_looks_up_my_id(self):
+        opener = FakeOpener((200, {"id": 9, "name": "Erik"}), (200, {"data": {}}))
+        self.call("tasks", "assign", "hub-cli", "3", "--me", opener=opener)
+        self.assertEqual(opener.requests[0].full_url, "http://hub.test/api/agent/whoami")
+        self.assert_request(opener, "PUT", PROJECT + "/sprints/hub-cli/tasks/3/assignee", body={"user_id": 9})
+
+    def test_unassign(self):
+        opener = self.call("tasks", "assign", "hub-cli", "3", "--unassign")
+        self.assertEqual(opener.last_json(), {"user_id": None})
+
+    def test_assign_needs_exactly_one_target(self):
+        code, _, _, opener = run(["tasks", "assign", "hub-cli", "3"])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(opener.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

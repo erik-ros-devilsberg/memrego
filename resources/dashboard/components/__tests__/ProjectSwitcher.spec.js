@@ -53,11 +53,11 @@ describe('ProjectSwitcher.vue', () => {
         expect(toggle().attributes('aria-expanded')).toBe('false');
     });
 
-    it('lists the store projects sorted by name and marks the current one', async () => {
+    it('lists the Overview, then the store projects sorted by name, and marks the current one', async () => {
         await mountSwitcher();
         await open();
 
-        expect(labels()).toEqual(['dcree', 'DevilsbergOS', 'Kopplr Werkt']);
+        expect(labels()).toEqual(['Overview', 'dcree', 'DevilsbergOS', 'Kopplr Werkt']);
         const current = items().filter((i) => i.attributes('aria-current') === 'true');
         expect(current.map((i) => i.text())).toEqual(['Kopplr Werkt']);
     });
@@ -70,6 +70,24 @@ describe('ProjectSwitcher.vue', () => {
 
         expect(pushMock).toHaveBeenCalledWith('/projects/dcree');
         expect(toggle().attributes('aria-expanded')).toBe('false');
+    });
+
+    it('navigates to the Overview and closes', async () => {
+        await mountSwitcher();
+        await open();
+
+        await items()[0].trigger('click');
+
+        expect(pushMock).toHaveBeenCalledWith('/');
+        expect(toggle().attributes('aria-expanded')).toBe('false');
+    });
+
+    it('marks the Overview as current off-project', async () => {
+        await mountSwitcher({ currentSlug: null });
+        await open();
+
+        const current = items().filter((i) => i.attributes('aria-current') === 'true');
+        expect(current.map((i) => i.text())).toEqual(['Overview']);
     });
 
     it('closes on Escape and returns focus to the button', async () => {
@@ -101,15 +119,16 @@ describe('ProjectSwitcher.vue', () => {
         const menu = wrapper.find('[role="menu"]');
         const focused = () => document.activeElement.textContent.trim();
 
-        // Opening focuses the first item when there is no current project.
+        // Off-project, opening focuses the Overview.
+        expect(focused()).toBe('Overview');
+
+        await menu.trigger('keydown', { key: 'ArrowDown' });
         expect(focused()).toBe('dcree');
 
         await menu.trigger('keydown', { key: 'ArrowDown' });
-        expect(focused()).toBe('DevilsbergOS');
-
         await menu.trigger('keydown', { key: 'ArrowDown' });
         await menu.trigger('keydown', { key: 'ArrowDown' });
-        expect(focused()).toBe('dcree'); // wrapped past the end
+        expect(focused()).toBe('Overview'); // wrapped past the end
 
         await menu.trigger('keydown', { key: 'ArrowUp' });
         expect(focused()).toBe('Kopplr Werkt'); // wrapped past the start
@@ -145,6 +164,6 @@ describe('ProjectSwitcher.vue', () => {
         store.upsert({ id: 9, slug: 'aaa-new', name: 'AAA New' });
         await nextTick();
 
-        expect(labels()[0]).toBe('AAA New');
+        expect(labels()[1]).toBe('AAA New');
     });
 });

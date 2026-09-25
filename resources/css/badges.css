@@ -19,14 +19,3 @@
 .badge--feature { background: var(--success); }
 .badge--bug { background: var(--danger); }
 
-.status-dot {
-  display: inline-block;
-  width: 0.6rem;
-  height: 0.6rem;
-  border-radius: 50%;
-  background: var(--muted);
-}
-
-.status-dot--active { background: var(--success); }
-.status-dot--paused { background: var(--warning); }
-.status-dot--archived { background: var(--muted); }
