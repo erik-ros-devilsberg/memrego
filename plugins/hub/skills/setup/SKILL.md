@@ -1,0 +1,60 @@
+---
+name: setup
+description: Check that this repo can talk to the Central Planning hub - config variables set, .env gitignored, token valid and scoped to the project. Use before the first hub call in a repo, or when a hub command fails with exit code 2, 3 or 6.
+user-invocable: true
+allowed-tools:
+  - Bash
+  - Read
+---
+
+# Hub setup check
+
+Check-only: **the human sets the config, this skill never writes it.** Report exactly what is
+missing or wrong, and how to fix it.
+
+The hub CLI reads three settings, from the environment first, then from `.env` in the working
+directory (run it from the repo root):
+
+- `AGILE_AGENTIC_API_URL`: the hub's base URL, e.g. `http://127.0.0.1:8050`
+- `AGILE_AGENTIC_ACCESS_TOKEN`: an agent token, minted by a human in the hub dashboard (project → agent tokens)
+- `AGILE_AGENTIC_PROJECT`: the project slug this repo works on
+
+**Never print, read out or log the token.** Check names only.
+
+## Steps
+
+1. **Variables set?** For each of the three names, check it is set without showing the value:
+   ```bash
+   grep -o '^AGILE_AGENTIC_[A-Z_]*=.' .env
+   ```
+   A name missing from that output (and from the environment) is not set.
+
+2. **`.env` gitignored?**
+   ```bash
+   git check-ignore -q .env && echo ignored || echo NOT IGNORED
+   ```
+   If not ignored, stop and tell the human: the token would be committed.
+
+3. **Token valid, and which projects it reaches?**
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" whoami
+   ```
+   `abilities` lists the token's scope as `project:<slug>` entries; `name` is the human the agent acts as.
+
+4. **Project in scope?** `project:<AGILE_AGENTIC_PROJECT>` must be in `abilities`. If not, the token was
+   minted for another project: the human mints a new one for this project, or fixes the slug.
+
+5. **Report** one line per check: OK, or what's wrong and the fix.
+
+## Exit codes
+
+| Exit | Meaning | Next step |
+|---|---|---|
+| 0 | Success | Continue. |
+| 1 | Generic error or bad command line | Read the message; check the command against `--help`. |
+| 2 | 401: token missing, wrong or revoked | The human mints a new token and updates `.env`. |
+| 3 | 403: project not in the token's scope | Check `AGILE_AGENTIC_PROJECT` against `abilities`. |
+| 4 | 404: not found | The project slug is wrong, or its owner can't see the project. |
+| 5 | 422: validation failed | Not expected for `whoami`; read the field errors. |
+| 6 | A setting is missing | The message names the variable; the human sets it. |
+| 7 | The hub can't be reached | Is the hub running at `AGILE_AGENTIC_API_URL`? |

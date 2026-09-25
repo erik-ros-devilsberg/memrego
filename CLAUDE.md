@@ -107,6 +107,8 @@ breaks, say so — that feedback is the point, and it becomes a request or story
 
 - **CLI**: `python3 plugins/hub/bin/hub <resource> <action> [options]` (`--help` at every level).
   Resources: `whoami`, `submissions` (= requests), `stories`, `sprints`, `tasks`.
+- **Skills**: the `hub` plugin (this repo is its marketplace) adds `hub:setup`, `hub:requests`,
+  `hub:backlog` and `hub:work`. Prefer them when installed; they wrap the same CLI.
 - **Config** is in this repo's `.env`: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`,
   `AGILE_AGENTIC_PROJECT`. Never print or read out the token.
 - **"Requests" means hub submissions.** When asked about requests, list them from the hub

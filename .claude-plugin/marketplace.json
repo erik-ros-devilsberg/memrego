@@ -1,0 +1,14 @@
+{
+    "name": "central-planning",
+    "owner": {
+        "name": "Erik Ros",
+        "url": "https://devilsberg.com"
+    },
+    "plugins": [
+        {
+            "name": "hub",
+            "source": "./plugins/hub",
+            "description": "Work with the Central Planning hub from any repo: requests, stories, sprints and sprint tasks. Experimental."
+        }
+    ]
+}

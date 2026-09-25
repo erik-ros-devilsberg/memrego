@@ -264,10 +264,29 @@ status against `agentAssignable()` so `approved` is rejected 422.
 
 `docs/agent-api.md` is the integration contract.
 
-## Hub CLI (`plugins/hub`)
+## Hub plugin and CLI (`plugins/hub`)
 
-The agent-side client of the Agent API: `python3 plugins/hub/bin/hub <resource> <action> [options]`.
-Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
+The agent-side client of the Agent API, shipped as a Claude Code plugin: a CLI
+(`python3 plugins/hub/bin/hub <resource> <action> [options]`) plus four skills that teach agents to use
+it. Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
+
+- **Packaging**: this repo is a marketplace (`.claude-plugin/marketplace.json`, name `central-planning`)
+  listing one plugin, `hub` (`plugins/hub/.claude-plugin/plugin.json`). Install with
+  `/plugin marketplace add <path-or-git-url-of-this-repo>`, then `/plugin install hub@central-planning`.
+  Its name differs from `agile`/`agl`, so they install side by side.
+- **Skills** (`plugins/hub/skills/*/SKILL.md`, invoked as `hub:<name>`), one per capability, not per
+  endpoint — every skill description sits in the agent's context, so few broad skills beat many narrow
+  ones; the per-endpoint mapping lives in the CLI:
+  - `setup` — check-only: the three variables set (names, never values), `.env` gitignored, `whoami`
+    works and the token's scope includes the project. The human sets the config.
+  - `requests` — submissions: list, file, triage (proposed, not done unasked), link the covering story.
+  - `backlog` — stories (with the status transition table) and sprints; approval is human-only.
+  - `work` — the task loop: `--mine`, claim, `in_progress`, `done`, hand back; splitting a sprint.
+  Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
+  variable when the skill loads). Each carries its own exit-code table with the agent's next step.
+- `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
+  opener), so a skill can't teach a command or option the CLI lacks. It also checks the manifests,
+  the skill set, frontmatter, the exit-code tables, and that no skill hardcodes the CLI path.
 
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),

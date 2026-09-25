@@ -1,0 +1,92 @@
+"""The plugin packaging and the skills stay in step with the CLI.
+
+Every `hub` command line written in a skill is run through the real parser
+(with the fake opener), so a skill can never teach an agent a command or
+option the CLI doesn't have.
+"""
+
+import json
+import os
+import re
+import shlex
+import unittest
+
+from helpers import FakeOpener, run
+
+PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+REPO = os.path.dirname(os.path.dirname(PLUGIN))
+SKILLS = os.path.join(PLUGIN, "skills")
+EXPECTED_SKILLS = {"setup", "requests", "backlog", "work"}
+
+# The one way a skill calls the CLI; everything after it is the argv.
+INVOCATION = re.compile(r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/bin/hub" ([^\n`]*)')
+
+
+def skill_text(name):
+    with open(os.path.join(SKILLS, name, "SKILL.md")) as fh:
+        return fh.read()
+
+
+def frontmatter(text):
+    match = re.match(r"^---\n(.*?)\n---\n", text, re.S)
+    return dict(re.findall(r"^(\w[\w-]*): *(.*)$", match.group(1), re.M)) if match else {}
+
+
+class PackagingTest(unittest.TestCase):
+    def test_plugin_manifest(self):
+        with open(os.path.join(PLUGIN, ".claude-plugin", "plugin.json")) as fh:
+            manifest = json.load(fh)
+        self.assertEqual(manifest["name"], "hub")
+        self.assertTrue(manifest.get("description"))
+        self.assertTrue(manifest.get("version"))
+
+    def test_marketplace_lists_the_plugin_at_its_path(self):
+        with open(os.path.join(REPO, ".claude-plugin", "marketplace.json")) as fh:
+            marketplace = json.load(fh)
+        entry = next(p for p in marketplace["plugins"] if p["name"] == "hub")
+        source = os.path.normpath(os.path.join(REPO, entry["source"]))
+        self.assertEqual(source, PLUGIN)
+
+
+class SkillTest(unittest.TestCase):
+    def test_the_expected_skills_exist(self):
+        found = {d for d in os.listdir(SKILLS) if os.path.isfile(os.path.join(SKILLS, d, "SKILL.md"))}
+        self.assertEqual(found, EXPECTED_SKILLS)
+
+    def test_each_skill_has_a_name_and_description(self):
+        for name in EXPECTED_SKILLS:
+            with self.subTest(skill=name):
+                meta = frontmatter(skill_text(name))
+                self.assertEqual(meta.get("name"), name)
+                self.assertGreater(len(meta.get("description", "")), 40)
+
+    def test_each_skill_explains_the_exit_codes(self):
+        for name in EXPECTED_SKILLS:
+            with self.subTest(skill=name):
+                text = skill_text(name)
+                for code in range(1, 8):
+                    self.assertRegex(text, rf"\|\s*{code}\s*\|")
+
+    def test_skills_never_hardcode_the_cli_path(self):
+        for name in EXPECTED_SKILLS:
+            with self.subTest(skill=name):
+                text = skill_text(name)
+                self.assertNotIn("plugins/hub/bin", text)
+                self.assertNotRegex(text, r"(?<!\$\{CLAUDE_PLUGIN_ROOT\}/)bin/hub")
+
+    def test_every_command_in_a_skill_is_a_valid_cli_call(self):
+        for name in EXPECTED_SKILLS:
+            calls = INVOCATION.findall(skill_text(name))
+            self.assertTrue(calls, f"{name} shows no hub command")
+            for call in calls:
+                # A call continued on the next line (heredoc example) is
+                # checked up to the continuation.
+                call = call.rstrip().rstrip("\\").rstrip()
+                with self.subTest(skill=name, call=call):
+                    opener = FakeOpener((200, {"id": 1}), (200, {"data": {}}))
+                    code, _, err, _ = run(shlex.split(call), opener=opener)
+                    self.assertEqual(code, 0, err)
+
+
+if __name__ == "__main__":
+    unittest.main()

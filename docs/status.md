@@ -50,4 +50,4 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Project Header Menu | project-header-menu | done | Lean project header with a six-item menu; each area gets its own page. |
 | Project Switcher Replaces the Sidebar | project-switcher-no-sidebar | done | Drop the sidebar; header row gets logo, project switcher dropdown, and account controls. |
 | Hub CLI | hub-cli | done | Python stdlib CLI covering all 22 agent API routes with a route-coverage test. |
-| Hub Plugin Skills | hub-plugin-skills | planned | Installable hub plugin with setup, requests, backlog and work skills. |
+| Hub Plugin Skills | hub-plugin-skills | done | Installable hub plugin with setup, requests, backlog and work skills. |
