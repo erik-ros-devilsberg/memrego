@@ -264,6 +264,35 @@ status against `agentAssignable()` so `approved` is rejected 422.
 
 `docs/agent-api.md` is the integration contract.
 
+## Hub CLI (`plugins/hub`)
+
+The agent-side client of the Agent API: `python3 plugins/hub/bin/hub <resource> <action> [options]`.
+Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
+
+- **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
+  command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
+  `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
+  (`whoami`, `submissions`, `stories`, `sprints`, `tasks`), each registering its own actions.
+- **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
+  first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
+  per call. The `.env` parser is hand-rolled: `KEY=value`, `export`, quotes, comments only.
+- **Output contract**: success → API JSON on stdout, exit 0 (204 prints nothing). Failure → one message
+  on stderr and a distinct code: 1 generic/usage, 2 = 401, 3 = 403, 4 = 404, 5 = 422 (each field error on
+  its own line), 6 = missing config, 7 = unreachable. The token is scrubbed from every output path.
+- **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
+  is a partial PATCH. `--new-slug` renames. Sprint `--criterion`/`--done-criterion` share one ordered
+  list; they and `--story` replace the whole list on update. `tasks assign --me` calls `whoami` first for
+  the user id. Enum values are not checked client-side — the API's 422 is the source of truth.
+- **`routes.json` is the CLI↔API contract**: one entry per agent route (method, Laravel URI, example
+  argv). `tests/test_manifest.py` runs every example against a fake opener and asserts it hits that route,
+  and that every CLI command appears in an example. `tests/Feature/AgentCliRouteManifestTest.php` matches
+  the file against the live route table on method + URI (agent routes are mostly unnamed). Adding an agent
+  route without a CLI command, or the reverse, fails a test.
+- Tests: `python3 -m unittest discover plugins/hub/tests` — a fake opener, no network. Nothing tests the
+  CLI against a real server yet; that is a manual smoke run.
+- Gaps: no way to clear a sprint's stories or criteria (an empty list is not exposed); long text goes
+  through shell quoting (no read-from-file option).
+
 ## Dashboard SPA
 
 `resources/dashboard/`. Data flows through one helper, `api.js`: `apiGet` plus `apiSend`/`apiPost`/

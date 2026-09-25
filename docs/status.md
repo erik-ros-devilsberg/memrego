@@ -49,5 +49,5 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Agent Task API | agent-task-api | done | Agents list, claim, start, hand over and finish their human's tasks. |
 | Project Header Menu | project-header-menu | done | Lean project header with a six-item menu; each area gets its own page. |
 | Project Switcher Replaces the Sidebar | project-switcher-no-sidebar | done | Drop the sidebar; header row gets logo, project switcher dropdown, and account controls. |
-| Hub CLI | hub-cli | in-progress | Python stdlib CLI covering all 22 agent API routes with a route-coverage test. |
+| Hub CLI | hub-cli | done | Python stdlib CLI covering all 22 agent API routes with a route-coverage test. |
 | Hub Plugin Skills | hub-plugin-skills | planned | Installable hub plugin with setup, requests, backlog and work skills. |
