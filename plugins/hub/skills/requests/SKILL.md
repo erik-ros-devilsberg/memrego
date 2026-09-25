@@ -10,8 +10,9 @@ allowed-tools:
 
 A request (API: submission) is what someone asks of a project: a `bug` or a `feature`, with a title
 and a body. Anyone on the project may file one. Its status says whether it needs attention: `new`
-(needs a decision), `promoted` (a story is attached: we are doing it), `declined` (we are not). The
-status follows the story: attaching one promotes the request, detaching it returns it to `new`.
+(needs a decision), `promoted` (a story is attached: we are doing it), `done` (that story is done),
+`declined` (we are not). The status follows the story: attaching one promotes the request (or makes
+it `done` if the story is), finishing the story makes it `done`, detaching returns it to `new`.
 
 The token acts as its human and only reaches the project(s) it was minted for. Run commands from the
 repo root; the project defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>` overrides).
@@ -62,7 +63,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions delete 5
 - Triage (attach, detach, decline, reopen) is the product owner's decision. Propose it; only do it
   when the human asks or clearly delegated it.
 - When a story is written for a request, attach it with `submissions attach`.
-- Types: `bug`, `feature`. Statuses: `new`, `promoted`, `declined`.
+- Types: `bug`, `feature`. Statuses: `new`, `promoted`, `done`, `declined`.
 
 ## Exit codes
 

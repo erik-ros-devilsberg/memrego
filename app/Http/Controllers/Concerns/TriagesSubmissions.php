@@ -9,18 +9,18 @@ use Illuminate\Validation\ValidationException;
 /**
  * Triage state changes, shared by the human and agent submission controllers so
  * both surfaces behave identically. The status follows the covering story:
- * attaching one promotes the request, detaching returns it to `new`, and a
- * request with a story can be neither declined nor reopened by hand.
+ * attaching one makes the request `promoted` (or `done` if the story is done),
+ * detaching returns it to `new`, and a request with a story can be neither
+ * declined nor reopened by hand.
  * Authorization (`triage`) stays in the controllers.
  */
 trait TriagesSubmissions
 {
     protected function promoteWithStory(Submission $submission, int $storyId): void
     {
-        $submission->update([
-            'user_story_id' => $storyId,
-            'status' => SubmissionStatus::PROMOTED,
-        ]);
+        $submission->update(['user_story_id' => $storyId]);
+
+        Submission::followStories([$storyId]);
     }
 
     protected function demoteWithoutStory(Submission $submission): void

@@ -239,6 +239,24 @@ describe('SubmissionList.vue', () => {
             ]);
         });
 
+        it('shows a shipped request as done, with its story and no decline or reopen', async () => {
+            global.fetch = mockApi({
+                index: [triageable({
+                    id: 7,
+                    status: 'done',
+                    user_story_id: 12,
+                    user_story: { slug: '12-dark-mode', title: 'Dark mode', status: 'done' },
+                })],
+            });
+            const wrapper = mount(SubmissionList, mountOpts());
+            await flushPromises();
+
+            expect(wrapper.find('.row__status').text()).toBe('done');
+            expect(wrapper.find('select[name="user_story_id"]').element.value).toBe('12');
+            expect(button(wrapper, 'Decline')).toBeUndefined();
+            expect(button(wrapper, 'Reopen')).toBeUndefined();
+        });
+
         it('declines a request without a story, and reopens it', async () => {
             global.fetch = mockApi({ index: [triageable({ id: 7 })] });
             const wrapper = mount(SubmissionList, mountOpts());

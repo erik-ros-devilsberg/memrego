@@ -168,9 +168,9 @@ decision: "covers the stories" can itself be a task).
 
 **Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
 status, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
-triages.** `SubmissionStatus` = `new|promoted|declined` answers "does this need attention?": `new`
-needs a decision, `promoted` means a story is attached (we are doing it), `declined` means we are
-not. Hard delete exists only on the agent surface.
+triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
+`new` needs a decision, `promoted` means a story is attached (we are doing it), `done` means that
+story is done (it shipped), `declined` means we are not doing it. Hard delete exists only on the agent surface.
 
 `user_story_id` is the **covering story** — what answers the request, recorded at triage. It is a
 single nullable FK, not a pivot: one request, one story that answers it (several submissions may
@@ -180,7 +180,12 @@ and archiving (what `destroy` actually does) leaves the link intact. A hard stor
 leaves a `promoted` request without a story; nothing corrects that automatically.
 
 **The status follows the story.** Attaching a story promotes the request (from `new` or `declined`),
-detaching returns it to `new`; `promoted` is never set by hand. Decline and reopen (`new` ⇄
+or makes it `done` if the story already is; detaching returns it to `new`. `promoted` and `done` are
+never set by hand. `Submission::followStories($ids)` is the one sync (`done` while the story is done,
+else `promoted`). It runs from a `UserStory` `updated` hook (single-story edits and archives, both
+surfaces) and explicitly from the sprint cascade, whose mass update fires no model events; any new
+mass update of story status must call it too. Archiving a done story therefore sends its requests
+back to `promoted` (archiving semantics are still to be decided). Decline and reopen (`new` ⇄
 `declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
 Rows from before this rule were not migrated and may still be inconsistent.
 

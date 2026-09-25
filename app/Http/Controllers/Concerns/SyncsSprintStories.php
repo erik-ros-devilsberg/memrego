@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Concerns;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
+use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 
@@ -48,7 +49,10 @@ trait SyncsSprintStories
             return;
         }
 
-        UserStory::whereIn('id', $sprint->stories()->pluck('user_stories.id'))
-            ->update(['status' => $target]);
+        $storyIds = $sprint->stories()->pluck('user_stories.id');
+        UserStory::whereIn('id', $storyIds)->update(['status' => $target]);
+
+        // A mass update fires no model events, so the requests are synced here.
+        Submission::followStories($storyIds);
     }
 }

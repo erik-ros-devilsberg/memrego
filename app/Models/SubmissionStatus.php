@@ -3,18 +3,20 @@
 namespace App\Models;
 
 /**
- * Lifecycle status of an intake submission.
+ * Status of an intake submission: does it still need attention?
  *
- * The human dashboard is capture-only: it always files a submission as `new`
- * and never changes it. Triage — promoting a submission toward the backlog or
- * declining it — is an agent-surface power (story 22), so those states live
- * here and are reachable only through the agent submissions endpoint.
+ * `new` needs a decision and `declined` means we are not doing it; both are set
+ * by the product owner (decline / reopen) while no story is attached. The other
+ * two follow the attached story and are never set by hand: `promoted` while the
+ * story is open, `done` once it is done (Submission::followStories).
  */
 final class SubmissionStatus
 {
     public const NEW = 'new';
 
     public const PROMOTED = 'promoted';
+
+    public const DONE = 'done';
 
     public const DECLINED = 'declined';
 
@@ -23,6 +25,6 @@ final class SubmissionStatus
      */
     public static function all(): array
     {
-        return [self::NEW, self::PROMOTED, self::DECLINED];
+        return [self::NEW, self::PROMOTED, self::DONE, self::DECLINED];
     }
 }

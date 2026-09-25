@@ -1,0 +1,173 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Project;
+use App\Models\Sprint;
+use App\Models\SprintStatus;
+use App\Models\Submission;
+use App\Models\SubmissionStatus;
+use App\Models\User;
+use App\Models\UserStory;
+use App\Models\UserStoryStatus;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Every path that changes a story's status keeps its requests in step: `done`
+ * while the story is done, `promoted` otherwise.
+ */
+class RequestsFollowStoryStatusTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Project $project;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->project = Project::factory()->create();
+        $this->owner = User::factory()->create(['is_admin' => false, 'two_factor_confirmed_at' => now()]);
+        $this->project->users()->attach($this->owner->id, ['role' => 'product-owner']);
+    }
+
+    private function storyWithRequest(string $storyStatus, string $requestStatus): array
+    {
+        $story = UserStory::factory()->create(['project_id' => $this->project->id, 'status' => $storyStatus]);
+        $request = Submission::factory()->create([
+            'project_id' => $this->project->id,
+            'user_story_id' => $story->id,
+            'status' => $requestStatus,
+        ]);
+
+        return [$story, $request];
+    }
+
+    private function asAgent(): self
+    {
+        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+
+        return $this->withHeader('Authorization', "Bearer {$token}");
+    }
+
+    public function test_human_story_update_to_done_and_reopen(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+        $url = "/api/projects/{$this->project->slug}/stories/{$story->slug}";
+
+        $this->actingAs($this->owner)->patchJson($url, ['status' => UserStoryStatus::DONE])->assertStatus(200);
+        $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
+
+        $this->actingAs($this->owner)->patchJson($url, ['status' => UserStoryStatus::BACKLOG, 'reopen' => true])
+            ->assertStatus(200);
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_human_archive_of_a_done_story_sends_requests_back_to_promoted(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+
+        $this->actingAs($this->owner)
+            ->deleteJson("/api/projects/{$this->project->slug}/stories/{$story->slug}")
+            ->assertStatus(200);
+
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_agent_story_update_to_done_and_archive(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+        $url = "/api/agent/projects/{$this->project->slug}/stories/{$story->slug}";
+
+        $this->asAgent()->patchJson($url, ['status' => UserStoryStatus::DONE])->assertStatus(200);
+        $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
+
+        $this->asAgent()->deleteJson($url)->assertStatus(200);
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_sprint_sign_off_makes_its_stories_requests_done(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::REVIEW]);
+        $sprint->stories()->attach($story->id);
+
+        $this->actingAs($this->owner)
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/sign-off")
+            ->assertStatus(200);
+
+        $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
+    }
+
+    public function test_cancelling_a_sprint_sends_done_requests_back_to_promoted(): void
+    {
+        // The cancel cascade returns even done stories to the backlog.
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::APPROVED]);
+        $sprint->stories()->attach($story->id);
+
+        $this->actingAs($this->owner)
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel")
+            ->assertStatus(200);
+
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_agent_sprint_update_cascade_keeps_requests_in_step(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $sprint->stories()->attach($story->id);
+
+        $this->asAgent()
+            ->patchJson("/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}", [
+                'status' => SprintStatus::CANCELLED,
+            ])
+            ->assertStatus(200);
+
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_attaching_a_done_story_makes_the_request_done_on_both_surfaces(): void
+    {
+        $story = UserStory::factory()->create(['project_id' => $this->project->id, 'status' => UserStoryStatus::DONE]);
+        [$viaSession, $viaAgent] = Submission::factory()->count(2)->create(['project_id' => $this->project->id]);
+
+        $this->actingAs($this->owner)
+            ->putJson("/api/projects/{$this->project->slug}/submissions/{$viaSession->id}/story", ['user_story_id' => $story->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::DONE);
+
+        $this->app['auth']->forgetGuards();
+
+        $this->asAgent()
+            ->putJson("/api/agent/projects/{$this->project->slug}/submissions/{$viaAgent->id}/story", ['user_story_id' => $story->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::DONE);
+    }
+
+    public function test_detaching_a_done_story_returns_the_request_to_new(): void
+    {
+        [, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+
+        $this->actingAs($this->owner)
+            ->deleteJson("/api/projects/{$this->project->slug}/submissions/{$request->id}/story")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::NEW);
+    }
+
+    public function test_the_queue_filters_on_done(): void
+    {
+        $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+        $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+
+        $this->actingAs($this->owner)
+            ->getJson("/api/projects/{$this->project->slug}/submissions?status=done")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.status', SubmissionStatus::DONE);
+    }
+}
