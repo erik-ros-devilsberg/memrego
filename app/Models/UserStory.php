@@ -32,6 +32,15 @@ class UserStory extends Model
     }
 
     /**
+     * The intake requests this story answers. Several submissions may point at
+     * the same story; deleting the story clears the link but keeps them.
+     */
+    public function submissions(): HasMany
+    {
+        return $this->hasMany(Submission::class);
+    }
+
+    /**
      * Attach the vote aggregates a presenter needs, without an N+1 across a list:
      * two count sub-queries (up/down) plus the current user's own vote eager
      * loaded under the `votes` relation. Use on a query building a collection.

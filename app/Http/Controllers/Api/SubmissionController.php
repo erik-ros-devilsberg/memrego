@@ -18,7 +18,9 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
 
         $user = $request->user();
-        $query = $project->submissions()->latest();
+        // Eager-load the covering story so a queue of N submissions still costs
+        // one user_stories query.
+        $query = $project->submissions()->with('userStory')->latest();
 
         // The product owner (and admin) sees the whole queue; everyone else only
         // the submissions they filed.
@@ -108,16 +110,26 @@ class SubmissionController extends Controller
 
     /**
      * Serialise a submission with a `can` block so the SPA can render read-only
-     * vs editable views from the policy rather than re-deriving permissions.
+     * vs editable views from the policy rather than re-deriving permissions, plus
+     * the covering story as a lean nested block so the SPA can link straight to
+     * it. array_merge (not `+`) so that block replaces the full relation
+     * `toArray()` would otherwise emit.
      *
      * @return array<string, mixed>
      */
     private function present(Request $request, Submission $submission): array
     {
-        return $submission->toArray() + [
+        $story = $submission->loadMissing('userStory')->userStory;
+
+        return array_merge($submission->toArray(), [
+            'user_story' => $story === null ? null : [
+                'slug' => $story->slug,
+                'title' => $story->title,
+                'status' => $story->status,
+            ],
             'can' => [
                 'update' => $request->user()->can('update', $submission),
             ],
-        ];
+        ]);
     }
 }

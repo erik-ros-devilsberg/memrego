@@ -7,6 +7,7 @@ use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use App\Models\SubmissionType;
 use App\Models\User;
+use App\Models\UserStory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -149,6 +150,243 @@ class SubmissionControllerTest extends TestCase
                 'status' => 'nonsense',
             ])
             ->assertStatus(422);
+    }
+
+    public function test_update_links_a_covering_story_while_promoting(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::NEW,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        // Triage in one request: accept the request and record what answers it.
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'status' => SubmissionStatus::PROMOTED,
+                'user_story_id' => $story->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
+            ->assertJsonPath('data.user_story.slug', $story->slug);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'user_story_id' => $story->id,
+        ]);
+    }
+
+    public function test_update_links_without_changing_status(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::NEW,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        // The two fields are independent — a link does not imply a promotion.
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => $story->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SubmissionStatus::NEW);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'user_story_id' => $story->id,
+            'status' => SubmissionStatus::NEW,
+        ]);
+    }
+
+    public function test_update_promotes_without_a_link(): void
+    {
+        $project = Project::factory()->create();
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::NEW,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        // Nor does a promotion require the story to exist yet.
+        $response = $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'status' => SubmissionStatus::PROMOTED,
+            ])
+            ->assertStatus(200);
+
+        $this->assertArrayHasKey('user_story', $response->json('data'));
+        $this->assertNull($response->json('data.user_story'));
+    }
+
+    public function test_update_clears_the_link_with_an_explicit_null(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $story->id,
+            'status' => SubmissionStatus::PROMOTED,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => null,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user_story', null)
+            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'user_story_id' => null,
+        ]);
+    }
+
+    public function test_the_link_stays_correctable_after_triage(): void
+    {
+        // A promoted submission is read-only for its content, but pointing at the
+        // wrong story is a mistake you only discover later — so the link itself
+        // must stay fixable.
+        $project = Project::factory()->create();
+        $wrong = UserStory::factory()->create(['project_id' => $project->id]);
+        $right = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $wrong->id,
+            'status' => SubmissionStatus::PROMOTED,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => $right->id,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.user_story.slug', $right->slug);
+    }
+
+    public function test_a_promoted_submission_is_still_read_only_for_its_content(): void
+    {
+        // Correcting the link must not have opened the rest of the record back up.
+        $project = Project::factory()->create();
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::PROMOTED,
+        ]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'title' => 'Rewritten after the fact',
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_a_story_on_another_project_is_rejected_without_leaking_it(): void
+    {
+        $project = Project::factory()->create();
+        $elsewhere = UserStory::factory()->create(); // its own project
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'write');
+
+        $response = $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => $elsewhere->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('user_story_id');
+
+        // The message must not distinguish "wrong project" from "does not exist".
+        $this->assertStringNotContainsString($elsewhere->slug, $response->getContent());
+        $this->assertStringNotContainsString('project', strtolower($response->json('errors.user_story_id.0')));
+    }
+
+    public function test_an_unknown_story_id_is_rejected(): void
+    {
+        $project = Project::factory()->create();
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => 999999,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('user_story_id');
+    }
+
+    public function test_a_stakeholder_owner_cannot_link_their_own_submission(): void
+    {
+        // Linking is triage, and triage is the product owner's call — even on a
+        // `new` submission the caller is otherwise allowed to edit.
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => 'stakeholder']);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $agent->id,
+            'status' => SubmissionStatus::NEW,
+        ]);
+        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+
+        // The ordinary edit still works for them...
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'title' => 'Clearer title',
+            ])
+            ->assertStatus(200);
+
+        // ...but the link does not.
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'user_story_id' => $story->id,
+            ])
+            ->assertStatus(403);
+    }
+
+    public function test_index_and_show_expose_the_covering_story_block(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $linked = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $story->id,
+        ]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$linked->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.user_story.slug', $story->slug)
+            ->assertJsonPath('data.user_story.title', $story->title)
+            ->assertJsonPath('data.user_story.status', $story->status);
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.user_story.slug', $story->slug);
+    }
+
+    public function test_the_covering_story_block_is_null_when_unlinked(): void
+    {
+        $project = Project::factory()->create();
+        Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'read');
+
+        // The key is always present so a client can render off it unconditionally.
+        $response = $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->assertStatus(200);
+
+        $this->assertArrayHasKey('user_story', $response->json('data.0'));
+        $this->assertNull($response->json('data.0.user_story'));
     }
 
     public function test_destroy_hard_deletes(): void

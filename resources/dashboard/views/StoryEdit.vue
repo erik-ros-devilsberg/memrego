@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
-import { STATUSES, STATUS_LABELS } from '../storyStatus.js';
+import { STATUSES, STATUS_LABELS, transitionOptions } from '../storyStatus.js';
 import VoteControl from '../components/VoteControl.vue';
 
 const props = defineProps({
@@ -38,6 +38,21 @@ const canEdit = computed(() => story.value?.can?.update === true);
 const canDelete = computed(() => story.value?.can?.delete === true);
 // Reopen control only matters when leaving a done story for an active state.
 const showReopen = computed(() => story.value?.status === 'done');
+
+// Only offer statuses the API will accept from the current one, so the user
+// can't pick an illegal transition (e.g. backlog -> done) and hit a 422 on save.
+// Reopening a done story unlocks backlog as a target.
+const statusOptions = computed(() => {
+    if (! story.value) {
+        return STATUSES;
+    }
+    const from = story.value.status;
+    const allowed = new Set(transitionOptions(from));
+    if (from === 'done' && reopen.value) {
+        allowed.add('backlog');
+    }
+    return STATUSES.filter((s) => allowed.has(s));
+});
 
 function hydrate(data) {
     story.value = data;
@@ -169,7 +184,7 @@ async function doDelete() {
                 <label class="field">
                     <span class="field__label">Status</span>
                     <select class="field__select" name="status" v-model="form.status">
-                        <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
+                        <option v-for="s in statusOptions" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
                     </select>
                     <span v-if="errors.status" class="field__error">{{ errors.status[0] }}</span>
                 </label>
@@ -179,14 +194,23 @@ async function doDelete() {
                     <span>Reopen this done story</span>
                 </label>
 
-                <div class="form__actions">
-                    <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
-                    <button
-                        v-if="canDelete"
-                        type="button"
-                        class="btn btn--danger"
-                        @click="confirmingDelete = true"
-                    >Delete</button>
+                <div class="form__actions form__actions--split">
+                    <div class="form__actions__left">
+                        <button
+                            v-if="canDelete"
+                            type="button"
+                            class="btn btn--danger"
+                            @click="confirmingDelete = true"
+                        >Delete</button>
+                    </div>
+                    <div class="form__actions__right">
+                        <button
+                            type="button"
+                            class="btn"
+                            @click="router.push(`/projects/${slug}`)"
+                        >Cancel</button>
+                        <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                    </div>
                 </div>
 
                 <p v-if="saved" class="story-edit__saved" role="status">Saved.</p>

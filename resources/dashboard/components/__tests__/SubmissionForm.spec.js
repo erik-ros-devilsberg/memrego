@@ -2,7 +2,17 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionForm from '../SubmissionForm.vue';
 
-const mountOpts = (props = {}) => ({ props: { slug: 'kopplr-werkt', ...props } });
+const routerLinkStub = {
+    'router-link': {
+        props: ['to'],
+        template: '<a :href="to"><slot /></a>',
+    },
+};
+
+const mountOpts = (props = {}) => ({
+    props: { slug: 'kopplr-werkt', ...props },
+    global: { stubs: routerLinkStub },
+});
 
 describe('SubmissionForm.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -66,6 +76,33 @@ describe('SubmissionForm.vue', () => {
         expect(url).toBe('/api/projects/kopplr-werkt/submissions/42');
         expect(JSON.parse(opts.body)).toMatchObject({ title: 'Dark theme' });
         expect(wrapper.emitted().saved).toBeTruthy();
+    });
+
+    it('shows the covering story as a read-only link when editing a linked request', async () => {
+        const existing = {
+            id: 42,
+            type: 'feature',
+            title: 'Dark mode',
+            body: 'Please',
+            status: 'promoted',
+            user_story: { slug: '12-dark-mode', title: 'Dark mode', status: 'in_sprint' },
+        };
+
+        const wrapper = mount(SubmissionForm, mountOpts({ submission: existing }));
+
+        const link = wrapper.find('.submission-form__story a');
+        expect(link.attributes('href')).toBe('/projects/kopplr-werkt/stories/12-dark-mode');
+        expect(link.text()).toContain('Dark mode');
+        // Setting the link is triage — the form never offers a control for it.
+        expect(wrapper.find('[name="user_story_id"]').exists()).toBe(false);
+    });
+
+    it('shows no covering story block when the request is unlinked', async () => {
+        const existing = { id: 42, type: 'feature', title: 'Dark mode', body: 'Please', status: 'new', user_story: null };
+
+        const wrapper = mount(SubmissionForm, mountOpts({ submission: existing }));
+
+        expect(wrapper.find('.submission-form__story').exists()).toBe(false);
     });
 
     it('renders inline validation errors on a 422 and stays open', async () => {

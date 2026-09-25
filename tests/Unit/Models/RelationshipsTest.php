@@ -7,6 +7,7 @@ use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Models\UserStoryStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -85,6 +86,62 @@ class RelationshipsTest extends TestCase
 
         $this->assertTrue($submission->project->is($project));
         $this->assertTrue($submission->submitter->is($user));
+    }
+
+    public function test_submission_links_to_its_covering_story_in_both_directions(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $story->id,
+        ]);
+
+        $this->assertTrue($submission->userStory->is($story));
+        $this->assertTrue($story->submissions->contains($submission));
+    }
+
+    public function test_a_submission_has_no_covering_story_by_default(): void
+    {
+        $submission = Submission::factory()->create();
+
+        $this->assertNull($submission->user_story_id);
+        $this->assertNull($submission->userStory);
+    }
+
+    public function test_hard_deleting_the_covering_story_keeps_the_submission(): void
+    {
+        // The ask must outlive the answer: deleting the story clears the link
+        // but never takes the record of what someone asked for with it.
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $story->id,
+        ]);
+
+        $story->delete();
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'user_story_id' => null,
+        ]);
+    }
+
+    public function test_archiving_the_covering_story_keeps_the_link(): void
+    {
+        // Archiving is what the destroy endpoint actually does, and it leaves the
+        // row in place — so the submission still points at its answer.
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $submission = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_story_id' => $story->id,
+        ]);
+
+        $story->update(['status' => UserStoryStatus::ARCHIVED]);
+
+        $this->assertSame($story->id, $submission->fresh()->user_story_id);
     }
 
     public function test_user_story_belongs_to_its_project_and_creator(): void

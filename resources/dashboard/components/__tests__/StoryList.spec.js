@@ -64,12 +64,12 @@ describe('StoryList.vue', () => {
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        expect(wrapper.findAll('.row')).toHaveLength(1);
+        expect(wrapper.findAll('.card')).toHaveLength(1);
         expect(wrapper.text()).toContain('Active one');
         expect(wrapper.text()).not.toContain('Done one');
 
         await wrapper.find('.story-list__toggle input').setValue(true);
-        expect(wrapper.findAll('.row')).toHaveLength(3);
+        expect(wrapper.findAll('.card')).toHaveLength(3);
         expect(wrapper.text()).toContain('Done one');
         expect(wrapper.text()).toContain('Archived one');
     });
@@ -81,66 +81,17 @@ describe('StoryList.vue', () => {
         expect(wrapper.findAll('button').some((b) => b.text() === 'New story')).toBe(false);
     });
 
-    it('renders an editable status control for editable stories and plain text otherwise', async () => {
+    it('shows status as a read-only label with no inline editing control', async () => {
         global.fetch = mockApi({
-            index: [
-                story({ id: 1, slug: '01-a', can: { update: true, delete: true } }),
-                story({ id: 2, slug: '02-b', can: { update: false, delete: false } }),
-            ],
+            index: [story({ id: 1, slug: '01-a', status: 'backlog', can: { update: true, delete: true } })],
         });
         const wrapper = mount(StoryList, mountOpts());
         await flushPromises();
 
-        const rows = wrapper.findAll('.row');
-        expect(rows[0].find('select').exists()).toBe(true);
-        expect(rows[1].find('select').exists()).toBe(false);
-        expect(rows[1].find('.row__status').text()).toContain('backlog');
-    });
-
-    it('only offers legal status transitions from the current status', async () => {
-        global.fetch = mockApi({ index: [story({ status: 'done', can: { update: true, delete: true } })] });
-        const wrapper = mount(StoryList, mountOpts());
-        await flushPromises();
-
-        // `done` stories are hidden by default; reveal it to inspect its select.
-        await wrapper.find('.story-list__toggle input').setValue(true);
-        const options = wrapper.findAll('select option').map((o) => o.element.value);
-        // From `done`, only `done` (current, no-op) and `archived` are legal — no reopen inline.
-        expect(options).toEqual(['done', 'archived']);
-    });
-
-    it('PATCHes a status change and updates the row from the response', async () => {
-        const onPatch = vi.fn(async () => ({
-            ok: true, status: 200,
-            json: async () => ({ data: story({ status: 'shaping' }) }),
-        }));
-        global.fetch = mockApi({ index: [story({ status: 'backlog' })], onPatch });
-        const wrapper = mount(StoryList, mountOpts());
-        await flushPromises();
-
-        await wrapper.find('select').setValue('shaping');
-        await flushPromises();
-
-        expect(onPatch).toHaveBeenCalledOnce();
-        expect(onPatch.mock.calls[0][1]).toEqual({ status: 'shaping' });
-        expect(wrapper.find('select').element.value).toBe('shaping');
-    });
-
-    it('surfaces an inline error when a status change is rejected', async () => {
-        const onPatch = vi.fn(async () => ({
-            ok: false, status: 422,
-            json: async () => ({ message: 'bad', errors: { status: ['Illegal transition.'] } }),
-        }));
-        global.fetch = mockApi({ index: [story({ status: 'backlog' })], onPatch });
-        const wrapper = mount(StoryList, mountOpts());
-        await flushPromises();
-
-        // `shaping` is a legal option from `backlog`; the API still rejects it
-        // (e.g. the row was stale) and the message surfaces inline.
-        await wrapper.find('select').setValue('shaping');
-        await flushPromises();
-
-        expect(wrapper.find('.row__error').text()).toContain('Illegal transition.');
+        // Status editing moved to the detail view; the list only displays it.
+        const row = wrapper.find('.card');
+        expect(row.find('select').exists()).toBe(false);
+        expect(row.find('.row__status').text()).toContain('backlog');
     });
 
     it('creates a story through the store and appends it to the list', async () => {

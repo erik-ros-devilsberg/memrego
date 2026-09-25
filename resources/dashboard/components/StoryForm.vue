@@ -90,11 +90,6 @@ async function submit() {
                     <textarea class="field__input" name="description" v-model="form.description" rows="6"></textarea>
                     <span v-if="errors.description" class="field__error">{{ errors.description[0] }}</span>
                 </label>
-                <div class="field">
-                    <span class="field__label">Preview</span>
-                    <!-- Escaped by Vue's text interpolation — raw markdown is shown safely. -->
-                    <div class="field__preview">{{ form.description }}</div>
-                </div>
 
                 <label class="field">
                     <span class="field__label">Acceptance criteria</span>

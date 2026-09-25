@@ -56,6 +56,17 @@ class SubmissionPolicy
     }
 
     /**
+     * Pointing a submission at the user story that covers it. This is triage, so
+     * it belongs to the product owner rather than the submitter — and unlike
+     * `update` it deliberately survives triage: a submission promoted against the
+     * wrong story has to stay correctable after the fact.
+     */
+    public function link(User $user, Submission $submission): bool
+    {
+        return $this->membership($user, $submission->project) === 'product-owner';
+    }
+
+    /**
      * Hard-deleting a submission is an agent-surface-only power (the human surface
      * has no destroy). It purges the intake queue, so it is reserved to the
      * product owner who owns that queue. Admins bypass via `before()`.

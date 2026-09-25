@@ -46,7 +46,10 @@ async function cast(direction) {
             aria-label="Vote up"
             title="Vote up"
             @click="cast('up')"
-        >&#9650; {{ story.up_votes }}</button>
+        >&#9650;</button>
+        <span class="vote-control__count">{{ story.up_votes }}</span>
+        <span class="vote-control__sep">/</span>
+        <span class="vote-control__count">{{ story.down_votes }}</span>
         <button
             type="button"
             class="vote-control__btn vote-control__btn--down"
@@ -56,6 +59,6 @@ async function cast(direction) {
             aria-label="Vote down"
             title="Vote down"
             @click="cast('down')"
-        >&#9660; {{ story.down_votes }}</button>
+        >&#9660;</button>
     </div>
 </template>

@@ -62,6 +62,13 @@ function close() {
                 <p v-if="s.body" class="row__body">{{ s.body }}</p>
                 <div class="submission-row__foot">
                     <span class="row__status">{{ s.status }}</span>
+                    <!-- Where the request ended up. Read-only: setting it is
+                         triage, which the human surface does not expose. -->
+                    <router-link
+                        v-if="s.user_story"
+                        class="row__meta"
+                        :to="`/projects/${slug}/stories/${s.user_story.slug}`"
+                    >{{ s.user_story.title }}</router-link>
                     <button
                         v-if="s.can?.update"
                         type="button"

@@ -7,7 +7,9 @@ use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use App\Models\SubmissionType;
 use App\Models\User;
+use App\Models\UserStory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class SubmissionControllerTest extends TestCase
@@ -238,5 +240,88 @@ class SubmissionControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('meta.can_create', true)
             ->assertJsonPath('data.0.can.update', true);
+    }
+
+    public function test_index_and_show_expose_the_covering_story_block(): void
+    {
+        // The submitter sees what became of their request without a second call.
+        $project = Project::factory()->create();
+        $alice = $this->member('stakeholder', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $alice->id,
+            'user_story_id' => $story->id,
+        ]);
+
+        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.user_story.slug', $story->slug)
+            ->assertJsonPath('data.0.user_story.title', $story->title)
+            ->assertJsonPath('data.0.user_story.status', $story->status);
+
+        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions/{$s->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.user_story.slug', $story->slug);
+    }
+
+    public function test_the_covering_story_block_is_null_when_unlinked(): void
+    {
+        $project = Project::factory()->create();
+        $alice = $this->member('stakeholder', $project);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id]);
+
+        // The key is always present so the SPA can render off it unconditionally.
+        $response = $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions")
+            ->assertStatus(200);
+
+        $this->assertArrayHasKey('user_story', $response->json('data.0'));
+        $this->assertNull($response->json('data.0.user_story'));
+    }
+
+    public function test_index_loads_covering_stories_in_one_query(): void
+    {
+        // Three submissions, three different stories — a lazy load would issue
+        // one user_stories query per row.
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        foreach (range(1, 3) as $i) {
+            $story = UserStory::factory()->create(['project_id' => $project->id]);
+            Submission::factory()->create([
+                'project_id' => $project->id,
+                'user_story_id' => $story->id,
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions")->assertStatus(200);
+
+        $storyQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $q) => str_contains($q['query'], 'user_stories'))
+            ->count();
+        DB::disableQueryLog();
+
+        $this->assertLessThanOrEqual(1, $storyQueries);
+    }
+
+    public function test_the_human_surface_cannot_set_the_covering_story(): void
+    {
+        // Linking is triage, and the human API has no triage — the field is
+        // simply not part of its contract, so it is dropped rather than applied.
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $owner->id]);
+
+        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/submissions/{$s->id}", [
+            'user_story_id' => $story->id,
+        ])->assertStatus(200);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $s->id,
+            'user_story_id' => null,
+        ]);
     }
 }

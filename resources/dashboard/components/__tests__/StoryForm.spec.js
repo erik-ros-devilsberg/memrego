@@ -20,16 +20,6 @@ describe('StoryForm.vue', () => {
         expect(wrapper.find('input[name="slug"]').element.value).toBe('custom-slug');
     });
 
-    it('shows an escaped live preview of the description markdown', async () => {
-        const wrapper = mount(StoryForm, mountOpts);
-
-        await wrapper.find('textarea[name="description"]').setValue('Hello <b>world</b>');
-
-        const preview = wrapper.find('.field__preview');
-        expect(preview.text()).toContain('Hello <b>world</b>');
-        expect(preview.find('b').exists()).toBe(false); // not rendered as real HTML
-    });
-
     it('POSTs the form and emits created + close on success', async () => {
         const created = { id: 7, slug: 'my-story', title: 'My story', status: 'backlog' };
         const fetchMock = vi.fn().mockResolvedValue({

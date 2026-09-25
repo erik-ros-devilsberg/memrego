@@ -1,8 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
-import { transitionOptions, STATUS_LABELS } from '../storyStatus.js';
+import { STATUS_LABELS } from '../storyStatus.js';
 import StoryForm from './StoryForm.vue';
 import VoteControl from './VoteControl.vue';
 
@@ -16,7 +15,6 @@ const storiesStore = useStoriesStore();
 const bucket = storiesStore.for(props.slug);
 
 const includeArchived = ref(false);
-const rowErrors = ref({}); // story slug -> inline error message
 const showForm = ref(false);
 
 // Statuses hidden from the default view; the toggle reveals them.
@@ -32,28 +30,6 @@ const visibleStories = computed(() =>
 
 function statusLabel(status) {
     return STATUS_LABELS[status] ?? status;
-}
-
-function optionsFor(story) {
-    return transitionOptions(story.status);
-}
-
-async function changeStatus(story, event) {
-    const target = event.target.value;
-    if (target === story.status) {
-        return;
-    }
-    rowErrors.value = { ...rowErrors.value, [story.slug]: null };
-    try {
-        // The store PATCHes and swaps in the server's authoritative copy.
-        await storiesStore.update(props.slug, story.slug, { status: target });
-    } catch (e) {
-        const message = e instanceof ApiError && e.body?.errors?.status?.[0]
-            ? e.body.errors.status[0]
-            : 'Could not update the status.';
-        rowErrors.value = { ...rowErrors.value, [story.slug]: message };
-        event.target.value = story.status; // revert the select
-    }
 }
 </script>
 
@@ -81,36 +57,19 @@ async function changeStatus(story, event) {
         </p>
 
         <ul v-else class="rows">
-            <li v-for="story in visibleStories" :key="story.slug" class="row row--grid">
-                <div class="row__main">
+            <li v-for="story in visibleStories" :key="story.slug" class="card card--list">
+                <div class="card__lead">
                     <router-link
-                        class="row__title"
+                        class="card__title"
                         :to="`/projects/${slug}/stories/${story.slug}`"
                     >{{ story.title }}</router-link>
-                    <span class="row__slug">{{ story.slug }}</span>
+                    <span class="card__slug">{{ story.slug }}</span>
                 </div>
 
                 <div class="story-row__trailing">
+                    <span class="row__status">{{ statusLabel(story.status) }}</span>
                     <VoteControl :slug="slug" :story="story" />
-
-                    <div class="story-status-cell">
-                        <select
-                            v-if="story.can?.update"
-                            class="field__select field__select--compact"
-                            :value="story.status"
-                            @change="changeStatus(story, $event)"
-                        >
-                            <option v-for="s in optionsFor(story)" :key="s" :value="s">
-                                {{ statusLabel(s) }}
-                            </option>
-                        </select>
-                        <span v-else class="row__status">{{ statusLabel(story.status) }}</span>
-                    </div>
                 </div>
-
-                <p v-if="rowErrors[story.slug]" class="row__error">
-                    {{ rowErrors[story.slug] }}
-                </p>
             </li>
         </ul>
 

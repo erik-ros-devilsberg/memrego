@@ -61,6 +61,15 @@ async function submit() {
             <form class="form" @submit.prevent="submit">
                 <p v-if="formError" class="field__error">{{ formError }}</p>
 
+                <!-- The story that covers this request, once it has been triaged.
+                     Read-only here: linking is triage, done on the agent surface. -->
+                <p v-if="submission?.user_story" class="submission-form__story">
+                    Covered by
+                    <router-link :to="`/projects/${slug}/stories/${submission.user_story.slug}`">
+                        {{ submission.user_story.title }}
+                    </router-link>
+                </p>
+
                 <fieldset class="submission-form__type">
                     <label class="submission-form__type-option">
                         <input type="radio" name="type" value="feature" v-model="form.type" />

@@ -34,8 +34,20 @@
 .submission-row__foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
+}
+
+/* Status and the covering story read as one group; the edit control is pushed
+   to the far end. */
+.submission-row__foot > .btn {
+  margin-left: auto;
+}
+
+/* Read-only "covered by <story>" line above the request form's fields. */
+.submission-form__story {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  color: var(--muted);
 }
 
 /* Feature/bug radio group in the request form. */

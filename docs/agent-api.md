@@ -90,7 +90,7 @@ any other role sees only submissions its owner filed. Statuses: `new`,
 | `GET /projects/{slug}/submissions` | any member (PO sees all, else own) | List the queue |
 | `GET /projects/{slug}/submissions/{id}` | PO or the submitter | Read one |
 | `POST /projects/{slug}/submissions` | any member | Create (status forced to `new`, owner = token's human) |
-| `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO (or author while `new`) | Update / triage |
+| `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO (or author while `new`); `user_story_id` is PO-only | Update / triage / link |
 | `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete |
 
 Create:
@@ -101,18 +101,31 @@ POST /api/agent/projects/devilsberg-os/submissions
 ```
 ```json
 { "data": { "id": 42, "project_id": 3, "user_id": 7, "type": "bug",
-  "title": "Login 500s on empty email", "body": "Steps: ...", "status": "new" } }
+  "title": "Login 500s on empty email", "body": "Steps: ...", "status": "new",
+  "user_story_id": null, "user_story": null } }
 ```
 
-Triage (promote/decline) via update:
+Triage (promote/decline) via update. `user_story_id` records the story that
+covers the request; it may be sent with the status change, on its own, or as
+`null` to clear the link. The story must be on the **same project** — anything
+else is a `422` that does not say whether the story exists elsewhere.
 
 ```http
 PATCH /api/agent/projects/devilsberg-os/submissions/42
-{ "status": "promoted" }
+{ "status": "promoted", "user_story_id": 17 }
 ```
 ```json
-{ "data": { "id": 42, "status": "promoted", "...": "..." } }
+{ "data": { "id": 42, "status": "promoted", "user_story_id": 17,
+  "user_story": { "slug": "12-dark-mode", "title": "Dark mode", "status": "in_sprint" },
+  "...": "..." } }
 ```
+
+Every submission payload carries the `user_story` block, `null` when unlinked.
+
+Linking is a **product-owner** power and, unlike the rest of an update, it
+survives triage: a promoted submission is otherwise read-only, but its covering
+story stays correctable. Sending any other field on a triaged submission is
+still `403`.
 
 `DELETE .../submissions/42` → `204` (no body).
 

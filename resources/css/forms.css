@@ -137,3 +137,15 @@
 .form__actions .btn:not(:only-child):last-child {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
+
+/* Split layout: a destructive action pinned left, the Cancel/Save pair grouped
+   right. The right group keeps the segmented (touching) treatment; the lone
+   delete on the left stays a standalone rounded button. */
+.form__actions--split {
+  justify-content: space-between;
+}
+
+.form__actions__right {
+  display: flex;
+  gap: 0;
+}

@@ -9,8 +9,9 @@ use Illuminate\Validation\Rule;
 
 /**
  * Agent-only submission update. Unlike the human update request this also
- * accepts `status`, letting an agent triage a submission (promote/decline) —
- * a power the capture-only human surface does not expose.
+ * accepts `status` and `user_story_id`, letting an agent triage a submission
+ * (promote/decline, and record the story that covers it) — powers the
+ * capture-only human surface does not expose.
  */
 class UpdateSubmissionRequest extends FormRequest
 {
@@ -29,6 +30,16 @@ class UpdateSubmissionRequest extends FormRequest
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'body' => ['sometimes', 'nullable', 'string'],
             'status' => ['sometimes', 'required', Rule::in(SubmissionStatus::all())],
+            // The covering story must live on the same project. Constraining the
+            // exists rule rather than checking after the fact means a story from
+            // another project fails as plainly "invalid" — the error never says
+            // whether it exists elsewhere.
+            'user_story_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                Rule::exists('user_stories', 'id')->where('project_id', $this->route('project')->id),
+            ],
         ];
     }
 }

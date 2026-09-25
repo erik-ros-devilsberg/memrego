@@ -11,9 +11,13 @@ namespace App\Models;
 final class UserStoryStatus
 {
     public const BACKLOG = 'backlog';
+
     public const SHAPING = 'shaping';
+
     public const IN_SPRINT = 'in_sprint';
+
     public const DONE = 'done';
+
     public const ARCHIVED = 'archived';
 
     /**
