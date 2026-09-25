@@ -12,9 +12,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * The agent submissions surface: full CRUD gated by token abilities, with a
- * blanket project-wide queue and powers (triage via update, hard delete) that
- * deliberately exceed the capture-only human surface.
+ * The agent submissions surface: full CRUD gated by the token owner's role. Update
+ * (content and triage) matches the human surface; hard delete exceeds it.
  */
 class SubmissionControllerTest extends TestCase
 {
@@ -124,8 +123,7 @@ class SubmissionControllerTest extends TestCase
         ]);
         $token = $this->agentToken($project, 'write');
 
-        // Triage: the agent surface can move a submission out of `new` — a power
-        // the capture-only human surface does not have.
+        // Triage: a product owner's agent can move a submission out of `new`.
         $this->asAgent($token)
             ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
                 'status' => SubmissionStatus::PROMOTED,
@@ -250,9 +248,8 @@ class SubmissionControllerTest extends TestCase
 
     public function test_the_link_stays_correctable_after_triage(): void
     {
-        // A promoted submission is read-only for its content, but pointing at the
-        // wrong story is a mistake you only discover later — so the link itself
-        // must stay fixable.
+        // Pointing at the wrong story is a mistake you only discover later, so
+        // the link stays fixable after the submission has left `new`.
         $project = Project::factory()->create();
         $wrong = UserStory::factory()->create(['project_id' => $project->id]);
         $right = UserStory::factory()->create(['project_id' => $project->id]);
@@ -271,9 +268,9 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('data.user_story.slug', $right->slug);
     }
 
-    public function test_a_promoted_submission_is_still_read_only_for_its_content(): void
+    public function test_a_promoted_submission_stays_editable_for_its_content(): void
     {
-        // Correcting the link must not have opened the rest of the record back up.
+        // Triage no longer freezes the record: the content stays correctable.
         $project = Project::factory()->create();
         $submission = Submission::factory()->create([
             'project_id' => $project->id,
@@ -285,7 +282,8 @@ class SubmissionControllerTest extends TestCase
             ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
                 'title' => 'Rewritten after the fact',
             ])
-            ->assertStatus(403);
+            ->assertStatus(200)
+            ->assertJsonPath('data.title', 'Rewritten after the fact');
     }
 
     public function test_a_story_on_another_project_is_rejected_without_leaking_it(): void
@@ -321,10 +319,10 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonValidationErrors('user_story_id');
     }
 
-    public function test_a_stakeholder_owner_cannot_link_their_own_submission(): void
+    public function test_a_stakeholder_owner_cannot_triage_their_own_submission(): void
     {
-        // Linking is triage, and triage is the product owner's call — even on a
-        // `new` submission the caller is otherwise allowed to edit.
+        // Triage (status and link) is the product owner's call — even on a
+        // submission the caller filed and is otherwise allowed to edit.
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $agent = User::factory()->create();
@@ -343,12 +341,24 @@ class SubmissionControllerTest extends TestCase
             ])
             ->assertStatus(200);
 
-        // ...but the link does not.
+        // ...but neither triage field does: no self-promotion, no self-linking.
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+                'status' => SubmissionStatus::PROMOTED,
+            ])
+            ->assertStatus(403);
+
         $this->asAgent($token)
             ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
                 'user_story_id' => $story->id,
             ])
             ->assertStatus(403);
+
+        $this->assertDatabaseHas('submissions', [
+            'id' => $submission->id,
+            'status' => SubmissionStatus::NEW,
+            'user_story_id' => null,
+        ]);
     }
 
     public function test_index_and_show_expose_the_covering_story_block(): void

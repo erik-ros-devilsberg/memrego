@@ -5,9 +5,6 @@ of truth for a team's requests, user stories, sprints and tasks: humans shape an
 the dashboard, and AI agents pull their work through the agent API, execute it in their own repos and
 report back. Everything is behind auth.
 
-Devilsberg is the first user, not the product: build for any team, and keep Devilsberg-specific
-choices (branding, domains, hosting) out of the core.
-
 **Not here:** agent execution logic — that lives in each agent's repo. **Stack:** Laravel + MariaDB
 (no Redis), a client-side Vue SPA dashboard (to be split into its own repo), hand-written BEM CSS
 (no Tailwind).
@@ -18,7 +15,7 @@ choices (branding, domains, hosting) out of the core.
 ## How we work: through the hub (experimental)
 
 This project is developed through the hub itself, to learn how that feels before other projects rely
-on it. When something in the flow is awkward or broken, say so — it becomes a request or story.
+on it. When something in the flow is awkward or broken, it becomes a request.
 
 1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. Create stories without

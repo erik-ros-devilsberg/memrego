@@ -11,8 +11,9 @@ use App\Models\User;
  *
  * Deliberately permissive on the way in: any member of a project may file a
  * submission. Reading is scoped — the product owner sees the whole intake queue,
- * everyone else sees only what they submitted. Editing is limited to a `new`
- * submission by its author (or the product owner). Admins bypass via `before()`.
+ * everyone else sees only what they submitted. Editing the content belongs to the
+ * author (or the product owner) at any status; triage belongs to the product
+ * owner alone. Admins bypass via `before()`.
  */
 class SubmissionPolicy
 {
@@ -44,24 +45,23 @@ class SubmissionPolicy
         return $user->roleOn($project) !== null;
     }
 
+    /**
+     * Editing the content (type, title, body). Deliberately not frozen by triage:
+     * a request stays correctable after it is promoted or declined.
+     */
     public function update(User $user, Submission $submission): bool
     {
-        if (! $submission->isNew()) {
-            return false; // a triaged submission is read-only
-        }
-
         $role = $user->roleOn($submission->project);
 
         return $submission->user_id === $user->id || $role === 'product-owner';
     }
 
     /**
-     * Pointing a submission at the user story that covers it. This is triage, so
-     * it belongs to the product owner rather than the submitter — and unlike
-     * `update` it deliberately survives triage: a submission promoted against the
-     * wrong story has to stay correctable after the fact.
+     * Triage: the status (promote, decline, back to new) and the covering user
+     * story. It belongs to the product owner rather than the submitter, and like
+     * `update` it works at any status, so a mis-triaged request stays correctable.
      */
-    public function link(User $user, Submission $submission): bool
+    public function triage(User $user, Submission $submission): bool
     {
         return $user->roleOn($submission->project) === 'product-owner';
     }

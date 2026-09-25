@@ -44,7 +44,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --story-id 1
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --unlink-story
 ```
 
-Edit the text of a request still `new` (after triage only the story link can change):
+Edit the text of a request (the submitter or the product owner, at any status):
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions update 5 --title "Stories page shows no detail"
 ```

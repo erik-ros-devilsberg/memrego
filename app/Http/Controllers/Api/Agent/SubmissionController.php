@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Http\Controllers\Concerns\AuthorizesSubmissionFields;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Agent\UpdateSubmissionRequest;
 use App\Http\Requests\StoreSubmissionRequest;
+use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionStatus;
@@ -12,18 +13,19 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
 
 /**
  * The agent-facing submissions surface. Authorization is the token owner's own —
  * the same policies the human surface uses, judged by the owner's LIVE project
- * role. Two powers deliberately exceed the capture-only human surface: `update`
- * can triage (change status) and `destroy` hard-deletes — but each is still
- * bounded by the owner's role. Reads follow the human scoping (the product owner
- * sees the whole queue, everyone else only what they filed) and payloads are lean.
+ * role. Updates (content and triage) match the human surface exactly; one power
+ * deliberately exceeds it: `destroy` hard-deletes, bounded by the owner's role.
+ * Reads follow the human scoping (the product owner sees the whole queue,
+ * everyone else only what they filed) and payloads are lean.
  */
 class SubmissionController extends Controller
 {
+    use AuthorizesSubmissionFields;
+
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
@@ -77,19 +79,7 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
 
         $fields = $request->validated();
-
-        // Two abilities, because the covering story outlives the rest of the
-        // record: `update` freezes a submission once it is triaged, but the link
-        // must stay correctable, so it is gated by its own product-owner ability.
-        if (array_key_exists('user_story_id', $fields)) {
-            $this->authorize('link', $submission);
-        }
-
-        // Everything else — including the `status` change the human surface never
-        // exposes — still obeys the ordinary update rule.
-        if (Arr::except($fields, 'user_story_id') !== []) {
-            $this->authorize('update', $submission);
-        }
+        $this->authorizeSubmissionFields($submission, $fields);
 
         $submission->update($fields);
 

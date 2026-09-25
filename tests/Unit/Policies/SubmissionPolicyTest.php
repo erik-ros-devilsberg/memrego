@@ -11,8 +11,8 @@ use Tests\TestCase;
 
 /**
  * Decision-logic tests for SubmissionPolicy. The interesting edges: read is
- * scoped (owner sees all, everyone else only their own), and a submission that
- * has been triaged out of `new` is read-only even for its author.
+ * scoped (owner sees all, everyone else only their own), editing is not frozen
+ * by triage, and triage itself belongs to the product owner alone.
  */
 class SubmissionPolicyTest extends TestCase
 {
@@ -100,10 +100,10 @@ class SubmissionPolicyTest extends TestCase
         $this->assertTrue($author->can('update', $submission));
     }
 
-    public function test_a_triaged_submission_is_read_only_even_for_its_author(): void
+    public function test_a_triaged_submission_stays_editable_by_its_author(): void
     {
         $project = Project::factory()->create();
-        $author = $this->member('product-owner', $project); // even as owner
+        $author = $this->member('stakeholder', $project);
 
         foreach ([SubmissionStatus::PROMOTED, SubmissionStatus::DECLINED] as $status) {
             $submission = Submission::factory()->create([
@@ -112,10 +112,52 @@ class SubmissionPolicyTest extends TestCase
                 'status' => $status,
             ]);
 
-            $this->assertFalse(
+            $this->assertTrue(
                 $author->can('update', $submission),
-                "a {$status} submission must be read-only",
+                "a {$status} submission must stay editable by its author",
             );
+        }
+    }
+
+    public function test_product_owner_can_update_any_submission_at_any_status(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $author = $this->member('stakeholder', $project);
+
+        foreach (SubmissionStatus::all() as $status) {
+            $submission = Submission::factory()->create([
+                'project_id' => $project->id,
+                'user_id' => $author->id,
+                'status' => $status,
+            ]);
+
+            $this->assertTrue($owner->can('update', $submission), "owner must edit a {$status} submission");
+        }
+    }
+
+    public function test_only_the_product_owner_and_admin_can_triage_at_any_status(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $developer = $this->member('developer', $project);
+        $author = $this->member('stakeholder', $project);
+        $admin = User::factory()->create(['is_admin' => true]);
+        $outsider = User::factory()->create(['is_admin' => false]);
+
+        foreach (SubmissionStatus::all() as $status) {
+            $submission = Submission::factory()->create([
+                'project_id' => $project->id,
+                'user_id' => $author->id,
+                'status' => $status,
+            ]);
+
+            $this->assertTrue($owner->can('triage', $submission), "owner must triage a {$status} submission");
+            $this->assertTrue($admin->can('triage', $submission));
+            // Filing a request does not make it yours to triage.
+            $this->assertFalse($author->can('triage', $submission));
+            $this->assertFalse($developer->can('triage', $submission));
+            $this->assertFalse($outsider->can('triage', $submission));
         }
     }
 

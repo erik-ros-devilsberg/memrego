@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\AuthorizesSubmissionFields;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
 
 class SubmissionController extends Controller
 {
+    use AuthorizesSubmissionFields;
+
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
@@ -78,9 +81,11 @@ class SubmissionController extends Controller
     public function update(UpdateSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
-        $this->authorize('update', $submission);
 
-        $submission->update($request->validated());
+        $fields = $request->validated();
+        $this->authorizeSubmissionFields($submission, $fields);
+
+        $submission->update($fields);
 
         return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }
@@ -130,6 +135,7 @@ class SubmissionController extends Controller
             ],
             'can' => [
                 'update' => $request->user()->can('update', $submission),
+                'triage' => $request->user()->can('triage', $submission),
             ],
         ]);
     }

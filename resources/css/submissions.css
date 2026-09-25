@@ -23,12 +23,17 @@
   font-size: 0.9rem;
 }
 
-/* Title + type-badge line at the top of a stacked submission row. */
+/* Status + title + type-badge line at the top of a stacked submission row. */
 .submission-row__head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
+}
+
+/* The type pill closes the header line at the far end. */
+.submission-row__type {
+  margin-left: auto;
 }
 
 .submission-row__foot {
@@ -37,8 +42,8 @@
   gap: 0.5rem;
 }
 
-/* Status and the covering story read as one group; the edit control is pushed
-   to the far end. */
+/* The covering story sits on the left; the edit control is pushed to the far
+   end. */
 .submission-row__foot > .btn {
   margin-left: auto;
 }
