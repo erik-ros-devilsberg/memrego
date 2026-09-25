@@ -33,14 +33,12 @@
 }
 
 :root {
-  /* --- Brand palette (canonical Devilsberg tokens) --- */
-  --onyx: #0a0a10;
-  --ghost-white: #f7f7ff;
-  --blue-slate: #586f7c;
-  --hot-fuchsia: #ff3366;
+  /* --- Brand palette --- */
+  --indigo-ink: #280063;
+  --petal-frost: #ffdeed;
+  --cerulean: #397390;
+  --rosy-copper: #db504a;
   --sea-green: #058C42;
-  --gray-light: #E9EDF0;
-  --gray-mid: #BECAD1;
 
   --font-title: 'Lemon Milk', sans-serif;
   --font-body: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -51,20 +49,22 @@
   /* --- Semantic tokens: the knobs the whole dashboard turns on ---
      Change one of these and every primitive that uses it restyles. */
 
-  /* Surfaces */
-  --surface: rgba(88, 111, 124, 0.12);   /* raised card/panel lift */
-  --surface-hover: rgba(88, 111, 124, 0.2);
-  --surface-solid: var(--onyx);          /* rows, modals, inputs */
-  --surface-input: rgba(88, 111, 124, 0.2);
-  --overlay: var(--onyx);                /* modal backdrop — fully opaque */
+  /* Surfaces — light-first: neutral off-white page, cerulean-tinted panels */
+  --page: #f7f7fa;
+  --surface: rgba(57, 115, 144, 0.1);    /* raised card/panel lift */
+  --surface-hover: rgba(57, 115, 144, 0.18);
+  --surface-solid: #ffffff;              /* rows, modals, inputs */
+  --surface-input: rgba(57, 115, 144, 0.1);
+  --overlay: rgba(40, 0, 99, 0.45);      /* modal backdrop — translucent; .modal itself is opaque */
 
   /* Ink */
-  --ink: var(--ghost-white);
-  --muted: var(--gray-mid);
+  --ink: var(--indigo-ink);
+  --ink-inverse: #ffffff;                /* text on a filled accent */
+  --muted: rgba(40, 0, 99, 0.65);
 
   /* Lines & accents */
-  --border: var(--blue-slate);
-  --danger: var(--hot-fuchsia);
+  --border: var(--cerulean);
+  --danger: var(--rosy-copper);
   --success: var(--sea-green);
   --warning: #f59e0b;
 
@@ -74,8 +74,8 @@
   --radius-pill: 999px;
 
   /* Elevation */
-  --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.2);
-  --shadow-card: 0 6px 30px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 10px 40px rgba(40, 0, 99, 0.25);
+  --shadow-card: 0 6px 30px rgba(40, 0, 99, 0.12);
 }
 
 /* Reset */
@@ -96,8 +96,8 @@ body {
   font-family: var(--font-body);
   font-size: 1rem;
   line-height: 1.6;
-  color: var(--ghost-white);
-  background-color: var(--onyx);
+  color: var(--ink);
+  background-color: var(--page);
 }
 
 h1, h2, h3, h4, h5, h6 {

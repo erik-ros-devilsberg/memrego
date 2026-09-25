@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['project_id', 'slug', 'name', 'goal', 'acceptance_criteria', 'tasks', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at'])]
+#[Fillable(['project_id', 'slug', 'name', 'goal', 'acceptance_criteria', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at'])]
 class Sprint extends Model
 {
     /** @use HasFactory<SprintFactory> */
@@ -19,7 +20,6 @@ class Sprint extends Model
     {
         return [
             'acceptance_criteria' => 'array',
-            'tasks' => 'array',
             'approved_at' => 'datetime',
         ];
     }
@@ -33,6 +33,14 @@ class Sprint extends Model
     {
         // Pivot is `sprint_story` (not Eloquent's default `sprint_user_story`).
         return $this->belongsToMany(UserStory::class, 'sprint_story')->withTimestamps();
+    }
+
+    /**
+     * The sprint's work items, in their position order.
+     */
+    public function tasks(): HasMany
+    {
+        return $this->hasMany(SprintTask::class)->orderBy('position');
     }
 
     public function shapedBy(): BelongsTo

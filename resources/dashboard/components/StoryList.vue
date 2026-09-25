@@ -31,6 +31,10 @@ const visibleStories = computed(() =>
 function statusLabel(status) {
     return STATUS_LABELS[status] ?? status;
 }
+
+function commentLabel(count = 0) {
+    return count === 1 ? '1 comment' : `${count} comments`;
+}
 </script>
 
 <template>
@@ -69,6 +73,7 @@ function statusLabel(status) {
                 <div class="story-row__trailing">
                     <span class="row__status">{{ statusLabel(story.status) }}</span>
                     <VoteControl :slug="slug" :story="story" />
+                    <span class="row__meta">{{ commentLabel(story.comment_count) }}</span>
                 </div>
             </li>
         </ul>

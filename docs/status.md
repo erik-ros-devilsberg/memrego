@@ -42,3 +42,8 @@ Maintained by the agile plugin. One row per sprint — updated by `/agile:shape`
 | Agent Tokens Pinia Store | agent-tokens-pinia-store | done | Per-project tokens store preserving the one-time-plaintext reveal without persisting it. |
 | Story Votes | story-votes | done | Human members up/down vote user stories; counts in list and detail, human-only. |
 | Submission Story Linkage | submission-story-linkage | done | Link a promoted submission to its covering story; submission survives the story. |
+| Story Comments | story-comments | done | Human members comment on stories; authors edit their own; owners and admins moderate deletes. |
+| Role Lookup From Loaded Memberships | role-lookup-from-loaded-memberships | done | One per-request role lookup for all policies; list endpoints stop querying per row. |
+| Members and Tokens Without N+1 | members-and-tokens-without-n-plus-one | done | Members and tokens endpoints cost constant queries regardless of roster or token count. |
+| Sprint Tasks Resource | sprint-tasks-resource | done | Tasks as their own table with status, assignment rules, and a human API. |
+| Agent Task API | agent-task-api | done | Agents list, claim, start, hand over and finish their human's tasks. |

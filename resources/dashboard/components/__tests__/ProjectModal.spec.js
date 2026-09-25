@@ -166,6 +166,21 @@ describe('ProjectModal.vue', () => {
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    it('saves a project whose empty config the API serialised as an array', async () => {
+        // PHP encodes an empty array as `[]`, so an untouched config arrives as one.
+        const sentPayload = mockWrite('PATCH', project({ config: [] }));
+
+        const wrapper = mount(ProjectModal, { props: { project: project({ config: [] }) } });
+
+        await wrapper.find('input[name="name"]').setValue('Renamed');
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+
+        expect(wrapper.find('.field__error').exists()).toBe(false);
+        expect(sentPayload().name).toBe('Renamed');
+        expect(sentPayload().config).toEqual({});
+    });
+
     it('blocks the write and shows an error when config is not valid JSON', async () => {
         global.fetch = vi.fn();
 

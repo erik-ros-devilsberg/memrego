@@ -5,6 +5,7 @@ import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { STATUSES, STATUS_LABELS, transitionOptions } from '../storyStatus.js';
 import VoteControl from '../components/VoteControl.vue';
+import StoryComments from '../components/StoryComments.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -234,6 +235,9 @@ async function doDelete() {
                     Cancel
                 </button>
             </div>
+
+            <!-- Comments: any member may add; edit/delete per comment. -->
+            <StoryComments :slug="slug" :story-slug="storySlug" />
         </template>
     </section>
 </template>

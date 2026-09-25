@@ -31,6 +31,11 @@ class UserStory extends Model
         return $this->hasMany(StoryVote::class);
     }
 
+    public function comments(): HasMany
+    {
+        return $this->hasMany(StoryComment::class);
+    }
+
     /**
      * The intake requests this story answers. Several submissions may point at
      * the same story; deleting the story clears the link but keeps them.
@@ -41,35 +46,38 @@ class UserStory extends Model
     }
 
     /**
-     * Attach the vote aggregates a presenter needs, without an N+1 across a list:
-     * two count sub-queries (up/down) plus the current user's own vote eager
-     * loaded under the `votes` relation. Use on a query building a collection.
+     * Attach the engagement aggregates a presenter needs, without an N+1 across a
+     * list: count sub-queries for up votes, down votes and comments, plus the
+     * current user's own vote eager loaded under the `votes` relation. Use on a
+     * query building a collection.
      *
      * @param  Builder<UserStory>  $query
      */
-    public function scopeWithVotesFor(Builder $query, int $userId): void
+    public function scopeWithEngagementFor(Builder $query, int $userId): void
     {
         $query->withCount([
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
+            'comments as comment_count',
         ])->with(['votes' => fn ($q) => $q->where('user_id', $userId)]);
     }
 
     /**
-     * The single-model equivalent of {@see scopeWithVotesFor} for a route-bound
-     * story: hydrates the up/down counts and the viewer's own vote in place.
+     * The single-model equivalent of {@see scopeWithEngagementFor} for a
+     * route-bound story: hydrates the counts and the viewer's own vote in place.
      */
-    public function loadVotesFor(int $userId): static
+    public function loadEngagementFor(int $userId): static
     {
         return $this->loadCount([
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
+            'comments as comment_count',
         ])->load(['votes' => fn ($q) => $q->where('user_id', $userId)]);
     }
 
     /**
      * The current viewer's vote direction (`up`/`down`) or null, read from the
-     * user-constrained `votes` relation that {@see scopeWithVotesFor} loads.
+     * user-constrained `votes` relation that {@see scopeWithEngagementFor} loads.
      */
     public function myVoteDirection(): ?string
     {

@@ -8,6 +8,8 @@ use App\Http\Requests\UpdateProjectMemberRequest;
 use App\Http\Resources\MemberResource;
 use App\Models\Project;
 use App\Models\ProjectRole;
+use App\Models\SprintTask;
+use App\Models\SprintTaskStatus;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,6 +86,12 @@ class ProjectMemberController extends Controller
 
         $project->users()->updateExistingPivot($user->id, ['role' => $request->input('role')]);
 
+        // A stakeholder can't hold or progress tasks, so hand their unfinished
+        // work back to the pool rather than leave it stuck on them.
+        if ($request->input('role') === ProjectRole::STAKEHOLDER) {
+            $this->releaseUnfinishedTasks($project, $user);
+        }
+
         return (new MemberResource($this->member($project, $user->id)))->response();
     }
 
@@ -101,7 +109,21 @@ class ProjectMemberController extends Controller
 
         $project->users()->detach($user->id);
 
+        $this->releaseUnfinishedTasks($project, $user);
+
         return response()->noContent();
+    }
+
+    /**
+     * Hand the user's unfinished tasks on this project back to the pool (open,
+     * unassigned); done tasks keep the assignee as a record of who did them.
+     */
+    private function releaseUnfinishedTasks(Project $project, User $user): void
+    {
+        SprintTask::where('assignee_id', $user->id)
+            ->where('status', '!=', SprintTaskStatus::DONE)
+            ->whereHas('sprint', fn ($q) => $q->where('project_id', $project->id))
+            ->update(['assignee_id' => null, 'status' => SprintTaskStatus::OPEN]);
     }
 
     /**

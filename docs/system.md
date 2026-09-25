@@ -72,7 +72,20 @@ sprints, and submissions hang off a project.
 
 **The policy pattern:**
 - `Policy::before()` returns true for `is_admin` (short-circuits everything).
-- Membership + role resolve from the `project_user` pivot; policies compare against role strings.
+- Membership + role resolve through **one lookup, `User::roleOn($project)`**. It reads the user's
+  `projects` relation as a property, so Eloquent loads the memberships once and every later check in the
+  request answers from memory (the CREW-CRAFT `$user->privileges` pattern). Every policy,
+  `Project::roleFor()`, `ProjectRole::assignableBy()` and the submission controllers' `canSeeAll()` use it.
+  Do not query `project_user.role` for the caller anywhere else. The one deliberate exception is the
+  last-owner guard in `ProjectMemberController`, a single fresh read of the *target* in a write path.
+  Policies compare the result against role strings.
+- The loaded memberships are not refreshed within a request after a membership write. That is accepted:
+  no request re-checks a role in a way that could flip after its own write.
+- **List endpoints are constant-query.** Rows get the already-bound project via
+  `setRelation('project', $project)`, so `can` checks never lazy-load it. `manageMember` reads a roster
+  row's `pivot.role` (guarded by `pivot.project_id`) instead of loading each member's memberships.
+  `IndexQueryCountTest` pins every human list endpoint: its query count must be the same for 1 row as for
+  4, and it must pass with lazy loading prevented.
 - **Existence privacy:** non-member reads return **404** (don't leak slugs/ids); attached-but-
   unauthorised writes return **403**.
 - Model↔Policy auto-discovery; no explicit registration.
@@ -111,24 +124,43 @@ status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` i
 archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can't silently regress;
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
 
-**Story votes** — `story_votes(user_story_id, user_id, value)` unique on `(user_story_id, user_id)`,
-so a re-vote replaces rather than duplicates. The direction is a signed `value` (`StoryVote::UP` 1 /
-`DOWN` -1) so the up/down tallies are plain count aggregates; `direction()` converts back to the
-`up`/`down` vocabulary the API and SPA speak. **Votes are human-only by construction** — the routes
-live on the session surface, so an agent token cannot reach them and there is no vote ability to
-guard: any member who can see the project may vote. Story payloads carry `up_votes`, `down_votes`
-and the viewer's own `my_vote`, hydrated by `UserStory::scopeWithVotesFor()` (lists) or
-`loadVotesFor()` (a route-bound story) so a list never N+1s. Votes are **advisory** — nothing sorts
-or filters on them; they exist so a product owner can read priority sentiment.
-
-**Sprints** — `sprints(project_id, slug, name, goal, acceptance_criteria json, tasks json, risks?,
+**Sprints** — `sprints(project_id, slug, name, goal, acceptance_criteria json, risks?,
 status, shaped_by?, approved_by?, approved_at?, ...)` + `sprint_story` pivot (named explicitly).
-`acceptance_criteria`/`tasks` are structured `{text, done}` checklists ("what we're doing now").
+`acceptance_criteria` is a structured `{text, done}` checklist ("what we're doing now"). Tasks are **not**
+a sprint field any more (see Sprint tasks); a legacy `tasks` array on sprint writes is ignored.
 `SprintStatus` (`proposed|approved|in_progress|done|cancelled`) is a **validated set with no
 transition rules** — deliberate contrast with stories; a mistake is trivial to fix. `agentAssignable()`
 excludes `approved`. Setting sprint status **cascades to linked stories** (approved→`in_sprint`,
 done→`done`, cancelled→`backlog`) as a direct system action, bypassing story-status rules. Sprint↔story
 sync + cascade live in the `SyncsSprintStories` trait, shared by human and agent controllers.
+
+**Sprint tasks** — the unit of **parallel work** within a sprint. `sprint_tasks(sprint_id, position, text,
+status, assignee_id?, ...)`. Tasks are deleted with their sprint and have no link to user stories (by
+decision: "covers the stories" can itself be a task).
+- `SprintTaskStatus` is `open|in_progress|done` and free to move, with two rules. Only an **assigned** task
+  can be `in_progress` (422). **Any change of assignee resets the task to `open`**, and re-assigning the
+  same person is a no-op.
+- `SprintTaskPolicy`:
+  - any member reads;
+  - product-owner and developer create and edit text;
+  - product-owner deletes;
+  - status changes by the assignee or a product-owner;
+  - assignment: a product-owner assigns anyone; a developer **claims** an unassigned task for themselves
+    only, and **hands over or releases** their own;
+  - admins bypass via `before()`.
+  The assignee must be a developer or product-owner of the project; that is a controller 422, not a
+  policy rule.
+- **Assignment is compare-and-set.** The write only lands if the assignee is still the one the request
+  authorised against, and otherwise it is a 409. This stops two parallel claims from silently overwriting
+  each other. Two agents of the *same* human are not a conflict, because a repeat claim is a no-op.
+- Tasks are released (unassigned and reopened; done tasks keep their assignee) when the member is
+  **removed** from the project or **demoted to stakeholder**. A deleted user's tasks are nulled by the FK,
+  and in-progress ones are reopened by a `User::deleting` hook.
+- All reads and writes go through the `Concerns\ManagesSprintTasks` trait, shared by the human and agent
+  controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two tasks created at
+  the same instant can tie. That is accepted as cosmetic.
+- The data migration `move_sprint_tasks_json_to_table` converted the old JSON checklists (`done` →
+  `done`, else `open`) and dropped `sprints.tasks`. Its `down()` rebuilds the JSON.
 
 **Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
 status, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
@@ -149,6 +181,26 @@ the moment a submission leaves `new`, which would otherwise freeze a wrong link 
 authorizes **per field** — `link` when the payload carries `user_story_id`, `update` for everything
 else — so a triaged submission's content stays frozen while its covering story stays correctable.
 
+**Story votes and comments** — the stakeholder's voice on the backlog, **human-only** (their routes live
+only on the session surface; there is no agent route). Any member may vote or comment on any visible
+story, whatever its status.
+- `story_votes(user_story_id, user_id, value)`. `value` is a signed `±1` (`StoryVote::UP/DOWN`), and a
+  unique `(story, user)` index makes a re-vote replace rather than duplicate. Votes cascade on story and user
+  delete.
+- `story_comments(user_story_id, user_id?, body, edited_at?)`. Body is plain text, max 2000 characters.
+  Comments cascade on story delete; a deleted author nulls `user_id` and the comment stays (shown as
+  "Deleted user"). "Edited" means `edited_at` is set, which the update stamps. It is deliberately not
+  inferred from `updated_at`, which has only second precision.
+- `StoryCommentPolicy`: **update is author-only, with no admin bypass** (moderators remove comments, they
+  never rewrite them). **Delete** is allowed for the author, the project's product-owner, or an admin.
+- Story payloads carry `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and
+  `comment_count`. They come from `UserStory::scopeWithEngagementFor($userId)` for lists and
+  `loadEngagementFor()` for a single story: count sub-queries plus the viewer's own vote, loaded under a
+  user-constrained `votes` relation, so there is no N+1. Every endpoint that returns a story must
+  hydrate through one of these, or the SPA's cached row loses its counts.
+- Votes are **advisory** — nothing sorts or filters on them; they exist so a product owner can read
+  priority sentiment.
+
 Status vocabularies are `final` const classes (not PHP enums); status columns store plain strings.
 
 ## REST API
@@ -161,13 +213,22 @@ Two surfaces, strictly separated by auth mechanism.
   destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block.
 - `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; a `present()`
   helper adds `can:{update,delete}` and index adds `meta.can_create`. `store` stamps `created_by`;
-  destroy archives. Story payloads also carry `up_votes`/`down_votes`/`my_vote`.
-- `PUT|DELETE /api/projects/{project:slug}/stories/{story:slug}/vote` — cast/switch and withdraw the
-  viewer's vote. Session-only (an agent token is rejected by `authvia:session`), `direction` is
-  `up|down`, and both return the **full story** in the index/show shape so a client folds one
-  response back into its cache. Voting is idempotent; withdrawing when you have not voted is a no-op.
+  destroy archives.
+- `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
+  it. Session-only (an agent token is rejected by `authvia:session`). Both return the full story with
+  fresh counts, so a client folds one response back into its cache. Voting is idempotent; withdrawing
+  when you have not voted is a no-op.
+- `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
+  `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
+  Returns `StoryCommentResource` (`author{id,name}|null`, `edited`, `can:{update,delete}`). `DELETE`
+  returns 204.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` (session-only) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
+- `…/sprints/{sprint:slug}/tasks`: index (position order, constant-query), `POST` (appended, open,
+  unassigned), `PATCH …/tasks/{task}` (`text` and/or `status`, each authorised on its own), `PUT
+  …/tasks/{task}/assignee {user_id|null}` (409 on a lost race), and `DELETE` (204). `{task}` is scoped to
+  the sprint. Returns `SprintTaskResource` with `can:{update,delete,change_status}`; there is no assign flag,
+  because that right depends on the target.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy), capture-only. Product owner
   sees the whole queue, others only their own; `?status=`/`?type=` filters. Payloads carry the covering
   story as a lean `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue
@@ -193,9 +254,15 @@ payloads (no `can` blocks). Agent submissions are **broader** than the human sur
 (status change), set the covering `user_story_id`, and hard-delete. A `user_story_id` on another
 project is a 422 whose message does not reveal whether that story exists (the `exists` rule is
 constrained by `project_id` rather than checked afterwards). **No approve route** (approval is
-human-only), no vote routes (votes are session-only), and agent sprint
-requests validate status against `agentAssignable()` so `approved` is rejected 422. `docs/agent-api.md`
-is the integration contract.
+human-only), no vote or comment routes (both are session-only), and agent sprint requests validate
+status against `agentAssignable()` so `approved` is rejected 422.
+- **Agent tasks** mirror the human task routes, plus a project-wide `GET /api/agent/projects/{p}/tasks`
+  (`?assignee=me`, `?status=open,in_progress`; ordered by sprint slug, then position). This is how an agent
+  finds its human's work. Payloads are lean and carry the sprint slug.
+- An out-of-scope token is refused with **403** by `project.scope` on every agent route. A non-visible
+  project is 404.
+
+`docs/agent-api.md` is the integration contract.
 
 ## Dashboard SPA
 
@@ -252,7 +319,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   (name required, description optional); and a one-time plaintext reveal shown once after create, held in a
   component-local ephemeral map (never in store state). Create button gated on `meta.can_create`.
 - **Stories** — all four share the stories store (keyed by slug): `StoryList` (title, slug, a **read-only**
-  status label and the vote control — status editing lives in the detail view, not the row), `StoryForm`
+  status label, the vote control and "N comments" — status editing lives in the detail view, not the row), `StoryForm`
   modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no markdown
   lib), `StoryEdit` view (resolves its story from the store, a status `<select>` offering only legal
   transitions mirrored from `UserStoryStatus`, reopen checkbox on `done`, delete = soft-archive that the
@@ -260,8 +327,13 @@ only metadata and hands the secret to the component for a single ephemeral revea
   viewer's own direction). Clicking the active direction withdraws; a vote is low-stakes so there is no
   confirm. The control writes through the store, which folds the returned story back into the cached
   list, and emits it so a parent holding its own copy re-hydrates.
+- **Comments** — `StoryComments.vue` on `StoryEdit`, backed by `stores/comments.js`, which is keyed by
+  **project + story slug** (not project alone). It has an add box, a newest-first list, inline edit, and a
+  delete behind `ConfirmDialog`, all gated on each comment's `can`. Adding or deleting a comment calls the
+  stories store's `adjustCommentCount`, so the list count updates without a refetch.
 - **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
-  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus a `{text,done}` checklist editor, and
+  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus the acceptance-criteria `{text,done}` checklist (there is no
+  task UI yet; tasks are API-only), and
   Approve/Cancel hit dedicated endpoints. Every write folds back into the list, so a status change moves
   the sprint between groups without a reload.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
@@ -286,8 +358,11 @@ self-contained.
   `modals.css`, `badges.css`, `forms.css`. View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
   No component re-declares a surface a primitive already provides.
-- Brand is dark-first: Onyx (`#0a0a10`) surfaces, Ghost White text, Lemon Milk / Open Sans fonts. `paused`
-  keeps a functional amber; the palette has no other warning colour.
+- Theme is light-first: palette is indigo-ink, petal-frost, cerulean, rosy-copper (+ sea-green for
+  success). Page is a neutral off-white (**not** petal-frost) with white solid surfaces, indigo-ink text,
+  cerulean borders and panel tints, rosy-copper danger. Text on filled buttons and badges
+  (`--ink-inverse`) is white; petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
+  has no other warning colour. The logo is still the white PNG and needs a dark variant on this theme.
 
 ## Testing conventions
 
@@ -308,6 +383,11 @@ self-contained.
 - Guard tests (`BrandComponentsTest`, `BrandFoundationTest`) concatenate all `resources/css/*.css` partials
   and assert the primitive class set + change-once property.
 - Data providers use the `#[DataProvider('name')]` attribute (the `@dataProvider` docblock isn't honoured).
+- **Membership changes between requests in one test:** the auth guard reuses one `User` object across a
+  test's requests, and `roleOn()` answers from that object's loaded memberships. After changing a user's
+  membership mid-test, act with `$user->fresh()` or call `$this->app['auth']->forgetGuards()` (as
+  `OwnerAuthorizationTest::asAgent()` does). Production builds a fresh user per request, so this is
+  test-only.
 - **Don't run the full suite** with a bare `php artisan test` — filter by file/name (see CLAUDE.md).
 
 ## Open follow-ups
@@ -317,6 +397,10 @@ self-contained.
 - **Human triage.** The human API is still capture-only, so promoting, declining and linking a
   submission are reachable only through an agent token — backwards, since triage is the product
   owner's judgement call. Needs its own story.
-- Story comments — the second half of `35-story-comments-and-votes`, which stays in the backlog.
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
+- The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
+  `ConfirmDialog`, which breaks the destructive-action rule.
+- There is no dashboard UI for sprint tasks yet; they are API-only (human and agent). The old sprint
+  checklist editor was removed.
+- Pint flags `app/Models/UserStoryStatus.php`.

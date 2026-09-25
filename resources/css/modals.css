@@ -20,9 +20,9 @@
   width: min(40rem, 100%);
   padding: 1.25rem 1.5rem;
   border-radius: var(--radius);
-  /* A subtle lift + border so the dialog reads clearly against the now-opaque
-     Onyx backdrop, which is otherwise the same colour as the surface. */
-  background: var(--surface);
+  /* Always opaque: the backdrop is translucent, so a tinted surface here would
+     let the page show through the dialog. */
+  background: var(--surface-solid);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-modal);
 }
@@ -72,7 +72,8 @@
 }
 
 /* Tab bar inside a modal — one row of buttons, the active one underlined.
-   Disabled tabs read as present-but-inert (features that ship later). */
+   Inactive tabs share the ink colour and differ by weight alone (a muted
+   tint read too faint). Disabled tabs read as present-but-inert. */
 .tabs {
   display: flex;
   gap: 0.25rem;
@@ -85,14 +86,15 @@
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink);
   font-family: var(--font-title);
+  font-weight: 300;
   font-size: 0.85rem;
   cursor: pointer;
 }
 
 .tabs__tab--active {
-  color: var(--ink);
+  font-weight: 500;
   border-bottom-color: var(--ink);
 }
 

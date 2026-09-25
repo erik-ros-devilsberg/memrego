@@ -49,8 +49,8 @@
   gap: 0.4rem;
 }
 
-/* Up/down vote control — one grey pill surface: up arrow, up count, a slash,
-   down count, down arrow. Arrows are muted glyph buttons that turn white when
+/* Up/down vote control — one tinted pill surface: up arrow, up count, a slash,
+   down count, down arrow. Arrows are muted glyph buttons that turn cerulean when
    the viewer's own vote is on that direction. Shared by the story list rows
    and the detail view. */
 .vote-control {
@@ -59,7 +59,7 @@
   gap: 0.35rem;
   padding: 0.2rem 0.6rem;
   border-radius: var(--radius-pill);
-  background: var(--border);
+  background: var(--surface-hover);
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
 }
@@ -94,9 +94,9 @@
   opacity: 0.6;
 }
 
-/* The viewer's own vote turns its arrow white. */
+/* The viewer's own vote turns its arrow cerulean. */
 .vote-control__btn--active {
-  color: var(--ghost-white);
+  color: var(--border);
 }
 
 /* Story detail heading paired with the vote control on one line. */

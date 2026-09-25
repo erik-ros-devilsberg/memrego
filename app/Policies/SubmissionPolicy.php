@@ -29,7 +29,7 @@ class SubmissionPolicy
 
     public function view(User $user, Submission $submission): bool
     {
-        $role = $this->membership($user, $submission->project);
+        $role = $user->roleOn($submission->project);
 
         if ($role === null) {
             return false; // not a member of the project
@@ -41,7 +41,7 @@ class SubmissionPolicy
 
     public function create(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) !== null;
+        return $user->roleOn($project) !== null;
     }
 
     public function update(User $user, Submission $submission): bool
@@ -50,7 +50,7 @@ class SubmissionPolicy
             return false; // a triaged submission is read-only
         }
 
-        $role = $this->membership($user, $submission->project);
+        $role = $user->roleOn($submission->project);
 
         return $submission->user_id === $user->id || $role === 'product-owner';
     }
@@ -63,7 +63,7 @@ class SubmissionPolicy
      */
     public function link(User $user, Submission $submission): bool
     {
-        return $this->membership($user, $submission->project) === 'product-owner';
+        return $user->roleOn($submission->project) === 'product-owner';
     }
 
     /**
@@ -73,13 +73,6 @@ class SubmissionPolicy
      */
     public function delete(User $user, Submission $submission): bool
     {
-        return $this->membership($user, $submission->project) === 'product-owner';
-    }
-
-    private function membership(User $user, Project $project): ?string
-    {
-        return $project->users()
-            ->where('users.id', $user->id)
-            ->value('project_user.role');
+        return $user->roleOn($submission->project) === 'product-owner';
     }
 }

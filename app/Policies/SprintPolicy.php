@@ -34,25 +34,25 @@ class SprintPolicy
 
     public function view(User $user, Sprint $sprint): bool
     {
-        return $this->membership($user, $sprint->project) !== null;
+        return $user->roleOn($sprint->project) !== null;
     }
 
     public function create(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'product-owner';
+        return $user->roleOn($project) === 'product-owner';
     }
 
     public function update(User $user, Sprint $sprint): bool
     {
         // Product owners own sprints; developers may update progress on them.
-        $role = $this->membership($user, $sprint->project);
+        $role = $user->roleOn($sprint->project);
 
         return $role === 'product-owner' || $role === 'developer';
     }
 
     public function delete(User $user, Sprint $sprint): bool
     {
-        return $this->membership($user, $sprint->project) === 'product-owner';
+        return $user->roleOn($sprint->project) === 'product-owner';
     }
 
     public function approve(User $user, Sprint $sprint): bool
@@ -64,13 +64,6 @@ class SprintPolicy
             return false;
         }
 
-        return $this->membership($user, $sprint->project) === 'product-owner';
-    }
-
-    private function membership(User $user, Project $project): ?string
-    {
-        return $project->users()
-            ->where('users.id', $user->id)
-            ->value('project_user.role');
+        return $user->roleOn($sprint->project) === 'product-owner';
     }
 }

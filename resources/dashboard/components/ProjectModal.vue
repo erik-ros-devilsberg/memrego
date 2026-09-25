@@ -38,8 +38,11 @@ const form = reactive({
     repo_url: props.project?.repo_url ?? '',
     goals: props.project?.goals ?? '',
     priorities: props.project?.priorities ?? '',
-    // Config is free-form JSON; edit it as text and parse on submit.
-    config: props.project?.config ? JSON.stringify(props.project.config, null, 2) : '',
+    // Config is free-form JSON; edit it as text and parse on submit. An empty
+    // config starts blank; PHP serialises an empty one as `[]`, not `{}`.
+    config: props.project?.config && Object.keys(props.project.config).length
+        ? JSON.stringify(props.project.config, null, 2)
+        : '',
 });
 
 const submitting = ref(false);

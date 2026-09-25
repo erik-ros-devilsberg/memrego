@@ -80,7 +80,6 @@ class SprintControllerTest extends TestCase
             'name' => 'Sprint One',
             'goal' => 'Ship it.',
             'acceptance_criteria' => [['text' => 'works', 'done' => false]],
-            'tasks' => [['text' => 'build', 'done' => false]],
             'stories' => [$story->slug],
         ]);
 
@@ -90,6 +89,25 @@ class SprintControllerTest extends TestCase
             ->assertJsonPath('data.shaped_by', $user->id);
 
         $this->assertDatabaseHas('sprint_story', ['user_story_id' => $story->id]);
+    }
+
+    public function test_legacy_tasks_json_is_ignored_on_create_and_update(): void
+    {
+        $project = Project::factory()->create();
+        $user = $this->member('product-owner', $project);
+
+        // Tasks are their own resource now; the old checklist field is dropped.
+        $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
+            'slug' => 'sprint-one',
+            'name' => 'Sprint One',
+            'tasks' => [['text' => 'build', 'done' => false]],
+        ])->assertStatus(201)->assertJsonMissingPath('data.tasks');
+
+        $this->actingAs($user)->patchJson("/api/projects/{$project->slug}/sprints/sprint-one", [
+            'tasks' => [['text' => 'build', 'done' => true]],
+        ])->assertOk()->assertJsonMissingPath('data.tasks');
+
+        $this->assertDatabaseCount('sprint_tasks', 0);
     }
 
     public function test_client_cannot_create(): void

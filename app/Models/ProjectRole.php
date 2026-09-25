@@ -47,10 +47,6 @@ final class ProjectRole
             return self::all();
         }
 
-        $role = $project->users()
-            ->where('users.id', $actor->id)
-            ->value('project_user.role');
-
-        return $role === self::PRODUCT_OWNER ? self::ownerAssignable() : [];
+        return $actor->roleOn($project) === self::PRODUCT_OWNER ? self::ownerAssignable() : [];
     }
 }

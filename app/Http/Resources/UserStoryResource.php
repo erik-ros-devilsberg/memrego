@@ -10,10 +10,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * The read shape of a user story, shared by the story index/show and the vote
  * endpoints so every surface returns the same object. Carries a `can` block so
  * the SPA renders read-only vs editable from the policy, plus the vote tally
- * (`up_votes`/`down_votes`) and the viewer's own `my_vote`.
+ * (`up_votes`/`down_votes`), the viewer's own `my_vote`, and `comment_count`.
  *
- * The vote fields default to a clean zero/null when the model was not hydrated
- * with {@see UserStory::scopeWithVotesFor()} / loadVotesFor(), so any caller is
+ * The engagement fields default to a clean zero/null when the model was not
+ * hydrated with {@see UserStory::scopeWithEngagementFor()} / loadEngagementFor(), so any caller is
  * safe; the story controllers hydrate before presenting.
  *
  * @mixin UserStory
@@ -36,6 +36,7 @@ class UserStoryResource extends JsonResource
             'up_votes' => (int) ($this->up_votes ?? 0),
             'down_votes' => (int) ($this->down_votes ?? 0),
             'my_vote' => $this->myVoteDirection(),
+            'comment_count' => (int) ($this->comment_count ?? 0),
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 'delete' => (bool) $user?->can('delete', $this->resource),

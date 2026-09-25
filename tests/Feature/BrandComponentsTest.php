@@ -54,15 +54,6 @@ class BrandComponentsTest extends TestCase
         );
     }
 
-    public function test_modal_overlay_uses_the_brand_value(): void
-    {
-        $this->assertStringContainsString(
-            'rgba(10, 10, 16, 0.9)',
-            $this->appCss(),
-            'The modal overlay must use the brand overlay value rgba(10, 10, 16, 0.9).'
-        );
-    }
-
     public function test_dashboard_cards_use_one_shared_card_class(): void
     {
         $css = $this->appCss();

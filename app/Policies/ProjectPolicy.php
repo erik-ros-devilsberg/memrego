@@ -22,7 +22,7 @@ class ProjectPolicy
 
     public function view(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) !== null;
+        return $user->roleOn($project) !== null;
     }
 
     public function create(User $user): bool
@@ -32,7 +32,7 @@ class ProjectPolicy
 
     public function update(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === 'product-owner';
+        return $user->roleOn($project) === 'product-owner';
     }
 
     public function delete(User $user, Project $project): bool
@@ -47,7 +47,7 @@ class ProjectPolicy
      */
     public function viewMembers(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) !== null;
+        return $user->roleOn($project) !== null;
     }
 
     /**
@@ -56,7 +56,7 @@ class ProjectPolicy
      */
     public function manageMembers(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === ProjectRole::PRODUCT_OWNER;
+        return $user->roleOn($project) === ProjectRole::PRODUCT_OWNER;
     }
 
     /**
@@ -67,7 +67,22 @@ class ProjectPolicy
     public function manageMember(User $user, Project $project, User $target): bool
     {
         return $this->manageMembers($user, $project)
-            && $this->membership($target, $project) !== ProjectRole::PRODUCT_OWNER;
+            && $this->targetRole($target, $project) !== ProjectRole::PRODUCT_OWNER;
+    }
+
+    /**
+     * The target member's role on this project. On the members roster each row
+     * already carries its role in `pivot` (loaded via this project's `users()`),
+     * so use that rather than loading every member's memberships; otherwise fall
+     * back to the shared lookup.
+     */
+    private function targetRole(User $target, Project $project): ?string
+    {
+        if ($target->relationLoaded('pivot') && (int) $target->pivot->project_id === $project->id) {
+            return $target->pivot->role;
+        }
+
+        return $target->roleOn($project);
     }
 
     /**
@@ -88,7 +103,7 @@ class ProjectPolicy
      */
     public function viewTokens(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) !== null;
+        return $user->roleOn($project) !== null;
     }
 
     /**
@@ -97,7 +112,7 @@ class ProjectPolicy
      */
     public function createToken(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) !== null;
+        return $user->roleOn($project) !== null;
     }
 
     /**
@@ -106,13 +121,6 @@ class ProjectPolicy
      */
     public function manageProjectTokens(User $user, Project $project): bool
     {
-        return $this->membership($user, $project) === ProjectRole::PRODUCT_OWNER;
-    }
-
-    private function membership(User $user, Project $project): ?string
-    {
-        return $project->users()
-            ->where('users.id', $user->id)
-            ->value('project_user.role');
+        return $user->roleOn($project) === ProjectRole::PRODUCT_OWNER;
     }
 }

@@ -43,6 +43,11 @@ class OwnerAuthorizationTest extends TestCase
 
     private function asAgent(string $token): self
     {
+        // Each call is a new HTTP request, so resolve the token's user afresh (as
+        // production does) instead of reusing the guard's cached User — whose
+        // loaded memberships would hide a role change made between requests.
+        $this->app['auth']->forgetGuards();
+
         return $this->withHeader('Authorization', "Bearer {$token}");
     }
 

@@ -22,17 +22,15 @@ class SprintTest extends TestCase
         $this->assertSame(SprintStatus::PROPOSED, $sprint->status);
     }
 
-    public function test_checklist_fields_cast_to_arrays(): void
+    public function test_acceptance_criteria_casts_to_an_array(): void
     {
         $sprint = Sprint::factory()->create([
             'acceptance_criteria' => [['text' => 'A criterion', 'done' => false]],
-            'tasks' => [['text' => 'A task', 'done' => true]],
         ]);
 
         $fresh = $sprint->fresh();
         $this->assertIsArray($fresh->acceptance_criteria);
         $this->assertSame('A criterion', $fresh->acceptance_criteria[0]['text']);
-        $this->assertTrue($fresh->tasks[0]['done']);
     }
 
     public function test_relations_resolve(): void

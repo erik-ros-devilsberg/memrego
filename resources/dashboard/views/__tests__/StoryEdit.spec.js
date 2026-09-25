@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import StoryEdit from '../StoryEdit.vue';
+import StoryComments from '../../components/StoryComments.vue';
 
 // Mock the router so we can assert navigation after a delete.
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -108,5 +109,25 @@ describe('StoryEdit.vue', () => {
 
         expect(onDelete).toHaveBeenCalledOnce();
         expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt');
+    });
+    it('mounts the comments panel for this story, for editors and read-only viewers alike', async () => {
+        for (const can of [{ update: true, delete: true }, { update: false, delete: false }]) {
+            global.fetch = mockApi({ show: story({ can }) });
+            const wrapper = mount(StoryEdit, mountOpts);
+            await flushPromises();
+
+            const panel = wrapper.findComponent(StoryComments);
+            expect(panel.exists()).toBe(true);
+            expect(panel.props()).toEqual({ slug: 'kopplr-werkt', storySlug: '01-first' });
+            wrapper.unmount();
+        }
+    });
+
+    it('does not mount the comments panel when the story is inaccessible', async () => {
+        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({}) });
+        const wrapper = mount(StoryEdit, mountOpts);
+        await flushPromises();
+
+        expect(wrapper.findComponent(StoryComments).exists()).toBe(false);
     });
 });

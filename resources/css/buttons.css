@@ -14,7 +14,7 @@
   letter-spacing: 0.08em;
   text-decoration: none;
   text-align: center;
-  color: var(--ink);
+  color: var(--ink-inverse);
   background: var(--border);
   border: none;
   border-radius: var(--radius);
@@ -34,5 +34,4 @@
 /* Danger — destructive / cancel-a-thing. */
 .btn--danger {
   background: var(--danger);
-  color: var(--onyx);
 }

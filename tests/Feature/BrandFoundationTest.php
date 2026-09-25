@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use Tests\TestCase;
 
 /**
- * Guards the brand-dark visual foundation: brand fonts and logo are present,
- * base.css is dark-first with correct brand tokens, and no non-brand fallback
+ * Guards the brand visual foundation: brand fonts and logo are present,
+ * base.css carries the correct brand tokens, and no non-brand fallback
  * hex literals linger in the hub stylesheets. These are file-content checks —
  * they need no database, only the repository on disk.
  */
@@ -45,23 +45,6 @@ class BrandFoundationTest extends TestCase
         $this->assertFileExists(
             public_path('logo/devilsberg-logo-2023-minimal-white.png'),
             'Missing the white Devilsberg logo.'
-        );
-    }
-
-    public function test_base_css_is_dark_first(): void
-    {
-        $css = $this->baseCss();
-
-        // The body must be Onyx with Ghost White text — the brand's dark-first default.
-        $this->assertMatchesRegularExpression(
-            '/body\s*\{[^}]*background-color:\s*var\(--onyx\)/s',
-            $css,
-            'body background is not var(--onyx).'
-        );
-        $this->assertMatchesRegularExpression(
-            '/body\s*\{[^}]*color:\s*var\(--ghost-white\)/s',
-            $css,
-            'body text colour is not var(--ghost-white).'
         );
     }
 
