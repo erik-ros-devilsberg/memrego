@@ -38,7 +38,8 @@ class UpdateSprintRequest extends FormRequest
             'acceptance_criteria.*.text' => ['required_with:acceptance_criteria', 'string'],
             'acceptance_criteria.*.done' => ['boolean'],
             'risks' => ['nullable', 'string'],
-            'status' => ['sometimes', 'required', Rule::in(SprintStatus::all())],
+            // `approved` and `done` are only reached through approve and sign-off.
+            'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
             'stories' => ['sometimes', 'array'],
             'stories.*' => ['string'],
         ];

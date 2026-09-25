@@ -8,7 +8,8 @@ namespace App\Models;
  * Unlike a state machine, there are no transition rules — a sprint can move to
  * any of these at any time so a mistake is trivial to correct. The only
  * constraint is that the value must be one of this set (enforced via `Rule::in`
- * on writes).
+ * on writes), and that `approved` and `done` are only reached through their
+ * human-only endpoints (see assignable()).
  */
 final class SprintStatus
 {
@@ -17,6 +18,9 @@ final class SprintStatus
     public const APPROVED = 'approved';
 
     public const IN_PROGRESS = 'in_progress';
+
+    /** The agent (or a human) is finished and waits for a human to sign off. */
+    public const REVIEW = 'review';
 
     public const DONE = 'done';
 
@@ -27,18 +31,18 @@ final class SprintStatus
      */
     public static function all(): array
     {
-        return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::DONE, self::CANCELLED];
+        return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::REVIEW, self::DONE, self::CANCELLED];
     }
 
     /**
-     * Statuses an agent token may set on a sprint. Everything except `approved`
-     * — approval is a human-only act at the dashboard, never reachable via a
-     * token — so the agent write requests validate against this narrower set.
+     * Statuses a plain sprint write (create or update, human or agent) may set.
+     * Everything except `approved` and `done`: approval and sign-off are human
+     * acts with their own endpoints, which record who and when.
      *
      * @return list<string>
      */
-    public static function agentAssignable(): array
+    public static function assignable(): array
     {
-        return array_values(array_diff(self::all(), [self::APPROVED]));
+        return array_values(array_diff(self::all(), [self::APPROVED, self::DONE]));
     }
 }

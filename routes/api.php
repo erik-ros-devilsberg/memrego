@@ -63,6 +63,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::match(['put', 'patch'], '/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'update']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/approve', [SprintController::class, 'approve']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/sign-off', [SprintController::class, 'signOff']);
 
         // Tasks within a sprint; {task} binds by id scoped to the sprint's
         // tasks(), so a task from another sprint or project is a 404.

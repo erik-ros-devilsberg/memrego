@@ -28,8 +28,8 @@ function sprint(overrides = {}) {
     };
 }
 
-// Answer the show GET, and route the PATCH variants (base/approve/cancel) through handlers.
-function mockApi({ show, onPatch, onApprove, onCancel } = {}) {
+// Answer the show GET, and route the PATCH variants (base/approve/cancel/sign-off) through handlers.
+function mockApi({ show, onPatch, onApprove, onCancel, onSignOff } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (method === 'GET') {
@@ -37,6 +37,7 @@ function mockApi({ show, onPatch, onApprove, onCancel } = {}) {
         }
         if (method === 'PATCH' && url.endsWith('/approve')) return onApprove(url);
         if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url);
+        if (method === 'PATCH' && url.endsWith('/sign-off')) return onSignOff(url);
         if (method === 'PATCH') return onPatch(url, JSON.parse(opts.body));
         throw new Error(`unexpected ${method} ${url}`);
     });
@@ -160,5 +161,59 @@ describe('SprintDetail.vue', () => {
 
         expect(button(wrapper, 'Approve')).toBeFalsy();
         expect(button(wrapper, 'Cancel sprint')).toBeTruthy();
+    });
+
+    it('signs off a sprint in review and reflects done without reload', async () => {
+        const onSignOff = vi.fn(async () => ({
+            ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
+        }));
+        global.fetch = mockApi({ show: sprint({ status: 'review' }), onSignOff });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        // A sprint in review is waiting for sign-off, not for approval.
+        expect(button(wrapper, 'Approve')).toBeFalsy();
+        await button(wrapper, 'Sign off').trigger('click');
+        await flushPromises();
+
+        expect(onSignOff).toHaveBeenCalledOnce();
+        expect(button(wrapper, 'Sign off')).toBeFalsy();
+        expect(button(wrapper, 'Send back')).toBeFalsy();
+    });
+
+    it('sends a sprint in review back to in progress', async () => {
+        const onPatch = vi.fn(async (url, body) => ({
+            ok: true, status: 200, json: async () => ({ data: sprint({ status: body.status }) }),
+        }));
+        global.fetch = mockApi({ show: sprint({ status: 'review' }), onPatch });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Send back').trigger('click');
+        await flushPromises();
+
+        expect(onPatch).toHaveBeenCalledWith(expect.stringMatching(/\/sprints\/01-first-sprint$/), { status: 'in_progress' });
+        expect(button(wrapper, 'Sign off')).toBeFalsy();
+    });
+
+    it('offers Sign off and Send back only on sprints in review', async () => {
+        global.fetch = mockApi({ show: sprint({ status: 'in_progress' }) });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        expect(button(wrapper, 'Sign off')).toBeFalsy();
+        expect(button(wrapper, 'Send back')).toBeFalsy();
+    });
+
+    it('says so when sign-off is refused', async () => {
+        const onSignOff = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
+        global.fetch = mockApi({ show: sprint({ status: 'review' }), onSignOff });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Sign off').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('.field__error').text()).toContain('Could not sign off');
     });
 });

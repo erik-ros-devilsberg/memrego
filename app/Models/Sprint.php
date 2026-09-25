@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['project_id', 'slug', 'name', 'goal', 'acceptance_criteria', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at'])]
+#[Fillable(['project_id', 'slug', 'name', 'goal', 'acceptance_criteria', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'signed_off_by', 'signed_off_at'])]
 class Sprint extends Model
 {
     /** @use HasFactory<SprintFactory> */
@@ -21,6 +21,7 @@ class Sprint extends Model
         return [
             'acceptance_criteria' => 'array',
             'approved_at' => 'datetime',
+            'signed_off_at' => 'datetime',
         ];
     }
 
@@ -51,5 +52,10 @@ class Sprint extends Model
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function signedOffBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'signed_off_by');
     }
 }

@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Agent\StoreSprintRequest;
-use App\Http\Requests\Agent\UpdateSprintRequest;
+use App\Http\Requests\StoreSprintRequest;
+use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use Illuminate\Http\JsonResponse;

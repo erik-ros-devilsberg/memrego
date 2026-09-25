@@ -76,7 +76,7 @@ export const useSprintsStore = defineStore('sprints', () => {
         return upsert(forSlug(projectSlug), payload.data);
     }
 
-    // Approve / cancel hit dedicated endpoints and return the fresh sprint, whose
+    // Approve / cancel / sign-off hit dedicated endpoints and return the fresh sprint, whose
     // new status folds into the list so it moves to the right group.
     async function transition(projectSlug, sprintSlug, action) {
         const payload = await apiPatch(`/api/projects/${projectSlug}/sprints/${sprintSlug}/${action}`);

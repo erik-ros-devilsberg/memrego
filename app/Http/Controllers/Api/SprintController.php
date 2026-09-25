@@ -89,6 +89,26 @@ class SprintController extends Controller
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }
 
+    /**
+     * Human sign-off: accept a finished sprint. Records who and when, like
+     * approve, and moves the sprint's stories to done.
+     */
+    public function signOff(Request $request, Project $project, Sprint $sprint): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('signOff', $sprint);
+
+        $sprint->update([
+            'status' => SprintStatus::DONE,
+            'signed_off_by' => $request->user()->id,
+            'signed_off_at' => now(),
+        ]);
+
+        $this->cascadeStoryStatuses($sprint);
+
+        return response()->json(['data' => $sprint->fresh()->load('stories')]);
+    }
+
     public function cancel(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);

@@ -23,8 +23,9 @@ on it. When something in the flow is awkward or broken, it becomes a request.
 2. **Shape** a story into a hub sprint (`proposed`) with criteria and tasks, then **stop**: the human
    approves it in the dashboard. Never build a sprint that is not `approved`.
 3. **Execute** task by task, tests first (red, then green), keeping the hub tasks and criteria up to
-   date. Then **stop** for the human's review. `/agile:review` is optional.
-4. **Wrap**: sprint and stories `done`, `docs/system.md` updated, then `/agile:commit`.
+   date and `docs/system.md` current. Then set the sprint to `review` and **stop**: the human signs it
+   off in the dashboard (that sets it and its stories `done`). `/agile:review` is optional.
+4. **Commit** with `/agile:commit` when the human asks.
 
 **`docs/system.md` stays tight:** it describes what the system *is now*, not a changelog. Edit the
 relevant topic section in place; when a decision is reversed, rewrite the section and delete the old

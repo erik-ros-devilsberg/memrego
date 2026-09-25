@@ -68,9 +68,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --done-cri
 
 Break the work into tasks with the `work` skill (`tasks create <sprint> --text ...`).
 
-Sprint statuses: `proposed`, `approved`, `in_progress`, `done`, `cancelled`. **Approval is human-only**:
-an agent can never set `approved`. Propose the sprint, then stop for the human to approve it in the
-dashboard.
+Sprint statuses: `proposed`, `approved`, `in_progress`, `review`, `done`, `cancelled`. **Approval and
+sign-off are human-only**: an agent can never set `approved` or `done`. Propose the sprint, then stop
+for the human to approve it in the dashboard. When its work is finished, set it to `review` and stop
+for the human to sign it off.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
 
@@ -83,6 +84,6 @@ dashboard.
 | 2 | 401: token rejected | Stop; run the `setup` skill. |
 | 3 | 403: not allowed | The human's role doesn't permit this (backlog writes need product owner). Stop and tell the human. |
 | 4 | 404: no such story or sprint | Check the slug with `list`. |
-| 5 | 422: validation failed | E.g. slug taken, illegal status move, `approved` set by an agent. Fix the named fields and retry once. |
+| 5 | 422: validation failed | E.g. slug taken, illegal status move, `approved` or `done` set by an agent. Fix the named fields and retry once. |
 | 6 | A setting is missing | Run the `setup` skill. |
 | 7 | The hub can't be reached | Tell the human the hub seems down. |

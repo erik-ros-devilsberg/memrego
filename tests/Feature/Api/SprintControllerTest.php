@@ -153,6 +153,48 @@ class SprintControllerTest extends TestCase
         ])->assertStatus(200)->assertJsonPath('data.status', SprintStatus::PROPOSED);
     }
 
+    public function test_a_developer_moves_a_sprint_to_review_and_back_without_touching_its_stories(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $sprint->stories()->attach($story->id);
+        $developer = $this->member('developer', $project);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}";
+
+        $this->actingAs($developer)->patchJson($url, ['status' => SprintStatus::REVIEW])
+            ->assertStatus(200)->assertJsonPath('data.status', SprintStatus::REVIEW);
+        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::IN_SPRINT]);
+
+        // Sent back for more work.
+        $this->actingAs($developer)->patchJson($url, ['status' => SprintStatus::IN_PROGRESS])
+            ->assertStatus(200)->assertJsonPath('data.status', SprintStatus::IN_PROGRESS);
+    }
+
+    public function test_a_plain_write_cannot_set_approved_or_done(): void
+    {
+        // Both have their own human-only endpoint that records who and when;
+        // a plain write would skip that record.
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $sprint->stories()->attach($story->id);
+        $admin = $this->admin();
+
+        foreach ([SprintStatus::APPROVED, SprintStatus::DONE] as $status) {
+            $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+                'status' => $status,
+            ])->assertStatus(422)->assertJsonValidationErrors('status');
+
+            $this->actingAs($admin)->postJson("/api/projects/{$project->slug}/sprints", [
+                'slug' => "new-{$status}", 'name' => 'N', 'status' => $status,
+            ])->assertStatus(422)->assertJsonValidationErrors('status');
+        }
+
+        $this->assertDatabaseHas('sprints', ['id' => $sprint->id, 'status' => SprintStatus::REVIEW]);
+        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::IN_SPRINT]);
+    }
+
     public function test_token_request_cannot_approve_but_the_same_human_can_via_session(): void
     {
         $project = Project::factory()->create();
@@ -178,21 +220,6 @@ class SprintControllerTest extends TestCase
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::IN_SPRINT]);
     }
 
-    public function test_marking_done_cascades_stories_to_done(): void
-    {
-        $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
-        $sprint->stories()->attach($story->id);
-        $admin = $this->admin();
-
-        $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
-            'status' => SprintStatus::DONE,
-        ])->assertStatus(200);
-
-        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::DONE]);
-    }
-
     public function test_cancel_reverts_stories_to_backlog(): void
     {
         $project = Project::factory()->create();
@@ -207,5 +234,60 @@ class SprintControllerTest extends TestCase
 
         // Even a done story reverts — cascade is a direct set, no reopen flag needed.
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::BACKLOG]);
+    }
+
+    public function test_product_owner_signs_off_a_sprint_in_review(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $sprint->stories()->attach($story->id);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SprintStatus::DONE)
+            ->assertJsonPath('data.signed_off_by', $owner->id);
+
+        $this->assertNotNull($sprint->fresh()->signed_off_at);
+        // Cascade: the sprint's stories are done.
+        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::DONE]);
+    }
+
+    public function test_only_a_human_product_owner_can_sign_off(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off";
+
+        foreach (['developer', 'stakeholder'] as $role) {
+            $this->actingAs($this->member($role, $project))->patchJson($url)->assertStatus(403);
+        }
+
+        // A token is an agent, even when it belongs to a product owner or an admin.
+        foreach ([$this->member('product-owner', $project), $this->admin()] as $human) {
+            $token = $human->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+            $this->withHeader('Authorization', "Bearer {$token}")->patchJson($url)->assertStatus(403);
+            $this->app['auth']->forgetGuards();
+        }
+
+        $this->assertDatabaseHas('sprints', [
+            'id' => $sprint->id,
+            'status' => SprintStatus::REVIEW,
+            'signed_off_by' => null,
+        ]);
+    }
+
+    public function test_an_admins_token_cannot_approve(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
+        $token = $this->admin()->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+
+        $this->withHeader('Authorization', "Bearer {$token}")
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('sprints', ['id' => $sprint->id, 'status' => SprintStatus::PROPOSED]);
     }
 }

@@ -13,8 +13,9 @@ use Tests\TestCase;
 
 /**
  * The agent sprints surface: full CRUD gated by token abilities, reusing the
- * human story-sync + status cascade. Approval stays human-only — there is no
- * approve route and an update to `approved` is rejected.
+ * human story-sync + status cascade. Approval and sign-off stay human-only —
+ * there is no approve or sign-off route and an update to `approved` or `done` is
+ * rejected; `review` is how an agent says it is finished.
  */
 class SprintControllerTest extends TestCase
 {
@@ -129,24 +130,80 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $story = UserStory::factory()->create([
             'project_id' => $project->id,
-            'status' => UserStoryStatus::BACKLOG,
+            'status' => UserStoryStatus::IN_SPRINT,
         ]);
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $sprint->stories()->attach($story->id);
         $token = $this->agentToken($project, 'write');
 
-        // Moving the sprint to done cascades its stories to done — the same
-        // behavior the human surface has.
+        // Cancelling the sprint sends its stories back to the backlog — the same
+        // cascade the human surface has.
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+                'status' => SprintStatus::CANCELLED,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SprintStatus::CANCELLED);
+
+        $this->assertDatabaseHas('user_stories', [
+            'id' => $story->id,
+            'status' => UserStoryStatus::BACKLOG,
+        ]);
+    }
+
+    public function test_agent_moves_a_finished_sprint_to_review_without_touching_its_stories(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create([
+            'project_id' => $project->id,
+            'status' => UserStoryStatus::IN_SPRINT,
+        ]);
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id,
+            'status' => SprintStatus::IN_PROGRESS,
+        ]);
+        $sprint->stories()->attach($story->id);
+        $token = $this->agentToken($project, 'write', 'developer');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+                'status' => SprintStatus::REVIEW,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', SprintStatus::REVIEW);
+
+        $this->assertDatabaseHas('user_stories', [
+            'id' => $story->id,
+            'status' => UserStoryStatus::IN_SPRINT,
+        ]);
+    }
+
+    public function test_agent_cannot_sign_off_via_update(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create([
+            'project_id' => $project->id,
+            'status' => UserStoryStatus::IN_SPRINT,
+        ]);
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id,
+            'status' => SprintStatus::REVIEW,
+        ]);
+        $sprint->stories()->attach($story->id);
+        $token = $this->agentToken($project, 'write');
+
+        // Even a product owner's agent cannot mark a sprint done.
         $this->asAgent($token)
             ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::DONE,
             ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SprintStatus::DONE);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
 
+        $this->assertDatabaseHas('sprints', ['id' => $sprint->id, 'status' => SprintStatus::REVIEW]);
         $this->assertDatabaseHas('user_stories', [
             'id' => $story->id,
-            'status' => UserStoryStatus::DONE,
+            'status' => UserStoryStatus::IN_SPRINT,
         ]);
     }
 
@@ -222,6 +279,17 @@ class SprintControllerTest extends TestCase
 
         $this->asAgent($token)
             ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
+            ->assertStatus(404);
+    }
+
+    public function test_no_sign_off_route_exists_on_the_agent_surface(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $token = $this->agentToken($project, 'write');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off")
             ->assertStatus(404);
     }
 }

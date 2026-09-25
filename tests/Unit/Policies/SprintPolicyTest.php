@@ -37,6 +37,7 @@ class SprintPolicyTest extends TestCase
         $this->assertTrue($admin->can('update', $sprint));
         $this->assertTrue($admin->can('delete', $sprint));
         $this->assertTrue($admin->can('approve', $sprint));
+        $this->assertTrue($admin->can('signOff', $sprint));
     }
 
     public function test_a_user_with_no_role_can_do_nothing(): void
@@ -48,6 +49,7 @@ class SprintPolicyTest extends TestCase
         $this->assertFalse($outsider->can('update', $sprint));
         $this->assertFalse($outsider->can('delete', $sprint));
         $this->assertFalse($outsider->can('approve', $sprint));
+        $this->assertFalse($outsider->can('signOff', $sprint));
     }
 
     public function test_session_authed_product_owner_can_approve(): void
@@ -59,6 +61,7 @@ class SprintPolicyTest extends TestCase
         // No personal access token attached = a human at the dashboard.
         $this->assertTrue($owner->can('create', [Sprint::class, $project]));
         $this->assertTrue($owner->can('approve', $sprint));
+        $this->assertTrue($owner->can('signOff', $sprint));
     }
 
     public function test_token_authed_product_owner_cannot_approve(): void
@@ -73,6 +76,7 @@ class SprintPolicyTest extends TestCase
 
         $this->assertTrue($owner->can('update', $sprint));
         $this->assertFalse($owner->can('approve', $sprint));
+        $this->assertFalse($owner->can('signOff', $sprint));
     }
 
     public function test_developer_updates_but_cannot_create_delete_or_approve(): void
@@ -87,6 +91,7 @@ class SprintPolicyTest extends TestCase
         $this->assertFalse($dev->can('create', [Sprint::class, $project]));
         $this->assertFalse($dev->can('delete', $sprint));
         $this->assertFalse($dev->can('approve', $sprint));
+        $this->assertFalse($dev->can('signOff', $sprint));
     }
 
     public function test_stakeholder_is_read_only(): void

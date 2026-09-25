@@ -1,6 +1,7 @@
-"""`hub sprints ...`: the project's sprints, addressed by slug. Approval is
-human-only, so there is no approve command and the API rejects
-`--status approved`."""
+"""`hub sprints ...`: the project's sprints, addressed by slug. Approval and
+sign-off are human-only, so there is no approve or sign-off command and the API
+rejects `--status approved` and `--status done`. An agent that finished a sprint
+sets `--status review`."""
 
 import argparse
 
@@ -49,7 +50,7 @@ def delete(client, args):
 def add_fields(parser):
     parser.add_argument("--goal")
     parser.add_argument("--risks")
-    parser.add_argument("--status", help="not `approved`: approval is human-only")
+    parser.add_argument("--status", help="e.g. in_progress, or review when finished; not approved or done (human-only)")
     parser.add_argument("--criterion", dest="criteria", action=Criterion, metavar="TEXT",
                         help="an open acceptance criterion; repeat for more (replaces the list)")
     parser.add_argument("--done-criterion", dest="criteria", action=Criterion, metavar="TEXT",

@@ -41,6 +41,23 @@ const mountOpts = (props = {}) => ({
 describe('SprintList.vue', () => {
     afterEach(() => vi.restoreAllMocks());
 
+    it('puts review sprints in their own sign-off group between active and recent', async () => {
+        global.fetch = mockApi({
+            index: [
+                sprint({ id: 1, slug: '01-a', name: 'Prog A', status: 'in_progress' }),
+                sprint({ id: 2, slug: '02-b', name: 'Review B', status: 'review' }),
+                sprint({ id: 3, slug: '03-c', name: 'Done C', status: 'done' }),
+            ],
+        });
+        const wrapper = mount(SprintList, mountOpts());
+        await flushPromises();
+
+        const titles = wrapper.findAll('.sprint-group').map((g) => g.find('h2, h3').text());
+        expect(titles).toEqual(['Approved / In progress', 'Waiting for sign-off', 'Recent']);
+        expect(wrapper.findAll('.sprint-group')[1].text()).toContain('Review B');
+        expect(wrapper.findAll('.sprint-group')[1].text()).toContain('in review');
+    });
+
     it('groups sprints into Proposed, Approved/In progress, and Recent', async () => {
         global.fetch = mockApi({
             index: [

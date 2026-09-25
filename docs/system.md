@@ -63,7 +63,7 @@ acts *as that human*, and a token is authentication plus a project scope — nev
   session-only; tokens live exclusively under `/api/agent/*`. Mismatch is always 403, never 401.
 - **`EnsureProjectScope`** (alias `project.scope`) is applied once to the `agent/projects/{project:slug}`
   group and only checks the slug is in the token — no per-route ability middleware, no wildcard branch.
-- **Human-only actions** (sprint approve) have no agent route by construction.
+- **Human-only actions** (sprint approve and sign-off) have no agent route by construction.
 
 ## Data model and the policy pattern
 
@@ -125,13 +125,17 @@ archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
 
 **Sprints** — `sprints(project_id, slug, name, goal, acceptance_criteria json, risks?,
-status, shaped_by?, approved_by?, approved_at?, ...)` + `sprint_story` pivot (named explicitly).
+status, shaped_by?, approved_by?, approved_at?, signed_off_by?, signed_off_at?, ...)` + `sprint_story`
+pivot (named explicitly).
 `acceptance_criteria` is a structured `{text, done}` checklist ("what we're doing now"). Tasks are **not**
 a sprint field any more (see Sprint tasks); a legacy `tasks` array on sprint writes is ignored.
-`SprintStatus` (`proposed|approved|in_progress|done|cancelled`) is a **validated set with no
-transition rules** — deliberate contrast with stories; a mistake is trivial to fix. `agentAssignable()`
-excludes `approved`. Setting sprint status **cascades to linked stories** (approved→`in_sprint`,
-done→`done`, cancelled→`backlog`) as a direct system action, bypassing story-status rules. Sprint↔story
+`SprintStatus` (`proposed|approved|in_progress|review|done|cancelled`) is a **validated set with no
+transition rules** — deliberate contrast with stories; a mistake is trivial to fix. The two human gates
+are the exception: `assignable()` excludes `approved` and `done`, so no plain create/update (human or
+agent, one shared request pair) sets them; only the session-only `approve` and `sign-off` endpoints do,
+recording `approved_by/at` and `signed_off_by/at`. `review` is how an agent (or a human) says the work
+is finished; it can go back to `in_progress`. Setting sprint status **cascades to linked stories**
+(approved→`in_sprint`, done→`done`, cancelled→`backlog`; `review` leaves them) as a direct system action, bypassing story-status rules. Sprint↔story
 sync + cascade live in the `SyncsSprintStories` trait, shared by human and agent controllers.
 
 **Sprint tasks** — the unit of **parallel work** within a sprint. `sprint_tasks(sprint_id, position, text,
@@ -225,7 +229,7 @@ Two surfaces, strictly separated by auth mechanism.
   Returns `StoryCommentResource` (`author{id,name}|null`, `edited`, `can:{update,delete}`). `DELETE`
   returns 204.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
-  dedicated `approve` (session-only) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
+  dedicated `approve` and `sign-off` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
 - `…/sprints/{sprint:slug}/tasks`: index (position order, constant-query), `POST` (appended, open,
   unassigned), `PATCH …/tasks/{task}` (`text` and/or `status`, each authorised on its own), `PUT
   …/tasks/{task}/assignee {user_id|null}` (409 on a lost race), and `DELETE` (204). `{task}` is scoped to
@@ -254,9 +258,9 @@ Two surfaces, strictly separated by auth mechanism.
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
 `guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
 payloads (no `can` blocks). Agent submission updates are identical to the human ones (same request,
-same per-field split); the one extra power is hard delete (product owner). **No approve route** (approval is
-human-only), no vote or comment routes (both are session-only), and agent sprint requests validate
-status against `agentAssignable()` so `approved` is rejected 422.
+same per-field split); the one extra power is hard delete (product owner). **No approve or sign-off route**
+(both are human-only), no vote or comment routes (both are session-only); agent sprint writes share
+the human requests, so `approved` and `done` are rejected 422.
 - **Agent tasks** mirror the human task routes, plus a project-wide `GET /api/agent/projects/{p}/tasks`
   (`?assignee=me`, `?status=open,in_progress`; ordered by sprint slug, then position). This is how an agent
   finds its human's work. Payloads are lean and carry the sprint slug.
@@ -421,9 +425,10 @@ only metadata and hands the secret to the component for a single ephemeral revea
   delete behind `ConfirmDialog`, all gated on each comment's `can`. Adding or deleting a comment calls the
   stories store's `adjustCommentCount`, so the list count updates without a refetch.
 - **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
-  Recent; `SprintDetail` (`views/`) edits name/goal/risks plus the acceptance-criteria `{text,done}` checklist (there is no
+  Waiting for sign-off (`review`) / Recent; `SprintDetail` (`views/`) edits name/goal/risks plus the acceptance-criteria `{text,done}` checklist (there is no
   task UI yet; tasks are API-only), and
-  Approve/Cancel hit dedicated endpoints. Every write folds back into the list, so a status change moves
+  Approve/Cancel/Sign off hit dedicated endpoints; on a `review` sprint Sign off and Send back (a plain
+  status update to `in_progress`) replace Approve. Every write folds back into the list, so a status change moves
   the sprint between groups without a reload.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
   the submissions store. A row's header leads with the status and ends with the type pill. Rows with

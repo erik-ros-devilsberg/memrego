@@ -10,15 +10,16 @@ use PHPUnit\Framework\TestCase;
  *
  * SprintStatus is intentionally NOT a state machine — any status may follow any
  * other so a mistake is trivial to correct. The only rules that exist are: the
- * value must be one of a fixed set, and an agent token may set anything except
- * `approved` (approval is a human-only act). Those are the two things we pin.
+ * value must be one of a fixed set, and a plain write may set anything except
+ * `approved` and `done`, which only their human-only endpoints (approve,
+ * sign-off) reach. Those are the two things we pin.
  */
 class SprintStatusTest extends TestCase
 {
-    public function test_all_returns_exactly_the_five_known_statuses(): void
+    public function test_all_returns_exactly_the_six_known_statuses(): void
     {
         $this->assertSame(
-            ['proposed', 'approved', 'in_progress', 'done', 'cancelled'],
+            ['proposed', 'approved', 'in_progress', 'review', 'done', 'cancelled'],
             SprintStatus::all(),
         );
     }
@@ -28,27 +29,30 @@ class SprintStatusTest extends TestCase
         $this->assertSame('proposed', SprintStatus::PROPOSED);
         $this->assertSame('approved', SprintStatus::APPROVED);
         $this->assertSame('in_progress', SprintStatus::IN_PROGRESS);
+        $this->assertSame('review', SprintStatus::REVIEW);
         $this->assertSame('done', SprintStatus::DONE);
         $this->assertSame('cancelled', SprintStatus::CANCELLED);
     }
 
-    public function test_agent_assignable_is_all_statuses_except_approved(): void
+    public function test_assignable_is_all_statuses_except_approved_and_done(): void
     {
-        $assignable = SprintStatus::agentAssignable();
+        $assignable = SprintStatus::assignable();
 
-        // Approval is the human-only gate — it must never be agent-assignable.
+        // Approval and sign-off are the human-only gates: a plain write never
+        // reaches them.
         $this->assertNotContains(SprintStatus::APPROVED, $assignable);
+        $this->assertNotContains(SprintStatus::DONE, $assignable);
 
         // It is otherwise the full set, order preserved.
         $this->assertSame(
-            ['proposed', 'in_progress', 'done', 'cancelled'],
+            ['proposed', 'in_progress', 'review', 'cancelled'],
             $assignable,
         );
     }
 
-    public function test_every_agent_assignable_value_is_a_real_status(): void
+    public function test_every_assignable_value_is_a_real_status(): void
     {
-        foreach (SprintStatus::agentAssignable() as $status) {
+        foreach (SprintStatus::assignable() as $status) {
             $this->assertContains($status, SprintStatus::all());
         }
     }

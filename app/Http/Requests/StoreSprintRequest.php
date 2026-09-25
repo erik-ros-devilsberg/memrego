@@ -33,7 +33,8 @@ class StoreSprintRequest extends FormRequest
             'acceptance_criteria.*.text' => ['required_with:acceptance_criteria', 'string'],
             'acceptance_criteria.*.done' => ['boolean'],
             'risks' => ['nullable', 'string'],
-            'status' => ['nullable', Rule::in(SprintStatus::all())],
+            // `approved` and `done` are only reached through approve and sign-off.
+            'status' => ['nullable', Rule::in(SprintStatus::assignable())],
             'stories' => ['nullable', 'array'],
             'stories.*' => ['string'], // story slugs, resolved against this project in the controller
         ];

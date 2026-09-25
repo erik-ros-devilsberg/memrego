@@ -66,12 +66,14 @@ async function load() {
 
 onMounted(load);
 
-// Approve is offered until a sprint is approved/done/cancelled; Cancel is
-// offered on proposed and approved sprints. No per-user gating — clients never
-// see sprints and agents don't use the dashboard, so admin/team see all controls.
+// Approve is offered until a sprint is approved/in review/done/cancelled; Cancel
+// is offered on proposed and approved sprints; Sign off and Send back only on a
+// sprint in review. No per-user gating: the server refuses (e.g. a developer
+// signing off) and the error shows inline.
 const canApprove = computed(
-    () => sprint.value && !['approved', 'done', 'cancelled'].includes(sprint.value.status),
+    () => sprint.value && !['approved', 'review', 'done', 'cancelled'].includes(sprint.value.status),
 );
+const inReview = computed(() => sprint.value?.status === 'review');
 const canCancel = computed(
     () => sprint.value && ['proposed', 'approved'].includes(sprint.value.status),
 );
@@ -110,23 +112,36 @@ async function save() {
     }
 }
 
-// Approve / cancel hit dedicated endpoints and return the fresh sprint, which
-// we hydrate so the status (and the available controls) update without a reload.
-async function transition(action) {
+// Approve / cancel / sign-off hit dedicated endpoints and return the fresh
+// sprint, which we hydrate so the status (and the available controls) update
+// without a reload. Send back is a plain status update.
+async function act(verb, call) {
     acting.value = true;
     formError.value = null;
     try {
-        // Approve/cancel through the store so the list picks up the new status.
-        hydrate(await sprintsStore.transition(props.slug, props.sprintSlug, action));
+        // Through the store so the list picks up the new status.
+        hydrate(await call());
     } catch {
-        formError.value = `Could not ${action} the sprint. Please try again.`;
+        formError.value = `Could not ${verb} the sprint. Please try again.`;
     } finally {
         acting.value = false;
     }
 }
 
+function transition(action, verb = action) {
+    return act(verb, () => sprintsStore.transition(props.slug, props.sprintSlug, action));
+}
+
 async function approve() {
     await transition('approve');
+}
+
+async function signOff() {
+    await transition('sign-off', 'sign off');
+}
+
+async function sendBack() {
+    await act('send back', () => sprintsStore.update(props.slug, props.sprintSlug, { status: 'in_progress' }));
 }
 
 async function doCancel() {
@@ -160,6 +175,20 @@ async function doCancel() {
                     :disabled="acting"
                     @click="approve"
                 >Approve</button>
+                <template v-if="inReview">
+                    <button
+                        type="button"
+                        class="btn btn--primary"
+                        :disabled="acting"
+                        @click="signOff"
+                    >Sign off</button>
+                    <button
+                        type="button"
+                        class="btn"
+                        :disabled="acting"
+                        @click="sendBack"
+                    >Send back</button>
+                </template>
                 <button
                     v-if="canCancel"
                     type="button"
