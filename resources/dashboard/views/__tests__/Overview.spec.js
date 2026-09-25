@@ -2,9 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import Overview from '../Overview.vue';
 
+// The header row has its own spec; stub it so these tests stay on the grid.
 const stubGlobalRouterLink = {
     global: {
         stubs: {
+            AppHeader: true,
             'router-link': {
                 props: ['to'],
                 template: '<a :href="to"><slot /></a>',

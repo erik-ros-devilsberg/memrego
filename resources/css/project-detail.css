@@ -4,25 +4,11 @@
    view-specific header and section layout. Everything is tokenised.
    ========================================== */
 
-/* The masthead: identity, then the project menu, whose .tabs rule divides it
-   from the page below. */
-.project-detail__header {
-  margin-bottom: 2rem;
-}
-
-/* The project's identity: name, status dot and role badge on one line. */
-.project-detail__identity {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 0;
-  margin-bottom: 1rem;
-}
-
+/* The "No access" heading. */
 .project-detail__heading {
   margin: 0;
   font-family: var(--font-title);
-  font-size: 2.25rem;
+  font-size: 1.75rem;
   letter-spacing: 0.01em;
 }
 

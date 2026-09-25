@@ -278,8 +278,8 @@ refetch; `api.js` stays the transport and the resource's `can`/`meta` are preser
 The **projects store** (`stores/projects.js`) is the reference pattern the per-entity stores copy:
 setup-style `defineStore`, state = list + `loading`/`error`/`loaded`, a `load` that is cached (no refetch
 once loaded) and de-dupes concurrent calls into one request, and `create`/`update`/`fetchOne`/`find`/
-`upsert` that mutate state (dedup by id, name-sorted). Because the sidebar, Overview, the project layout
-and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
+`upsert` that mutate state (dedup by id, name-sorted). Because the header's project switcher, Overview,
+the project layout and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
 …meta }`), backs the per-project entities: **submissions** (`stores/submissions.js`), **user stories**
@@ -292,15 +292,34 @@ different shapes — the summary has `stories_count`/`shaped_by_name`, the detai
 write drops the other's fields. The **agent-token** plaintext is returned once on create; the store keeps
 only metadata and hands the secret to the component for a single ephemeral reveal.
 
-- **Shell (`App.vue`)** — left sidebar: Overview link, the visible-projects list (rendered from the
-  projects store, name-sorted), and (admins only, gated on `user.is_admin`) a "+ Add project" button that
-  opens the create-only `ProjectModal`. Load is triggered on mount; the store de-dupes with Overview's.
-  Its `<router-view>` is keyed by `$route.params.slug ?? $route.path`, so moving to another project
-  remounts, but the project layout stays mounted across its own pages.
-- **Overview** — flat alphabetical card grid of the visible projects from the projects store, on the
-  shared `.card`.
-- **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders a lean header
-  (name, status dot with `role="img"` + `aria-label`, role badge) and a `.tabs` menu of `router-link`s:
+- **Shell (`App.vue`)** — no sidebar. The shell is only the frame: it `provide`s the boot `user`, loads
+  the projects store on mount (the store de-dupes with Overview's), and renders a `<router-view>` keyed by
+  `$route.params.slug ?? $route.path`. Moving to another project remounts, but the project layout stays
+  mounted across its own pages.
+- **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
+  - It is a `1fr auto 1fr` grid. The left column holds an identity slot (a page title in
+    `.app-header__title`) and the `ProjectSwitcher`. The logo sits dead centre and links to `/` (it
+    replaced the Overview link). The user and Log out sit on the right. Under 40rem the logo takes its
+    own row on top.
+  - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
+    gated on `user.is_admin`).
+  - The logo is a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
+- **`ProjectSwitcher.vue`** — the "Change project" button: an icon-only, inline SVG of up/down chevrons,
+  with `aria-label`/`title`. It opens a menu, `aria-haspopup="menu"` with `aria-expanded`.
+  - The panel is a `.card` on the opaque `--surface-solid` with `role="menu"`, listing the store's
+    projects (name-sorted) as `menuitem` buttons. The current project carries `aria-current="true"`.
+    Admins get "+ Add project" last.
+  - It opens with focus on the current project. ArrowUp/Down move focus with wrap-around, Escape closes
+    and refocuses the button, and picking pushes `/projects/<slug>`.
+  - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
+    `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
+- **Overview** — its "Projects" title sits in the header slot (where a project name goes). The header
+  carries `.app-header--ruled`, a bottom border, because there is no project menu to draw the dividing
+  line. Below it is a flat alphabetical card grid of the visible projects on the shared `.card`.
+- **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
+  the project's identity in the slot (name, status dot with `role="img"` + `aria-label`, role badge).
+  The header row shows on loading and no-access too, with an empty slot. Below it is a `.tabs` menu of
+  `router-link`s:
   Dashboard, Requests, Stories, Sprints, Roadmaps, Settings. Below it sits a `<router-view>` keyed by
   path. Every child route names its menu item in `meta.menu`, which drives `tabs__tab--active` and
   `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
@@ -390,7 +409,9 @@ self-contained.
   cerulean borders and panel tints, rosy-copper danger. Plain/cancel buttons are light grey
   (`--neutral`) with ink text; primary/danger buttons and badges carry white text (`--ink-inverse`) —
   petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
-  has no other warning colour. The logo is still the white PNG and needs a dark variant on this theme.
+  has no other warning colour. The header loads a dark logo, `/logo/devilsberg-logo-2023-minimal-dark.png`;
+  that file still has to be added to `public/logo/`, and until then it renders broken. Only the white
+  PNG exists.
 
 ## Testing conventions
 
@@ -433,6 +454,6 @@ self-contained.
   checklist editor was removed.
 - The dashboard cannot create a sprint (the human `POST` sprints API exists, but has no UI yet); sprints
   arrive only via agents. The Roadmaps menu page is a placeholder until that feature is built.
-- Story `39-project-switcher-no-sidebar` (backlog) replaces the left sidebar with a header-row project
-  switcher.
+- The dark logo file (`public/logo/devilsberg-logo-2023-minimal-dark.png`) is still missing.
+- `Projects.vue` / the `/projects` route is a dead stub nothing links to.
 - Pint flags `app/Models/UserStoryStatus.php`.

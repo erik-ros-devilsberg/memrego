@@ -3,8 +3,9 @@ import { computed, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 import { roleLabel } from '../roles.js';
+import AppHeader from '../components/AppHeader.vue';
 
-// The project layout: a lean header, the project menu, and the page for the
+// The project layout: the header row (with this project's identity), the project menu, and the page for the
 // current menu item rendered below it. The project loads here once, and the
 // child pages read it from the projects store.
 const props = defineProps({
@@ -71,6 +72,29 @@ watch(() => props.slug, load, { immediate: true });
 
 <template>
     <section class="project-detail">
+        <!-- The header row shows on every state; the identity only once the
+             project has loaded and is visible. -->
+        <AppHeader>
+            <template v-if="!loading && !noAccess && project">
+                <h1 class="app-header__title">{{ project.name }}</h1>
+                <!-- The dot is the only status indicator, so it names itself
+                     instead of leaning on a label beside it. -->
+                <span
+                    :class="['status-dot', `status-dot--${project.status}`]"
+                    role="img"
+                    :aria-label="project.status"
+                    :title="project.status"
+                ></span>
+                <!-- The viewer's own role on this project, so read-only
+                     surfaces (settings, backlog) are self-explanatory. -->
+                <span
+                    v-if="project.role"
+                    class="badge"
+                    :title="`Your role on this project: ${roleLabel(project.role)}`"
+                >{{ roleLabel(project.role) }}</span>
+            </template>
+        </AppHeader>
+
         <p v-if="loading" class="projects-overview__status">Loading project…</p>
 
         <div v-else-if="noAccess || !project" class="project-detail__no-access">
@@ -79,37 +103,16 @@ watch(() => props.slug, load, { immediate: true });
         </div>
 
         <template v-else>
-            <header class="project-detail__header">
-                <div class="project-detail__identity">
-                    <h1 class="project-detail__heading">{{ project.name }}</h1>
-                    <!-- The dot is the only status indicator, so it names itself
-                         instead of leaning on a label beside it. -->
-                    <span
-                        :class="['status-dot', `status-dot--${project.status}`]"
-                        role="img"
-                        :aria-label="project.status"
-                        :title="project.status"
-                    ></span>
-                    <!-- The viewer's own role on this project, so read-only
-                         surfaces (settings, backlog) are self-explanatory. -->
-                    <span
-                        v-if="project.role"
-                        class="badge"
-                        :title="`Your role on this project: ${roleLabel(project.role)}`"
-                    >{{ roleLabel(project.role) }}</span>
-                </div>
-
-                <nav class="tabs" aria-label="Project">
-                    <router-link
-                        v-for="item in menu"
-                        :key="item.key"
-                        :to="linkTo(item)"
-                        class="tabs__tab"
-                        :class="{ 'tabs__tab--active': activeMenu === item.key }"
-                        :aria-current="activeMenu === item.key ? 'page' : null"
-                    >{{ item.label }}</router-link>
-                </nav>
-            </header>
+            <nav class="tabs" aria-label="Project">
+                <router-link
+                    v-for="item in menu"
+                    :key="item.key"
+                    :to="linkTo(item)"
+                    class="tabs__tab"
+                    :class="{ 'tabs__tab--active': activeMenu === item.key }"
+                    :aria-current="activeMenu === item.key ? 'page' : null"
+                >{{ item.label }}</router-link>
+            </nav>
 
             <!-- Keyed by path so moving between two stories (or sprints) remounts
                  the page and loads the new record. -->

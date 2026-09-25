@@ -2,9 +2,10 @@
 import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useProjectsStore } from '../stores/projects.js';
+import AppHeader from '../components/AppHeader.vue';
 
-// The grid reads from the shared projects store — the same source the sidebar
-// uses, so a create/edit anywhere shows here without a reload.
+// The grid reads from the shared projects store — the same source the header's
+// project switcher uses, so a create/edit anywhere shows here without a reload.
 const projectsStore = useProjectsStore();
 const { projects, loading, error, loaded } = storeToRefs(projectsStore);
 
@@ -23,8 +24,13 @@ const sortedProjects = computed(() =>
 </script>
 
 <template>
+    <!-- The page title takes the spot a project's name holds on project pages.
+         No project menu here, so the header draws its own dividing line. -->
+    <AppHeader class="app-header--ruled">
+        <h1 class="app-header__title">Projects</h1>
+    </AppHeader>
+
     <section class="projects-overview">
-        <h1 class="projects-overview__heading">Projects</h1>
 
         <div v-if="error" class="projects-overview__status projects-overview__status--error">
             <p>Could not load projects.</p>
