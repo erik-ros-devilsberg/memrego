@@ -20,9 +20,11 @@ Output is the API's JSON.
 
 ## Commands
 
-List the queue (a product owner sees all, anyone else only their own):
+List the queue (a product owner sees all, anyone else only their own); narrow it with `--status`,
+`--type` and `--search` (title or body):
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list --status new --type bug --search login
 ```
 
 Show one:

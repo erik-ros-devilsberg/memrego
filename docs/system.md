@@ -246,7 +246,10 @@ Two surfaces, strictly separated by auth mechanism.
   the sprint. Returns `SprintTaskResource` with `can:{update,delete,change_status}`; there is no assign flag,
   because that right depends on the target.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Product owner sees the
-  whole queue, others only their own; `?status=`/`?type=` filters. `PATCH` edits content only.
+  whole queue, others only their own. `?status=`, `?type=` and `?q=` (case-insensitive match on title or
+  body; `%`/`_` literal; empty or non-string values ignored) come from the shared `Submission::filtered`
+  scope, which the agent index uses too; filters narrow within the caller's visibility, never widen it.
+  `PATCH` edits content only.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
   `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
@@ -446,7 +449,13 @@ only metadata and hands the secret to the component for a single ephemeral revea
   the submissions store. A row's header leads with the (read-only) status and ends with the type pill.
   Rows with `can.triage` add a covering-story select ("No story" plus the project's stories, loaded from
   the stories store only when some row is triageable) that attaches/detaches, and, while no story is
-  attached, Decline or Reopen. A failed triage shows an error and resets the select. Both components
+  attached, Decline or Reopen. A failed triage shows an error and resets the select. On the requests
+  page (`ProjectSection`, not the project board) the list gets a `filters` prop from the URL query and
+  shows status/type selects and a search box (300 ms debounce); changes go back to the URL via
+  `router.replace`, so a filtered view reloads and shares. With filters and no rows it says "No requests
+  match" with Clear filters. The store holds one query's result per project and refetches when the
+  query changes; in-flight loads are keyed by slug + query and only the latest requested query writes
+  the bucket. Both components
   render the covering story as a link to its edit view; the form never edits it.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the

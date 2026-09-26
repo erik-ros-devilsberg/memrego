@@ -9,6 +9,19 @@
   margin-bottom: 0.75rem;
 }
 
+/* Status and type selects plus search, above the requests page's list. */
+.submission-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.submission-filters__search {
+  flex: 1 1 12rem;
+  width: auto;
+}
+
 .submission-list__status {
   color: var(--muted);
 }

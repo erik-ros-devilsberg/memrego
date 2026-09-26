@@ -32,13 +32,7 @@ class SubmissionController extends Controller
             $query->where('user_id', $user->id);
         }
 
-        // Optional filters, both ignored when the param is absent.
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
-        }
-        if ($request->filled('type')) {
-            $query->where('type', $request->string('type'));
-        }
+        $query->filtered($request->only(['status', 'type', 'q']));
 
         // Hand every row the already-bound project so the per-row `can` check
         // doesn't lazy-load it.

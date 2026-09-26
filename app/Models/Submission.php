@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,6 +59,31 @@ class Submission extends Model
 
         static::whereIn('user_story_id', $done)->update(['status' => SubmissionStatus::DONE]);
         static::whereIn('user_story_id', $storyIds->diff($done))->update(['status' => SubmissionStatus::PROMOTED]);
+    }
+
+    /**
+     * The queue filters shared by both index endpoints: `status`, `type`, and
+     * `q` (a case-insensitive match on title or body; `%` and `_` are literal).
+     * Empty values are ignored. Visibility (own requests only for non-owners) is
+     * applied by the caller, and nothing here widens it.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function scopeFiltered(Builder $query, array $filters): void
+    {
+        // Only plain strings count: `?q[]=x` and the like are ignored, not a 500.
+        $filters = array_filter($filters, fn ($value) => is_string($value) && $value !== '');
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (isset($filters['type'])) {
+            $query->where('type', $filters['type']);
+        }
+        if (isset($filters['q'])) {
+            $like = '%'.addcslashes($filters['q'], '\\%_').'%';
+            $query->where(fn (Builder $q) => $q->where('title', 'like', $like)->orWhere('body', 'like', $like));
+        }
     }
 
     public function isNew(): bool

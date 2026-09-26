@@ -43,6 +43,8 @@ class SubmissionController extends Controller
             $query->where('user_id', $user->id);
         }
 
+        $query->filtered($request->only(['status', 'type', 'q']));
+
         return response()->json([
             'data' => $query->get()->map(fn (Submission $s) => $this->present($s)),
         ]);

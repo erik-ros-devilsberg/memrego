@@ -42,7 +42,7 @@ prose. Record only how things work plus non-obvious decisions and gotchas.
 
 ## Commands
 
-- `composer dev` — server (<http://127.0.0.1:8050>, dashboard at `/dashboard`), queue, logs and Vite together
+- `composer dev` — server (<http://localhost:8050>, dashboard at `/dashboard`), queue, logs and Vite together
 - `php artisan test tests/Feature/SprintTest.php --filter=test_name` — PHPUnit, against `central_planning_test`
 - `npm run test:vue` — Vitest component tests
 - `python3 -m unittest discover plugins/hub/tests` — the hub CLI's tests

@@ -1,7 +1,7 @@
 [
     {"method": "GET", "uri": "api/agent/whoami", "example": ["whoami"]},
 
-    {"method": "GET", "uri": "api/agent/projects/{project}/submissions", "example": ["submissions", "list"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/submissions", "example": ["submissions", "list", "--status", "new", "--search", "login"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions", "example": ["submissions", "create", "--type", "bug", "--title", "Login fails"]},
     {"method": "GET", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "show", "7"]},
     {"method": "PATCH", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "update", "7", "--title", "Clearer title"]},

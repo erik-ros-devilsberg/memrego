@@ -472,4 +472,81 @@ class SubmissionControllerTest extends TestCase
             'user_story_id' => null,
         ]);
     }
+
+    // --- filters and search -------------------------------------------------
+
+    public function test_search_matches_title_or_body_case_insensitively(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Dark mode please', 'body' => null]);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Other', 'body' => 'We want DARK themes']);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Unrelated', 'body' => 'Nothing here']);
+
+        $titles = $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q=dark")
+            ->assertStatus(200)
+            ->json('data.*.title');
+
+        $this->assertEqualsCanonicalizing(['Dark mode please', 'Other'], $titles);
+    }
+
+    public function test_search_treats_wildcards_literally(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => '100% broken']);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Fully broken']);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q=".urlencode('100%'))
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', '100% broken');
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q=_")
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data');
+    }
+
+    public function test_filters_and_search_combine(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->bug()->create(['project_id' => $project->id, 'title' => 'Login bug', 'status' => SubmissionStatus::DECLINED]);
+        Submission::factory()->bug()->create(['project_id' => $project->id, 'title' => 'Login bug again']);
+        Submission::factory()->feature()->create(['project_id' => $project->id, 'title' => 'Login with SSO']);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q=login&type=bug&status=new")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Login bug again');
+    }
+
+    public function test_search_never_widens_a_non_owners_view(): void
+    {
+        $project = Project::factory()->create();
+        $alice = $this->member('stakeholder', $project);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id, 'title' => 'Mine: login']);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: login']);
+
+        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?q=login")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Mine: login');
+    }
+
+    public function test_empty_or_non_text_filters_are_ignored(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->count(2)->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q=&status=&type=")
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data');
+
+        // Non-text values are ignored too, rather than breaking the query.
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?q[]=x&status[]=new")
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'data');
+    }
 }

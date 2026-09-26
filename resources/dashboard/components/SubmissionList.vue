@@ -1,12 +1,17 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import SubmissionForm from './SubmissionForm.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
+    // The requests page passes its URL filters ({ status, type, q }) and gets
+    // the filter controls; the project board passes none and stays unfiltered.
+    filters: { type: Object, default: undefined },
 });
+
+const emit = defineEmits(['update:filters']);
 
 // Read this project's submissions from the shared store. The slug is fixed for
 // the component's life (the detail view remounts per project), so a single
@@ -17,7 +22,36 @@ const bucket = submissionsStore.for(props.slug);
 const showForm = ref(false);
 const editing = ref(null); // the submission being edited, or null for a new one
 
-onMounted(() => submissionsStore.load(props.slug));
+const filterable = computed(() => props.filters !== undefined);
+const current = computed(() => ({
+    status: props.filters?.status ?? '',
+    type: props.filters?.type ?? '',
+    q: props.filters?.q ?? '',
+}));
+const hasFilters = computed(() => Object.values(current.value).some((v) => v));
+
+onMounted(() => submissionsStore.load(props.slug, { filters: props.filters ?? {} }));
+watch(() => props.filters, (filters) => submissionsStore.load(props.slug, { filters: filters ?? {} }), { deep: true });
+
+function setFilter(key, value) {
+    emit('update:filters', { ...current.value, [key]: value });
+}
+
+// Search fires 300 ms after typing stops; the selects fire at once.
+const search = ref(current.value.q);
+watch(() => current.value.q, (q) => { search.value = q; });
+let searchTimer = null;
+function onSearch(value) {
+    search.value = value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => setFilter('q', value), 300);
+}
+onUnmounted(() => clearTimeout(searchTimer));
+
+function clearFilters() {
+    clearTimeout(searchTimer);
+    emit('update:filters', { status: '', type: '', q: '' });
+}
 
 // Triage: the product owner (or an admin) attaches the covering story (which
 // promotes the request), detaches it (back to new), or declines / reopens a
@@ -87,6 +121,42 @@ function close() {
             >New request</button>
         </div>
 
+        <div v-if="filterable" class="submission-filters">
+            <select
+                class="field__select field__select--compact"
+                name="filter-status"
+                aria-label="Filter by status"
+                :value="current.status"
+                @change="setFilter('status', $event.target.value)"
+            >
+                <option value="">All statuses</option>
+                <option value="new">new</option>
+                <option value="promoted">promoted</option>
+                <option value="done">done</option>
+                <option value="declined">declined</option>
+            </select>
+            <select
+                class="field__select field__select--compact"
+                name="filter-type"
+                aria-label="Filter by type"
+                :value="current.type"
+                @change="setFilter('type', $event.target.value)"
+            >
+                <option value="">All types</option>
+                <option value="bug">bug</option>
+                <option value="feature">feature</option>
+            </select>
+            <input
+                class="field__input submission-filters__search"
+                type="search"
+                name="filter-q"
+                placeholder="Search requests"
+                aria-label="Search requests"
+                :value="search"
+                @input="onSearch($event.target.value)"
+            />
+        </div>
+
         <p v-if="triageError" class="submission-list__status submission-list__status--error">
             Could not save the change.
         </p>
@@ -94,6 +164,10 @@ function close() {
         <p v-if="bucket.loading" class="submission-list__status">Loading requests…</p>
         <p v-else-if="bucket.error" class="submission-list__status submission-list__status--error">
             Could not load requests.
+        </p>
+        <p v-else-if="bucket.items.length === 0 && hasFilters" class="submission-list__empty">
+            No requests match.
+            <button type="button" class="btn" @click="clearFilters">Clear filters</button>
         </p>
         <p v-else-if="bucket.items.length === 0" class="submission-list__empty">
             No requests yet.

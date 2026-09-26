@@ -32,6 +32,11 @@ class SubmissionsTest(CommandCase):
     def test_list(self):
         self.assert_request(self.call("submissions", "list"), "GET", PROJECT + "/submissions")
 
+    def test_list_filters_and_searches(self):
+        opener = self.call("submissions", "list", "--status", "new", "--type", "bug", "--search", "login")
+        self.assert_request(opener, "GET", PROJECT + "/submissions",
+                            query={"status": ["new"], "type": ["bug"], "q": ["login"]})
+
     def test_show(self):
         self.assert_request(self.call("submissions", "show", "7"), "GET", PROJECT + "/submissions/7")
 

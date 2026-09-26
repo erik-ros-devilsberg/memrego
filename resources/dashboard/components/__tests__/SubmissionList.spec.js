@@ -36,7 +36,7 @@ const projectStories = [
 function mockApi({ index = [], canCreate = true, fail = false } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
-        if (method === 'GET' && url.endsWith('/submissions')) {
+        if (method === 'GET' && url.split('?')[0].endsWith('/submissions')) {
             return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: canCreate } }) };
         }
         if (method === 'GET' && url.endsWith('/stories')) {
@@ -286,6 +286,84 @@ describe('SubmissionList.vue', () => {
 
             expect(wrapper.find('.submission-list__status--error').text()).toContain('Could not save');
             expect(wrapper.find('select[name="user_story_id"]').element.value).toBe('');
+        });
+    });
+
+    describe('filters', () => {
+        const withFilters = (filters = {}) => mountOpts({ filters });
+        const lastGet = () => global.fetch.mock.calls.filter(([url]) => url.includes('/submissions')).at(-1)[0];
+
+        it('shows no filter controls without a filters prop (the project board)', async () => {
+            global.fetch = mockApi({ index: [submission()] });
+            const wrapper = mount(SubmissionList, mountOpts());
+            await flushPromises();
+
+            expect(wrapper.find('.submission-filters').exists()).toBe(false);
+        });
+
+        it('loads with the given filters and reflects them in the controls', async () => {
+            global.fetch = mockApi({ index: [submission()] });
+            const wrapper = mount(SubmissionList, withFilters({ status: 'done', type: 'bug', q: 'login' }));
+            await flushPromises();
+
+            expect(lastGet()).toBe('/api/projects/kopplr-werkt/submissions?status=done&type=bug&q=login');
+            expect(wrapper.find('select[name="filter-status"]').element.value).toBe('done');
+            expect(wrapper.find('select[name="filter-status"]').findAll('option').map((o) => o.element.value))
+                .toEqual(['', 'new', 'promoted', 'done', 'declined']);
+            expect(wrapper.find('select[name="filter-type"]').element.value).toBe('bug');
+            expect(wrapper.find('input[name="filter-q"]').element.value).toBe('login');
+        });
+
+        it('emits the new filters when a select changes', async () => {
+            global.fetch = mockApi({ index: [submission()] });
+            const wrapper = mount(SubmissionList, withFilters({ q: 'login' }));
+            await flushPromises();
+
+            await wrapper.find('select[name="filter-type"]').setValue('feature');
+
+            expect(wrapper.emitted('update:filters').at(-1)[0]).toEqual({ status: '', type: 'feature', q: 'login' });
+        });
+
+        it('emits the search 300 ms after typing stops', async () => {
+            vi.useFakeTimers();
+            try {
+                global.fetch = mockApi({ index: [submission()] });
+                const wrapper = mount(SubmissionList, withFilters({}));
+                await flushPromises();
+
+                await wrapper.find('input[name="filter-q"]').setValue('lo');
+                await wrapper.find('input[name="filter-q"]').setValue('login');
+                vi.advanceTimersByTime(299);
+                expect(wrapper.emitted('update:filters')).toBeUndefined();
+
+                vi.advanceTimersByTime(1);
+                expect(wrapper.emitted('update:filters')).toEqual([[{ status: '', type: '', q: 'login' }]]);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        it('reloads when the filters prop changes', async () => {
+            global.fetch = mockApi({ index: [submission()] });
+            const wrapper = mount(SubmissionList, withFilters({}));
+            await flushPromises();
+
+            await wrapper.setProps({ filters: { status: 'declined' } });
+            await flushPromises();
+
+            expect(lastGet()).toBe('/api/projects/kopplr-werkt/submissions?status=declined');
+        });
+
+        it('says no requests match and offers to clear the filters', async () => {
+            global.fetch = mockApi({ index: [] });
+            const wrapper = mount(SubmissionList, withFilters({ status: 'declined' }));
+            await flushPromises();
+
+            expect(wrapper.text()).toContain('No requests match');
+            expect(wrapper.text()).not.toContain('No requests yet');
+
+            await button(wrapper, 'Clear filters').trigger('click');
+            expect(wrapper.emitted('update:filters').at(-1)[0]).toEqual({ status: '', type: '', q: '' });
         });
     });
 });

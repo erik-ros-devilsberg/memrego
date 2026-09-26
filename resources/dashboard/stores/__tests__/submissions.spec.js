@@ -11,7 +11,7 @@ function submission(overrides = {}) {
 function mockApi({ index = [], canCreate = true, write } = {}) {
     global.fetch = vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
-        if (method === 'GET' && url.endsWith('/submissions')) {
+        if (method === 'GET' && url.split('?')[0].endsWith('/submissions')) {
             return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: canCreate } }) };
         }
         if (url.includes('/sanctum/csrf-cookie')) {
@@ -57,6 +57,43 @@ describe('submissions store', () => {
         expect(global.fetch).toHaveBeenCalledTimes(1);
 
         await store.load('kopplr-werkt', { force: true });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('loads with filters as a query string, and refetches when the filters change', async () => {
+        mockApi({ index: [submission()] });
+        const store = useSubmissionsStore();
+
+        await store.load('kopplr-werkt', { filters: { status: 'new', type: '', q: 'dark mode' } });
+        await store.load('kopplr-werkt', { filters: { status: 'new', q: 'dark mode' } });
+        await store.load('kopplr-werkt');
+
+        const urls = global.fetch.mock.calls.map(([url]) => url);
+        // Empty values are dropped, the same filters reuse the cache, no filters refetch.
+        expect(urls).toEqual([
+            '/api/projects/kopplr-werkt/submissions?status=new&q=dark+mode',
+            '/api/projects/kopplr-werkt/submissions',
+        ]);
+    });
+
+    it('keeps the latest filters when an older load finishes last', async () => {
+        // The first (unfiltered) response is slow; the filtered one returns first.
+        let releaseSlow;
+        global.fetch = vi.fn(async (url) => {
+            if (!url.includes('?')) {
+                await new Promise((resolve) => { releaseSlow = resolve; });
+                return { ok: true, status: 200, json: async () => ({ data: [submission({ id: 1 }), submission({ id: 2 })], meta: {} }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ data: [submission({ id: 2 })], meta: {} }) };
+        });
+        const store = useSubmissionsStore();
+
+        const slow = store.load('kopplr-werkt');
+        await store.load('kopplr-werkt', { filters: { status: 'new' } });
+        releaseSlow();
+        await slow;
+
+        expect(store.for('kopplr-werkt').items.map((s) => s.id)).toEqual([2]);
         expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 

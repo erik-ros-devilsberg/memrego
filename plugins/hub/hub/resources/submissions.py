@@ -10,7 +10,9 @@ FIELDS = {"type": "type", "title": "title", "body": "body"}
 
 
 def list_(client, args):
-    return client.request("GET", client.project_path("submissions"))
+    filters = {"status": args.status, "type": args.type, "q": args.search}
+    query = {key: value for key, value in filters.items() if value}
+    return client.request("GET", client.project_path("submissions"), query=query)
 
 
 def show(client, args):
@@ -49,7 +51,10 @@ def delete(client, args):
 def register(resources, common):
     actions = add_resource(resources, "submissions", "requests filed against the project")
 
-    add_action(actions, common, "list", "list the project's submissions", list_)
+    parser = add_action(actions, common, "list", "list the project's submissions", list_)
+    parser.add_argument("--status", help="new, promoted, done or declined")
+    parser.add_argument("--type", help="bug or feature")
+    parser.add_argument("--search", help="text to find in the title or body")
 
     parser = add_action(actions, common, "show", "show one submission", show)
     parser.add_argument("id", type=int)

@@ -276,4 +276,38 @@ class SubmissionControllerTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['status', 'user_story_id']);
     }
+
+    // --- filters and search -------------------------------------------------
+
+    public function test_index_filters_by_status_type_and_search(): void
+    {
+        $project = Project::factory()->create();
+        Submission::factory()->bug()->create(['project_id' => $project->id, 'title' => 'Login bug']);
+        Submission::factory()->bug()->create(['project_id' => $project->id, 'title' => 'Crash', 'status' => SubmissionStatus::DECLINED]);
+        Submission::factory()->feature()->create(['project_id' => $project->id, 'title' => 'Login with SSO']);
+        $token = $this->agentToken($project, 'read');
+        $url = "/api/agent/projects/{$project->slug}/submissions";
+
+        $this->asAgent($token)->getJson("{$url}?type=bug")->assertStatus(200)->assertJsonCount(2, 'data');
+        $this->asAgent($token)->getJson("{$url}?status=declined")->assertStatus(200)->assertJsonCount(1, 'data');
+        $this->asAgent($token)->getJson("{$url}?q=login&type=feature")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Login with SSO');
+    }
+
+    public function test_search_never_widens_a_non_owners_view(): void
+    {
+        $project = Project::factory()->create();
+        $agent = User::factory()->create();
+        $project->users()->attach($agent->id, ['role' => 'stakeholder']);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $agent->id, 'title' => 'Mine: login']);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: login']);
+        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+
+        $this->asAgent($token)->getJson("/api/agent/projects/{$project->slug}/submissions?q=login")
+            ->assertStatus(200)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Mine: login');
+    }
 }

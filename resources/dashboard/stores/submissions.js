@@ -22,35 +22,53 @@ export const useSubmissionsStore = defineStore('submissions', () => {
     // The reactive bucket for a slug, created on first access.
     function forSlug(slug) {
         if (!bySlug.value[slug]) {
-            bySlug.value[slug] = { items: [], loading: false, error: false, loaded: false, canCreate: false };
+            bySlug.value[slug] = { items: [], loading: false, error: false, loaded: false, canCreate: false, query: '', requested: '' };
         }
         return bySlug.value[slug];
     }
 
-    async function load(slug, { force = false } = {}) {
+    // `filters` ({ status, type, q }) become the index query string, empty values
+    // dropped. A bucket holds one query's result: loading with other filters
+    // (or none, as the project board does) refetches. In-flight loads are shared
+    // per slug + query, and only the most recently requested query may write the
+    // bucket, so a slow older response never overwrites a newer filter.
+    async function load(slug, { force = false, filters = {} } = {}) {
         const bucket = forSlug(slug);
-        if (!force && bucket.loaded) {
+        const query = new URLSearchParams(
+            Object.entries(filters).filter(([, value]) => value),
+        ).toString();
+        if (!force && bucket.loaded && bucket.query === query) {
             return;
         }
-        if (inflight[slug]) {
-            return inflight[slug];
+        const key = `${slug}?${query}`;
+        bucket.requested = query;
+        if (inflight[key]) {
+            return inflight[key];
         }
         bucket.loading = true;
         bucket.error = false;
-        inflight[slug] = (async () => {
+        inflight[key] = (async () => {
             try {
-                const payload = await apiGet(`/api/projects/${slug}/submissions`);
+                const payload = await apiGet(`/api/projects/${slug}/submissions${query ? `?${query}` : ''}`);
+                if (bucket.requested !== query) {
+                    return; // superseded by a newer filter
+                }
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
+                bucket.query = query;
                 bucket.canCreate = payload.meta?.can_create ?? false;
                 bucket.loaded = true;
             } catch {
-                bucket.error = true;
+                if (bucket.requested === query) {
+                    bucket.error = true;
+                }
             } finally {
-                bucket.loading = false;
-                delete inflight[slug];
+                if (bucket.requested === query) {
+                    bucket.loading = false;
+                }
+                delete inflight[key];
             }
         })();
-        return inflight[slug];
+        return inflight[key];
     }
 
     async function create(slug, body) {
