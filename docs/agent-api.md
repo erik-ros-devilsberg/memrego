@@ -54,7 +54,7 @@ create a sprint (the developer role can't), and cannot touch any other project.
   deletes return `204` with no body.
 - Payloads are **lean** — no dashboard `can` permission blocks or `meta` hints.
 - Project is bound by `{slug}`; stories and sprints bind by their own `slug`,
-  submissions and tasks bind by numeric `id`.
+  submissions and work packages bind by numeric `id`.
 
 ---
 
@@ -136,7 +136,9 @@ still `403`.
 The project backlog. Full CRUD. `index` is blanket project-wide. `store` stamps
 the token's human as `created_by` and defaults status to `backlog`. `update`
 enforces the same status-transition rules as the dashboard (pass `reopen=true`
-to move a `done` story backward). `destroy` is a **soft archive** — it sets
+to move a `done` story backward). **`done` can't be set here** (→ `422`): a story
+is done when the product owner accepts it in the dashboard. When a story's work
+is finished, leave it `in_sprint` and say so. `destroy` is a **soft archive** — it sets
 status `archived`, it does not delete the row.
 
 | Method & path | Owner role | Purpose |
@@ -168,49 +170,58 @@ POST /api/agent/projects/devilsberg-os/stories
 
 ## Sprints
 
-Sprint plans, progress, and completion. Full CRUD. `store`/`update` accept a
-`stories` array of story slugs (resolved against the project) and reuse the
-dashboard's story-sync and cascading story-status behavior — e.g. moving a
-sprint to `done` cascades its stories to `done`, `cancelled` returns them to
-`backlog`. `store` stamps the token's human as `shaped_by`.
+A sprint is a **timebox** (a start and an end date, usually a week) with a goal,
+holding several stories. Full CRUD. `store`/`update` accept a `stories` array of
+story slugs (resolved against the project) and reuse the dashboard's story-sync
+and cascading story-status behavior: approving a sprint moves its stories to
+`in_sprint`, `cancelled` returns them to `backlog`. `store` stamps the token's
+human as `shaped_by`.
 
-**Approval is human-only.** There is **no approve route** on this surface, and
-the write requests **reject `status=approved`** (→ `422`). So a token can never
-trigger the approval cascade — only a human at the dashboard can approve a
-sprint. Assignable statuses here: `proposed`, `in_progress`, `done`,
-`cancelled`.
+**Dates:** `start_date` and `end_date` (`YYYY-MM-DD`) are **required on create**,
+and the end may not be before the start (→ `422`). An update may send one of them;
+it is checked against the other. A date can be changed but not cleared.
+
+**Approving and closing are human-only.** There is **no approve or close route**
+on this surface, and the write requests **reject `status=approved` and
+`status=done`** (→ `422`). The product owner approves a sprint at planning,
+accepts each finished story, and closes the sprint in the dashboard (deciding
+where each unfinished story goes; nothing carries over automatically). Assignable
+statuses here: `proposed`, `in_progress`, `review`, `cancelled`. `review` is how
+an agent says the sprint's work is finished.
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
 | `GET /projects/{slug}/sprints` | any member | List sprints (with story counts) |
 | `GET /projects/{slug}/sprints/{sprint-slug}` | any member | Read one (with linked stories) |
 | `POST /projects/{slug}/sprints` | product-owner | Create |
-| `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | product-owner or developer | Update (rejects `approved`) |
+| `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | product-owner or developer | Update (rejects `approved` and `done`) |
 | `DELETE /projects/{slug}/sprints/{sprint-slug}` | product-owner | Delete |
 
 Create:
 
 ```http
 POST /api/agent/projects/devilsberg-os/sprints
-{ "slug": "harden-login", "name": "Harden login", "goal": "Close the gaps",
+{ "slug": "week-40", "name": "Week 40", "goal": "Close the login gaps",
+  "start_date": "2026-09-28", "end_date": "2026-10-02",
   "stories": ["agent-shaped-login"] }
 ```
 ```json
-{ "data": { "id": 5, "slug": "harden-login", "name": "Harden login",
-  "status": "proposed", "shaped_by": 7, "stories": [ { "slug": "agent-shaped-login" } ] } }
+{ "data": { "id": 5, "slug": "week-40", "name": "Week 40", "status": "proposed",
+  "start_date": "2026-09-28", "end_date": "2026-10-02", "shaped_by": 7,
+  "stories": [ { "slug": "agent-shaped-login" } ] } }
 ```
 
-Advance status (cascades to linked stories):
+Say the work is finished:
 
 ```http
-PATCH /api/agent/projects/devilsberg-os/sprints/harden-login
-{ "status": "done" }
+PATCH /api/agent/projects/devilsberg-os/sprints/week-40
+{ "status": "review" }
 ```
 
-Attempting to approve is rejected:
+Attempting to approve (or close, with `done`) is rejected:
 
 ```http
-PATCH /api/agent/projects/devilsberg-os/sprints/harden-login
+PATCH /api/agent/projects/devilsberg-os/sprints/week-40
 { "status": "approved" }
 ```
 ```json
@@ -218,86 +229,92 @@ PATCH /api/agent/projects/devilsberg-os/sprints/harden-login
   "errors": { "status": ["The selected status is invalid."] } }
 ```
 
-`DELETE .../sprints/harden-login` → `204` (no body).
+`DELETE .../sprints/week-40` → `204` (no body).
 
-Sprints have **no `tasks` field** any more: a `tasks` array sent on create or
-update is ignored, and responses don't include one. Tasks are their own
-resource (below).
+Sprints have **no `tasks` field**: a `tasks` array sent on create or update is
+ignored, and responses don't include one. The work lives in work packages (below).
 
-## Tasks
+## Work packages
 
-Tasks are how a sprint is worked in parallel. Each task has a `text`, a
-`position` within its sprint, a `status`, and an optional `assignee`. An agent
-acts as its human, so **"my tasks" means the tasks assigned to the token's
-owner**. How a developer splits those between their own agents is up to them,
-and `in_progress` is the signal that one of them has started a task.
+Work packages are how a sprint is worked in parallel. The developers (humans or
+agents) create them at sprint planning, splitting the sprint's stories, and may
+add or split them during the sprint; there is no approval step. Each has a
+`text`, a `position` within its sprint, a `status`, an optional `assignee`, and
+an optional `story`: the sprint story it delivers. An agent acts as its human, so
+**"my work packages" means the ones assigned to the token's owner**. How a
+developer splits those between their own agents is up to them, and `in_progress`
+is the signal that one of them has started.
 
-**Status flow:** `open → in_progress → done`, and tasks may move back. Only an
-**assigned** task can be `in_progress` (otherwise `422`). **Any change of
-assignee resets the task to `open`**; re-assigning the same person is a no-op.
+**Story link:** send `story` (a story slug) on create or update, or `null` to
+clear it. It must be a story **of the same sprint** (otherwise `422` on `story`).
+Finishing work packages doesn't finish the story: the product owner accepts it.
+
+**Status flow:** `open → in_progress → done`, and they may move back. Only an
+**assigned** work package can be `in_progress` (otherwise `422`). **Any change of
+assignee resets it to `open`**; re-assigning the same person is a no-op.
 
 **Rules** (the owner's live role, the same as the dashboard):
 
 | Action | Who |
 |---|---|
 | Read | any member |
-| Create, edit text | product-owner, developer |
+| Create, edit text or story link | product-owner, developer |
 | Delete | product-owner |
-| Change status | the task's assignee, or a product-owner |
+| Change status | the work package's assignee, or a product-owner |
 | Assign anyone / reassign / unassign | product-owner |
-| Claim an unassigned task (for themselves only) | developer |
-| Hand over or release a task assigned to them | developer |
+| Claim an unassigned one (for themselves only) | developer |
+| Hand over or release one assigned to them | developer |
 
-The assignee must be a **developer or product-owner of the project**
-(otherwise `422` on `user_id`). When a member is removed from a project, or
-demoted to stakeholder, their `open`/`in_progress` tasks there are unassigned
-and reopened.
+The assignee must be a **developer or product-owner of the project**, for an
+admin too (otherwise `422` on `user_id`). When a member is removed from a
+project, or demoted to stakeholder, their `open`/`in_progress` work packages there
+are unassigned and reopened.
 
-**Assignment is compare-and-set.** A change of assignee only lands if the task
-is still held by whoever it was when the request read it. If another request
-got there first (for example, two developers claiming the same task), the loser
-gets **`409`** and the winner keeps the task. Reload the task and pick another.
+**Assignment is compare-and-set.** A change of assignee only lands if the work
+package is still held by whoever it was when the request read it. If another
+request got there first (for example, two developers claiming the same one), the
+loser gets **`409`** and the winner keeps it. Reload and pick another.
 
 | Method & path | Purpose |
 |---|---|
-| `GET /projects/{slug}/tasks` | All tasks on the project, ordered by sprint slug then position. Filters: `?assignee=me`, `?status=open,in_progress` (unknown status → `422`) |
-| `GET /projects/{slug}/sprints/{sprint-slug}/tasks` | One sprint's tasks, in position order |
-| `POST /projects/{slug}/sprints/{sprint-slug}/tasks` | Create `{ "text": "..." }`, appended at the end, `open`, unassigned |
-| `PATCH /projects/{slug}/sprints/{sprint-slug}/tasks/{id}` | Edit `text` and/or change `status` |
-| `PUT /projects/{slug}/sprints/{sprint-slug}/tasks/{id}/assignee` | Set, change or clear the assignee: `{ "user_id": 7 }` or `{ "user_id": null }` (`user_id` is required, even when null) |
-| `DELETE /projects/{slug}/sprints/{sprint-slug}/tasks/{id}` | Delete → `204` |
+| `GET /projects/{slug}/work-packages` | All work packages on the project, ordered by sprint slug then position. Filters: `?assignee=me`, `?status=open,in_progress` (unknown status → `422`) |
+| `GET /projects/{slug}/sprints/{sprint-slug}/work-packages` | One sprint's work packages, in position order |
+| `POST /projects/{slug}/sprints/{sprint-slug}/work-packages` | Create `{ "text": "...", "story": "slug" }` (`story` optional), appended at the end, `open`, unassigned |
+| `PATCH /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Edit `text`, change `story` and/or `status` |
+| `PUT /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/assignee` | Set, change or clear the assignee: `{ "user_id": 7 }` or `{ "user_id": null }` (`user_id` is required, even when null) |
+| `DELETE /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Delete → `204` |
 
-A task id from another sprint or project → `404`.
+A work package id from another sprint or project → `404`.
 
 Find work, claim it, start, finish:
 
 ```http
-GET /api/agent/projects/devilsberg-os/tasks?assignee=me&status=open
+GET /api/agent/projects/devilsberg-os/work-packages?assignee=me&status=open
 ```
 ```json
-{ "data": [ { "id": 42, "sprint": "harden-login", "sprint_id": 5, "position": 1,
-  "text": "Add rate limiting", "status": "open",
+{ "data": [ { "id": 42, "sprint": "week-40", "sprint_id": 5, "position": 1,
+  "text": "Add rate limiting", "status": "open", "story": "agent-shaped-login",
   "assignee": { "id": 7, "name": "Ada" } } ] }
 ```
 
 ```http
-PUT /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/43/assignee
+PUT /api/agent/projects/devilsberg-os/sprints/week-40/work-packages/43/assignee
 { "user_id": 7 }
 
-PATCH /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42
+PATCH /api/agent/projects/devilsberg-os/sprints/week-40/work-packages/42
 { "status": "in_progress" }
 
-PATCH /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42
+PATCH /api/agent/projects/devilsberg-os/sprints/week-40/work-packages/42
 { "status": "done" }
 ```
 
-Hand a task to a colleague (it resets to `open` for them):
+Hand one to a colleague (it resets to `open` for them):
 
 ```http
-PUT /api/agent/projects/devilsberg-os/sprints/harden-login/tasks/42/assignee
+PUT /api/agent/projects/devilsberg-os/sprints/week-40/work-packages/42/assignee
 { "user_id": 9 }
 ```
 
 Two agents of the **same** human can still both claim and start the same `open`
-task, because a repeat claim by the same person is a no-op, not a conflict.
-Check `status` before starting, and treat `in_progress` as taken.
+work package, because a repeat claim by the same person is a no-op, not a
+conflict. Check `status` before starting, and treat `in_progress` as taken.

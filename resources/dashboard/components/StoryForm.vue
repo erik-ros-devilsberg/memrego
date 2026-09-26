@@ -3,7 +3,7 @@ import { reactive, ref, watch } from 'vue';
 import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { slugify } from '../text.js';
-import { STATUSES, STATUS_LABELS } from '../storyStatus.js';
+import { ASSIGNABLE, STATUS_LABELS } from '../storyStatus.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -100,7 +100,7 @@ async function submit() {
                 <label class="field">
                     <span class="field__label">Status</span>
                     <select class="field__select" name="status" v-model="form.status">
-                        <option v-for="s in STATUSES" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
+                        <option v-for="s in ASSIGNABLE" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
                     </select>
                 </label>
 

@@ -53,12 +53,12 @@ class RequestsFollowStoryStatusTest extends TestCase
         return $this->withHeader('Authorization', "Bearer {$token}");
     }
 
-    public function test_human_story_update_to_done_and_reopen(): void
+    public function test_human_accept_and_reopen(): void
     {
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
         $url = "/api/projects/{$this->project->slug}/stories/{$story->slug}";
 
-        $this->actingAs($this->owner)->patchJson($url, ['status' => UserStoryStatus::DONE])->assertStatus(200);
+        $this->actingAs($this->owner)->patchJson("{$url}/accept")->assertStatus(200);
         $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
 
         $this->actingAs($this->owner)->patchJson($url, ['status' => UserStoryStatus::BACKLOG, 'reopen' => true])
@@ -77,29 +77,32 @@ class RequestsFollowStoryStatusTest extends TestCase
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
     }
 
-    public function test_agent_story_update_to_done_and_archive(): void
+    public function test_agent_archive_of_a_done_story(): void
     {
-        [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
         $url = "/api/agent/projects/{$this->project->slug}/stories/{$story->slug}";
-
-        $this->asAgent()->patchJson($url, ['status' => UserStoryStatus::DONE])->assertStatus(200);
-        $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
 
         $this->asAgent()->deleteJson($url)->assertStatus(200);
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
     }
 
-    public function test_sprint_sign_off_makes_its_stories_requests_done(): void
+    public function test_closing_a_sprint_leaves_requests_with_their_stories(): void
     {
-        [$story, $request] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
+        // Close marks nothing done: accepted stories' requests stay done, and a
+        // story sent back to the backlog keeps its requests promoted.
+        [$accepted, $doneRequest] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
+        [$unfinished, $openRequest] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::REVIEW]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->attach([$accepted->id, $unfinished->id]);
 
         $this->actingAs($this->owner)
-            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/sign-off")
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => [$unfinished->slug => 'backlog'],
+            ])
             ->assertStatus(200);
 
-        $this->assertSame(SubmissionStatus::DONE, $request->fresh()->status);
+        $this->assertSame(SubmissionStatus::DONE, $doneRequest->fresh()->status);
+        $this->assertSame(SubmissionStatus::PROMOTED, $openRequest->fresh()->status);
     }
 
     public function test_cancelling_a_sprint_sends_done_requests_back_to_promoted(): void

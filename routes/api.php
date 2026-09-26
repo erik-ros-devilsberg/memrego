@@ -1,19 +1,19 @@
 <?php
 
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
-use App\Http\Controllers\Api\Agent\SprintTaskController as AgentSprintTaskController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
+use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
-use App\Http\Controllers\Api\SprintTaskController;
 use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
+use App\Http\Controllers\Api\WorkPackageController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -42,6 +42,9 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     // enforcement — an agent token cannot reach here. Upsert via PUT, withdraw
     // via DELETE; both bind the story by slug scoped to the project.
     Route::scopeBindings()->group(function () {
+        // Accepting a story (done) is the product owner's human-only gate.
+        Route::patch('/projects/{project:slug}/stories/{story:slug}/accept', [UserStoryController::class, 'accept'])->name('api.projects.stories.accept');
+
         Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote'])->name('api.projects.stories.vote');
         Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw'])->name('api.projects.stories.vote.withdraw');
 
@@ -63,16 +66,16 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::match(['put', 'patch'], '/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'update']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/approve', [SprintController::class, 'approve']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
-        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/sign-off', [SprintController::class, 'signOff']);
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/close', [SprintController::class, 'close']);
 
-        // Tasks within a sprint; {task} binds by id scoped to the sprint's
-        // tasks(), so a task from another sprint or project is a 404.
-        // `assignee` sets, changes or clears who holds the task.
-        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/tasks', [SprintTaskController::class, 'index'])->name('api.projects.sprints.tasks.index');
-        Route::post('/projects/{project:slug}/sprints/{sprint:slug}/tasks', [SprintTaskController::class, 'store'])->name('api.projects.sprints.tasks.store');
-        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}', [SprintTaskController::class, 'update'])->name('api.projects.sprints.tasks.update');
-        Route::put('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}/assignee', [SprintTaskController::class, 'assign'])->name('api.projects.sprints.tasks.assign');
-        Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/tasks/{task}', [SprintTaskController::class, 'destroy'])->name('api.projects.sprints.tasks.destroy');
+        // Work packages within a sprint; {workPackage} binds by id scoped to the sprint's
+        // workPackages(), so a work package from another sprint or project is a 404.
+        // `assignee` sets, changes or clears who holds the work package.
+        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/work-packages', [WorkPackageController::class, 'index'])->name('api.projects.sprints.work-packages.index');
+        Route::post('/projects/{project:slug}/sprints/{sprint:slug}/work-packages', [WorkPackageController::class, 'store'])->name('api.projects.sprints.work-packages.store');
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'update'])->name('api.projects.sprints.work-packages.update');
+        Route::put('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [WorkPackageController::class, 'assign'])->name('api.projects.sprints.work-packages.assign');
+        Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'destroy'])->name('api.projects.sprints.work-packages.destroy');
 
         // Intake submissions nested under a project; {submission} binds by id
         // scoped to the project's submissions() relation. Capture only — no
@@ -148,14 +151,14 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update']);
         Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy']);
 
-        // Tasks: the project-wide list (`?assignee=me`, `?status=open,in_progress`)
+        // Work packages: the project-wide list (`?assignee=me`, `?status=open,in_progress`)
         // is how an agent finds its human's work; the sprint-scoped routes claim,
         // start, hand over and finish. Same rules as the human surface.
-        Route::get('tasks', [AgentSprintTaskController::class, 'projectIndex']);
-        Route::get('sprints/{sprint:slug}/tasks', [AgentSprintTaskController::class, 'index']);
-        Route::post('sprints/{sprint:slug}/tasks', [AgentSprintTaskController::class, 'store']);
-        Route::patch('sprints/{sprint:slug}/tasks/{task}', [AgentSprintTaskController::class, 'update']);
-        Route::put('sprints/{sprint:slug}/tasks/{task}/assignee', [AgentSprintTaskController::class, 'assign']);
-        Route::delete('sprints/{sprint:slug}/tasks/{task}', [AgentSprintTaskController::class, 'destroy']);
+        Route::get('work-packages', [AgentWorkPackageController::class, 'projectIndex']);
+        Route::get('sprints/{sprint:slug}/work-packages', [AgentWorkPackageController::class, 'index']);
+        Route::post('sprints/{sprint:slug}/work-packages', [AgentWorkPackageController::class, 'store']);
+        Route::patch('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'update']);
+        Route::put('sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [AgentWorkPackageController::class, 'assign']);
+        Route::delete('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'destroy']);
     });
 });

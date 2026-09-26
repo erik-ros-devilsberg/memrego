@@ -136,6 +136,59 @@ class UserStoryControllerTest extends TestCase
         ])->assertStatus(200)->assertJsonPath('data.status', UserStoryStatus::BACKLOG);
     }
 
+    public function test_product_owner_accepts_a_story_in_the_sprint(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/stories/{$story->slug}/accept")
+            ->assertOk()
+            ->assertJsonPath('data.status', UserStoryStatus::DONE);
+    }
+
+    public function test_only_a_story_in_a_sprint_can_be_accepted(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::BACKLOG]);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/stories/{$story->slug}/accept")
+            ->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->assertSame(UserStoryStatus::BACKLOG, $story->fresh()->status);
+    }
+
+    public function test_only_the_product_owner_accepts(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+
+        foreach (['developer', 'stakeholder'] as $role) {
+            $this->actingAs($this->member($role, $project))
+                ->patchJson("/api/projects/{$project->slug}/stories/{$story->slug}/accept")
+                ->assertForbidden();
+        }
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
+    }
+
+    public function test_a_plain_write_cannot_set_done(): void
+    {
+        // Done is the product owner's acceptance, reached only through accept.
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/stories/{$story->slug}", [
+            'status' => UserStoryStatus::DONE,
+        ])->assertStatus(422)->assertJsonValidationErrors('status');
+
+        $this->actingAs($admin)->postJson("/api/projects/{$project->slug}/stories", [
+            'slug' => '99-born-done', 'title' => 'Born done', 'status' => UserStoryStatus::DONE,
+        ])->assertStatus(422)->assertJsonValidationErrors('status');
+
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
+    }
+
     public function test_destroy_archives_without_deleting(): void
     {
         $project = Project::factory()->create();

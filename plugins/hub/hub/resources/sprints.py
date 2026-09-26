@@ -1,5 +1,5 @@
 """`hub sprints ...`: the project's sprints, addressed by slug. Approval and
-sign-off are human-only, so there is no approve or sign-off command and the API
+closing are human-only, so there is no approve or close command and the API
 rejects `--status approved` and `--status done`. An agent that finished a sprint
 sets `--status review`."""
 
@@ -7,7 +7,7 @@ import argparse
 
 from . import add_action, add_resource, body_from
 
-FIELDS = {"name": "name", "goal": "goal", "risks": "risks", "status": "status", "stories": "stories"}
+FIELDS = {"name": "name", "goal": "goal", "start": "start_date", "end": "end_date", "risks": "risks", "status": "status", "stories": "stories"}
 
 
 class Criterion(argparse.Action):
@@ -49,6 +49,8 @@ def delete(client, args):
 
 def add_fields(parser):
     parser.add_argument("--goal")
+    parser.add_argument("--start", metavar="YYYY-MM-DD", help="first day of the sprint (required on create)")
+    parser.add_argument("--end", metavar="YYYY-MM-DD", help="last day of the sprint (required on create)")
     parser.add_argument("--risks")
     parser.add_argument("--status", help="e.g. in_progress, or review when finished; not approved or done (human-only)")
     parser.add_argument("--criterion", dest="criteria", action=Criterion, metavar="TEXT",

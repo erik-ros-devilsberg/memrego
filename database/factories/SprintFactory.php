@@ -25,6 +25,8 @@ class SprintFactory extends Factory
             'slug' => Str::slug($name).'-'.fake()->unique()->randomNumber(5),
             'name' => $name,
             'goal' => fake()->paragraph(),
+            'start_date' => '2026-09-28',
+            'end_date' => '2026-10-02',
             'acceptance_criteria' => [['text' => fake()->sentence(), 'done' => false]],
             'risks' => null,
             'status' => SprintStatus::PROPOSED,

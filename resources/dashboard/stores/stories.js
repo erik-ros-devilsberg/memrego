@@ -84,6 +84,14 @@ export const useStoriesStore = defineStore('stories', () => {
         return payload.data;
     }
 
+    // The product owner's acceptance: the story becomes done. Human-only and
+    // enforced server-side; a refusal throws for the caller to show.
+    async function accept(projectSlug, storySlug) {
+        const payload = await apiPatch(`/api/projects/${projectSlug}/stories/${storySlug}/accept`);
+        upsert(forSlug(projectSlug), payload.data);
+        return payload.data;
+    }
+
     // Delete soft-archives server-side and returns the archived story; fold it
     // back in so a cached list hides it (archived is hidden by default).
     async function remove(projectSlug, storySlug) {
@@ -121,5 +129,5 @@ export const useStoriesStore = defineStore('stories', () => {
         }
     }
 
-    return { for: forSlug, load, findStory, fetchOne, create, update, remove, vote, withdrawVote, adjustCommentCount };
+    return { for: forSlug, load, findStory, fetchOne, create, update, accept, remove, vote, withdrawVote, adjustCommentCount };
 });

@@ -2,18 +2,18 @@
 
 namespace App\Http\Resources;
 
-use App\Models\SprintTask;
+use App\Models\WorkPackage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The read shape of a sprint task on the human surface. The `can` block tells the
+ * The read shape of a sprint work package on the human surface. The `can` block tells the
  * SPA which controls to offer this viewer; assignment rights depend on the target,
  * so they are not flagged here — the API answers 403/422 on the attempt.
  *
- * @mixin SprintTask
+ * @mixin WorkPackage
  */
-class SprintTaskResource extends JsonResource
+class WorkPackageResource extends JsonResource
 {
     /**
      * @return array<string, mixed>
@@ -28,6 +28,10 @@ class SprintTaskResource extends JsonResource
             'position' => $this->position,
             'text' => $this->text,
             'status' => $this->status,
+            'story' => $this->story ? [
+                'slug' => $this->story->slug,
+                'title' => $this->story->title,
+            ] : null,
             'assignee' => $this->assignee ? [
                 'id' => $this->assignee->id,
                 'name' => $this->assignee->name,

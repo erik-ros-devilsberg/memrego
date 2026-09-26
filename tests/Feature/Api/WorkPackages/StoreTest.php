@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Api\SprintTasks;
+namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -10,7 +10,7 @@ use Tests\TestCase;
 class StoreTest extends TestCase
 {
     use RefreshDatabase;
-    use SprintTaskHelpers;
+    use WorkPackageHelpers;
 
     public static function writers(): array
     {
@@ -30,7 +30,7 @@ class StoreTest extends TestCase
     {
         $project = Project::factory()->create();
 
-        $this->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
+        $this->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
             ->assertUnauthorized();
     }
 
@@ -39,10 +39,10 @@ class StoreTest extends TestCase
         $project = Project::factory()->create();
 
         $this->actingAs($this->outsider())
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
             ->assertNotFound();
 
-        $this->assertDatabaseCount('sprint_tasks', 0);
+        $this->assertDatabaseCount('work_packages', 0);
     }
 
     public function test_stakeholder_gets_403(): void
@@ -50,22 +50,22 @@ class StoreTest extends TestCase
         $project = Project::factory()->create();
 
         $this->actingAs($this->member('stakeholder', $project))
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
             ->assertForbidden();
 
-        $this->assertDatabaseCount('sprint_tasks', 0);
+        $this->assertDatabaseCount('work_packages', 0);
     }
 
     #[DataProvider('writers')]
-    public function test_writer_creates_an_open_unassigned_task_at_the_end(string $role): void
+    public function test_writer_creates_an_open_unassigned_work_package_at_the_end(string $role): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
-        $this->task($sprint, ['position' => 1]);
-        $this->task($sprint, ['position' => 4]);
+        $this->workPackage($sprint, ['position' => 1]);
+        $this->workPackage($sprint, ['position' => 4]);
 
         $this->actingAs($this->member($role, $project))
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $sprint)), [
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $sprint)), [
                 'text' => '  Build it  ',
                 // Status and assignee are not set on create.
                 'status' => 'done',
@@ -79,12 +79,12 @@ class StoreTest extends TestCase
             ->assertJsonPath('data.position', 5);
     }
 
-    public function test_first_task_gets_position_one(): void
+    public function test_first_work_package_gets_position_one(): void
     {
         $project = Project::factory()->create();
 
         $this->actingAs($this->member('developer', $project))
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), ['text' => 'First'])
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), ['text' => 'First'])
             ->assertCreated()
             ->assertJsonPath('data.position', 1);
     }
@@ -95,7 +95,7 @@ class StoreTest extends TestCase
         $project = Project::factory()->create();
 
         $this->actingAs($this->member('developer', $project))
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), $payload)
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), $payload)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('text');
     }
@@ -106,7 +106,7 @@ class StoreTest extends TestCase
         $member = $this->member('developer', $project);
 
         $this->withHeader('Authorization', 'Bearer '.$this->bearer($member, $project))
-            ->postJson(route('api.projects.sprints.tasks.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
+            ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), ['text' => 'Do it'])
             ->assertForbidden();
     }
 }

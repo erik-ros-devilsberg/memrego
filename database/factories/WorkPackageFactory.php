@@ -3,14 +3,14 @@
 namespace Database\Factories;
 
 use App\Models\Sprint;
-use App\Models\SprintTask;
-use App\Models\SprintTaskStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<SprintTask>
+ * @extends Factory<WorkPackage>
  */
-class SprintTaskFactory extends Factory
+class WorkPackageFactory extends Factory
 {
     /**
      * @return array<string, mixed>
@@ -21,7 +21,7 @@ class SprintTaskFactory extends Factory
             'sprint_id' => Sprint::factory(),
             'position' => fake()->unique()->numberBetween(1, 1_000_000),
             'text' => fake()->sentence(),
-            'status' => SprintTaskStatus::OPEN,
+            'status' => WorkPackageStatus::OPEN,
             'assignee_id' => null,
         ];
     }

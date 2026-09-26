@@ -62,6 +62,13 @@
   gap: 0.75rem;
 }
 
+/* Start and end side by side; they wrap on a narrow screen. */
+.sprint-detail__dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .sprint-detail__stories {
   margin-top: 1.5rem;
 }
@@ -92,12 +99,21 @@
   text-transform: capitalize;
 }
 
+/* A work package row: the text takes the room, the rest wraps under it on a narrow screen. */
+.work-package {
+  flex-wrap: wrap;
+}
+
+.work-package__text {
+  flex: 1 1 12rem;
+}
+
 .sprint-detail__stories-empty {
   color: var(--muted);
   font-size: 0.9rem;
 }
 
-/* Checklist editor (acceptance criteria / tasks). */
+/* Checklist editor (acceptance criteria). */
 .checklist {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

@@ -4,20 +4,20 @@ namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
 use App\Models\Sprint;
-use App\Models\SprintTask;
-use App\Models\SprintTaskStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * The agent task surface: an agent (a token acting as its human) finds and works
- * the tasks assigned to that human. Every write runs through the same rules as
- * the human surface (SprintTaskPolicy + ManagesSprintTasks), judged by the
+ * The agent work package surface: an agent (a token acting as its human) finds and works
+ * the work packages assigned to that human. Every write runs through the same rules as
+ * the human surface (WorkPackagePolicy + ManagesWorkPackages), judged by the
  * owner's LIVE role.
  */
-class SprintTaskControllerTest extends TestCase
+class WorkPackageControllerTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -47,9 +47,9 @@ class SprintTaskControllerTest extends TestCase
         return "/api/agent/projects/{$project->slug}".($sprint ? "/sprints/{$sprint->slug}" : '');
     }
 
-    private function task(Sprint $sprint, array $attributes = []): SprintTask
+    private function workPackage(Sprint $sprint, array $attributes = []): WorkPackage
     {
-        return SprintTask::factory()->create(['sprint_id' => $sprint->id] + $attributes);
+        return WorkPackage::factory()->create(['sprint_id' => $sprint->id] + $attributes);
     }
 
     // --- project-wide list --------------------------------------------------------
@@ -60,13 +60,13 @@ class SprintTaskControllerTest extends TestCase
         $dev = $this->member('developer', $project);
         $alpha = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'a-sprint']);
         $beta = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'b-sprint']);
-        $b1 = $this->task($beta, ['position' => 1]);
-        $a2 = $this->task($alpha, ['position' => 2]);
-        $a1 = $this->task($alpha, ['position' => 1]);
-        $this->task(Sprint::factory()->create(), ['position' => 1]); // another project
+        $b1 = $this->workPackage($beta, ['position' => 1]);
+        $a2 = $this->workPackage($alpha, ['position' => 2]);
+        $a1 = $this->workPackage($alpha, ['position' => 1]);
+        $this->workPackage(Sprint::factory()->create(), ['position' => 1]); // another project
 
         $response = $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($project).'/tasks')
+            ->getJson($this->base($project).'/work-packages')
             ->assertOk()
             ->assertJsonCount(3, 'data')
             ->assertJsonMissingPath('data.0.can');
@@ -75,18 +75,18 @@ class SprintTaskControllerTest extends TestCase
         $this->assertSame('a-sprint', $response->json('data.0.sprint'));
     }
 
-    public function test_assignee_me_returns_only_the_humans_tasks(): void
+    public function test_assignee_me_returns_only_the_humans_work_packages(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
         $other = $this->member('developer', $project);
-        $mine = $this->task($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
-        $this->task($sprint, ['position' => 2, 'assignee_id' => $other->id]);
-        $this->task($sprint, ['position' => 3]);
+        $mine = $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
+        $this->workPackage($sprint, ['position' => 2, 'assignee_id' => $other->id]);
+        $this->workPackage($sprint, ['position' => 3]);
 
         $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($project).'/tasks?assignee=me')
+            ->getJson($this->base($project).'/work-packages?assignee=me')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $mine->id)
@@ -98,12 +98,12 @@ class SprintTaskControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
-        $open = $this->task($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
-        $working = $this->task($sprint, ['position' => 2, 'assignee_id' => $dev->id, 'status' => SprintTaskStatus::IN_PROGRESS]);
-        $this->task($sprint, ['position' => 3, 'assignee_id' => $dev->id, 'status' => SprintTaskStatus::DONE]);
+        $open = $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
+        $working = $this->workPackage($sprint, ['position' => 2, 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+        $this->workPackage($sprint, ['position' => 3, 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::DONE]);
 
         $ids = $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($project).'/tasks?assignee=me&status=open,in_progress')
+            ->getJson($this->base($project).'/work-packages?assignee=me&status=open,in_progress')
             ->assertOk()
             ->json('data.*.id');
 
@@ -116,7 +116,7 @@ class SprintTaskControllerTest extends TestCase
         $dev = $this->member('developer', $project);
 
         $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($project).'/tasks?status=open,blocked')
+            ->getJson($this->base($project).'/work-packages?status=open,blocked')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('status');
     }
@@ -126,20 +126,20 @@ class SprintTaskControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
-        $task = $this->task($sprint, ['assignee_id' => $dev->id]);
+        $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $first = $this->tokenFor($dev, $project);
         $second = $this->tokenFor($dev, $project);
 
         $this->asAgent($first)
-            ->patchJson($this->base($project, $sprint)."/tasks/{$task->id}", ['status' => 'in_progress'])
+            ->patchJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}", ['status' => 'in_progress'])
             ->assertOk();
 
         $this->asAgent($second)
-            ->getJson($this->base($project).'/tasks?assignee=me&status=open')
+            ->getJson($this->base($project).'/work-packages?assignee=me&status=open')
             ->assertOk()
             ->assertJsonCount(0, 'data');
         $this->asAgent($second)
-            ->getJson($this->base($project, $sprint).'/tasks')
+            ->getJson($this->base($project, $sprint).'/work-packages')
             ->assertJsonPath('data.0.status', 'in_progress');
     }
 
@@ -153,19 +153,19 @@ class SprintTaskControllerTest extends TestCase
         $count = function () use ($token, $project): int {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            $this->asAgent($token)->getJson($this->base($project).'/tasks')->assertOk();
+            $this->asAgent($token)->getJson($this->base($project).'/work-packages')->assertOk();
             DB::disableQueryLog();
 
             return count(DB::getQueryLog());
         };
 
-        $this->task($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
+        $this->workPackage($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
         // Warm-up: Sanctum stamps `last_used_at` on a token's first use only,
         // which would otherwise skew the first measurement.
         $count();
         $withOne = $count();
         foreach (range(1, 3) as $i) {
-            $this->task(Sprint::factory()->create(['project_id' => $project->id]), ['assignee_id' => $this->member('developer', $project)->id]);
+            $this->workPackage(Sprint::factory()->create(['project_id' => $project->id]), ['assignee_id' => $this->member('developer', $project)->id]);
         }
 
         $this->assertSame($withOne, $count());
@@ -178,9 +178,9 @@ class SprintTaskControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
-        $task = $this->task($sprint);
+        $workPackage = $this->workPackage($sprint);
         $token = $this->tokenFor($dev, $project);
-        $url = $this->base($project, $sprint)."/tasks/{$task->id}";
+        $url = $this->base($project, $sprint)."/work-packages/{$workPackage->id}";
 
         $this->asAgent($token)->putJson("{$url}/assignee", ['user_id' => $dev->id])
             ->assertOk()->assertJsonPath('data.assignee.id', $dev->id);
@@ -196,23 +196,23 @@ class SprintTaskControllerTest extends TestCase
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
         $colleague = $this->member('developer', $project);
-        $task = $this->task($sprint, ['assignee_id' => $dev->id, 'status' => SprintTaskStatus::IN_PROGRESS]);
+        $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
 
         $this->asAgent($this->tokenFor($dev, $project))
-            ->putJson($this->base($project, $sprint)."/tasks/{$task->id}/assignee", ['user_id' => $colleague->id])
+            ->putJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}/assignee", ['user_id' => $colleague->id])
             ->assertOk()
             ->assertJsonPath('data.assignee.id', $colleague->id)
             ->assertJsonPath('data.status', 'open');
     }
 
-    public function test_developer_agent_cannot_take_someone_elses_task_or_delete(): void
+    public function test_developer_agent_cannot_take_someone_elses_work_package_or_delete(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
-        $task = $this->task($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
+        $workPackage = $this->workPackage($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
         $token = $this->tokenFor($dev, $project);
-        $url = $this->base($project, $sprint)."/tasks/{$task->id}";
+        $url = $this->base($project, $sprint)."/work-packages/{$workPackage->id}";
 
         $this->asAgent($token)->putJson("{$url}/assignee", ['user_id' => $dev->id])->assertForbidden();
         $this->asAgent($token)->patchJson($url, ['status' => 'done'])->assertForbidden();
@@ -227,17 +227,17 @@ class SprintTaskControllerTest extends TestCase
         $dev = $this->member('developer', $project);
         $token = $this->tokenFor($owner, $project);
 
-        $id = $this->asAgent($token)->postJson($this->base($project, $sprint).'/tasks', ['text' => 'Split me'])
+        $id = $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['text' => 'Split me'])
             ->assertCreated()
             ->assertJsonPath('data.status', 'open')
             ->json('data.id');
-        $url = $this->base($project, $sprint)."/tasks/{$id}";
+        $url = $this->base($project, $sprint)."/work-packages/{$id}";
 
         $this->asAgent($token)->patchJson($url, ['text' => 'Split me well'])->assertOk()->assertJsonPath('data.text', 'Split me well');
         $this->asAgent($token)->putJson("{$url}/assignee", ['user_id' => $dev->id])->assertOk();
         $this->asAgent($token)->deleteJson($url)->assertNoContent();
 
-        $this->assertDatabaseCount('sprint_tasks', 0);
+        $this->assertDatabaseCount('work_packages', 0);
     }
 
     public function test_stakeholder_agent_reads_but_cannot_write(): void
@@ -245,12 +245,12 @@ class SprintTaskControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $stakeholder = $this->member('stakeholder', $project);
-        $task = $this->task($sprint);
+        $workPackage = $this->workPackage($sprint);
         $token = $this->tokenFor($stakeholder, $project);
 
-        $this->asAgent($token)->getJson($this->base($project, $sprint).'/tasks')->assertOk()->assertJsonCount(1, 'data');
-        $this->asAgent($token)->postJson($this->base($project, $sprint).'/tasks', ['text' => 'x'])->assertForbidden();
-        $this->asAgent($token)->putJson($this->base($project, $sprint)."/tasks/{$task->id}/assignee", ['user_id' => $stakeholder->id])->assertForbidden();
+        $this->asAgent($token)->getJson($this->base($project, $sprint).'/work-packages')->assertOk()->assertJsonCount(1, 'data');
+        $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['text' => 'x'])->assertForbidden();
+        $this->asAgent($token)->putJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}/assignee", ['user_id' => $stakeholder->id])->assertForbidden();
     }
 
     // --- scope and surface separation ---------------------------------------------
@@ -265,32 +265,32 @@ class SprintTaskControllerTest extends TestCase
 
         // The project.scope middleware refuses a project outside the token's scope.
         $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($other).'/tasks')
+            ->getJson($this->base($other).'/work-packages')
             ->assertForbidden();
         $this->asAgent($this->tokenFor($dev, $project))
-            ->getJson($this->base($other, $sprint).'/tasks')
+            ->getJson($this->base($other, $sprint).'/work-packages')
             ->assertForbidden();
     }
 
-    public function test_task_from_another_sprint_is_404(): void
+    public function test_work_package_from_another_sprint_is_404(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $owner = $this->member('product-owner', $project);
-        $foreign = $this->task(Sprint::factory()->create(['project_id' => $project->id]));
+        $foreign = $this->workPackage(Sprint::factory()->create(['project_id' => $project->id]));
 
         $this->asAgent($this->tokenFor($owner, $project))
-            ->patchJson($this->base($project, $sprint)."/tasks/{$foreign->id}", ['text' => 'x'])
+            ->patchJson($this->base($project, $sprint)."/work-packages/{$foreign->id}", ['text' => 'x'])
             ->assertNotFound();
     }
 
-    public function test_session_cannot_use_the_agent_task_routes(): void
+    public function test_session_cannot_use_the_agent_work_package_routes(): void
     {
         $project = Project::factory()->create();
         $dev = $this->member('developer', $project);
 
         $this->actingAs($dev)
-            ->getJson($this->base($project).'/tasks')
+            ->getJson($this->base($project).'/work-packages')
             ->assertForbidden();
     }
 
@@ -302,17 +302,17 @@ class SprintTaskControllerTest extends TestCase
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $owner = $this->member('product-owner', $project);
         $dev = $this->member('developer', $project);
-        $task = $this->task($sprint, ['assignee_id' => $dev->id]);
+        $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $token = $this->tokenFor($dev, $project);
 
-        $this->asAgent($token)->getJson($this->base($project).'/tasks?assignee=me')->assertOk()->assertJsonCount(1, 'data');
+        $this->asAgent($token)->getJson($this->base($project).'/work-packages?assignee=me')->assertOk()->assertJsonCount(1, 'data');
 
         $this->actingAs($owner)
             ->deleteJson(route('api.projects.members.destroy', ['project' => $project->slug, 'user' => $dev->id]))
             ->assertNoContent();
 
-        $this->asAgent($token)->getJson($this->base($project).'/tasks?assignee=me')->assertNotFound();
-        $this->asAgent($token)->patchJson($this->base($project, $sprint)."/tasks/{$task->id}", ['status' => 'done'])->assertNotFound();
+        $this->asAgent($token)->getJson($this->base($project).'/work-packages?assignee=me')->assertNotFound();
+        $this->asAgent($token)->patchJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}", ['status' => 'done'])->assertNotFound();
     }
 
     public function test_downgrade_to_stakeholder_blocks_writes_on_a_live_token(): void
@@ -320,15 +320,15 @@ class SprintTaskControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $dev = $this->member('developer', $project);
-        $task = $this->task($sprint, ['assignee_id' => $dev->id]);
+        $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $token = $this->tokenFor($dev, $project);
-        $url = $this->base($project, $sprint)."/tasks/{$task->id}";
+        $url = $this->base($project, $sprint)."/work-packages/{$workPackage->id}";
 
         $this->asAgent($token)->patchJson($url, ['status' => 'in_progress'])->assertOk();
 
         $project->users()->updateExistingPivot($dev->id, ['role' => 'stakeholder']);
 
         $this->asAgent($token)->patchJson($url, ['status' => 'done'])->assertForbidden();
-        $this->asAgent($token)->getJson($this->base($project).'/tasks')->assertOk();
+        $this->asAgent($token)->getJson($this->base($project).'/work-packages')->assertOk();
     }
 }

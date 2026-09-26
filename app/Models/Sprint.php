@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['project_id', 'slug', 'name', 'goal', 'acceptance_criteria', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'signed_off_by', 'signed_off_at'])]
+#[Fillable(['project_id', 'slug', 'name', 'goal', 'start_date', 'end_date', 'acceptance_criteria', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'closed_by', 'closed_at'])]
 class Sprint extends Model
 {
     /** @use HasFactory<SprintFactory> */
@@ -19,9 +19,11 @@ class Sprint extends Model
     protected function casts(): array
     {
         return [
+            'start_date' => 'date:Y-m-d',
+            'end_date' => 'date:Y-m-d',
             'acceptance_criteria' => 'array',
             'approved_at' => 'datetime',
-            'signed_off_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
     }
 
@@ -37,11 +39,11 @@ class Sprint extends Model
     }
 
     /**
-     * The sprint's work items, in their position order.
+     * The sprint's work packages, in their position order.
      */
-    public function tasks(): HasMany
+    public function workPackages(): HasMany
     {
-        return $this->hasMany(SprintTask::class)->orderBy('position');
+        return $this->hasMany(WorkPackage::class)->orderBy('position');
     }
 
     public function shapedBy(): BelongsTo
@@ -54,8 +56,8 @@ class Sprint extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
-    public function signedOffBy(): BelongsTo
+    public function closedBy(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'signed_off_by');
+        return $this->belongsTo(User::class, 'closed_by');
     }
 }

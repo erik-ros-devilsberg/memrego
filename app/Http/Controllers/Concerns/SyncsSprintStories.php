@@ -34,13 +34,14 @@ trait SyncsSprintStories
 
     /**
      * Push the sprint's status down to its linked stories. Statuses without a
-     * mapping (proposed, in_progress) leave stories as they are.
+     * mapping (proposed, in_progress, review) leave stories as they are. `done`
+     * has none either: closing decides per story, and stories become done only
+     * when the product owner accepts them.
      */
     protected function cascadeStoryStatuses(Sprint $sprint): void
     {
         $map = [
             SprintStatus::APPROVED => UserStoryStatus::IN_SPRINT,
-            SprintStatus::DONE => UserStoryStatus::DONE,
             SprintStatus::CANCELLED => UserStoryStatus::BACKLOG,
         ];
 

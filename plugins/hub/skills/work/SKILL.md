@@ -1,16 +1,19 @@
 ---
 name: work
-description: Pick up and report on sprint tasks in the Central Planning hub - find the tasks assigned to me, claim one, mark it in progress, finish it, or hand it back. Use when the user asks what to work on, to start or finish a task, or to split a sprint into tasks.
+description: Pick up and report on work packages in the Central Planning hub - find the work packages assigned to me, claim one, mark it in progress, finish it, or hand it back; split a sprint's stories into work packages. Use when the user asks what to work on, to start or finish a work package (or task), or to split a sprint into work packages.
 user-invocable: true
 allowed-tools:
   - Bash
 ---
 
-# Hub work: sprint tasks
+# Hub work: work packages
 
-A sprint's work is a list of tasks. Each has a text, a status (`open`, `in_progress`, `done`) and an
-optional assignee. The token acts as its human, so "mine" means the tasks assigned to that human. A
-task is addressed by its sprint slug plus its numeric id.
+A sprint is a timebox that holds stories; its work is a list of **work packages**. The developers
+(humans or agents) create them at sprint planning and may add or split them during the sprint. Each
+has a text, a status (`open`, `in_progress`, `done`), an optional assignee, and an optional link to the
+sprint story it delivers. There is no approval step on a work package. The token acts as its human, so
+"mine" means the work packages assigned to that human. A work package is addressed by its sprint slug
+plus its numeric id.
 
 Run commands from the repo root; the project defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>`
 overrides). Output is the API's JSON.
@@ -19,54 +22,61 @@ overrides). Output is the API's JSON.
 
 1. **Find my work:**
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks list --mine --status open,in_progress
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages list --mine --status open,in_progress
    ```
-   Each task carries its `sprint` slug and `id`. Nothing assigned? Look for open, unassigned tasks
-   in the active sprint and claim one (step 2):
+   Each work package carries its `sprint` slug, `id` and `story` slug. Nothing assigned? Look for open,
+   unassigned ones in the active sprint and claim one (step 2):
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks list --sprint request-triage
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages list --sprint week-40
    ```
 
 2. **Claim it:**
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks assign request-triage 3 --me
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages assign week-40 3 --me
    ```
+   Claiming needs a `developer` or `product-owner` role on the project, for an admin too (422 otherwise;
+   see the `setup` skill).
 
 3. **Start it.** `in_progress` tells everyone, including your human's other agents, that it is taken.
-   Only an assigned task can be in progress:
+   Only an assigned work package can be in progress:
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks update request-triage 3 --status in_progress
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --status in_progress
    ```
 
 4. **Finish it** when the work is done and its tests pass:
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks update request-triage 3 --status done
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --status done
    ```
+   Finishing a work package does not finish its story: the product owner accepts the story in the
+   dashboard.
 
 5. **Can't finish?** Hand it back. Releasing resets it to `open`:
    ```
-   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks assign request-triage 3 --unassign
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages assign week-40 3 --unassign
    ```
-   Or hand it to someone else (their user id): `tasks assign request-triage 3 --user 5`.
+   Or hand it to someone else (their user id): `work-packages assign week-40 3 --user 5`.
 
-## Splitting a sprint into tasks
+## Splitting stories into work packages
 
+Link each work package to the sprint story it delivers (`--story`, a story of that sprint; 422
+otherwise). Keep them small and along module lines, so parallel agents don't get in each other's way:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks create request-triage --text "Write feature tests for promoting a request"
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" tasks update request-triage 3 --text "Write feature tests for promote and decline"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages create week-40 --text "Login form: validation and error states" --story 41-login
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --text "Login form: validation only"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --no-story
 ```
 
-`tasks delete <sprint> <id>` removes a task: confirm with the human first.
+`work-packages delete <sprint> <id>` removes a work package: confirm with the human first.
 
 ## Exit codes
 
 | Exit | Meaning | Next step |
 |---|---|---|
 | 0 | Success | Continue. |
-| 1 | Generic error or bad command line | Read the message; check `tasks <action> --help`. |
+| 1 | Generic error or bad command line | Read the message; check `work-packages <action> --help`. |
 | 2 | 401: token rejected | Stop; run the `setup` skill. |
-| 3 | 403: not allowed | E.g. a task assigned to someone else. Don't force it; tell the human. |
-| 4 | 404: no such sprint or task | Re-list with `tasks list`. |
-| 5 | 422: validation failed | E.g. `in_progress` on an unassigned task: claim it first. Fix and retry once. |
+| 3 | 403: not allowed | E.g. a work package assigned to someone else. Don't force it; tell the human. |
+| 4 | 404: no such sprint or work package | Re-list with `work-packages list`. |
+| 5 | 422: validation failed | E.g. `in_progress` while unassigned (claim it first), a story outside the sprint, or no project role. Fix and retry once. |
 | 6 | A setting is missing | Run the `setup` skill. |
 | 7 | The hub can't be reached | Tell the human the hub seems down. |

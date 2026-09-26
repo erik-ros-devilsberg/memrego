@@ -23,7 +23,7 @@ class SprintTest extends TestCase
 
     public function test_tasks_are_no_longer_a_sprint_attribute(): void
     {
-        // Tasks moved to their own `sprint_tasks` resource; a legacy `tasks`
+        // Tasks became their own `work_packages` resource; a legacy `tasks`
         // array on a sprint write is not mass-assignable.
         $sprint = new Sprint(['tasks' => [['text' => 'Write the test', 'done' => true]]]);
 

@@ -55,7 +55,8 @@ function formatWhen(value) {
                                 {{ sprint.stories_count }} stories
                                 · <span :class="['badge', `badge--sprint-${sprint.status}`]">{{ statusLabel(sprint.status) }}</span>
                                 <template v-if="sprint.shaped_by_name"> · shaped by {{ sprint.shaped_by_name }}</template>
-                                <template v-if="sprint.created_at"> · {{ formatWhen(sprint.created_at) }}</template>
+                                <template v-if="sprint.start_date && sprint.end_date"> · {{ sprint.start_date }} – {{ sprint.end_date }}</template>
+                                <template v-else-if="sprint.created_at"> · {{ formatWhen(sprint.created_at) }}</template>
                             </span>
                         </div>
                         <router-link

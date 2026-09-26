@@ -15,6 +15,8 @@ function sprint(overrides = {}) {
         slug: '01-first-sprint',
         name: 'First sprint',
         goal: 'Ship the thing',
+        start_date: '2026-09-28',
+        end_date: '2026-10-02',
         risks: 'Time',
         status: 'proposed',
         acceptance_criteria: [
@@ -28,16 +30,22 @@ function sprint(overrides = {}) {
     };
 }
 
-// Answer the show GET, and route the PATCH variants (base/approve/cancel/sign-off) through handlers.
-function mockApi({ show, onPatch, onApprove, onCancel, onSignOff } = {}) {
+// Answer the index and show GETs, and route the PATCH variants (base/approve/cancel/close) through handlers.
+function mockApi({ show, index = [], workPackages = [], onPatch, onApprove, onCancel, onClose } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
+        if (method === 'GET' && url.endsWith('/sprints')) {
+            return { ok: true, status: 200, json: async () => ({ data: index }) };
+        }
+        if (method === 'GET' && url.endsWith('/work-packages')) {
+            return { ok: true, status: 200, json: async () => ({ data: workPackages }) };
+        }
         if (method === 'GET') {
             return { ok: true, status: 200, json: async () => ({ data: show }) };
         }
         if (method === 'PATCH' && url.endsWith('/approve')) return onApprove(url);
         if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url);
-        if (method === 'PATCH' && url.endsWith('/sign-off')) return onSignOff(url);
+        if (method === 'PATCH' && url.endsWith('/close')) return onClose(url, JSON.parse(opts.body ?? '{}'));
         if (method === 'PATCH') return onPatch(url, JSON.parse(opts.body));
         throw new Error(`unexpected ${method} ${url}`);
     });
@@ -66,6 +74,19 @@ describe('SprintDetail.vue', () => {
         expect(wrapper.findAll('.checklist--criteria .checklist__item')).toHaveLength(2);
         // Tasks are their own resource now; the old JSON checklist editor is gone.
         expect(wrapper.find('.checklist--tasks').exists()).toBe(false);
+    });
+
+    it('lists the sprint work packages with the sprint stories to link to', async () => {
+        global.fetch = mockApi({
+            show: sprint(),
+            workPackages: [{ id: 3, text: 'Build the form', status: 'open', story: null, assignee: null, can: { update: true } }],
+        });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        const row = wrapper.find('.work-package');
+        expect(row.text()).toContain('Build the form');
+        expect(row.findAll('select[name="story"] option').map((o) => o.element.value)).toEqual(['', '03-login']);
     });
 
     it('links each story through to its edit view', async () => {
@@ -100,6 +121,86 @@ describe('SprintDetail.vue', () => {
         expect(body.acceptance_criteria[0]).toMatchObject({ text: 'Edited one' });
         expect(body).not.toHaveProperty('tasks');
         expect(wrapper.find('[role="status"]').text()).toContain('Saved');
+    });
+
+    it('shows the sprint dates and saves a changed end date', async () => {
+        const onPatch = vi.fn(async (url, body) => ({
+            ok: true, status: 200, json: async () => ({ data: sprint(body) }),
+        }));
+        global.fetch = mockApi({ show: sprint(), onPatch });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        expect(wrapper.find('input[name="start_date"]').element.value).toBe('2026-09-28');
+        await wrapper.find('input[name="end_date"]').setValue('2026-10-09');
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+
+        const body = onPatch.mock.calls[0][1];
+        expect(body).toMatchObject({ start_date: '2026-09-28', end_date: '2026-10-09' });
+    });
+
+    it('leaves the dates out of the save while an old sprint has none', async () => {
+        // The API refuses to clear a date, so empty inputs must not be sent as null.
+        const onPatch = vi.fn(async (url, body) => ({
+            ok: true, status: 200, json: async () => ({ data: sprint({ start_date: null, end_date: null, ...body }) }),
+        }));
+        global.fetch = mockApi({ show: sprint({ start_date: null, end_date: null }), onPatch });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await wrapper.find('form').trigger('submit.prevent');
+        await flushPromises();
+
+        const body = onPatch.mock.calls[0][1];
+        expect(body).not.toHaveProperty('start_date');
+        expect(body).not.toHaveProperty('end_date');
+    });
+
+    it('accepts a story in the sprint and shows it done without reload', async () => {
+        const calls = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (method === 'GET') return { ok: true, status: 200, json: async () => ({ data: sprint() }) };
+            calls.push({ url, method });
+            return { ok: true, status: 200, json: async () => ({ data: { id: 9, slug: '03-login', title: 'Login flow', status: 'done' } }) };
+        });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Accept').trigger('click');
+        await flushPromises();
+
+        expect(calls).toContainEqual({ url: '/api/projects/kopplr-werkt/stories/03-login/accept', method: 'PATCH' });
+        expect(wrapper.find('.sprint-detail__story-row').text()).toContain('done');
+        expect(button(wrapper, 'Accept')).toBeUndefined();
+    });
+
+    it('offers Accept only on stories that are in the sprint', async () => {
+        global.fetch = mockApi({ show: sprint({ stories: [
+            { id: 9, slug: '03-login', title: 'Login flow', status: 'done' },
+            { id: 10, slug: '04-logout', title: 'Logout', status: 'shaping' },
+        ] }) });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        expect(button(wrapper, 'Accept')).toBeUndefined();
+    });
+
+    it('says so when accepting a story is refused', async () => {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (method === 'GET') return { ok: true, status: 200, json: async () => ({ data: sprint() }) };
+            return { ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) };
+        });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Accept').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Could not accept the story');
+        expect(wrapper.find('.sprint-detail__story-row').text()).toContain('in_sprint');
     });
 
     it('shows inline validation errors on a 422', async () => {
@@ -163,22 +264,77 @@ describe('SprintDetail.vue', () => {
         expect(button(wrapper, 'Cancel sprint')).toBeTruthy();
     });
 
-    it('signs off a sprint in review and reflects done without reload', async () => {
-        const onSignOff = vi.fn(async () => ({
+    it('closes a sprint, sending each unfinished story where the owner picks', async () => {
+        const onClose = vi.fn(async () => ({
             ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
         }));
-        global.fetch = mockApi({ show: sprint({ status: 'review' }), onSignOff });
+        global.fetch = mockApi({
+            show: sprint({ status: 'review', stories: [
+                { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint' },
+                { id: 10, slug: '04-logout', title: 'Logout', status: 'done' },
+            ] }),
+            index: [
+                { id: 1, slug: '01-first-sprint', name: 'First sprint', status: 'review' },
+                { id: 2, slug: 'next', name: 'Next week', status: 'approved' },
+                { id: 3, slug: 'old', name: 'Old', status: 'done' },
+            ],
+            onClose,
+        });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        // A sprint in review is waiting for sign-off, not for approval.
+        // A sprint in review is waiting to be closed, not for approval.
         expect(button(wrapper, 'Approve')).toBeFalsy();
-        await button(wrapper, 'Sign off').trigger('click');
+        await button(wrapper, 'Close sprint').trigger('click');
         await flushPromises();
 
-        expect(onSignOff).toHaveBeenCalledOnce();
-        expect(button(wrapper, 'Sign off')).toBeFalsy();
+        const dialog = wrapper.find('[role="dialog"][aria-label="Close sprint"]');
+        // Only the unfinished story needs a decision.
+        expect(dialog.findAll('select')).toHaveLength(1);
+        const select = dialog.find('select[name="unfinished-03-login"]');
+        const options = select.findAll('option').map((o) => o.element.value);
+        expect(options).toEqual(['backlog', 'next']);
+
+        await select.setValue('next');
+        await button(wrapper, 'Confirm close').trigger('click');
+        await flushPromises();
+
+        expect(onClose).toHaveBeenCalledWith(
+            expect.stringMatching(/\/sprints\/01-first-sprint\/close$/),
+            { unfinished: { '03-login': 'next' } },
+        );
+        expect(wrapper.find('.badge').text()).toBe('done');
+        expect(button(wrapper, 'Close sprint')).toBeFalsy();
         expect(button(wrapper, 'Send back')).toBeFalsy();
+    });
+
+    it('sends every unfinished story back to the backlog unless told otherwise', async () => {
+        const onClose = vi.fn(async () => ({
+            ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
+        }));
+        global.fetch = mockApi({ show: sprint({ status: 'in_progress' }), onClose });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Close sprint').trigger('click');
+        await flushPromises();
+        await button(wrapper, 'Confirm close').trigger('click');
+        await flushPromises();
+
+        expect(onClose.mock.calls[0][1]).toEqual({ unfinished: { '03-login': 'backlog' } });
+    });
+
+    it('does not close until confirmed', async () => {
+        const onClose = vi.fn();
+        global.fetch = mockApi({ show: sprint({ status: 'approved' }), onClose });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        await button(wrapper, 'Close sprint').trigger('click');
+        await button(wrapper, 'Keep open').trigger('click');
+
+        expect(onClose).not.toHaveBeenCalled();
+        expect(wrapper.find('[role="dialog"][aria-label="Close sprint"]').exists()).toBe(false);
     });
 
     it('sends a sprint in review back to in progress', async () => {
@@ -193,27 +349,35 @@ describe('SprintDetail.vue', () => {
         await flushPromises();
 
         expect(onPatch).toHaveBeenCalledWith(expect.stringMatching(/\/sprints\/01-first-sprint$/), { status: 'in_progress' });
-        expect(button(wrapper, 'Sign off')).toBeFalsy();
-    });
-
-    it('offers Sign off and Send back only on sprints in review', async () => {
-        global.fetch = mockApi({ show: sprint({ status: 'in_progress' }) });
-        const wrapper = mount(SprintDetail, mountOpts());
-        await flushPromises();
-
-        expect(button(wrapper, 'Sign off')).toBeFalsy();
         expect(button(wrapper, 'Send back')).toBeFalsy();
     });
 
-    it('says so when sign-off is refused', async () => {
-        const onSignOff = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
-        global.fetch = mockApi({ show: sprint({ status: 'review' }), onSignOff });
+    it('offers Close on approved, in progress and review sprints, and Send back only in review', async () => {
+        for (const [status, close, sendBack] of [
+            ['proposed', false, false], ['approved', true, false], ['in_progress', true, false],
+            ['review', true, true], ['done', false, false], ['cancelled', false, false],
+        ]) {
+            global.fetch = mockApi({ show: sprint({ status }) });
+            const wrapper = mount(SprintDetail, mountOpts());
+            await flushPromises();
+
+            expect(!!button(wrapper, 'Close sprint'), status).toBe(close);
+            expect(!!button(wrapper, 'Send back'), status).toBe(sendBack);
+            wrapper.unmount();
+        }
+    });
+
+    it('says so when closing is refused', async () => {
+        const onClose = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
+        global.fetch = mockApi({ show: sprint({ status: 'review' }), onClose });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        await button(wrapper, 'Sign off').trigger('click');
+        await button(wrapper, 'Close sprint').trigger('click');
+        await flushPromises();
+        await button(wrapper, 'Confirm close').trigger('click');
         await flushPromises();
 
-        expect(wrapper.find('.field__error').text()).toContain('Could not sign off');
+        expect(wrapper.find('.field__error').text()).toContain('Could not close');
     });
 });

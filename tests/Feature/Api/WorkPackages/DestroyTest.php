@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Feature\Api\SprintTasks;
+namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -10,7 +10,7 @@ use Tests\TestCase;
 class DestroyTest extends TestCase
 {
     use RefreshDatabase;
-    use SprintTaskHelpers;
+    use WorkPackageHelpers;
 
     public static function nonDeleters(): array
     {
@@ -22,23 +22,23 @@ class DestroyTest extends TestCase
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
 
-        $this->deleteJson(route('api.projects.sprints.tasks.destroy', $this->params($project, $sprint, $this->task($sprint))))
+        $this->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $this->workPackage($sprint))))
             ->assertUnauthorized();
     }
 
-    public function test_product_owner_deletes_only_the_addressed_task(): void
+    public function test_product_owner_deletes_only_the_addressed_work_package(): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
-        $task = $this->task($sprint);
-        $keep = $this->task($sprint);
+        $workPackage = $this->workPackage($sprint);
+        $keep = $this->workPackage($sprint);
 
         $this->actingAs($this->member('product-owner', $project))
-            ->deleteJson(route('api.projects.sprints.tasks.destroy', $this->params($project, $sprint, $task)))
+            ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $workPackage)))
             ->assertNoContent();
 
-        $this->assertDatabaseMissing('sprint_tasks', ['id' => $task->id]);
-        $this->assertDatabaseHas('sprint_tasks', ['id' => $keep->id]);
+        $this->assertDatabaseMissing('work_packages', ['id' => $workPackage->id]);
+        $this->assertDatabaseHas('work_packages', ['id' => $keep->id]);
     }
 
     public function test_admin_deletes(): void
@@ -47,7 +47,7 @@ class DestroyTest extends TestCase
         $sprint = $this->sprint($project);
 
         $this->actingAs($this->admin())
-            ->deleteJson(route('api.projects.sprints.tasks.destroy', $this->params($project, $sprint, $this->task($sprint))))
+            ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $this->workPackage($sprint))))
             ->assertNoContent();
     }
 
@@ -58,23 +58,23 @@ class DestroyTest extends TestCase
         $sprint = $this->sprint($project);
 
         $this->actingAs($this->member($role, $project))
-            ->deleteJson(route('api.projects.sprints.tasks.destroy', $this->params($project, $sprint, $this->task($sprint))))
+            ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $this->workPackage($sprint))))
             ->assertForbidden();
 
-        $this->assertDatabaseCount('sprint_tasks', 1);
+        $this->assertDatabaseCount('work_packages', 1);
     }
 
-    public function test_task_of_another_project_is_404(): void
+    public function test_work_package_of_another_project_is_404(): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
         $owner = $this->member('product-owner', $project);
-        $foreignTask = $this->task($this->sprint(Project::factory()->create()));
+        $foreignWorkPackage = $this->workPackage($this->sprint(Project::factory()->create()));
 
         $this->actingAs($owner)
-            ->deleteJson(route('api.projects.sprints.tasks.destroy', $this->params($project, $sprint, $foreignTask)))
+            ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $foreignWorkPackage)))
             ->assertNotFound();
 
-        $this->assertDatabaseHas('sprint_tasks', ['id' => $foreignTask->id]);
+        $this->assertDatabaseHas('work_packages', ['id' => $foreignWorkPackage->id]);
     }
 }

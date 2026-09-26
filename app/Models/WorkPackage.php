@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Database\Factories\SprintTaskFactory;
+use Database\Factories\WorkPackageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One unit of work in a sprint, assignable to a developer or product-owner so a
- * sprint can be worked in parallel. Assignment and status rules live in
- * SprintTaskPolicy and the task controller.
+ * sprint can be worked in parallel, optionally linked to the sprint story it
+ * delivers. Assignment, status and link rules live in WorkPackagePolicy and the
+ * ManagesWorkPackages trait.
  */
-#[Fillable(['sprint_id', 'position', 'text', 'status', 'assignee_id'])]
-class SprintTask extends Model
+#[Fillable(['sprint_id', 'user_story_id', 'position', 'text', 'status', 'assignee_id'])]
+class WorkPackage extends Model
 {
-    /** @use HasFactory<SprintTaskFactory> */
+    /** @use HasFactory<WorkPackageFactory> */
     use HasFactory;
 
     protected function casts(): array
@@ -29,6 +30,11 @@ class SprintTask extends Model
     public function sprint(): BelongsTo
     {
         return $this->belongsTo(Sprint::class);
+    }
+
+    public function story(): BelongsTo
+    {
+        return $this->belongsTo(UserStory::class, 'user_story_id');
     }
 
     public function assignee(): BelongsTo

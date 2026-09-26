@@ -12,7 +12,7 @@
 // (it needs `stories`, which the list summary lacks), but its result and every
 // write land in the store so the list stays in sync.
 //
-// The approve gate stays server-side: these actions just call the API, which
+// The approve and close gates stay server-side: these actions just call the API, which
 // enforces the human-only approval policy — the store grants no client-side reach.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
@@ -76,10 +76,11 @@ export const useSprintsStore = defineStore('sprints', () => {
         return upsert(forSlug(projectSlug), payload.data);
     }
 
-    // Approve / cancel / sign-off hit dedicated endpoints and return the fresh sprint, whose
-    // new status folds into the list so it moves to the right group.
-    async function transition(projectSlug, sprintSlug, action) {
-        const payload = await apiPatch(`/api/projects/${projectSlug}/sprints/${sprintSlug}/${action}`);
+    // Approve / cancel / close hit dedicated endpoints and return the fresh sprint, whose
+    // new status folds into the list so it moves to the right group. Close carries a
+    // body: where each unfinished story goes.
+    async function transition(projectSlug, sprintSlug, action, body) {
+        const payload = await apiPatch(`/api/projects/${projectSlug}/sprints/${sprintSlug}/${action}`, body);
         return upsert(forSlug(projectSlug), payload.data);
     }
 

@@ -19,7 +19,7 @@ export const SPRINT_STATUS_LABELS = {
 export const SPRINT_GROUPS = [
     { key: 'proposed', title: 'Proposed', statuses: ['proposed'] },
     { key: 'active', title: 'Approved / In progress', statuses: ['approved', 'in_progress'] },
-    { key: 'review', title: 'Waiting for sign-off', statuses: ['review'] },
+    { key: 'review', title: 'In review', statuses: ['review'] },
     { key: 'recent', title: 'Recent', statuses: ['done', 'cancelled'] },
 ];
 

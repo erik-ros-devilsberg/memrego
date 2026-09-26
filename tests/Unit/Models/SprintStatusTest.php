@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
  * other so a mistake is trivial to correct. The only rules that exist are: the
  * value must be one of a fixed set, and a plain write may set anything except
  * `approved` and `done`, which only their human-only endpoints (approve,
- * sign-off) reach. Those are the two things we pin.
+ * close) reach. Those are the two things we pin.
  */
 class SprintStatusTest extends TestCase
 {
@@ -38,7 +38,7 @@ class SprintStatusTest extends TestCase
     {
         $assignable = SprintStatus::assignable();
 
-        // Approval and sign-off are the human-only gates: a plain write never
+        // Approval and closing are the human-only gates: a plain write never
         // reaches them.
         $this->assertNotContains(SprintStatus::APPROVED, $assignable);
         $this->assertNotContains(SprintStatus::DONE, $assignable);

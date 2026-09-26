@@ -80,6 +80,26 @@ class UserStoryController extends Controller
         return $this->respondWith($request, $story->fresh());
     }
 
+    /**
+     * The product owner accepts a story in a sprint: it becomes done and its
+     * requests follow (through the model's updated hook).
+     */
+    public function accept(Request $request, Project $project, UserStory $story): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('accept', $story);
+
+        if ($story->status !== UserStoryStatus::IN_SPRINT) {
+            throw ValidationException::withMessages([
+                'status' => "Only a story in a sprint can be accepted; this one is {$story->status}.",
+            ]);
+        }
+
+        $story->update(['status' => UserStoryStatus::DONE]);
+
+        return $this->respondWith($request, $story->fresh());
+    }
+
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
     {
         $this->guardProjectVisible($request, $project);

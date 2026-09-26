@@ -38,12 +38,12 @@ class SprintTest extends TestCase
         $project = Project::factory()->create();
         $shaper = User::factory()->create();
         $approver = User::factory()->create();
-        $signer = User::factory()->create();
+        $closer = User::factory()->create();
         $sprint = Sprint::factory()->create([
             'project_id' => $project->id,
             'shaped_by' => $shaper->id,
             'approved_by' => $approver->id,
-            'signed_off_by' => $signer->id,
+            'closed_by' => $closer->id,
         ]);
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $sprint->stories()->attach($story->id);
@@ -51,24 +51,24 @@ class SprintTest extends TestCase
         $this->assertTrue($sprint->project->is($project));
         $this->assertTrue($sprint->shapedBy->is($shaper));
         $this->assertTrue($sprint->approvedBy->is($approver));
-        $this->assertTrue($sprint->signedOffBy->is($signer));
+        $this->assertTrue($sprint->closedBy->is($closer));
         $this->assertTrue($sprint->stories->contains($story));
     }
 
-    public function test_signed_off_at_casts_to_a_datetime(): void
+    public function test_closed_at_casts_to_a_datetime(): void
     {
-        $sprint = Sprint::factory()->create(['signed_off_at' => '2026-09-25 12:00:00']);
+        $sprint = Sprint::factory()->create(['closed_at' => '2026-09-25 12:00:00']);
 
-        $this->assertInstanceOf(\DateTimeInterface::class, $sprint->fresh()->signed_off_at);
+        $this->assertInstanceOf(\DateTimeInterface::class, $sprint->fresh()->closed_at);
     }
 
-    public function test_deleting_the_signer_keeps_the_sprint(): void
+    public function test_deleting_the_closer_keeps_the_sprint(): void
     {
-        $signer = User::factory()->create();
-        $sprint = Sprint::factory()->create(['signed_off_by' => $signer->id]);
+        $closer = User::factory()->create();
+        $sprint = Sprint::factory()->create(['closed_by' => $closer->id]);
 
-        $signer->delete();
+        $closer->delete();
 
-        $this->assertNull($sprint->fresh()->signed_off_by);
+        $this->assertNull($sprint->fresh()->closed_by);
     }
 }

@@ -15,7 +15,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * A `developer` executes work: it may update a sprint (progress/report — the same
  * surface an agent uses) but cannot create, delete, or approve one.
  *
- * The one extra rule: only humans approve and sign off. An agent is a personal
+ * The one extra rule: only humans approve and close. An agent is a personal
  * access token, so a request authenticated by such a token cannot move a sprint
  * to `approved` or `done` — those gates stay with a human at the dashboard.
  */
@@ -68,10 +68,11 @@ class SprintPolicy
     }
 
     /**
-     * Accepting a finished sprint (`review` -> `done`). The same human-only gate
-     * as approve: a personal access token is an agent and is refused.
+     * Closing a sprint (-> `done`), where the product owner decides what happens
+     * to its unfinished stories. The same human-only gate as approve: a personal
+     * access token is an agent and is refused.
      */
-    public function signOff(User $user, Sprint $sprint): bool
+    public function close(User $user, Sprint $sprint): bool
     {
         if ($user->currentAccessToken() instanceof PersonalAccessToken) {
             return false;

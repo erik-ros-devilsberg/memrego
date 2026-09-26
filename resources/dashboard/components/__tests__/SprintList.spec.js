@@ -41,7 +41,7 @@ const mountOpts = (props = {}) => ({
 describe('SprintList.vue', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('puts review sprints in their own sign-off group between active and recent', async () => {
+    it('puts review sprints in their own group between active and recent', async () => {
         global.fetch = mockApi({
             index: [
                 sprint({ id: 1, slug: '01-a', name: 'Prog A', status: 'in_progress' }),
@@ -53,7 +53,7 @@ describe('SprintList.vue', () => {
         await flushPromises();
 
         const titles = wrapper.findAll('.sprint-group').map((g) => g.find('h2, h3').text());
-        expect(titles).toEqual(['Approved / In progress', 'Waiting for sign-off', 'Recent']);
+        expect(titles).toEqual(['Approved / In progress', 'In review', 'Recent']);
         expect(wrapper.findAll('.sprint-group')[1].text()).toContain('Review B');
         expect(wrapper.findAll('.sprint-group')[1].text()).toContain('in review');
     });
@@ -103,6 +103,22 @@ describe('SprintList.vue', () => {
         expect(row.text()).toContain('Ada Agent');
         expect(row.find('a').attributes('href'))
             .toBe('/projects/kopplr-werkt/sprints/07-build');
+    });
+
+    it('shows the date range of a dated sprint, and the creation date of an undated one', async () => {
+        global.fetch = mockApi({
+            index: [
+                sprint({ slug: 'dated', name: 'Dated', start_date: '2026-09-28', end_date: '2026-10-02' }),
+                sprint({ slug: 'undated', name: 'Undated', start_date: null, end_date: null }),
+            ],
+        });
+        const wrapper = mount(SprintList, mountOpts());
+        await flushPromises();
+
+        const [dated, undated] = wrapper.findAll('.row');
+        expect(dated.text()).toContain('2026-09-28 – 2026-10-02');
+        expect(undated.text()).toContain('2026-05-29');
+        expect(undated.text()).not.toContain('–');
     });
 
     it('renders an empty message when there are no sprints', async () => {

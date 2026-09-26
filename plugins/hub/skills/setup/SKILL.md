@@ -44,7 +44,13 @@ directory (run it from the repo root):
 4. **Project in scope?** `project:<AGILE_AGENTIC_PROJECT>` must be in `abilities`. If not, the token was
    minted for another project: the human mints a new one for this project, or fixes the slug.
 
-5. **Report** one line per check: OK, or what's wrong and the fix.
+5. **Role on the project?** To be assigned work packages, the human the token acts as needs a
+   `developer` or `product-owner` role on the project. That goes for an admin too: admin rights do
+   not make you assignable. Without one, claiming work fails with 422 ("Only a developer or
+   product-owner of this project can be assigned"); the fix is a role in the dashboard's project
+   members. `whoami` does not show roles, so mention this when claiming fails.
+
+6. **Report** one line per check: OK, or what's wrong and the fix.
 
 ## Exit codes
 

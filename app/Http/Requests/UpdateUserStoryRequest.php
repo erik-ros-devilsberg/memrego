@@ -35,7 +35,8 @@ class UpdateUserStoryRequest extends FormRequest
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'acceptance_criteria' => ['nullable', 'string'],
-            'status' => ['sometimes', 'required', Rule::in(UserStoryStatus::all())],
+            // `done` is only reached through accept; reopening out of it still works here.
+            'status' => ['sometimes', 'required', Rule::in(UserStoryStatus::assignable())],
             'reopen' => ['sometimes', 'boolean'],
         ];
     }

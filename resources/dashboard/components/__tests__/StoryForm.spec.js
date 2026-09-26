@@ -42,6 +42,13 @@ describe('StoryForm.vue', () => {
         expect(wrapper.emitted().close).toBeTruthy();
     });
 
+    it('does not offer done as a starting status (only accept sets it)', () => {
+        const wrapper = mount(StoryForm, mountOpts);
+        const values = wrapper.findAll('select[name="status"] option').map((o) => o.element.value);
+        expect(values).toContain('backlog');
+        expect(values).not.toContain('done');
+    });
+
     it('renders inline validation errors on a 422 and stays open', async () => {
         global.fetch = vi.fn().mockResolvedValue({
             ok: false, status: 422,

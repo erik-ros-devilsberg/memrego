@@ -41,8 +41,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories update 45-example-story --status
 Story statuses and allowed moves:
 - `backlog` → `shaping`, `in_sprint`, `archived`
 - `shaping` → `backlog`, `in_sprint`, `archived`
-- `in_sprint` → `shaping`, `done`, `backlog`, `archived`
+- `in_sprint` → `shaping`, `backlog`, `archived`
 - `done` → `archived`; back to `backlog` only with `--reopen`
+
+**`done` is human-only**: the product owner accepts a finished story in the dashboard. An agent can
+never set it (422); when a story's work is finished, say so and leave it `in_sprint`.
 - `archived` → `backlog`
 
 `stories delete <slug>` archives the story (it is not a hard delete).
@@ -58,7 +61,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage
 Create a sprint from shaped stories. `--criterion` (open) and `--done-criterion` (met) build the
 acceptance criteria in the order given; `--story` attaches a story by slug. Both repeat:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --goal "Product owners triage requests in the dashboard." --risks "None" --criterion "A product owner can promote a request" --criterion "Developers see no triage controls" --story 41-human-request-triage
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --start 2026-09-28 --end 2026-10-02 --goal "Product owners triage requests in the dashboard." --risks "None" --criterion "A product owner can promote a request" --criterion "Developers see no triage controls" --story 41-human-request-triage
 ```
 
 Update. `--criterion`/`--done-criterion` and `--story` **replace the whole list**, so pass all of them:
@@ -66,12 +69,12 @@ Update. `--criterion`/`--done-criterion` and `--story` **replace the whole list*
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --done-criterion "A product owner can promote a request" --criterion "Developers see no triage controls"
 ```
 
-Break the work into tasks with the `work` skill (`tasks create <sprint> --text ...`).
+The developers break the stories into work packages with the `work` skill (`work-packages create <sprint> --text ... --story <slug>`).
 
 Sprint statuses: `proposed`, `approved`, `in_progress`, `review`, `done`, `cancelled`. **Approval and
-sign-off are human-only**: an agent can never set `approved` or `done`. Propose the sprint, then stop
-for the human to approve it in the dashboard. When its work is finished, set it to `review` and stop
-for the human to sign it off.
+closing are human-only**: an agent can never set `approved` or `done`. Propose the sprint, then stop
+for the human to approve it in the dashboard. When its work is finished, set it to `review` and stop:
+the product owner accepts the finished stories and closes the sprint in the dashboard.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
 

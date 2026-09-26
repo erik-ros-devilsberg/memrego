@@ -106,6 +106,22 @@ class UserStoryControllerTest extends TestCase
         ]);
     }
 
+    public function test_an_agent_cannot_set_a_story_done(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $token = $this->agentToken($project, 'write');
+        $url = "/api/agent/projects/{$project->slug}/stories/{$story->slug}";
+
+        $this->asAgent($token)->patchJson($url, ['status' => UserStoryStatus::DONE])
+            ->assertStatus(422)->assertJsonValidationErrors('status');
+
+        // Acceptance is human-only: there is no agent route for it.
+        $this->asAgent($token)->patchJson("{$url}/accept")->assertNotFound();
+
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
+    }
+
     public function test_update_changes_fields(): void
     {
         $project = Project::factory()->create();

@@ -13,12 +13,17 @@ export const STATUS_LABELS = {
     archived: 'archived',
 };
 
+// Statuses a plain create or update may set. `done` is the product owner's
+// acceptance, reached only through the accept action (stories store `accept`).
+export const ASSIGNABLE = STATUSES.filter((s) => s !== 'done');
+
 // Allowed forward transitions, keyed by current status. `done` -> active states
-// requires an explicit reopen and is intentionally absent here.
+// requires an explicit reopen and is intentionally absent here, and nothing
+// moves to `done` here either: that is accept.
 const TRANSITIONS = {
     backlog: ['shaping', 'in_sprint', 'archived'],
     shaping: ['backlog', 'in_sprint', 'archived'],
-    in_sprint: ['shaping', 'done', 'backlog', 'archived'],
+    in_sprint: ['shaping', 'backlog', 'archived'],
     done: ['archived'],
     archived: ['backlog'],
 };

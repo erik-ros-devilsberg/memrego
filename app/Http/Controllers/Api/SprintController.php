@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CloseSprintRequest;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
+use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SprintController extends Controller
 {
@@ -90,21 +93,43 @@ class SprintController extends Controller
     }
 
     /**
-     * Human sign-off: accept a finished sprint. Records who and when, like
-     * approve, and moves the sprint's stories to done.
+     * The product owner closes the sprint. Nothing is marked done here: stories
+     * became done when they were accepted. Each unfinished story goes where the
+     * request says (validated in CloseSprintRequest): back to the backlog, or
+     * into another open sprint. The closed sprint keeps its links as history.
      */
-    public function signOff(Request $request, Project $project, Sprint $sprint): JsonResponse
+    public function close(CloseSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
-        $this->authorize('signOff', $sprint);
+        $this->authorize('close', $sprint);
 
-        $sprint->update([
-            'status' => SprintStatus::DONE,
-            'signed_off_by' => $request->user()->id,
-            'signed_off_at' => now(),
-        ]);
+        DB::transaction(function () use ($request, $project, $sprint) {
+            $choices = $request->validated('unfinished') ?? [];
+            $stories = $sprint->stories()->whereIn('slug', array_keys($choices))->get();
 
-        $this->cascadeStoryStatuses($sprint);
+            foreach ($stories as $story) {
+                $target = $choices[$story->slug];
+
+                if ($target === CloseSprintRequest::BACKLOG) {
+                    // Per-story update so the story's requests follow (model hook).
+                    $story->update(['status' => UserStoryStatus::BACKLOG]);
+
+                    continue;
+                }
+
+                $next = $project->sprints()->where('slug', $target)->firstOrFail();
+                $next->stories()->syncWithoutDetaching([$story->id]);
+                $story->update(['status' => $next->status === SprintStatus::PROPOSED
+                    ? UserStoryStatus::SHAPING
+                    : UserStoryStatus::IN_SPRINT]);
+            }
+
+            $sprint->update([
+                'status' => SprintStatus::DONE,
+                'closed_by' => $request->user()->id,
+                'closed_at' => now(),
+            ]);
+        });
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }

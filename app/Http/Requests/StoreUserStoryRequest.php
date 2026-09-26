@@ -30,7 +30,8 @@ class StoreUserStoryRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'acceptance_criteria' => ['nullable', 'string'],
-            'status' => ['nullable', Rule::in(UserStoryStatus::all())],
+            // `done` is only reached through accept.
+            'status' => ['nullable', Rule::in(UserStoryStatus::assignable())],
         ];
     }
 }

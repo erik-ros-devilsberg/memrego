@@ -19,7 +19,7 @@ final class SprintStatus
 
     public const IN_PROGRESS = 'in_progress';
 
-    /** The agent (or a human) is finished and waits for a human to sign off. */
+    /** The work is finished and waits for the product owner to close the sprint. */
     public const REVIEW = 'review';
 
     public const DONE = 'done';
@@ -36,7 +36,7 @@ final class SprintStatus
 
     /**
      * Statuses a plain sprint write (create or update, human or agent) may set.
-     * Everything except `approved` and `done`: approval and sign-off are human
+     * Everything except `approved` and `done`: approving and closing are human
      * acts with their own endpoints, which record who and when.
      *
      * @return list<string>

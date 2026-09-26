@@ -13,8 +13,8 @@ use Tests\TestCase;
 
 /**
  * The agent sprints surface: full CRUD gated by token abilities, reusing the
- * human story-sync + status cascade. Approval and sign-off stay human-only —
- * there is no approve or sign-off route and an update to `approved` or `done` is
+ * human story-sync + status cascade. Approval and closing stay human-only —
+ * there is no approve or close route and an update to `approved` or `done` is
  * rejected; `review` is how an agent says it is finished.
  */
 class SprintControllerTest extends TestCase
@@ -79,10 +79,10 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $token = $this->agentToken($project, 'write');
 
-        // Tasks are their own resource now; the old checklist field is dropped.
+        // Work packages are their own resource; the old tasks checklist field is dropped.
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/sprints", [
-                'slug' => 'legacy', 'name' => 'Legacy',
+                'slug' => 'legacy', 'name' => 'Legacy', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
                 'tasks' => [['text' => 'build', 'done' => false]],
             ])
             ->assertStatus(201)
@@ -95,7 +95,7 @@ class SprintControllerTest extends TestCase
             ->assertOk()
             ->assertJsonMissingPath('data.tasks');
 
-        $this->assertDatabaseCount('sprint_tasks', 0);
+        $this->assertDatabaseCount('work_packages', 0);
     }
 
     public function test_store_creates_sprint_and_links_stories(): void
@@ -108,7 +108,7 @@ class SprintControllerTest extends TestCase
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/sprints", [
-                'slug' => 'shaped-by-agent',
+                'slug' => 'shaped-by-agent', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
                 'name' => 'Shaped by agent',
                 'goal' => 'ship it',
                 'stories' => [$story->slug],
@@ -116,6 +116,8 @@ class SprintControllerTest extends TestCase
             ->assertStatus(201)
             ->assertJsonPath('data.slug', 'shaped-by-agent')
             ->assertJsonPath('data.status', SprintStatus::PROPOSED)
+            ->assertJsonPath('data.start_date', '2026-09-28')
+            ->assertJsonPath('data.end_date', '2026-10-02')
             ->assertJsonCount(1, 'data.stories');
 
         $this->assertDatabaseHas('sprints', [
@@ -178,7 +180,7 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
-    public function test_agent_cannot_sign_off_via_update(): void
+    public function test_agent_cannot_close_via_update(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create([
@@ -282,14 +284,14 @@ class SprintControllerTest extends TestCase
             ->assertStatus(404);
     }
 
-    public function test_no_sign_off_route_exists_on_the_agent_surface(): void
+    public function test_no_close_route_exists_on_the_agent_surface(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off")
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/close")
             ->assertStatus(404);
     }
 }

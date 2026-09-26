@@ -29,6 +29,17 @@ final class UserStoryStatus
     }
 
     /**
+     * Statuses a plain create or update may set. `done` is the product owner's
+     * acceptance and is only reached through the human-only accept action.
+     *
+     * @return list<string>
+     */
+    public static function assignable(): array
+    {
+        return array_values(array_diff(self::all(), [self::DONE]));
+    }
+
+    /**
      * Allowed forward transitions, keyed by current status.
      *
      * @var array<string, list<string>>

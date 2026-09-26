@@ -8,9 +8,9 @@ use App\Http\Requests\UpdateProjectMemberRequest;
 use App\Http\Resources\MemberResource;
 use App\Models\Project;
 use App\Models\ProjectRole;
-use App\Models\SprintTask;
-use App\Models\SprintTaskStatus;
 use App\Models\User;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -86,10 +86,10 @@ class ProjectMemberController extends Controller
 
         $project->users()->updateExistingPivot($user->id, ['role' => $request->input('role')]);
 
-        // A stakeholder can't hold or progress tasks, so hand their unfinished
+        // A stakeholder can't hold or progress work packages, so hand their unfinished
         // work back to the pool rather than leave it stuck on them.
         if ($request->input('role') === ProjectRole::STAKEHOLDER) {
-            $this->releaseUnfinishedTasks($project, $user);
+            $this->releaseUnfinishedWorkPackages($project, $user);
         }
 
         return (new MemberResource($this->member($project, $user->id)))->response();
@@ -109,21 +109,21 @@ class ProjectMemberController extends Controller
 
         $project->users()->detach($user->id);
 
-        $this->releaseUnfinishedTasks($project, $user);
+        $this->releaseUnfinishedWorkPackages($project, $user);
 
         return response()->noContent();
     }
 
     /**
-     * Hand the user's unfinished tasks on this project back to the pool (open,
-     * unassigned); done tasks keep the assignee as a record of who did them.
+     * Hand the user's unfinished work packages on this project back to the pool (open,
+     * unassigned); done work packages keep the assignee as a record of who did them.
      */
-    private function releaseUnfinishedTasks(Project $project, User $user): void
+    private function releaseUnfinishedWorkPackages(Project $project, User $user): void
     {
-        SprintTask::where('assignee_id', $user->id)
-            ->where('status', '!=', SprintTaskStatus::DONE)
+        WorkPackage::where('assignee_id', $user->id)
+            ->where('status', '!=', WorkPackageStatus::DONE)
             ->whereHas('sprint', fn ($q) => $q->where('project_id', $project->id))
-            ->update(['assignee_id' => null, 'status' => SprintTaskStatus::OPEN]);
+            ->update(['assignee_id' => null, 'status' => WorkPackageStatus::OPEN]);
     }
 
     /**

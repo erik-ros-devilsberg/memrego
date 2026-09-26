@@ -97,6 +97,24 @@ describe('stories store', () => {
         expect(store.for('kopplr-werkt').items.map((s) => s.title)).toEqual(['Existing', 'Brand new']);
     });
 
+    it('accept PATCHes the accept action and folds the done story into the cached list', async () => {
+        let sent = null;
+        mockApi({ index: [story({ id: 1, slug: '01-first', status: 'in_sprint' })] });
+        const store = useStoriesStore();
+        await store.load('kopplr-werkt');
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            sent = { url, method: opts.method };
+            return { ok: true, status: 200, json: async () => ({ data: story({ id: 1, slug: '01-first', status: 'done' }) }) };
+        });
+
+        const accepted = await store.accept('kopplr-werkt', '01-first');
+
+        expect(sent).toEqual({ url: '/api/projects/kopplr-werkt/stories/01-first/accept', method: 'PATCH' });
+        expect(accepted.status).toBe('done');
+        expect(store.for('kopplr-werkt').items[0].status).toBe('done');
+    });
+
     it('update patches and replaces the story in place (status change)', async () => {
         let sent = null;
         mockApi({ index: [story({ id: 1, slug: '01-first', status: 'backlog' })], write: (w) => { sent = w; } });

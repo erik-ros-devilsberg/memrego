@@ -111,4 +111,26 @@ describe('sprints store', () => {
         expect(store.for('kopplr-werkt').sprints[0].status).toBe('approved');
         expect(store.for('kopplr-werkt').sprints[0].stories_count).toBe(3);
     });
+
+    it('transition sends a body when given one (close)', async () => {
+        const calls = [];
+        mockApi({ index: [listSprint({ status: 'review' })] });
+        const store = useSprintsStore();
+        await store.load('kopplr-werkt');
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            calls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
+            return { ok: true, status: 200, json: async () => ({ data: detailSprint({ status: 'done' }) }) };
+        });
+
+        const closed = await store.transition('kopplr-werkt', '01-first', 'close', { unfinished: { '03-a': 'backlog' } });
+
+        expect(calls).toEqual([{
+            url: '/api/projects/kopplr-werkt/sprints/01-first/close',
+            method: 'PATCH',
+            body: { unfinished: { '03-a': 'backlog' } },
+        }]);
+        expect(closed.status).toBe('done');
+        expect(store.for('kopplr-werkt').sprints[0].status).toBe('done');
+    });
 });

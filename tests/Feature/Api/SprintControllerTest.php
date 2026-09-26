@@ -76,7 +76,7 @@ class SprintControllerTest extends TestCase
         $user = $this->member('product-owner', $project);
 
         $response = $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
-            'slug' => 'sprint-one',
+            'slug' => 'sprint-one', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
             'name' => 'Sprint One',
             'goal' => 'Ship it.',
             'acceptance_criteria' => [['text' => 'works', 'done' => false]],
@@ -91,14 +91,94 @@ class SprintControllerTest extends TestCase
         $this->assertDatabaseHas('sprint_story', ['user_story_id' => $story->id]);
     }
 
+    public function test_create_requires_a_start_and_end_date(): void
+    {
+        $project = Project::factory()->create();
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
+            'slug' => 'undated', 'name' => 'Undated',
+        ])->assertStatus(422)->assertJsonValidationErrors(['start_date', 'end_date']);
+    }
+
+    public function test_dates_are_stored_and_returned_as_plain_dates(): void
+    {
+        $project = Project::factory()->create();
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
+            'slug' => 'week-40', 'name' => 'Week 40',
+            'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
+        ])->assertStatus(201)
+            ->assertJsonPath('data.start_date', '2026-09-28')
+            ->assertJsonPath('data.end_date', '2026-10-02');
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints")
+            ->assertJsonPath('data.0.start_date', '2026-09-28')
+            ->assertJsonPath('data.0.end_date', '2026-10-02');
+    }
+
+    public function test_a_one_day_sprint_is_allowed_but_the_end_cannot_precede_the_start(): void
+    {
+        $project = Project::factory()->create();
+        $user = $this->member('product-owner', $project);
+        $url = "/api/projects/{$project->slug}/sprints";
+
+        $this->actingAs($user)->postJson($url, [
+            'slug' => 'backwards', 'name' => 'Backwards',
+            'start_date' => '2026-10-02', 'end_date' => '2026-09-28',
+        ])->assertStatus(422)->assertJsonValidationErrors('end_date');
+
+        $this->actingAs($user)->postJson($url, [
+            'slug' => 'one-day', 'name' => 'One day',
+            'start_date' => '2026-10-02', 'end_date' => '2026-10-02',
+        ])->assertStatus(201);
+    }
+
+    public function test_updating_one_date_is_checked_against_the_stored_other(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id, 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
+        ]);
+        $user = $this->member('product-owner', $project);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}";
+
+        $this->actingAs($user)->patchJson($url, ['end_date' => '2026-09-27'])
+            ->assertStatus(422)->assertJsonValidationErrors('end_date');
+        $this->actingAs($user)->patchJson($url, ['start_date' => '2026-10-03'])
+            ->assertStatus(422)->assertJsonValidationErrors('end_date');
+
+        $this->actingAs($user)->patchJson($url, ['end_date' => '2026-10-09'])
+            ->assertOk()->assertJsonPath('data.end_date', '2026-10-09');
+    }
+
+    public function test_an_undated_sprint_can_still_be_updated_without_dates(): void
+    {
+        // Sprints from before dates existed keep null dates until someone sets them.
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id, 'start_date' => null, 'end_date' => null,
+        ]);
+        $user = $this->member('product-owner', $project);
+
+        $this->actingAs($user)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            'name' => 'Renamed',
+        ])->assertOk()->assertJsonPath('data.start_date', null);
+
+        $this->actingAs($user)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            'start_date' => null,
+        ])->assertStatus(422)->assertJsonValidationErrors('start_date');
+    }
+
     public function test_legacy_tasks_json_is_ignored_on_create_and_update(): void
     {
         $project = Project::factory()->create();
         $user = $this->member('product-owner', $project);
 
-        // Tasks are their own resource now; the old checklist field is dropped.
+        // Work packages are their own resource; the old tasks checklist field is dropped.
         $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
-            'slug' => 'sprint-one',
+            'slug' => 'sprint-one', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
             'name' => 'Sprint One',
             'tasks' => [['text' => 'build', 'done' => false]],
         ])->assertStatus(201)->assertJsonMissingPath('data.tasks');
@@ -107,7 +187,7 @@ class SprintControllerTest extends TestCase
             'tasks' => [['text' => 'build', 'done' => true]],
         ])->assertOk()->assertJsonMissingPath('data.tasks');
 
-        $this->assertDatabaseCount('sprint_tasks', 0);
+        $this->assertDatabaseCount('work_packages', 0);
     }
 
     public function test_client_cannot_create(): void
@@ -116,7 +196,7 @@ class SprintControllerTest extends TestCase
         $user = $this->member('stakeholder', $project);
 
         $this->actingAs($user)->postJson("/api/projects/{$project->slug}/sprints", [
-            'slug' => 'nope', 'name' => 'Nope',
+            'slug' => 'nope', 'name' => 'Nope', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
         ])->assertStatus(403);
     }
 
@@ -236,29 +316,120 @@ class SprintControllerTest extends TestCase
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::BACKLOG]);
     }
 
-    public function test_product_owner_signs_off_a_sprint_in_review(): void
+    private function sprintWithStories(Project $project, string $status, array $storyStatuses): array
     {
-        $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
-        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
-        $sprint->stories()->attach($story->id);
-        $owner = $this->member('product-owner', $project);
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
+        $stories = [];
+        foreach ($storyStatuses as $slug => $storyStatus) {
+            $stories[$slug] = UserStory::factory()->create([
+                'project_id' => $project->id, 'slug' => $slug, 'status' => $storyStatus,
+            ]);
+            $sprint->stories()->attach($stories[$slug]->id);
+        }
 
-        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off")
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SprintStatus::DONE)
-            ->assertJsonPath('data.signed_off_by', $owner->id);
-
-        $this->assertNotNull($sprint->fresh()->signed_off_at);
-        // Cascade: the sprint's stories are done.
-        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::DONE]);
+        return [$sprint, $stories];
     }
 
-    public function test_only_a_human_product_owner_can_sign_off(): void
+    public function test_closing_keeps_done_stories_and_sends_the_rest_where_the_owner_says(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-done' => UserStoryStatus::DONE,
+            '02-back' => UserStoryStatus::IN_SPRINT,
+            '03-onward' => UserStoryStatus::IN_SPRINT,
+        ]);
+        $next = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'next', 'status' => SprintStatus::APPROVED]);
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+            'unfinished' => ['02-back' => 'backlog', '03-onward' => 'next'],
+        ])->assertOk()
+            ->assertJsonPath('data.status', SprintStatus::DONE)
+            ->assertJsonPath('data.closed_by', $owner->id);
+
+        $this->assertNotNull($sprint->fresh()->closed_at);
+        $this->assertSame(UserStoryStatus::DONE, $stories['01-done']->fresh()->status);
+        $this->assertSame(UserStoryStatus::BACKLOG, $stories['02-back']->fresh()->status);
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $stories['03-onward']->fresh()->status);
+        $this->assertTrue($next->stories()->whereKey($stories['03-onward']->id)->exists());
+        // The closed sprint keeps its links as history.
+        $this->assertSame(3, $sprint->stories()->count());
+    }
+
+    public function test_a_story_moved_into_a_proposed_sprint_is_shaping(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::IN_PROGRESS, [
+            '01-onward' => UserStoryStatus::IN_SPRINT,
+        ]);
+        Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'planned', 'status' => SprintStatus::PROPOSED]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => ['01-onward' => 'planned'],
+            ])->assertOk();
+
+        $this->assertSame(UserStoryStatus::SHAPING, $stories['01-onward']->fresh()->status);
+    }
+
+    public function test_close_is_refused_while_an_unfinished_story_has_no_choice(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-left' => UserStoryStatus::IN_SPRINT,
+            '02-back' => UserStoryStatus::IN_SPRINT,
+        ]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => ['02-back' => 'backlog'],
+            ])->assertStatus(422)->assertJsonValidationErrors('unfinished.01-left');
+
+        $this->assertSame(SprintStatus::REVIEW, $sprint->fresh()->status);
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $stories['02-back']->fresh()->status);
+    }
+
+    public function test_a_story_only_moves_into_another_open_sprint_of_the_project(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-left' => UserStoryStatus::IN_SPRINT,
+        ]);
+        Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'finished', 'status' => SprintStatus::DONE]);
+        Sprint::factory()->create(['project_id' => Project::factory()->create()->id, 'slug' => 'elsewhere', 'status' => SprintStatus::APPROVED]);
+        $owner = $this->member('product-owner', $project);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/close";
+
+        foreach (['finished', 'elsewhere', $sprint->slug, 'nowhere'] as $target) {
+            $this->actingAs($owner)->patchJson($url, ['unfinished' => ['01-left' => $target]])
+                ->assertStatus(422)->assertJsonValidationErrors('unfinished.01-left');
+        }
+        $this->assertSame(SprintStatus::REVIEW, $sprint->fresh()->status);
+    }
+
+    public function test_only_a_started_sprint_can_be_closed(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+
+        foreach ([SprintStatus::PROPOSED, SprintStatus::DONE, SprintStatus::CANCELLED] as $status) {
+            $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
+            $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
+                ->assertStatus(422)->assertJsonValidationErrors('status');
+        }
+
+        foreach ([SprintStatus::APPROVED, SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+            $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
+            $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
+                ->assertOk();
+        }
+    }
+
+    public function test_only_a_human_product_owner_can_close(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
-        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off";
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/close";
 
         foreach (['developer', 'stakeholder'] as $role) {
             $this->actingAs($this->member($role, $project))->patchJson($url)->assertStatus(403);
@@ -274,8 +445,18 @@ class SprintControllerTest extends TestCase
         $this->assertDatabaseHas('sprints', [
             'id' => $sprint->id,
             'status' => SprintStatus::REVIEW,
-            'signed_off_by' => null,
+            'closed_by' => null,
         ]);
+    }
+
+    public function test_the_sign_off_route_is_gone(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/sign-off")
+            ->assertNotFound();
     }
 
     public function test_an_admins_token_cannot_approve(): void

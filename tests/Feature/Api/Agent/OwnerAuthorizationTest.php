@@ -133,7 +133,7 @@ class OwnerAuthorizationTest extends TestCase
         // But may not shape a new one (product-owner only).
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/sprints", [
-                'slug' => 'dev-sprint', 'name' => 'Dev sprint',
+                'slug' => 'dev-sprint', 'name' => 'Dev sprint', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
             ])
             ->assertStatus(403);
     }

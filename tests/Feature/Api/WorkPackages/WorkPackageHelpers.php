@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\Feature\Api\SprintTasks;
+namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
 use App\Models\Sprint;
-use App\Models\SprintTask;
+use App\Models\WorkPackage;
 use App\Models\User;
 
 /**
- * Shared fixtures for the sprint-task controller tests, split by action.
+ * Shared fixtures for the sprint-work package controller tests, split by action.
  */
-trait SprintTaskHelpers
+trait WorkPackageHelpers
 {
     private function member(string $role, Project $project): User
     {
@@ -35,20 +35,20 @@ trait SprintTaskHelpers
         return Sprint::factory()->create(['project_id' => $project->id]);
     }
 
-    private function task(Sprint $sprint, array $attributes = []): SprintTask
+    private function workPackage(Sprint $sprint, array $attributes = []): WorkPackage
     {
-        return SprintTask::factory()->create(['sprint_id' => $sprint->id] + $attributes);
+        return WorkPackage::factory()->create(['sprint_id' => $sprint->id] + $attributes);
     }
 
     /**
      * @return array<string, string|int>
      */
-    private function params(Project $project, Sprint $sprint, ?SprintTask $task = null): array
+    private function params(Project $project, Sprint $sprint, ?WorkPackage $workPackage = null): array
     {
         return array_filter([
             'project' => $project->slug,
             'sprint' => $sprint->slug,
-            'task' => $task?->id,
+            'workPackage' => $workPackage?->id,
         ]);
     }
 

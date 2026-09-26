@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\Feature\Api\SprintTasks;
+namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
-use App\Models\SprintTaskStatus;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -11,7 +11,7 @@ use Tests\TestCase;
 class IndexTest extends TestCase
 {
     use RefreshDatabase;
-    use SprintTaskHelpers;
+    use WorkPackageHelpers;
 
     public static function memberRoles(): array
     {
@@ -22,7 +22,7 @@ class IndexTest extends TestCase
     {
         $project = Project::factory()->create();
 
-        $this->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+        $this->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $this->sprint($project))))
             ->assertUnauthorized();
     }
 
@@ -31,7 +31,7 @@ class IndexTest extends TestCase
         $project = Project::factory()->create();
 
         $this->actingAs($this->outsider())
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $this->sprint($project))))
             ->assertNotFound();
     }
 
@@ -41,7 +41,7 @@ class IndexTest extends TestCase
         $member = $this->member('developer', $project);
 
         $this->withHeader('Authorization', 'Bearer '.$this->bearer($member, $project))
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $this->sprint($project))))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $this->sprint($project))))
             ->assertForbidden();
     }
 
@@ -52,22 +52,22 @@ class IndexTest extends TestCase
         $foreignSprint = $this->sprint(Project::factory()->create());
 
         $this->actingAs($member)
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $foreignSprint)))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $foreignSprint)))
             ->assertNotFound();
     }
 
     #[DataProvider('memberRoles')]
-    public function test_every_member_lists_tasks_in_position_order(string $role): void
+    public function test_every_member_lists_work_packages_in_position_order(string $role): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
-        $second = $this->task($sprint, ['position' => 2, 'text' => 'Second']);
-        $first = $this->task($sprint, ['position' => 1, 'text' => 'First', 'assignee_id' => $dev->id, 'status' => SprintTaskStatus::IN_PROGRESS]);
-        $this->task($this->sprint($project), ['text' => 'Other sprint']);
+        $second = $this->workPackage($sprint, ['position' => 2, 'text' => 'Second']);
+        $first = $this->workPackage($sprint, ['position' => 1, 'text' => 'First', 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+        $this->workPackage($this->sprint($project), ['text' => 'Other sprint']);
 
         $this->actingAs($this->member($role, $project))
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.id', $first->id)
@@ -85,11 +85,11 @@ class IndexTest extends TestCase
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
-        $this->task($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
-        $this->task($sprint, ['position' => 2]);
+        $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
+        $this->workPackage($sprint, ['position' => 2]);
 
         $this->actingAs($dev)
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
             ->assertOk()
             ->assertJsonPath('data.0.can.update', true)
             ->assertJsonPath('data.0.can.delete', false)
@@ -97,7 +97,7 @@ class IndexTest extends TestCase
             ->assertJsonPath('data.1.can.change_status', false);
 
         $this->actingAs($this->member('stakeholder', $project))
-            ->getJson(route('api.projects.sprints.tasks.index', $this->params($project, $sprint)))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
             ->assertJsonPath('data.0.can.update', false)
             ->assertJsonPath('data.0.can.change_status', false);
     }

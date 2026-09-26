@@ -12,9 +12,9 @@ import os
 import sys
 
 from . import core
-from .resources import sprints, stories, submissions, tasks, whoami
+from .resources import sprints, stories, submissions, whoami, work_packages
 
-RESOURCES = (whoami, submissions, stories, sprints, tasks)
+RESOURCES = (whoami, submissions, stories, sprints, work_packages)
 
 
 class ArgumentError(Exception):
