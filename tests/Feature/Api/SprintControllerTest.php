@@ -8,6 +8,8 @@ use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -318,7 +320,7 @@ class SprintControllerTest extends TestCase
 
     private function sprintWithStories(Project $project, string $status, array $storyStatuses): array
     {
-        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status, 'acceptance_criteria' => []]);
         $stories = [];
         foreach ($storyStatuses as $slug => $storyStatus) {
             $stories[$slug] = UserStory::factory()->create([
@@ -419,7 +421,7 @@ class SprintControllerTest extends TestCase
         }
 
         foreach ([SprintStatus::APPROVED, SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
-            $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
+            $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status, 'acceptance_criteria' => []]);
             $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
                 ->assertOk();
         }
@@ -447,6 +449,154 @@ class SprintControllerTest extends TestCase
             'status' => SprintStatus::REVIEW,
             'closed_by' => null,
         ]);
+    }
+
+    public function test_close_can_accept_an_unfinished_story(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-finished' => UserStoryStatus::IN_SPRINT,
+        ]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => ['01-finished' => 'accept'],
+            ])->assertOk();
+
+        $this->assertSame(UserStoryStatus::DONE, $stories['01-finished']->fresh()->status);
+    }
+
+    public function test_close_requires_a_choice_for_every_open_criterion(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW, 'acceptance_criteria' => [
+            ['text' => 'Met already', 'done' => true],
+            ['text' => 'Still open', 'done' => false],
+        ]]);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/close";
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson($url)
+            ->assertStatus(422)->assertJsonValidationErrors('criteria.1');
+        $this->actingAs($owner)->patchJson($url, ['criteria' => [1 => 'nowhere']])
+            ->assertStatus(422)->assertJsonValidationErrors('criteria.1');
+
+        $this->assertSame(SprintStatus::REVIEW, $sprint->fresh()->status);
+    }
+
+    public function test_close_marks_criteria_met_waived_or_carried_to_another_sprint(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW, 'acceptance_criteria' => [
+            ['text' => 'Met now', 'done' => false],
+            ['text' => 'Not needed', 'done' => false],
+            ['text' => 'Next time', 'done' => false],
+        ]]);
+        $next = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'next', 'status' => SprintStatus::PROPOSED, 'acceptance_criteria' => [
+            ['text' => 'Its own', 'done' => false],
+        ]]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'criteria' => [0 => 'met', 1 => 'waived', 2 => 'next'],
+            ])->assertOk();
+
+        $this->assertSame([
+            ['text' => 'Met now', 'done' => true],
+            ['text' => 'Not needed', 'done' => false, 'waived' => true],
+            ['text' => 'Next time', 'done' => false, 'carried_to' => 'next'],
+        ], $sprint->fresh()->acceptance_criteria);
+        $this->assertSame([
+            ['text' => 'Its own', 'done' => false],
+            ['text' => 'Next time', 'done' => false],
+        ], $next->fresh()->acceptance_criteria);
+    }
+
+    public function test_close_requires_a_choice_for_every_open_work_package(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint] = $this->sprintWithStories($project, SprintStatus::REVIEW, []);
+        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'status' => WorkPackageStatus::DONE]);
+        $open = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'status' => WorkPackageStatus::OPEN]);
+        $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}/close";
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->patchJson($url)
+            ->assertStatus(422)->assertJsonValidationErrors("work_packages.{$open->id}");
+        $this->actingAs($owner)->patchJson($url, ['work_packages' => [$open->id => 'nowhere']])
+            ->assertStatus(422)->assertJsonValidationErrors("work_packages.{$open->id}");
+
+        $this->assertSame(SprintStatus::REVIEW, $sprint->fresh()->status);
+    }
+
+    public function test_close_finishes_drops_or_moves_open_work_packages(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-onward' => UserStoryStatus::IN_SPRINT,
+            '02-back' => UserStoryStatus::IN_SPRINT,
+        ]);
+        $next = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'next', 'status' => SprintStatus::APPROVED]);
+        WorkPackage::factory()->create(['sprint_id' => $next->id, 'position' => 4]);
+        $finish = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+        $drop = WorkPackage::factory()->create(['sprint_id' => $sprint->id]);
+        $withStory = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 1, 'user_story_id' => $stories['01-onward']->id]);
+        $storyLeft = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 2, 'user_story_id' => $stories['02-back']->id]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => ['01-onward' => 'next', '02-back' => 'backlog'],
+                'work_packages' => [
+                    $finish->id => 'done',
+                    $drop->id => 'drop',
+                    $withStory->id => 'next',
+                    $storyLeft->id => 'next',
+                ],
+            ])->assertOk();
+
+        $this->assertSame(WorkPackageStatus::DONE, $finish->fresh()->status);
+        $this->assertModelMissing($drop);
+        $this->assertSame($next->id, $withStory->fresh()->sprint_id);
+        $this->assertSame(5, $withStory->fresh()->position);
+        // The story moved along, so the link still points into the work package's sprint.
+        $this->assertSame($stories['01-onward']->id, $withStory->fresh()->user_story_id);
+        // The story went to the backlog, not to next: the link would point outside the sprint.
+        $this->assertSame($next->id, $storyLeft->fresh()->sprint_id);
+        $this->assertNull($storyLeft->fresh()->user_story_id);
+    }
+
+    public function test_nothing_changes_when_one_choice_is_invalid(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
+            '01-back' => UserStoryStatus::IN_SPRINT,
+        ]);
+        $open = WorkPackage::factory()->create(['sprint_id' => $sprint->id]);
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close", [
+                'unfinished' => ['01-back' => 'backlog'],
+                'work_packages' => [$open->id => 'elsewhere'],
+            ])->assertStatus(422);
+
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $stories['01-back']->fresh()->status);
+        $this->assertSame(WorkPackageStatus::OPEN, $open->fresh()->status);
+    }
+
+    public function test_editing_a_closed_sprint_keeps_its_close_record(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::DONE]);
+        $criteria = [
+            ['text' => 'Not needed', 'done' => false, 'waived' => true],
+            ['text' => 'Next time', 'done' => false, 'carried_to' => 'next'],
+        ];
+
+        $this->actingAs($this->member('product-owner', $project))
+            ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", ['acceptance_criteria' => $criteria])
+            ->assertOk();
+
+        $this->assertSame($criteria, $sprint->fresh()->acceptance_criteria);
     }
 
     public function test_the_sign_off_route_is_gone(): void

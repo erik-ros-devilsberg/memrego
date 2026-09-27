@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackageStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -93,38 +94,22 @@ class SprintController extends Controller
     }
 
     /**
-     * The product owner closes the sprint. Nothing is marked done here: stories
-     * became done when they were accepted. Each unfinished story goes where the
-     * request says (validated in CloseSprintRequest): back to the backlog, or
-     * into another open sprint. The closed sprint keeps its links as history.
+     * The product owner closes the sprint, deciding per unfinished item what happens: each story,
+     * open criterion and open work package carries an explicit choice (validated, and gated, in
+     * CloseSprintRequest). Everything applies in one transaction. The closed sprint keeps its
+     * story links as history.
      */
     public function close(CloseSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-        $this->authorize('close', $sprint);
-
         DB::transaction(function () use ($request, $project, $sprint) {
-            $choices = $request->validated('unfinished') ?? [];
-            $stories = $sprint->stories()->whereIn('slug', array_keys($choices))->get();
+            $next = fn (string $slug) => $project->sprints()->where('slug', $slug)->firstOrFail();
 
-            foreach ($stories as $story) {
-                $target = $choices[$story->slug];
-
-                if ($target === CloseSprintRequest::BACKLOG) {
-                    // Per-story update so the story's requests follow (model hook).
-                    $story->update(['status' => UserStoryStatus::BACKLOG]);
-
-                    continue;
-                }
-
-                $next = $project->sprints()->where('slug', $target)->firstOrFail();
-                $next->stories()->syncWithoutDetaching([$story->id]);
-                $story->update(['status' => $next->status === SprintStatus::PROPOSED
-                    ? UserStoryStatus::SHAPING
-                    : UserStoryStatus::IN_SPRINT]);
-            }
+            $this->closeStories($sprint, $request->validated('unfinished') ?? [], $next);
+            $this->closeCriteria($sprint, $request->validated('criteria') ?? [], $next);
+            $this->closeWorkPackages($sprint, $request->validated('work_packages') ?? [], $next);
 
             $sprint->update([
+                'acceptance_criteria' => $sprint->acceptance_criteria,
                 'status' => SprintStatus::DONE,
                 'closed_by' => $request->user()->id,
                 'closed_at' => now(),
@@ -132,6 +117,86 @@ class SprintController extends Controller
         });
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
+    }
+
+    /**
+     * Accept a story, send it to the backlog, or move it into another open sprint.
+     * Per-story updates so the story's requests follow (model hook).
+     */
+    private function closeStories(Sprint $sprint, array $choices, callable $next): void
+    {
+        foreach ($sprint->stories()->whereIn('slug', array_keys($choices))->get() as $story) {
+            $target = $choices[$story->slug];
+
+            if ($target === CloseSprintRequest::ACCEPT || $target === CloseSprintRequest::BACKLOG) {
+                $story->update(['status' => $target === CloseSprintRequest::ACCEPT ? UserStoryStatus::DONE : UserStoryStatus::BACKLOG]);
+
+                continue;
+            }
+
+            $into = $next($target);
+            $into->stories()->syncWithoutDetaching([$story->id]);
+            $story->update(['status' => $into->status === SprintStatus::PROPOSED
+                ? UserStoryStatus::SHAPING
+                : UserStoryStatus::IN_SPRINT]);
+        }
+    }
+
+    /**
+     * Mark an open criterion met, waive it, or carry it into another open sprint. Waived and
+     * carried criteria stay on the closed sprint, flagged, as the record of what was decided.
+     */
+    private function closeCriteria(Sprint $sprint, array $choices, callable $next): void
+    {
+        $criteria = $sprint->acceptance_criteria ?? [];
+
+        foreach ($choices as $index => $target) {
+            if (! isset($criteria[$index])) {
+                continue;
+            }
+
+            if ($target === CloseSprintRequest::MET) {
+                $criteria[$index]['done'] = true;
+            } elseif ($target === CloseSprintRequest::WAIVED) {
+                $criteria[$index]['waived'] = true;
+            } else {
+                $into = $next($target);
+                $into->update(['acceptance_criteria' => [
+                    ...($into->acceptance_criteria ?? []),
+                    ['text' => $criteria[$index]['text'], 'done' => false],
+                ]]);
+                $criteria[$index]['carried_to'] = $target;
+            }
+        }
+
+        $sprint->acceptance_criteria = $criteria;
+    }
+
+    /**
+     * Finish, delete or move an open work package. A moved work package keeps its story link
+     * only when that story is in the target sprint too (the link must stay within the sprint).
+     */
+    private function closeWorkPackages(Sprint $sprint, array $choices, callable $next): void
+    {
+        foreach ($sprint->workPackages()->whereIn('id', array_keys($choices))->orderBy('position')->get() as $workPackage) {
+            $target = $choices[$workPackage->id];
+
+            if ($target === CloseSprintRequest::DONE) {
+                $workPackage->update(['status' => WorkPackageStatus::DONE]);
+            } elseif ($target === CloseSprintRequest::DROP) {
+                $workPackage->delete();
+            } else {
+                $into = $next($target);
+                $keepsStory = $workPackage->user_story_id !== null
+                    && $into->stories()->whereKey($workPackage->user_story_id)->exists();
+
+                $workPackage->update([
+                    'sprint_id' => $into->id,
+                    'position' => ($into->workPackages()->max('position') ?? 0) + 1,
+                    'user_story_id' => $keepsStory ? $workPackage->user_story_id : null,
+                ]);
+            }
+        }
     }
 
     public function cancel(Request $request, Project $project, Sprint $sprint): JsonResponse

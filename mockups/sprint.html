@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Sprint</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+<link rel="stylesheet" href="replug.css" id="replug">
+</head>
+<body data-tab="sprints">
+<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="page-width">
+    <div id="app-header"></div>
+
+    <p class="mock-note">Story 55 + 68: name, status and dates with the actions top left; goal; stories and criteria side by side; then the board. Work packages are compact rows inside each column (text, then assignee and story on one muted line). Try "Close sprint".</p>
+
+    <div class="page-bar">
+        <h2 class="page-bar__title">Members and Quick Fixes</h2>
+        <span class="badge">In progress</span>
+        <span class="row__meta">28 Sep – 2 Oct</span>
+    </div>
+    <div class="page-bar">
+        <button type="button" class="btn btn--primary" data-open="close-sprint">Close sprint</button>
+        <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit sprint" title="Edit sprint" data-open="edit-sprint"></button>
+        <button type="button" class="btn" data-open="cancel-sprint">Cancel sprint</button>
+    </div>
+
+    <p class="prose" style="margin-bottom:1.25rem;max-width:var(--article-max)">Adding a member works reliably, agents can manage members as their human can, and two small dashboard irritations are gone.</p>
+
+    <div class="project-detail__sections" style="margin-bottom:1.25rem">
+        <section class="card">
+            <h2 class="project-detail__section-title">Stories</h2>
+            <ul class="rows">
+                <li class="row">
+                    <a class="row__title" href="story.html">Adding a Member Sticks</a>
+                    <button type="button" class="btn">Accept</button>
+                </li>
+                <li class="row">
+                    <a class="row__title" href="story.html">Manage Members Through the Agent API</a>
+                    <button type="button" class="btn">Accept</button>
+                </li>
+                <li class="row">
+                    <a class="row__title" href="story.html">Request Modal Layout</a>
+                    <span class="badge">Done</span>
+                </li>
+                <li class="row">
+                    <a class="row__title" href="story.html">Remove the Description Preview</a>
+                    <span class="badge">Done</span>
+                </li>
+            </ul>
+        </section>
+        <section class="card">
+            <h2 class="project-detail__section-title">Acceptance criteria · 3 of 7 met</h2>
+            <ul class="rows rows--plain">
+                <li class="row"><span>&#10003; The request modal shows the feature/bug radio bottom left</span></li>
+                <li class="row"><span>&#10003; The story edit page has no Preview box</span></li>
+                <li class="row"><span>&#10003; A failing test reproduces the member-add defect, then passes</span></li>
+                <li class="row"><span class="row__meta">&#9675; After adding a member the tab and role rules reflect it without a reload</span></li>
+                <li class="row"><span class="row__meta">&#9675; Agent routes manage members under the human API's policies</span></li>
+                <li class="row"><span class="row__meta">&#9675; hub CLI members commands exist and are in routes.json</span></li>
+                <li class="row"><span class="row__meta">&#9675; docs describe the members agent API</span></li>
+            </ul>
+        </section>
+    </div>
+
+    <div class="columns">
+        <section class="card">
+            <h2 class="project-detail__section-title">Open · 3</h2>
+            <ul class="rows">
+                <li class="row row--stack"><span>hub CLI members resource with routes.json entries and CLI tests</span><span class="row__meta">Unassigned · Members Through the Agent API</span></li>
+                <li class="row row--stack"><span>Document members in a hub skill, agent-api.md and system.md</span><span class="row__meta">Unassigned · Members Through the Agent API</span></li>
+                <li class="row row--stack"><span>Fix the member-add defect; a failed add shows an error</span><span class="row__meta">Unassigned · Adding a Member Sticks</span></li>
+            </ul>
+        </section>
+        <section class="card">
+            <h2 class="project-detail__section-title">In progress · 1</h2>
+            <ul class="rows">
+                <li class="row row--stack"><span>Agent members routes reusing the human requests and policies</span><span class="row__meta">erik.ros · Members Through the Agent API</span></li>
+            </ul>
+        </section>
+        <section class="card">
+            <h2 class="project-detail__section-title">Done · 3</h2>
+            <ul class="rows">
+                <li class="row row--stack"><span>Reproduce the member-add defect (red tests)</span><span class="row__meta">erik.ros · Adding a Member Sticks</span></li>
+                <li class="row row--stack"><span>Move the feature/bug radio in SubmissionForm</span><span class="row__meta">erik.ros · Request Modal Layout</span></li>
+                <li class="row row--stack"><span>Remove the Preview box from StoryEdit</span><span class="row__meta">erik.ros · Remove the Description Preview</span></li>
+            </ul>
+        </section>
+    </div>
+
+    <!-- Close: every unfinished item, an explicit choice each, no defaults. -->
+    <div class="modal-overlay" id="close-sprint" hidden>
+        <div class="modal" role="dialog" aria-label="Close sprint" data-decide>
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Close Members and Quick Fixes</h3>
+            <p class="modal__message">Decide what happens to each unfinished item. Nothing is chosen for you.</p>
+
+            <h4 class="sprint-group__title">Stories not accepted</h4>
+            <ul class="rows" style="margin-bottom:1rem">
+                <li class="row row--grid"><span>Adding a Member Sticks</span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="a">Accept as done</option><option value="b">Back to the backlog</option><option value="c">Move to Sprint Page Rework</option></select></li>
+                <li class="row row--grid"><span>Manage Members Through the Agent API</span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="a">Accept as done</option><option value="b">Back to the backlog</option><option value="c">Move to Sprint Page Rework</option></select></li>
+            </ul>
+
+            <h4 class="sprint-group__title">Criteria not met</h4>
+            <ul class="rows" style="margin-bottom:1rem">
+                <li class="row row--grid"><span>After adding a member the tab and role rules reflect it without a reload</span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="m">Mark as met</option><option value="w">Waive</option><option value="c">Carry to Sprint Page Rework</option></select></li>
+                <li class="row row--grid"><span>Agent routes manage members under the human API's policies</span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="m">Mark as met</option><option value="w">Waive</option><option value="c">Carry to Sprint Page Rework</option></select></li>
+            </ul>
+
+            <h4 class="sprint-group__title">Work packages not done</h4>
+            <ul class="rows" style="margin-bottom:1rem">
+                <li class="row row--grid"><span>hub CLI members resource<br><span class="row__meta">Members Through the Agent API</span></span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="d">Mark as done</option><option value="x">Drop it</option><option value="c">Move to Sprint Page Rework</option></select></li>
+                <li class="row row--grid"><span>Agent members routes<br><span class="row__meta">Members Through the Agent API</span></span>
+                    <select class="field__select field__select--compact"><option value="">Choose…</option><option value="d">Mark as done</option><option value="x">Drop it</option><option value="c">Move to Sprint Page Rework</option></select></li>
+            </ul>
+
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Keep open</button>
+                <button type="button" class="btn btn--primary" data-decide-confirm data-close>Close sprint</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="edit-sprint" hidden>
+        <div class="modal" role="dialog" aria-label="Edit sprint">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Edit sprint</h3>
+            <label class="field"><span class="field__label">Name</span><input class="field__input" value="Members and Quick Fixes"></label>
+            <label class="field"><span class="field__label">Goal</span><textarea class="field__input" rows="3">Adding a member works reliably, agents can manage members as their human can, and two small dashboard irritations are gone.</textarea></label>
+            <div class="sprint-detail__dates">
+                <label class="field"><span class="field__label">Start</span><input class="field__input" type="date" value="2026-09-28"></label>
+                <label class="field"><span class="field__label">End</span><input class="field__input" type="date" value="2026-10-02"></label>
+            </div>
+            <label class="field"><span class="field__label">Acceptance criteria (one per line)</span><textarea class="field__input" rows="7">The request modal shows the feature/bug radio bottom left
+The story edit page has no Preview box
+A failing test reproduces the member-add defect, then passes
+After adding a member the tab and role rules reflect it without a reload
+Agent routes manage members under the human API's policies
+hub CLI members commands exist and are in routes.json
+docs describe the members agent API</textarea></label>
+            <label class="field"><span class="field__label">Risks &amp; open questions</span><textarea class="field__input" rows="3">Story 64 has no known repro.</textarea></label>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close>Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="cancel-sprint" hidden>
+        <div class="modal modal--confirm" role="alertdialog" aria-label="Cancel sprint">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Cancel sprint</h3>
+            <p class="modal__message">Its linked stories return to the backlog.</p>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Keep sprint</button>
+                <button type="button" class="btn btn--danger" data-close>Yes, cancel it</button>
+            </div>
+        </div>
+    </div>
+</div></main></div>
+<script src="mockups.js"></script>
+</body>
+</html>

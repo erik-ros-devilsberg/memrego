@@ -60,6 +60,11 @@ const mountOpts = (props = {}) => ({
 const button = (wrapper, label) =>
     wrapper.findAll('button').find((b) => b.text() === label);
 
+// The sprint's fields are edited in a modal, opened from the header.
+async function openEdit(wrapper) {
+    await button(wrapper, 'Edit').trigger('click');
+}
+
 describe('SprintDetail.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
@@ -68,6 +73,7 @@ describe('SprintDetail.vue', () => {
         global.fetch = mockApi({ show: sprint() });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
+        await openEdit(wrapper);
 
         expect(wrapper.find('input[name="name"]').element.value).toBe('First sprint');
         expect(wrapper.find('textarea[name="goal"]').element.value).toBe('Ship the thing');
@@ -89,6 +95,36 @@ describe('SprintDetail.vue', () => {
         expect(row.findAll('select[name="story"] option').map((o) => o.element.value)).toEqual(['', '03-login']);
     });
 
+    it('shows the work packages as a board of open, in progress and done columns', async () => {
+        global.fetch = mockApi({
+            show: sprint(),
+            workPackages: [
+                { id: 3, text: 'Build the form', status: 'open', story: null, assignee: null },
+                { id: 4, text: 'Wire the API', status: 'in_progress', story: null, assignee: { id: 1, name: 'Ada' } },
+                { id: 5, text: 'Write docs', status: 'done', story: null, assignee: null },
+            ],
+        });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        const columns = wrapper.findAll('.board__column');
+        expect(columns.map((c) => c.find('.board__title').text())).toEqual(['Open 1', 'In progress 1', 'Done 1']);
+        expect(columns[1].text()).toContain('Wire the API');
+        expect(columns[1].text()).toContain('Ada');
+        expect(columns[2].text()).toContain('Write docs');
+    });
+
+    it('keeps the sprint fields out of the page until Edit is chosen', async () => {
+        global.fetch = mockApi({ show: sprint() });
+        const wrapper = mount(SprintDetail, mountOpts());
+        await flushPromises();
+
+        expect(wrapper.find('input[name="name"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Ship the thing');
+        await openEdit(wrapper);
+        expect(wrapper.find('.modal-overlay input[name="name"]').exists()).toBe(true);
+    });
+
     it('links each story through to its edit view', async () => {
         global.fetch = mockApi({ show: sprint() });
         const wrapper = mount(SprintDetail, mountOpts());
@@ -106,6 +142,7 @@ describe('SprintDetail.vue', () => {
         global.fetch = mockApi({ show: sprint(), onPatch });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
+        await openEdit(wrapper);
 
         // edit first criterion text
         await wrapper.find('.checklist--criteria .checklist__item .checklist__text').setValue('Edited one');
@@ -130,6 +167,7 @@ describe('SprintDetail.vue', () => {
         global.fetch = mockApi({ show: sprint(), onPatch });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
+        await openEdit(wrapper);
 
         expect(wrapper.find('input[name="start_date"]').element.value).toBe('2026-09-28');
         await wrapper.find('input[name="end_date"]').setValue('2026-10-09');
@@ -148,6 +186,7 @@ describe('SprintDetail.vue', () => {
         global.fetch = mockApi({ show: sprint({ start_date: null, end_date: null }), onPatch });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
+        await openEdit(wrapper);
 
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
@@ -200,7 +239,7 @@ describe('SprintDetail.vue', () => {
         await flushPromises();
 
         expect(wrapper.text()).toContain('Could not accept the story');
-        expect(wrapper.find('.sprint-detail__story-row').text()).toContain('in_sprint');
+        expect(wrapper.find('.sprint-detail__story-row').text()).toContain('in sprint');
     });
 
     it('shows inline validation errors on a 422', async () => {
@@ -211,6 +250,7 @@ describe('SprintDetail.vue', () => {
         global.fetch = mockApi({ show: sprint(), onPatch });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
+        await openEdit(wrapper);
 
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
@@ -264,7 +304,7 @@ describe('SprintDetail.vue', () => {
         expect(button(wrapper, 'Cancel sprint')).toBeTruthy();
     });
 
-    it('closes a sprint, sending each unfinished story where the owner picks', async () => {
+    it('closes a sprint in a modal with an explicit choice per unfinished item', async () => {
         const onClose = vi.fn(async () => ({
             ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
         }));
@@ -278,6 +318,10 @@ describe('SprintDetail.vue', () => {
                 { id: 2, slug: 'next', name: 'Next week', status: 'approved' },
                 { id: 3, slug: 'old', name: 'Old', status: 'done' },
             ],
+            workPackages: [
+                { id: 5, text: 'Write tests', status: 'in_progress', story: null, assignee: null },
+                { id: 6, text: 'Ship it', status: 'done', story: null, assignee: null },
+            ],
             onClose,
         });
         const wrapper = mount(SprintDetail, mountOpts());
@@ -288,40 +332,79 @@ describe('SprintDetail.vue', () => {
         await button(wrapper, 'Close sprint').trigger('click');
         await flushPromises();
 
-        const dialog = wrapper.find('[role="dialog"][aria-label="Close sprint"]');
-        // Only the unfinished story needs a decision.
-        expect(dialog.findAll('select')).toHaveLength(1);
-        const select = dialog.find('select[name="unfinished-03-login"]');
-        const options = select.findAll('option').map((o) => o.element.value);
-        expect(options).toEqual(['backlog', 'next']);
+        const dialog = wrapper.find('.modal-overlay [role="dialog"][aria-label="Close sprint"]');
+        expect(dialog.exists()).toBe(true);
+        // Only the unfinished story, the open criterion and the open work package need a decision.
+        expect(dialog.findAll('select')).toHaveLength(3);
 
-        await select.setValue('next');
-        await button(wrapper, 'Confirm close').trigger('click');
+        const story = dialog.find('select[name="story-03-login"]');
+        expect(story.findAll('option').map((o) => o.element.value)).toEqual(['', 'accept', 'backlog', 'next']);
+        const criterion = dialog.find('select[name="criterion-0"]');
+        expect(criterion.findAll('option').map((o) => o.element.value)).toEqual(['', 'met', 'waived', 'next']);
+        const workPackage = dialog.find('select[name="work-package-5"]');
+        expect(workPackage.findAll('option').map((o) => o.element.value)).toEqual(['', 'done', 'drop', 'next']);
+
+        await story.setValue('accept');
+        await criterion.setValue('next');
+        await workPackage.setValue('drop');
+        await button(wrapper, 'Close sprint (3 decided)').trigger('click');
         await flushPromises();
 
         expect(onClose).toHaveBeenCalledWith(
             expect.stringMatching(/\/sprints\/01-first-sprint\/close$/),
-            { unfinished: { '03-login': 'next' } },
+            { unfinished: { '03-login': 'accept' }, criteria: { 0: 'next' }, work_packages: { 5: 'drop' } },
         );
+        expect(wrapper.find('.modal-overlay').exists()).toBe(false);
         expect(wrapper.find('.badge').text()).toBe('done');
         expect(button(wrapper, 'Close sprint')).toBeFalsy();
         expect(button(wrapper, 'Send back')).toBeFalsy();
     });
 
-    it('sends every unfinished story back to the backlog unless told otherwise', async () => {
-        const onClose = vi.fn(async () => ({
-            ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
-        }));
+    it('has no defaults: close stays disabled until every item has a choice', async () => {
+        const onClose = vi.fn();
         global.fetch = mockApi({ show: sprint({ status: 'in_progress' }), onClose });
         const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
         await button(wrapper, 'Close sprint').trigger('click');
         await flushPromises();
-        await button(wrapper, 'Confirm close').trigger('click');
+
+        const dialog = wrapper.find('[role="dialog"][aria-label="Close sprint"]');
+        const confirm = dialog.find('button.btn--primary');
+        expect(dialog.find('select[name="story-03-login"]').element.value).toBe('');
+        expect(confirm.attributes('disabled')).toBeDefined();
+
+        await dialog.find('select[name="story-03-login"]').setValue('backlog');
+        expect(confirm.attributes('disabled')).toBeDefined();
+        await dialog.find('select[name="criterion-0"]').setValue('waived');
+        expect(confirm.attributes('disabled')).toBeUndefined();
+    });
+
+    it('is a plain confirm when nothing is unfinished', async () => {
+        const onClose = vi.fn(async () => ({
+            ok: true, status: 200, json: async () => ({ data: sprint({ status: 'done' }) }),
+        }));
+        global.fetch = mockApi({
+            show: sprint({
+                status: 'review',
+                stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'done' }],
+                acceptance_criteria: [{ text: 'Met', done: true }],
+            }),
+            onClose,
+        });
+        const wrapper = mount(SprintDetail, mountOpts());
         await flushPromises();
 
-        expect(onClose.mock.calls[0][1]).toEqual({ unfinished: { '03-login': 'backlog' } });
+        await button(wrapper, 'Close sprint').trigger('click');
+        await flushPromises();
+
+        const dialog = wrapper.find('[role="dialog"][aria-label="Close sprint"]');
+        expect(dialog.findAll('select')).toHaveLength(0);
+        expect(dialog.text()).toContain('Everything is finished');
+        await dialog.find('button.btn--primary').trigger('click');
+        await flushPromises();
+
+        expect(onClose.mock.calls[0][1]).toEqual({ unfinished: {}, criteria: {}, work_packages: {} });
     });
 
     it('does not close until confirmed', async () => {
@@ -331,6 +414,7 @@ describe('SprintDetail.vue', () => {
         await flushPromises();
 
         await button(wrapper, 'Close sprint').trigger('click');
+        await flushPromises();
         await button(wrapper, 'Keep open').trigger('click');
 
         expect(onClose).not.toHaveBeenCalled();
@@ -375,9 +459,13 @@ describe('SprintDetail.vue', () => {
 
         await button(wrapper, 'Close sprint').trigger('click');
         await flushPromises();
-        await button(wrapper, 'Confirm close').trigger('click');
+        const dialog = wrapper.find('[role="dialog"][aria-label="Close sprint"]');
+        await dialog.find('select[name="story-03-login"]').setValue('backlog');
+        await dialog.find('select[name="criterion-0"]').setValue('met');
+        await dialog.find('button.btn--primary').trigger('click');
         await flushPromises();
 
-        expect(wrapper.find('.field__error').text()).toContain('Could not close');
+        // The modal stays open with the refusal, so no choice is lost.
+        expect(wrapper.find('.modal-overlay .field__error').text()).toContain('Could not close');
     });
 });

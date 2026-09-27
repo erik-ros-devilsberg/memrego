@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Requests</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+<link rel="stylesheet" href="replug.css" id="replug">
+</head>
+<body data-tab="requests">
+<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="page-width">
+    <div id="app-header"></div>
+
+    <p class="mock-note">List left, the selected request right: read it and decide without a modal. Title first; one pill at the far end that says status and type ("New bug"); story and age on the meta line. Status filter defaults to "Active" (hides done and declined). Filters are one height; the search box has its own magnifier button. "+ New request" is always the last card of the list. Pages with Previous / Next, each hidden when there is nowhere to go. "Add to story" picks or creates the covering story; once attached the button shows the story.</p>
+
+    <div class="columns columns--half">
+        <section class="card">
+            <div class="page-bar">
+                <select class="field__select field__select--compact" aria-label="Filter by status">
+                    <option>Active</option><option>New</option><option>Promoted</option><option>Done</option><option>Declined</option><option>All statuses</option>
+                </select>
+                <select class="field__select field__select--compact" aria-label="Filter by type">
+                    <option>All types</option><option>Bug</option><option>Feature</option>
+                </select>
+                <input class="field__input field__input--compact submission-filters__search" type="search" placeholder="Search requests">
+                <button type="button" class="btn btn--icon" data-icon="search" aria-label="Search" title="Search"></button>
+            </div>
+
+            <ul class="rows">
+                <li class="row row--stack row--link row--selected" data-show="req-24">
+                    <div class="submission-row__head">
+                        <span class="row__title">Render markdown in the dashboard</span>
+                        <span class="badge submission-row__type">New feature</span>
+                    </div>
+                    <span class="row__meta">3 days ago</span>
+                </li>
+                <li class="row row--stack row--link" data-show="req-29">
+                    <div class="submission-row__head">
+                        <span class="row__title">Stories page doesn't work</span>
+                        <span class="badge submission-row__type">New bug</span>
+                    </div>
+                    <span class="row__meta">1 day ago</span>
+                </li>
+                <li class="row row--stack row--link" data-show="req-28">
+                    <div class="submission-row__head">
+                        <span class="row__title">Move the feature / bug radio</span>
+                        <span class="badge submission-row__type">Promoted feature</span>
+                    </div>
+                    <span class="row__meta">Request Modal Layout · 1 day ago</span>
+                </li>
+                <li class="row row--stack row--link" data-show="req-26">
+                    <div class="submission-row__head">
+                        <span class="row__title">Adding myself as project member did not stick</span>
+                        <span class="badge submission-row__type">Promoted bug</span>
+                    </div>
+                    <span class="row__meta">Adding a Member Sticks · 2 days ago</span>
+                </li>
+                <li class="row row--stack row--link" data-show="req-17">
+                    <div class="submission-row__head">
+                        <span class="row__title">Sprint overview didn't update</span>
+                        <span class="badge submission-row__type">Done feature</span>
+                    </div>
+                    <span class="row__meta">Sprint Board · 5 days ago</span>
+                </li>
+                <li><button type="button" class="row row--link row--add" data-open="new-request"><span class="row__main"><span class="row__title">New request</span><span class="row__meta">A bug or a feature you want</span></span></button></li>
+            </ul>
+
+            <div class="list-foot">
+                <span class="row__meta">1–5 of 25</span>
+                <div class="page-bar" style="margin:0">
+                    <button type="button" class="btn btn--icon" data-icon="previous" aria-label="Previous page" title="Previous page" hidden></button>
+                    <button type="button" class="btn btn--icon" data-icon="next" aria-label="Next page" title="Next page"></button>
+                </div>
+            </div>
+        </section>
+
+        <div class="sticky">
+            <section class="card" id="req-24" data-detail>
+                <div class="title-row">
+                    <h2 class="page-bar__title">Render markdown in the dashboard</h2>
+                    <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit request" title="Edit request" data-open="new-request"></button>
+                </div>
+                <p class="row__meta"><span class="badge">New feature</span> · filed by erik.ros · 24 Sep</p>
+                <p class="prose">The story edit page has a 'Preview' box under Description that only repeats the raw textarea text. Markdown fields (story description, acceptance criteria, request bodies, comments) should be rendered as markdown wherever they are shown, and the preview should show the rendered result.</p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn" data-open="decline-request">Decline</button>
+                    <button type="button" class="btn" data-open="add-to-story" data-story-button>Add to story</button>
+                </div></div>
+            </section>
+
+            <section class="card" id="req-29" data-detail hidden>
+                <div class="title-row">
+                    <h2 class="page-bar__title">Stories page doesn't work</h2>
+                    <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit request" title="Edit request" data-open="new-request"></button>
+                </div>
+                <p class="row__meta"><span class="badge">New bug</span> · filed by erik.ros · 26 Sep</p>
+                <p class="prose">It doesn't do anything.</p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn" data-open="decline-request">Decline</button>
+                    <button type="button" class="btn" data-open="add-to-story" data-story-button>Add to story</button>
+                </div></div>
+            </section>
+
+            <section class="card" id="req-28" data-detail hidden>
+                <div class="title-row">
+                    <h2 class="page-bar__title">Move the feature / bug radio</h2>
+                    <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit request" title="Edit request" data-open="new-request"></button>
+                </div>
+                <p class="row__meta"><span class="badge">Promoted feature</span> · filed by erik.ros · 26 Sep</p>
+                <p class="prose">Move the feature / bug radio to the bottom of the request modal, it can sit on the left side below the details input, left from the buttons.</p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn btn--label" data-open="add-to-story" data-story-button>Story: Request Modal Layout</button>
+                </div></div>
+            </section>
+
+            <section class="card" id="req-26" data-detail hidden>
+                <div class="title-row">
+                    <h2 class="page-bar__title">Adding myself as project member did not stick</h2>
+                    <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit request" title="Edit request" data-open="new-request"></button>
+                </div>
+                <p class="row__meta"><span class="badge">Promoted bug</span> · filed by erik.ros · 25 Sep</p>
+                <p class="prose">An admin added themselves as product-owner on central-planning in the dashboard, but the members tab then showed no members and the assign rule still saw no role. Adding again worked.</p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn btn--label" data-open="add-to-story" data-story-button title="Story: Adding a Member Sticks Even When an Admin Adds Themselves From the Members Tab">Story: Adding a Member Sticks Even When an Admin Adds Themselves From the Members Tab</button>
+                </div></div>
+            </section>
+
+            <section class="card" id="req-17" data-detail hidden>
+                <h2 class="page-bar__title">Sprint overview didn't update</h2>
+                <p class="row__meta"><span class="badge">Done feature</span> · filed by erik.ros · 22 Sep</p>
+                <p class="prose">I had to refresh the page before the sprint overview updated. Review the sync behaviour and consider improving it.</p>
+                <p class="row__meta">Shipped with <a href="story.html"><strong>Sprint Board</strong></a></p>
+            </section>
+        </div>
+    </div>
+
+    <!-- Add to story: one button per open story, or create a new one. -->
+    <div class="modal-overlay" id="add-to-story" hidden>
+        <div class="modal" role="dialog" aria-label="Add to story">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Add to story</h3>
+            <input class="field__input" type="search" placeholder="Find a story" style="margin-bottom:0.75rem">
+            <ul class="rows" style="margin-bottom:1rem">
+                <li><button type="button" class="row row--link story-pick" data-pick="Remove the Description Preview"><span class="row__main"><span class="row__title">Remove the Description Preview</span><span class="row__meta">In sprint · Members and Quick Fixes</span></span></button></li>
+                <li><button type="button" class="row row--link story-pick" data-pick="Story Page in Three Columns"><span class="row__main"><span class="row__title">Story Page in Three Columns</span><span class="row__meta">Backlog</span></span></button></li>
+                <li><button type="button" class="row row--link story-pick" data-pick="Clickable Cards on List Pages"><span class="row__main"><span class="row__title">Clickable Cards on List Pages</span><span class="row__meta">Backlog</span></span></button></li>
+                <li><button type="button" class="row row--link story-pick" data-pick="Pages Use a Readable Width"><span class="row__main"><span class="row__title">Pages Use a Readable Width</span><span class="row__meta">Backlog</span></span></button></li>
+                <li><button type="button" class="row row--link row--add" data-close data-open="new-story"><span class="row__main"><span class="row__title">Create a new story</span><span class="row__meta">Start one from this request</span></span></button></li>
+            </ul>
+            <div class="form__actions form__actions--split">
+                <button type="button" class="btn" data-pick="">Remove from story</button>
+                <div class="form__actions__right">
+                    <button type="button" class="btn" data-close>Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="new-story" hidden>
+        <div class="modal" role="dialog" aria-label="New story">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">New story from this request</h3>
+            <label class="field"><span class="field__label">Title</span><input class="field__input" value="Render Markdown in the Dashboard"></label>
+            <label class="field"><span class="field__label">Description</span><textarea class="field__input" rows="5">Markdown fields are shown as raw text (hub request #24).</textarea></label>
+            <label class="field"><span class="field__label">Acceptance criteria</span><textarea class="field__input" rows="4" placeholder="- One testable criterion per line"></textarea></label>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close data-pick="Render Markdown in the Dashboard">Create and add</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="decline-request" hidden>
+        <div class="modal" role="dialog" aria-label="Decline request">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Decline request</h3>
+            <p class="modal__message">It moves to declined and leaves the queue. You can reopen it later.</p>
+            <label class="field">
+                <span class="field__label">Reason (optional, the requester sees it)</span>
+                <textarea class="field__input" rows="3" placeholder="e.g. Covered by the new sprint page, or out of scope for now"></textarea>
+            </label>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close>Decline</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- New request: type choice bottom left, beside the buttons (story 63). -->
+    <div class="modal-overlay" id="new-request" hidden>
+        <div class="modal" role="dialog" aria-label="New request">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">New request</h3>
+            <label class="field">
+                <span class="field__label">Title</span>
+                <input class="field__input" placeholder="What do you need?">
+            </label>
+            <label class="field">
+                <span class="field__label">Details</span>
+                <textarea class="field__input" rows="6" placeholder="What happens now, and what should happen instead?"></textarea>
+            </label>
+            <div class="form__actions form__actions--split">
+                <fieldset class="submission-form__type" style="margin:0">
+                    <label class="submission-form__type-option"><input type="radio" name="type" checked> Feature</label>
+                    <label class="submission-form__type-option"><input type="radio" name="type"> Bug</label>
+                </fieldset>
+                <div class="form__actions__right">
+                    <button type="button" class="btn" data-close>Cancel</button>
+                    <button type="button" class="btn btn--primary" data-close>Submit</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div></main></div>
+<script src="mockups.js"></script>
+</body>
+</html>

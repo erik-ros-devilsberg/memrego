@@ -36,7 +36,7 @@ describe('WorkPackageList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('lists each work package with its status, assignee and story', async () => {
+    it('puts each work package in its status column with its assignee and story', async () => {
         global.fetch = mockApi({ index: [
             workPackage({ id: 1, text: 'Form', status: 'in_progress', assignee: { id: 5, name: 'Ada' }, story: { slug: '41-login', title: 'Login' } }),
             workPackage({ id: 2, text: 'Chore', status: 'open' }),
@@ -44,14 +44,15 @@ describe('WorkPackageList.vue', () => {
         const wrapper = mount(WorkPackageList, mountOpts());
         await flushPromises();
 
-        const rows = wrapper.findAll('.work-package');
-        expect(rows).toHaveLength(2);
-        expect(rows[0].text()).toContain('Form');
-        expect(rows[0].text()).toContain('in progress');
-        expect(rows[0].text()).toContain('Ada');
-        expect(rows[0].find('select[name="story"]').element.value).toBe('41-login');
-        expect(rows[1].text()).toContain('unassigned');
-        expect(rows[1].find('select[name="story"]').element.value).toBe('');
+        const [open, inProgress, done] = wrapper.findAll('.board__column');
+        expect(open.findAll('.work-package')).toHaveLength(1);
+        expect(open.text()).toContain('Chore');
+        expect(open.text()).toContain('Unassigned');
+        expect(open.find('select[name="story"]').element.value).toBe('');
+        expect(inProgress.text()).toContain('Form');
+        expect(inProgress.text()).toContain('Ada');
+        expect(inProgress.find('select[name="story"]').element.value).toBe('41-login');
+        expect(done.findAll('.work-package')).toHaveLength(0);
     });
 
     it('says so when the sprint has no work packages', async () => {

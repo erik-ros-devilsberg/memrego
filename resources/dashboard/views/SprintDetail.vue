@@ -3,6 +3,9 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { ApiError } from '../api.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../stores/stories.js';
+import { useWorkPackagesStore } from '../stores/workPackages.js';
+import ConfirmDialog from '../components/ConfirmDialog.vue';
+import SprintCloseDialog from '../components/SprintCloseDialog.vue';
 import WorkPackageList from '../components/WorkPackageList.vue';
 import { sprintStatusLabel } from '../sprintStatus.js';
 
@@ -13,6 +16,8 @@ const props = defineProps({
 
 const sprintsStore = useSprintsStore();
 const storiesStore = useStoriesStore();
+const workPackagesStore = useWorkPackagesStore();
+const workPackages = workPackagesStore.for(props.slug, props.sprintSlug);
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -36,13 +41,17 @@ const formError = ref(null);
 const submitting = ref(false);
 const saved = ref(false);
 const confirmingCancel = ref(false);
-// The close panel: where each unfinished story goes, keyed by story slug.
+// The sprint's fields are edited in a modal, so the page itself stays a board.
+const editing = ref(false);
+// The close modal and its inline refusal (it stays open so no choice is lost).
 const closing = ref(false);
-const destinations = reactive({});
+const closeError = ref(null);
 const acting = ref(false);
 
 function cloneItems(items) {
+    // Keep the close record (waived, carried_to) so a later save does not erase it.
     return (Array.isArray(items) ? items : []).map((i) => ({
+        ...i,
         text: i.text ?? '',
         done: !!i.done,
     }));
@@ -87,9 +96,7 @@ const inReview = computed(() => sprint.value?.status === 'review');
 const canClose = computed(
     () => sprint.value && ['approved', 'in_progress', 'review'].includes(sprint.value.status),
 );
-// Stories that are not done need a decision when the sprint closes.
-const unfinished = computed(() => (sprint.value?.stories ?? []).filter((s) => s.status !== 'done'));
-// Where they can go: another sprint of the project that is still open.
+// Where unfinished items can go: another sprint of the project that is still open.
 const openSprints = computed(() => sprintsStore.for(props.slug).sprints.filter(
     (s) => s.slug !== props.sprintSlug && ['proposed', 'approved', 'in_progress', 'review'].includes(s.status),
 ));
@@ -124,6 +131,7 @@ async function save() {
         // Save through the store so the list reflects any name/status change.
         hydrate(await sprintsStore.update(props.slug, props.sprintSlug, body));
         saved.value = true;
+        editing.value = false;
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
             errors.value = e.body.errors;
@@ -159,20 +167,51 @@ async function approve() {
     await transition('approve');
 }
 
-async function startClose() {
-    for (const story of unfinished.value) {
-        destinations[story.slug] = 'backlog';
-    }
-    closing.value = true;
-    // The list of open sprints comes from the shared store; a cold deep-link loads it.
-    await sprintsStore.load(props.slug);
+function startEdit() {
+    hydrate(sprint.value);
+    errors.value = {};
+    formError.value = null;
+    saved.value = false;
+    editing.value = true;
 }
 
-async function doClose() {
-    closing.value = false;
-    const choices = Object.fromEntries(unfinished.value.map((s) => [s.slug, destinations[s.slug] ?? 'backlog']));
-    await act('close', () => sprintsStore.transition(props.slug, props.sprintSlug, 'close', { unfinished: choices }));
+async function startClose() {
+    closeError.value = null;
+    // The dialog lists open work packages and offers the open sprints: both come
+    // from shared stores, loaded before it opens so no item is missing.
+    await Promise.all([
+        sprintsStore.load(props.slug),
+        workPackagesStore.load(props.slug, props.sprintSlug),
+    ]);
+    closing.value = true;
 }
+
+async function doClose(choices) {
+    acting.value = true;
+    closeError.value = null;
+    try {
+        hydrate(await sprintsStore.transition(props.slug, props.sprintSlug, 'close', choices));
+        closing.value = false;
+        // Closing may finish, drop or move work packages.
+        await workPackagesStore.load(props.slug, props.sprintSlug, { force: true });
+    } catch {
+        closeError.value = 'Could not close the sprint. Please try again.';
+    } finally {
+        acting.value = false;
+    }
+}
+
+function formatDate(value) {
+    return value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : null;
+}
+
+const dateRange = computed(() => {
+    const start = formatDate(sprint.value?.start_date);
+    const end = formatDate(sprint.value?.end_date);
+    return start && end ? `${start} – ${end}` : null;
+});
+
+const STORY_STATUS_LABELS = { backlog: 'backlog', shaping: 'shaping', in_sprint: 'in sprint', done: 'done', archived: 'archived' };
 
 async function sendBack() {
     await act('send back', () => sprintsStore.update(props.slug, props.sprintSlug, { status: 'in_progress' }));
@@ -201,7 +240,7 @@ async function doCancel() {
 
 <template>
     <section class="sprint-detail">
-        <p v-if="loading" class="sprint-detail__status">Loading sprint…</p>
+        <p v-if="loading" class="sprint-detail__muted">Loading sprint…</p>
 
         <div v-else-if="noAccess" class="sprint-detail__no-access">
             <h1 class="sprint-detail__heading">No access</h1>
@@ -210,160 +249,187 @@ async function doCancel() {
 
         <template v-else-if="sprint">
             <header class="sprint-detail__header">
-                <h1 class="sprint-detail__heading">{{ sprint.name }}</h1>
-                <span :class="['badge', `badge--sprint-${sprint.status}`]">
-                    {{ sprintStatusLabel(sprint.status) }}
-                </span>
+                <div class="sprint-detail__title">
+                    <h1 class="sprint-detail__heading">{{ sprint.name }}</h1>
+                    <span :class="['badge', `badge--sprint-${sprint.status}`]">
+                        {{ sprintStatusLabel(sprint.status) }}
+                    </span>
+                    <span v-if="dateRange" class="sprint-detail__muted">{{ dateRange }}</span>
+                </div>
+
+                <div class="sprint-detail__actions">
+                    <button
+                        v-if="canApprove"
+                        type="button"
+                        class="btn btn--primary"
+                        :disabled="acting"
+                        @click="approve"
+                    >Approve</button>
+                    <button
+                        v-if="canClose"
+                        type="button"
+                        :class="['btn', { 'btn--primary': inReview }]"
+                        :disabled="acting"
+                        @click="startClose"
+                    >Close sprint</button>
+                    <button
+                        v-if="inReview"
+                        type="button"
+                        class="btn"
+                        :disabled="acting"
+                        @click="sendBack"
+                    >Send back</button>
+                    <button
+                        v-if="canCancel"
+                        type="button"
+                        class="btn"
+                        :disabled="acting"
+                        @click="confirmingCancel = true"
+                    >Cancel sprint</button>
+                    <button type="button" class="btn" @click="startEdit">Edit</button>
+                </div>
             </header>
 
-            <div class="sprint-detail__actions">
-                <button
-                    v-if="canApprove"
-                    type="button"
-                    class="btn btn--primary"
-                    :disabled="acting"
-                    @click="approve"
-                >Approve</button>
-                <button
-                    v-if="canClose"
-                    type="button"
-                    :class="['btn', { 'btn--primary': inReview }]"
-                    :disabled="acting"
-                    @click="startClose"
-                >Close sprint</button>
-                <button
-                    v-if="inReview"
-                    type="button"
-                    class="btn"
-                    :disabled="acting"
-                    @click="sendBack"
-                >Send back</button>
-                <button
-                    v-if="canCancel"
-                    type="button"
-                    class="btn"
-                    :disabled="acting"
-                    @click="confirmingCancel = true"
-                >Cancel sprint</button>
+            <p v-if="formError && !editing" class="field__error">{{ formError }}</p>
+            <p v-if="sprint.goal" class="sprint-detail__goal">{{ sprint.goal }}</p>
+
+            <div class="sprint-detail__panels">
+                <!-- Linked stories, each click-through to its edit view. -->
+                <section class="card">
+                    <h2 class="sprint-detail__section-title">Stories</h2>
+                    <p v-if="!sprint.stories || sprint.stories.length === 0" class="sprint-detail__muted">
+                        No stories linked to this sprint.
+                    </p>
+                    <ul v-else class="sprint-detail__story-list">
+                        <li v-for="story in sprint.stories" :key="story.slug" class="sprint-detail__story-row">
+                            <router-link
+                                class="sprint-detail__story"
+                                :to="`/projects/${slug}/stories/${story.slug}`"
+                            >{{ story.title }}</router-link>
+                            <span class="sprint-detail__muted">{{ STORY_STATUS_LABELS[story.status] ?? story.status }}</span>
+                            <button
+                                v-if="story.status === 'in_sprint'"
+                                type="button"
+                                class="btn"
+                                :disabled="acting"
+                                @click="accept(story)"
+                            >Accept</button>
+                        </li>
+                    </ul>
+                </section>
+
+                <section class="card">
+                    <h2 class="sprint-detail__section-title">Acceptance criteria</h2>
+                    <p v-if="!sprint.acceptance_criteria?.length" class="sprint-detail__muted">No criteria.</p>
+                    <ul v-else class="sprint-detail__criteria">
+                        <li
+                            v-for="(c, index) in sprint.acceptance_criteria"
+                            :key="index"
+                            :class="['sprint-detail__criterion', { 'sprint-detail__criterion--done': c.done }]"
+                        >
+                            <span class="sprint-detail__check" aria-hidden="true">{{ c.done ? '✓' : '○' }}</span>
+                            <span>
+                                {{ c.text }}
+                                <small v-if="c.waived" class="sprint-detail__muted">waived</small>
+                                <small v-else-if="c.carried_to" class="sprint-detail__muted">carried to {{ c.carried_to }}</small>
+                            </span>
+                        </li>
+                    </ul>
+                </section>
             </div>
 
-            <!-- Cancel confirmation prompt. -->
-            <div v-if="confirmingCancel" class="row row--confirm" role="dialog" aria-label="Confirm cancel">
-                <p>Cancel this sprint? Its linked stories return to the backlog.</p>
-                <button type="button" class="btn btn--danger" :disabled="acting" @click="doCancel">
-                    Yes, cancel it
-                </button>
-                <button type="button" class="btn" @click="confirmingCancel = false">
-                    Keep sprint
-                </button>
-            </div>
+            <h2 class="sprint-detail__section-title">Work packages</h2>
+            <WorkPackageList :slug="slug" :sprint-slug="sprintSlug" :stories="sprint.stories ?? []" />
 
-            <!-- Close panel: no automatic carry-over, so each unfinished story gets a destination. -->
-            <div v-if="closing" class="row row--confirm" role="dialog" aria-label="Close sprint">
-                <p v-if="unfinished.length === 0">Every story is accepted. Close this sprint?</p>
-                <template v-else>
-                    <p>Close this sprint? Choose where each unfinished story goes.</p>
-                    <label v-for="story in unfinished" :key="story.slug" class="field">
-                        <span class="field__label">{{ story.title }}</span>
-                        <select class="field__select" :name="`unfinished-${story.slug}`" v-model="destinations[story.slug]">
-                            <option value="backlog">Back to the backlog</option>
-                            <option v-for="s in openSprints" :key="s.slug" :value="s.slug">{{ s.name }}</option>
-                        </select>
-                    </label>
-                </template>
-                <button type="button" class="btn btn--primary" :disabled="acting" @click="doClose">Confirm close</button>
-                <button type="button" class="btn" @click="closing = false">Keep open</button>
-            </div>
+            <!-- Edit the sprint's fields. -->
+            <div v-if="editing" class="modal-overlay" @click.self="editing = false">
+                <div class="modal" role="dialog" aria-modal="true" aria-label="Edit sprint">
+                    <button type="button" class="modal__close" aria-label="Close" @click="editing = false">&times;</button>
+                    <h3 class="modal__heading">Edit sprint</h3>
+                    <form class="form sprint-detail__form" @submit.prevent="save">
+                        <p v-if="formError" class="field__error">{{ formError }}</p>
 
-            <form class="form sprint-detail__form" @submit.prevent="save">
-                <p v-if="formError" class="field__error">{{ formError }}</p>
+                        <label class="field">
+                            <span class="field__label">Name</span>
+                            <input class="field__input" name="name" v-model="form.name" required />
+                            <span v-if="errors.name" class="field__error">{{ errors.name[0] }}</span>
+                        </label>
 
-                <label class="field">
-                    <span class="field__label">Name</span>
-                    <input class="field__input" name="name" v-model="form.name" required />
-                    <span v-if="errors.name" class="field__error">{{ errors.name[0] }}</span>
-                </label>
+                        <label class="field">
+                            <span class="field__label">Goal</span>
+                            <textarea class="field__input" name="goal" v-model="form.goal" rows="4"></textarea>
+                            <span v-if="errors.goal" class="field__error">{{ errors.goal[0] }}</span>
+                        </label>
 
-                <label class="field">
-                    <span class="field__label">Goal</span>
-                    <textarea class="field__input" name="goal" v-model="form.goal" rows="4"></textarea>
-                    <span v-if="errors.goal" class="field__error">{{ errors.goal[0] }}</span>
-                </label>
+                        <div class="sprint-detail__dates">
+                            <label class="field">
+                                <span class="field__label">Start</span>
+                                <input class="field__input" type="date" name="start_date" v-model="form.start_date" />
+                                <span v-if="errors.start_date" class="field__error">{{ errors.start_date[0] }}</span>
+                            </label>
+                            <label class="field">
+                                <span class="field__label">End</span>
+                                <input class="field__input" type="date" name="end_date" v-model="form.end_date" />
+                                <span v-if="errors.end_date" class="field__error">{{ errors.end_date[0] }}</span>
+                            </label>
+                        </div>
 
-                <div class="sprint-detail__dates">
-                    <label class="field">
-                        <span class="field__label">Start</span>
-                        <input class="field__input" type="date" name="start_date" v-model="form.start_date" />
-                        <span v-if="errors.start_date" class="field__error">{{ errors.start_date[0] }}</span>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">End</span>
-                        <input class="field__input" type="date" name="end_date" v-model="form.end_date" />
-                        <span v-if="errors.end_date" class="field__error">{{ errors.end_date[0] }}</span>
-                    </label>
+                        <fieldset class="checklist checklist--criteria">
+                            <legend class="field__label">Acceptance criteria</legend>
+                            <div
+                                v-for="(item, index) in form.acceptance_criteria"
+                                :key="index"
+                                class="checklist__item"
+                            >
+                                <input type="checkbox" v-model="item.done" />
+                                <input type="text" class="checklist__text field__input" v-model="item.text" />
+                                <button
+                                    type="button"
+                                    class="btn btn--danger"
+                                    @click="removeItem(form.acceptance_criteria, index)"
+                                >Remove</button>
+                            </div>
+                            <button type="button" class="btn checklist__add" @click="addItem(form.acceptance_criteria)">
+                                Add criterion
+                            </button>
+                        </fieldset>
+
+                        <label class="field">
+                            <span class="field__label">Risks &amp; open questions</span>
+                            <textarea class="field__input" name="risks" v-model="form.risks" rows="3"></textarea>
+                            <span v-if="errors.risks" class="field__error">{{ errors.risks[0] }}</span>
+                        </label>
+
+                        <div class="form__actions">
+                            <button type="button" class="btn" @click="editing = false">Cancel</button>
+                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                        </div>
+                    </form>
                 </div>
-
-                <!-- Acceptance-criteria checklist editor. -->
-                <fieldset class="checklist checklist--criteria">
-                    <legend class="field__label">Acceptance criteria</legend>
-                    <div
-                        v-for="(item, index) in form.acceptance_criteria"
-                        :key="index"
-                        class="checklist__item"
-                    >
-                        <input type="checkbox" v-model="item.done" />
-                        <input type="text" class="checklist__text field__input" v-model="item.text" />
-                        <button
-                            type="button"
-                            class="btn btn--danger"
-                            @click="removeItem(form.acceptance_criteria, index)"
-                        >Remove</button>
-                    </div>
-                    <button type="button" class="btn checklist__add" @click="addItem(form.acceptance_criteria)">
-                        Add criterion
-                    </button>
-                </fieldset>
-
-                <label class="field">
-                    <span class="field__label">Risks &amp; open questions</span>
-                    <textarea class="field__input" name="risks" v-model="form.risks" rows="3"></textarea>
-                    <span v-if="errors.risks" class="field__error">{{ errors.risks[0] }}</span>
-                </label>
-
-                <div class="form__actions">
-                    <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
-                </div>
-
-                <p v-if="saved" class="sprint-detail__saved" role="status">Saved.</p>
-            </form>
-
-            <!-- Linked stories, each click-through to its edit view. -->
-            <div class="sprint-detail__stories">
-                <h2 class="sprint-detail__stories-title">Linked stories</h2>
-                <p v-if="!sprint.stories || sprint.stories.length === 0" class="sprint-detail__stories-empty">
-                    No stories linked to this sprint.
-                </p>
-                <ul v-else class="sprint-detail__story-list">
-                    <li v-for="story in sprint.stories" :key="story.slug" class="sprint-detail__story-row">
-                        <router-link
-                            class="sprint-detail__story"
-                            :to="`/projects/${slug}/stories/${story.slug}`"
-                        >{{ story.title }}</router-link>
-                        <span class="sprint-detail__story-status">{{ story.status }}</span>
-                        <button
-                            v-if="story.status === 'in_sprint'"
-                            type="button"
-                            class="btn"
-                            :disabled="acting"
-                            @click="accept(story)"
-                        >Accept</button>
-                    </li>
-                </ul>
             </div>
 
-            <div class="sprint-detail__stories">
-                <WorkPackageList :slug="slug" :sprint-slug="sprintSlug" :stories="sprint.stories ?? []" />
-            </div>
+            <p v-if="saved" class="sprint-detail__saved" role="status">Saved.</p>
+
+            <ConfirmDialog
+                v-if="confirmingCancel"
+                title="Cancel sprint"
+                message="Its linked stories return to the backlog."
+                confirm-label="Yes, cancel it"
+                cancel-label="Keep sprint"
+                @confirm="doCancel"
+                @cancel="confirmingCancel = false"
+            />
+
+            <SprintCloseDialog
+                v-if="closing"
+                :sprint="sprint"
+                :work-packages="workPackages.items"
+                :open-sprints="openSprints"
+                :busy="acting"
+                :error="closeError"
+                @confirm="doClose"
+                @cancel="closing = false"
+            />
         </template>
     </section>
 </template>

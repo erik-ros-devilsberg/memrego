@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Story</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+<link rel="stylesheet" href="replug.css" id="replug">
+</head>
+<body data-tab="stories">
+<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="page-width">
+    <div id="app-header"></div>
+
+    <p class="mock-note">The story gets the page: its text (description, criteria, comments) in the wide column, its facts and actions (status, sprint, votes, requests, archive) in the narrow one. Edit is the pen by the title.</p>
+
+    <p class="row__meta" style="margin-bottom:0.5rem"><a href="stories.html">&laquo; Stories</a></p>
+    <div class="page-bar">
+        <h2 class="page-bar__title">Story Page in Three Columns</h2>
+        <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit story" title="Edit story" data-open="edit-story"></button>
+    </div>
+
+    <div class="columns columns--wide-first">
+        <div class="project-detail__column">
+            <section class="card">
+                <h3 class="project-detail__section-title">Description</h3>
+                <p class="prose">The story page crams its fields so they are barely readable, and the comments use big action buttons that do not fit (hub requests #9, #10).</p>
+            </section>
+            <section class="card">
+                <h3 class="project-detail__section-title">Acceptance criteria</h3>
+                <ul class="prose-list">
+                    <li>The story page has three columns: the story's fields in the left and middle, comments on the right.</li>
+                    <li>Long fields show as readable text and are edited in a modal with room to write.</li>
+                    <li>Comment actions are compact (icons) instead of big buttons.</li>
+                </ul>
+            </section>
+            <section class="card">
+                <h3 class="project-detail__section-title">Comments · 2</h3>
+                <ul class="rows">
+                    <li class="row row--stack">
+                        <div class="title-row">
+                            <span class="row__meta">erik.ros · 26 Sep</span>
+                            <div class="segmented">
+                                <button type="button" class="btn btn--icon" data-icon="edit" aria-label="Edit comment" title="Edit comment"></button>
+                                <button type="button" class="btn btn--icon" data-icon="delete" aria-label="Delete comment" title="Delete comment" data-open="delete-comment"></button>
+                            </div>
+                        </div>
+                        <p class="row__body">Wait for this until the sprint page is done, same pattern.</p>
+                    </li>
+                    <li class="row row--stack">
+                        <span class="row__meta">agent (erik.ros) · 27 Sep</span>
+                        <p class="row__body">Comment actions become icons; the form sits at the bottom.</p>
+                    </li>
+                </ul>
+                <textarea class="field__input" rows="3" placeholder="Add a comment" aria-label="Add a comment" style="margin-top:0.5rem"></textarea>
+                <div class="form__actions"><button type="button" class="btn btn--primary">Comment</button></div>
+            </section>
+        </div>
+
+        <aside class="project-detail__column">
+            <section class="card">
+                <dl class="story-edit__readonly">
+                    <dt>Status</dt><dd><span class="badge">Backlog</span></dd>
+                    <dt>Sprint</dt><dd>Not planned</dd>
+                    <dt>Votes</dt><dd><span class="vote-control"><button class="vote-control__btn vote-control__btn--active" aria-label="Vote up">&#9650;</button><span class="vote-control__count">1</span><span class="vote-control__sep">/</span><span class="vote-control__count">0</span><button class="vote-control__btn" aria-label="Vote down">&#9660;</button></span></dd>
+                    <dt>Slug</dt><dd class="row__slug">59-story-page-three-columns</dd>
+                    <dt>Created</dt><dd>26 Sep by erik.ros</dd>
+                </dl>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn" data-open="archive-story">Archive</button>
+                    <button type="button" class="btn" data-open="add-to-sprint" data-story-button>Add to sprint</button>
+                </div></div>
+            </section>
+            <section class="card">
+                <h3 class="project-detail__section-title">Requests · 2</h3>
+                <ul class="rows">
+                    <li class="row row--stack row--link" data-href="requests.html"><span class="row__title">user story page is poorly designed</span><span class="row__meta">Promoted feature</span></li>
+                    <li class="row row--stack row--link" data-href="requests.html"><span class="row__title">Comments UX problem on the stories page</span><span class="row__meta">Promoted feature</span></li>
+                </ul>
+            </section>
+        </aside>
+    </div>
+
+    <div class="modal-overlay" id="add-to-sprint" hidden>
+        <div class="modal" role="dialog" aria-label="Add to sprint">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Add to sprint</h3>
+            <ul class="rows" style="margin-bottom:1rem">
+                <li><button type="button" class="row row--link" data-pick-sprint="Members and Quick Fixes"><span class="row__main"><span class="row__title">Members and Quick Fixes</span><span class="row__meta">In progress · 28 Sep – 2 Oct</span></span></button></li>
+                <li><button type="button" class="row row--link" data-pick-sprint="Sprint Page Rework"><span class="row__main"><span class="row__title">Sprint Page Rework</span><span class="row__meta">Proposed · 28 Sep – 2 Oct</span></span></button></li>
+                <li><button type="button" class="row row--link row--add" data-close data-open="new-sprint"><span class="row__main"><span class="row__title">Plan a new sprint</span><span class="row__meta">Start one with this story</span></span></button></li>
+            </ul>
+            <div class="form__actions form__actions--split">
+                <button type="button" class="btn" data-pick-sprint="">Back to the backlog</button>
+                <div class="form__actions__right">
+                    <button type="button" class="btn" data-close>Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="new-sprint" hidden>
+        <div class="modal" role="dialog" aria-label="New sprint">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Plan a new sprint</h3>
+            <label class="field"><span class="field__label">Name</span><input class="field__input"></label>
+            <label class="field"><span class="field__label">Goal</span><textarea class="field__input" rows="3"></textarea></label>
+            <div class="sprint-detail__dates">
+                <label class="field"><span class="field__label">Start</span><input class="field__input" type="date" value="2026-10-05"></label>
+                <label class="field"><span class="field__label">End</span><input class="field__input" type="date" value="2026-10-09"></label>
+            </div>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close>Propose sprint</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="edit-story" hidden>
+        <div class="modal" role="dialog" aria-label="Edit story">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Edit story</h3>
+            <label class="field"><span class="field__label">Title</span><input class="field__input" value="Story Page in Three Columns"></label>
+            <label class="field"><span class="field__label">Description</span><textarea class="field__input" rows="6">The story page crams its fields so they are barely readable, and the comments use big action buttons that do not fit (hub requests #9, #10).</textarea></label>
+            <label class="field"><span class="field__label">Acceptance criteria</span><textarea class="field__input" rows="7">- The story page has three columns: the story's fields in the left and middle, comments on the right.
+- Long fields show as readable text and are edited in a modal with room to write.
+- Comment actions are compact (icons) instead of big buttons.</textarea></label>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close>Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="archive-story" hidden>
+        <div class="modal" role="dialog" aria-label="Archive story">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Archive story</h3>
+            <p class="modal__message">It leaves the backlog and its requests stay linked. You can bring it back later.</p>
+            <label class="field">
+                <span class="field__label">Reason (optional)</span>
+                <textarea class="field__input" rows="2" placeholder="e.g. Superseded by story 62"></textarea>
+            </label>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary" data-close>Archive</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="delete-comment" hidden>
+        <div class="modal modal--confirm" role="alertdialog" aria-label="Delete comment">
+            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+            <h3 class="modal__heading">Delete comment</h3>
+            <p class="modal__message">This cannot be undone.</p>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--danger" data-close>Delete</button>
+            </div>
+        </div>
+    </div>
+</div></main></div>
+<script src="mockups.js"></script>
+</body>
+</html>

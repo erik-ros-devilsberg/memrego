@@ -1,0 +1,340 @@
+/* ==========================================
+   Mockup support. The pages load the real resources/css/app.css; this file
+   only (1) re-points the fonts so they load outside Laravel, (2) adds the
+   few layout pieces the proposed pages need that the system does not have
+   yet (marked PROPOSED), and (3) styles the mockup's own colour switch.
+   ========================================== */
+
+@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Light.otf') format('opentype'); font-weight: 300; }
+@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Medium.otf') format('opentype'); font-weight: 500; }
+@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Bold.otf') format('opentype'); font-weight: 700; }
+@font-face { font-family: 'Open Sans'; src: url('../public/fonts/OpenSans-VariableFont_wdth,wght.ttf') format('truetype'); font-weight: 100 900; }
+
+body { background: var(--page); color: var(--ink); font-family: var(--font-body); }
+
+/* PROPOSED: a whole row is the click target (story 58), same idea as .card--link. */
+.row--link {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.row--link:hover { background: var(--surface-hover); }
+
+/* PROPOSED: one-line body preview in a dense list. */
+.row__body--clamp {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* PROPOSED: a page-level toolbar (actions top left, story 55). */
+.page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+.page-bar__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+}
+
+/* PROPOSED: the story page in three columns (story 59), the sprint board
+   in three (story 55). One grid, reused. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.columns--wide-first { grid-template-columns: 2fr 1fr; }
+@media (max-width: 60rem) {
+  .columns, .columns--wide-first { grid-template-columns: 1fr; }
+}
+
+/* PROPOSED: readable page width (story 60). */
+.page-width { max-width: 80rem; margin: 0 auto; }
+
+/* PROPOSED: read-mode text block for long story fields. */
+.prose { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.55; }
+.prose-list { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; line-height: 1.55; }
+
+/* ---------- mockup chrome (not a proposal) ---------- */
+.mock-switch {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  background: #111;
+  color: #fff;
+  font: 12px/1.2 system-ui, sans-serif;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+.mock-switch button {
+  font: inherit;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+.mock-switch button[aria-pressed="true"] { background: #fff; color: #111; }
+.mock-note {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--border);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+[hidden] { display: none !important; }
+
+/* PROPOSED for base.css: the system has no link style, so every <a> renders
+   browser blue and underlined. Links take the surrounding ink and are never
+   underlined (hover included); a link reads as one by weight or by its surface. */
+a, a:hover, a.card__title:hover { color: inherit; text-decoration: none; }
+
+/* PROPOSED: a borderless list (read-only checklists) that keeps the .rows rhythm. */
+.rows--plain .row {
+  border: none;
+  background: transparent;
+  padding: 0.15rem 0;
+  justify-content: flex-start;
+}
+
+/* PROPOSED for app.css: the project name fits one line on a phone. */
+@media (max-width: 40rem) {
+  .app-header__title { font-size: 1.2rem; }
+}
+
+/* PROPOSED for rows.css: the main part takes the room, the trailing part
+   wraps under it on a phone instead of squeezing the title to one word a line. */
+.row__main { flex: 1 1 12rem; }
+@media (max-width: 40rem) {
+  .row { flex-wrap: wrap; }
+}
+
+/* PROPOSED: stat tiles (dashboard). A headline number, its label, and one
+   muted line of context. Text stays in ink tokens; no colour carries meaning. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: inherit;
+}
+.stat__value {
+  font-family: var(--font-title);
+  font-size: 2rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.stat__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.stat__meta { font-size: 0.8rem; color: var(--muted); }
+
+/* PROPOSED: progress bar (sprint progress). Track in --surface (it sits in a
+   white stat tile), fill in ink. */
+.progress {
+  height: 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  overflow: hidden;
+}
+.progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
+
+/* PROPOSED: account menu replaces "name + Log out" (and carries the role). Same
+   panel treatment as the project switcher. */
+.account-menu { position: relative; }
+.account-menu__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+.account-menu__panel { right: 0; left: auto; }
+.account-menu__who { padding: 0.45rem 0.6rem; }
+.account-menu__name { font-weight: 600; }
+
+/* PROPOSED: two equal columns (list | detail). */
+.columns--half { grid-template-columns: 1fr 1fr; }
+@media (max-width: 60rem) { .columns--half { grid-template-columns: 1fr; } }
+
+/* PROPOSED for forms.css: a compact input that matches .field__select--compact,
+   so a filter row is one height. */
+.field__input--compact {
+  width: auto;
+  font-size: 0.85rem;
+  padding: 0.25rem 0.4rem;
+}
+
+/* PROPOSED: the selected row in a list/detail layout. */
+.row--selected { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
+
+/* PROPOSED: the detail column stays in view while the list scrolls. */
+.sticky { position: sticky; top: 1rem; }
+
+/* PROPOSED: list footer (count + load more). */
+.list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* PROPOSED: controls in one toolbar row share one height (selects, inputs, buttons). */
+.page-bar > .field__select--compact,
+.page-bar > .field__input--compact,
+.page-bar > .btn {
+  height: 2.1rem;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* PROPOSED: a stat tile is a white surface with a brand-colour top edge, so a
+   row of them reads as separate things on the pink page. --attention marks the
+   one number that asks for action. */
+.stat--tile {
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  border-top: 3px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+a.stat--tile:hover { background: var(--surface-hover); }
+.stat--attention { border-top-color: var(--danger); }
+.stat--attention .stat__value { color: var(--danger); }
+
+/* PROPOSED: a panel header separated from its body by a hairline. */
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.panel-head__end { margin-left: auto; }
+
+/* PROPOSED: a row rendered as a <button> (pick lists) looks like any row. */
+button.row {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+/* PROPOSED for forms.css: the right-hand group stays right when the left one is hidden. */
+.form__actions--split .form__actions__right { margin-left: auto; }
+
+/* PROPOSED: a button that carries a name (the attached story) keeps one line
+   and cuts off with an ellipsis; the full name is in its title tooltip. */
+.btn--label {
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: none;
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* PROPOSED: the "add a new one" card at the end of a list: filled in the
+   button colour (filled = clickable) with an ink plus at the far end (where a
+   row's pill sits), so it stands apart from the white items above it while its
+   title lines up with theirs. */
+.row--add {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid transparent; /* same box as a row, so the text lines up */
+  background: var(--neutral);
+}
+.row--add:hover { background: var(--neutral); filter: brightness(0.96); }
+.row--add .row__title { color: var(--ink); }
+.row--add::after {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--ink-inverse);
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/* PROPOSED for badges.css: filled shapes are buttons, so a pill (which is
+   never clickable) is outlined text with no fill. It reads on rows and panels
+   alike and can never be mistaken for a button. */
+.badge {
+  background: transparent;
+  border: 1px solid var(--muted);
+  color: var(--muted);
+}
+
+/* PROPOSED for forms.css: independent actions stand apart. The joined
+   (segmented) group is only for a cancel / confirm pair. */
+.form__actions--apart,
+.form__actions--apart .form__actions__right { gap: 0.5rem; }
+.form__actions--apart .btn,
+.form__actions--apart .form__actions__right .btn { border-radius: var(--radius) !important; }
+
+/* PROPOSED for buttons.css: an icon button for common actions (edit, delete,
+   remove, archive). Square, same height as a text button; the label lives in
+   aria-label and the title tooltip. */
+.btn--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+}
+.btn--icon svg { width: 1rem; height: 1rem; }
+
+/* PROPOSED for forms.css: the actions on a thing sit in one centred group. */
+.action-group {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+.action-group .btn { height: 2.1rem; display: inline-flex; align-items: center; }
+
+/* PROPOSED: a card title with its edit icon; the title takes the room and
+   wraps, the icon stays top right. */
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.title-row > :first-child { flex: 1; min-width: 0; }
+.action-group .btn--label { display: inline-block; line-height: 2.1rem; padding-top: 0; padding-bottom: 0; }

@@ -1,0 +1,29 @@
+/* ==========================================
+   Re-plugged colours. Only semantic tokens change; every primitive in
+   resources/css picks them up. Toggle it on with the switch bottom right.
+
+   What changes and why:
+   - Panels (--surface) keep the system's grey-blue cerulean tint (preferred
+     over petal-frost); the pink lives in buttons and hover instead.
+   - Rows, modals and inputs (--surface-solid, --surface-input) are white, so
+     an input on a panel is visibly an input, not the same pale fill.
+   - Primary (--success) is indigo-ink: the loudest thing on a page is the
+     brand colour, not an off-brand green.
+   - --muted is less faded, so secondary text stays readable.
+   - Plain buttons (--neutral) are a deeper petal-frost instead of grey.
+   - Danger stays rosy-copper; borders stay cerulean.
+   ========================================== */
+:root {
+  --page: #f7f5f9;
+  /* --surface keeps the system's cerulean tint: the grey-blue card background. */
+  --surface-hover: #ffd0e4;
+  --surface-solid: #ffffff;
+  --surface-input: #ffffff;
+
+  --muted: rgba(40, 0, 99, 0.72);
+
+  --success: var(--indigo-ink);
+  --neutral: #ffc8df;              /* a step deeper than petal-frost, so it reads on panels and on white */
+
+  --shadow-card: 0 2px 12px rgba(40, 0, 99, 0.08);
+}

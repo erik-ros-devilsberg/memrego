@@ -146,13 +146,24 @@ is finished; it can go back to `in_progress`. Setting sprint status **cascades t
 (approved→`in_sprint`, cancelled→`backlog`; the others leave them) as a direct system action, bypassing
 story-status rules. Sprint↔story sync + cascade live in the `SyncsSprintStories` trait, shared by human
 and agent controllers.
-**Closing** marks **no story done**: stories are done only when the
-product owner accepted them. Only a started sprint (`approved|in_progress|review`) closes (422
-otherwise). `CloseSprintRequest` takes `unfinished: {story-slug: "backlog" | open-sprint-slug}` and
-requires an entry for every linked story not `done` (422 on `unfinished.<slug>`): **no automatic
-carry-over**. Backlog sets the story `backlog`; another open sprint (not done/cancelled, same project,
-not itself) gets the story attached, `shaping` if that sprint is `proposed`, else `in_sprint`. The
-closed sprint keeps all its story links as history. Per-story updates, so requests follow.
+**Closing** is a per-item decision with **no defaults and no automatic carry-over**. Only a started
+sprint (`approved|in_progress|review`) closes (422 otherwise). `CloseSprintRequest` needs a choice for
+every unfinished item (422 on the missing or invalid key), where "open sprint" is another sprint of the
+project that is not done/cancelled:
+- `unfinished: {story-slug: accept | backlog | open-sprint-slug}` for each linked story not `done`.
+  `accept` is the product owner's acceptance (only from `in_sprint`); backlog sets `backlog`; a sprint
+  gets the story attached, `shaping` if it is `proposed`, else `in_sprint`. Per-story updates, so
+  requests follow.
+- `criteria: {index: met | waived | open-sprint-slug}` for each criterion neither `done` nor `waived`.
+  `met` sets `done`; `waived` and carrying keep the criterion on the closed sprint flagged `waived: true`
+  or `carried_to: <slug>` (the record; sprint updates accept both keys so an edit keeps them), and a
+  carried criterion is appended to the target open.
+- `work_packages: {id: done | drop | open-sprint-slug}` for each work package not `done`. `drop`
+  deletes it; a move appends it to the target (position order kept) and keeps its story link only if
+  that story is in the target sprint.
+All of it runs in one transaction. The gates (404 for a non-visible project, then the `close` policy)
+sit in the request's `authorize()`, so a refused caller never gets a validation answer about the
+sprint's contents. The closed sprint keeps all its story links as history.
 
 **Work packages** — the unit of **parallel work** within a sprint, created by the developers (humans or
 agents) at planning and during the sprint; no product-owner gate. `work_packages(sprint_id,
@@ -471,19 +482,22 @@ only metadata and hands the secret to the component for a single ephemeral revea
 - **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
   In review / Recent, and shows a row's date range (its creation date when
   undated); there is no sprint-create form (sprints are shaped through the API). `SprintDetail`
-  (`views/`) edits name/goal/start/end/risks (an empty date is left out of the save, since the API
-  refuses to clear one) plus the acceptance-criteria `{text,done}` checklist, and
-  Approve/Cancel/Close hit dedicated endpoints. Close sprint (on approved, in progress and review
-  sprints) opens a panel with a destination select per unfinished story, defaulting to the backlog, plus
-  the project's other open sprints from the store; Confirm close sends them. On a `review` sprint Send
-  back (a plain status update to `in_progress`) is offered too. Every write folds back into the list, so a status change moves
-  the sprint between groups without a reload. Each linked story still `in_sprint` gets an Accept
-  button (the stories store's `accept`); the row's status updates in place. The story form and edit view
-  never offer `done` (`storyStatus.js` `ASSIGNABLE`, and no transition to it). Below the stories,
-  `WorkPackageList` (backed by `stores/workPackages.js`, keyed by **project + sprint slug**) lists the
-  sprint's work packages with status, assignee and a story select (the sprint's stories, or "No story"),
-  shown only with `can.update`; a refused change shows an error and resets the select. Claiming and
-  status moves have no UI yet (story 55, the sprint board).
+  (`views/`) is read-first: a header (name, status, date range, actions), the goal, two `.card` panels
+  (linked stories with an Accept button on each `in_sprint` one; the criteria as a read-only checklist
+  showing waived/carried), then the work-package board. The fields (name/goal/start/end/risks and the
+  criteria editor) are edited in an **Edit modal**; an empty date is left out of the save, since the API
+  refuses to clear one, and the criteria keep their close flags. Approve/Cancel/Close hit dedicated
+  endpoints; Cancel goes through `ConfirmDialog`. **Close sprint** (approved, in progress, review) loads
+  the open sprints and the work packages, then opens `SprintCloseDialog`: every unaccepted story, open
+  criterion and open work package with a select that starts on "Choose…"; the confirm button is disabled
+  until all are decided and shows the count. A refused close keeps the modal open with the error. On a
+  `review` sprint Send back (a plain status update to `in_progress`) is offered too. Every write folds
+  back into the list, so a status change moves the sprint between groups without a reload. The story
+  form and edit view never offer `done` (`storyStatus.js` `ASSIGNABLE`, and no transition to it).
+  `WorkPackageList` (backed by `stores/workPackages.js`, keyed by **project + sprint slug**) is the board:
+  Open / In progress / Done columns of `.card`s with assignee and a story select (the sprint's stories,
+  or "No story"), shown only with `can.update`; a refused change shows an error and resets the select.
+  Claiming and status moves have no UI yet.
 - **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
   the submissions store. A row's header leads with the (read-only) status and ends with the type pill.
   Rows with `can.triage` add a covering-story select ("No story" plus the project's stories, loaded from
@@ -563,8 +577,8 @@ self-contained.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
 - The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
   `ConfirmDialog`, which breaks the destructive-action rule.
-- The dashboard shows work packages read-only apart from the story link; creating, claiming and moving
-  them is API-only until the sprint board (story 55).
+- The sprint board shows work packages read-only apart from the story link; creating, claiming and
+  moving them between columns is API-only.
 - The dashboard cannot create a sprint (the human `POST` sprints API exists, but has no UI yet); sprints
   arrive only via agents. The Roadmaps menu page is a placeholder until that feature is built.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Project dashboard</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+<link rel="stylesheet" href="replug.css" id="replug">
+</head>
+<body data-tab="dashboard">
+<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="page-width">
+    <div id="app-header"></div>
+
+    <p class="mock-note">Stats first: white tiles on the page, each a link to where you act; the one that needs you is marked. The running sprint is a panel (not a link) with its header set off by a rule, three separate progress tiles, and its stories.</p>
+
+    <div class="stats" style="margin-bottom:1.5rem">
+        <a class="stat stat--tile stat--attention" href="requests.html">
+            <span class="stat__label">Requests to decide</span>
+            <span class="stat__value">2</span>
+            <span class="stat__meta">1 bug · 1 feature · oldest 3 days</span>
+        </a>
+        <a class="stat stat--tile" href="requests.html">
+            <span class="stat__label">Requests in progress</span>
+            <span class="stat__value">20</span>
+            <span class="stat__meta">3 done this week</span>
+        </a>
+        <a class="stat stat--tile" href="stories.html">
+            <span class="stat__label">Backlog</span>
+            <span class="stat__value">16</span>
+            <span class="stat__meta">stories not yet planned</span>
+        </a>
+        <a class="stat stat--tile" href="sprints.html">
+            <span class="stat__label">Sprints waiting for you</span>
+            <span class="stat__value">2</span>
+            <span class="stat__meta">1 to approve · 1 in review</span>
+        </a>
+    </div>
+
+    <section class="card">
+        <div class="panel-head">
+            <h2 class="page-bar__title">Members and Quick Fixes</h2>
+            <span class="badge">In progress</span>
+            <span class="row__meta">28 Sep – 2 Oct · 4 days left</span>
+            <a class="btn panel-head__end" href="sprint.html">Open sprint</a>
+        </div>
+
+        <div class="stats" style="margin-bottom:1rem">
+            <div class="stat stat--tile">
+                <span class="stat__label">Work packages done</span>
+                <span class="stat__value">3 / 7</span>
+                <div class="progress" role="img" aria-label="3 of 7 work packages done"><div class="progress__fill" style="width:43%"></div></div>
+                <span class="stat__meta">1 in progress · 3 open</span>
+            </div>
+            <div class="stat stat--tile">
+                <span class="stat__label">Criteria met</span>
+                <span class="stat__value">3 / 7</span>
+                <div class="progress" role="img" aria-label="3 of 7 criteria met"><div class="progress__fill" style="width:43%"></div></div>
+                <span class="stat__meta">4 still open</span>
+            </div>
+            <div class="stat stat--tile">
+                <span class="stat__label">Stories accepted</span>
+                <span class="stat__value">2 / 4</span>
+                <div class="progress" role="img" aria-label="2 of 4 stories accepted"><div class="progress__fill" style="width:50%"></div></div>
+                <span class="stat__meta">2 waiting for acceptance</span>
+            </div>
+        </div>
+
+        <ul class="rows">
+            <li class="row"><a class="row__title" href="story.html">Adding a Member Sticks</a><span class="row__status">In sprint</span></li>
+            <li class="row"><a class="row__title" href="story.html">Manage Members Through the Agent API</a><span class="row__status">In sprint</span></li>
+            <li class="row"><a class="row__title" href="story.html">Request Modal Layout</a><span class="badge">Accepted</span></li>
+            <li class="row"><a class="row__title" href="story.html">Remove the Description Preview</a><span class="badge">Accepted</span></li>
+        </ul>
+    </section>
+</div></main></div>
+<script src="mockups.js"></script>
+</body>
+</html>

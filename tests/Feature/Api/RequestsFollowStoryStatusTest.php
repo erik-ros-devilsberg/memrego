@@ -92,7 +92,7 @@ class RequestsFollowStoryStatusTest extends TestCase
         // story sent back to the backlog keeps its requests promoted.
         [$accepted, $doneRequest] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
         [$unfinished, $openRequest] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
-        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::REVIEW]);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::REVIEW, 'acceptance_criteria' => []]);
         $sprint->stories()->attach([$accepted->id, $unfinished->id]);
 
         $this->actingAs($this->owner)

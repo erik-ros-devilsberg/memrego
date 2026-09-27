@@ -42,6 +42,9 @@ class UpdateSprintRequest extends FormRequest
             'acceptance_criteria' => ['nullable', 'array'],
             'acceptance_criteria.*.text' => ['required_with:acceptance_criteria', 'string'],
             'acceptance_criteria.*.done' => ['boolean'],
+            // The close record: kept through later edits.
+            'acceptance_criteria.*.waived' => ['sometimes', 'boolean'],
+            'acceptance_criteria.*.carried_to' => ['sometimes', 'string'],
             'risks' => ['nullable', 'string'],
             // `approved` and `done` are only reached through approve and close.
             'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
