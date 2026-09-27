@@ -25,9 +25,8 @@
 }
 
 .auth-card__logo {
-  width: 50%;
+  width: 100%;
   height: auto;
-  align-self: center;
   display: block;
 }
 

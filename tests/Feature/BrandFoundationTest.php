@@ -40,12 +40,11 @@ class BrandFoundationTest extends TestCase
         }
     }
 
-    public function test_white_logo_is_present(): void
+    public function test_memrego_logos_are_present(): void
     {
-        $this->assertFileExists(
-            public_path('logo/devilsberg-logo-2023-minimal-white.png'),
-            'Missing the white Devilsberg logo.'
-        );
+        foreach (['memrego-logo-256x256.webp', 'memrego-logo-756x756.webp'] as $file) {
+            $this->assertFileExists(public_path("logo/{$file}"), "Missing logo: {$file}");
+        }
     }
 
     public function test_base_css_tokens_match_the_brand(): void

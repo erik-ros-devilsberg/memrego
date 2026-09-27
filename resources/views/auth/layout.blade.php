@@ -11,8 +11,8 @@
         <div class="auth-card">
             <img
                 class="auth-card__logo"
-                src="/logo/devilsberg-logo-2023-minimal-white.png"
-                alt="Devilsberg"
+                src="/logo/memrego-logo-756x756.webp"
+                alt="Memrego"
             >
             @if ($errors->any())
                 <ul class="auth-card__errors">

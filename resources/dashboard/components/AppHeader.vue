@@ -44,8 +44,8 @@ function logout() {
                  to import it as a module. -->
             <img
                 class="app-header__logo"
-                :src="'/logo/devilsberg-logo-2023-minimal-dark.png'"
-                alt="Devilsberg"
+                :src="'/logo/memrego-logo-256x256.webp'"
+                alt="Memrego"
                 height="40"
             >
         </router-link>

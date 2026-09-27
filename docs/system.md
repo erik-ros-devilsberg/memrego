@@ -526,9 +526,8 @@ self-contained.
   cerulean borders and panel tints, rosy-copper danger. Plain/cancel buttons are light grey
   (`--neutral`) with ink text; primary/danger buttons and badges carry white text (`--ink-inverse`) —
   petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
-  has no other warning colour. The header loads a dark logo, `/logo/devilsberg-logo-2023-minimal-dark.png`;
-  that file still has to be added to `public/logo/`, and until then it renders broken. Only the white
-  PNG exists.
+  has no other warning colour. The logo is the square Memrego mark: the header uses
+  `/logo/memrego-logo-256x256.webp`, the login card the 756px one; it reads on both light and dark.
 
 ## Testing conventions
 
@@ -568,6 +567,5 @@ self-contained.
   them is API-only until the sprint board (story 55).
 - The dashboard cannot create a sprint (the human `POST` sprints API exists, but has no UI yet); sprints
   arrive only via agents. The Roadmaps menu page is a placeholder until that feature is built.
-- The dark logo file (`public/logo/devilsberg-logo-2023-minimal-dark.png`) is still missing.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.
 - Pint flags `app/Models/UserStoryStatus.php`.
