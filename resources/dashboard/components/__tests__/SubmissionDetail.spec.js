@@ -1,0 +1,131 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import SubmissionDetail from '../SubmissionDetail.vue';
+import SubmissionForm from '../SubmissionForm.vue';
+
+function submission(overrides = {}) {
+    return {
+        id: 24,
+        type: 'feature',
+        title: 'Render markdown',
+        body: 'Fields show raw text.',
+        status: 'new',
+        user_story_id: null,
+        user_story: null,
+        decline_reason: null,
+        filed_by: { id: 3, name: 'Ada' },
+        created_at: '2026-09-24T10:00:00Z',
+        can: { update: true, triage: true },
+        ...overrides,
+    };
+}
+
+// The picker and the decline dialog have their own specs; here they only need
+// to show up when asked for.
+const StoryPickerStub = { name: 'StoryPicker', props: ['slug', 'submission'], emits: ['close'], template: '<div class="picker-stub" />' };
+const DeclineDialogStub = { name: 'DeclineDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="decline-stub" />' };
+
+function mountDetail(overrides = {}) {
+    return mount(SubmissionDetail, {
+        props: { slug: 'kopplr-werkt', submission: submission(overrides) },
+        global: {
+            stubs: {
+                'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
+                StoryPicker: StoryPickerStub,
+                DeclineDialog: DeclineDialogStub,
+            },
+        },
+    });
+}
+
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
+
+describe('SubmissionDetail.vue', () => {
+    beforeEach(() => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            return { ok: true, status: 200, json: async () => ({ data: submission({ status: 'new' }) }) };
+        });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the request: title, pill, who filed it and when, and the body', () => {
+        const wrapper = mountDetail();
+
+        expect(wrapper.find('h2').text()).toBe('Render markdown');
+        expect(wrapper.text()).toContain('New feature');
+        expect(wrapper.text()).toContain('filed by Ada');
+        expect(wrapper.text()).toMatch(/24.*Sep|Sep.*24/);
+        expect(wrapper.text()).toContain('Fields show raw text.');
+    });
+
+    it('opens the edit form from the pen, only for someone who may edit', async () => {
+        const wrapper = mountDetail();
+        await wrapper.find('[aria-label="Edit request"]').trigger('click');
+        expect(wrapper.findComponent(SubmissionForm).exists()).toBe(true);
+
+        const readOnly = mountDetail({ can: { update: false, triage: false } });
+        expect(readOnly.find('[aria-label="Edit request"]').exists()).toBe(false);
+    });
+
+    it('offers a triager Decline and Add to story on a new request', async () => {
+        const wrapper = mountDetail();
+
+        await button(wrapper, 'Decline').trigger('click');
+        expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
+
+        await button(wrapper, 'Add to story').trigger('click');
+        expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
+    });
+
+    it('shows the attached story on the story button, with no Decline', () => {
+        const wrapper = mountDetail({
+            status: 'promoted',
+            user_story_id: 12,
+            user_story: { slug: '12-markdown', title: 'Render Markdown in the Dashboard', status: 'backlog' },
+        });
+
+        const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
+        expect(storyButton.exists()).toBe(true);
+        expect(storyButton.attributes('title')).toBe('Story: Render Markdown in the Dashboard');
+        expect(button(wrapper, 'Decline')).toBeUndefined();
+    });
+
+    it('shows a declined request with its reason and lets a triager reopen it', async () => {
+        const wrapper = mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' });
+
+        expect(wrapper.text()).toContain('Out of scope for now');
+        await button(wrapper, 'Reopen').trigger('click');
+        await flushPromises();
+
+        const reopen = global.fetch.mock.calls.find(([url, opts]) => opts?.method === 'POST' && url.endsWith('/reopen'));
+        expect(reopen[0]).toBe('/api/projects/kopplr-werkt/submissions/24/reopen');
+    });
+
+    it('shows a done request as shipped with its story, and no actions', () => {
+        const wrapper = mountDetail({
+            status: 'done',
+            user_story_id: 9,
+            user_story: { slug: '9-sprint-board', title: 'Sprint Board', status: 'done' },
+        });
+
+        expect(wrapper.text()).toContain('Shipped with');
+        expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/9-sprint-board"]').text()).toBe('Sprint Board');
+        expect(wrapper.findAll('.action-group button')).toHaveLength(0);
+        expect(button(wrapper, 'Decline')).toBeUndefined();
+    });
+
+    it('shows someone who cannot triage where their request ended up, without triage actions', () => {
+        const wrapper = mountDetail({
+            status: 'promoted',
+            user_story_id: 12,
+            user_story: { slug: '12-markdown', title: 'Markdown', status: 'backlog' },
+            can: { update: true, triage: false },
+        });
+
+        expect(wrapper.text()).toContain('Covered by');
+        expect(button(wrapper, 'Decline')).toBeUndefined();
+        expect(button(wrapper, 'Story: Markdown')).toBeUndefined();
+    });
+});

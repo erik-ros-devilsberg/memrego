@@ -200,7 +200,7 @@ sprint.
   `sprint_tasks` rows. It is history now: it can't run against the renamed table, and its test was removed.
 
 **Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
-status, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
+status, decline_reason?, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
 triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
 `new` needs a decision, `promoted` means a story is attached (we are doing it), `done` means that
 story is done (it shipped), `declined` means we are not doing it. Hard delete exists only on the agent surface.
@@ -220,6 +220,8 @@ surfaces) and explicitly from the sprint cascade, whose mass update fires no mod
 mass update of story status must call it too. Archiving a done story therefore sends its requests
 back to `promoted` (archiving semantics are still to be decided). Decline and reopen (`new` ⇄
 `declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
+A decline may carry an optional `reason` (`DeclineSubmissionRequest`, at most 1000 characters), stored as
+`decline_reason` and shown to the requester; reopening or attaching a story clears it.
 Rows from before this rule were not migrated and may still be inconsistent.
 
 **Two abilities, neither frozen by triage.** `update` (content: `type`, `title`, `body`, via `PATCH`)
@@ -280,9 +282,14 @@ Two surfaces, strictly separated by auth mechanism.
   `workPackages()`. Returns `WorkPackageResource` with `can:{update,delete,change_status}`; there is no
   assign flag, because that right depends on the target.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Product owner sees the
-  whole queue, others only their own. `?status=`, `?type=` and `?q=` (case-insensitive match on title or
+  whole queue, others only their own. `?status=` (a status, or `active` = `new` + `promoted`,
+  `SubmissionStatus::active()`), `?type=` and `?q=` (case-insensitive match on title or
   body; `%`/`_` literal; empty or non-string values ignored) come from the shared `Submission::filtered`
   scope, which the agent index uses too; filters narrow within the caller's visibility, never widen it.
+  **Paging is opt-in** (`PagesOnRequest` trait, both index actions): only a request with `page` gets one
+  page (`per_page` 1–100, default 20) and `meta.{current_page,last_page,per_page,total}`; without it the
+  full list comes back as before, so agents and the hub CLI are unaffected.
+  Human payloads carry `filed_by:{id,name}` (never the email; the filer is eager-loaded with the story).
   `PATCH` edits content only.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
   `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
@@ -447,8 +454,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   - Child routes:
     - `''` → `ProjectDashboard`: the fixed two-column board, **requests left; stories + sprints right**
       (`1fr 1fr`, stacking under 60rem).
-    - `requests`/`stories`/`sprints` → `ProjectSection`: one list full width, picked by a `section` route
-      prop.
+    - `requests` → `ProjectRequests`: the list | detail page (below).
+    - `stories`/`sprints` → `ProjectSection`: one list full width, picked by a `section` route prop.
     - `roadmaps` → `ProjectRoadmaps`, a placeholder with no API call.
     - `settings` → `ProjectSettings`.
     - `stories/:storySlug` → `StoryEdit`; `sprints/:sprintSlug` → `SprintDetail`.
@@ -504,18 +511,33 @@ only metadata and hands the secret to the component for a single ephemeral revea
   Open / In progress / Done columns of `.card`s with assignee and a story select (the sprint's stories,
   or "No story"), shown only with `can.update`; a refused change shows an error and resets the select.
   Claiming and status moves have no UI yet.
-- **Submissions** — `SubmissionList` + `SubmissionForm` (create/edit modal, feature/bug toggle), sharing
-  the submissions store. A row's header leads with the (read-only) status and ends with the type pill.
-  Rows with `can.triage` add a covering-story select ("No story" plus the project's stories, loaded from
-  the stories store only when some row is triageable) that attaches/detaches, and, while no story is
-  attached, Decline or Reopen. A failed triage shows an error and resets the select. On the requests
-  page (`ProjectSection`, not the project board) the list gets a `filters` prop from the URL query and
-  shows status/type selects and a search box (300 ms debounce); changes go back to the URL via
-  `router.replace`, so a filtered view reloads and shares. With filters and no rows it says "No requests
-  match" with Clear filters. The store holds one query's result per project and refetches when the
-  query changes; in-flight loads are keyed by slug + query and only the latest requested query writes
-  the bucket. Both components
-  render the covering story as a link to its edit view; the form never edits it.
+- **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
+  `StoryPicker` and `DeclineDialog`, all on the submissions store.
+  - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
+    status filter), `type`, `q`, `page` and `request` (the selected id) from the query and writes them
+    back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and
+    keeps the open request.
+  - **Layout.** `.columns--half`: the list in a card on the left, the selected request in a `.sticky` card
+    on the right. With no `request` in the URL the first row is shown. A deep-linked request that is not
+    on the current page is fetched on its own (`fetchOne`).
+  - **List.** A row (a button with `aria-current` when selected) shows the title, one pill saying status
+    and type (`requestPill`: "New bug"), and the covering story and age (`timeAgo`) on the meta line.
+    The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
+    type select and a search box (300 ms debounce, or at once with Enter or the search `IconButton`).
+    It loads 10 per page; the foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden
+    where there is nowhere to go. "New request" is always the last card (when `can_create`) and opens
+    `SubmissionForm`; a filed request becomes the selection. On the project board (no `filters` prop)
+    the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
+  - **Detail.** Title with an edit `IconButton` (`can.update`, not on a done request), pill, "filed by
+    <name> · <date>", the body, and the decline reason on a declined request. A triager (`can.triage`)
+    gets Decline (opens `DeclineDialog`: optional reason, the requester sees it) or Reopen while no story
+    is attached, and "Add to story" (opens `StoryPicker`); once attached the button reads "Story: <title>"
+    (`.btn--label`). A done request shows "Shipped with <story>" and no actions; anyone else sees
+    "Covered by <story>".
+  - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
+    attaches the picked one, offers "Create a new story" (title and description prefilled from the
+    request, slug from `slugify`; creates, then attaches) and, when a story is attached, "Remove from
+    story". It closes once the change is saved and stays open with the error otherwise.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the
 authority and rejects illegal moves with 422.

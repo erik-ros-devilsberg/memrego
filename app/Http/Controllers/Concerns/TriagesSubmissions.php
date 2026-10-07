@@ -18,7 +18,7 @@ trait TriagesSubmissions
 {
     protected function promoteWithStory(Submission $submission, int $storyId): void
     {
-        $submission->update(['user_story_id' => $storyId]);
+        $submission->update(['user_story_id' => $storyId, 'decline_reason' => null]);
 
         Submission::followStories([$storyId]);
     }
@@ -33,9 +33,10 @@ trait TriagesSubmissions
 
     /**
      * Decline or reopen: only for a request without a story, whose status is
-     * then the product owner's call rather than the story's.
+     * then the product owner's call rather than the story's. A decline records
+     * its (optional) reason for the requester; a reopen clears it.
      */
-    protected function setUnlinkedStatus(Submission $submission, string $status): void
+    protected function setUnlinkedStatus(Submission $submission, string $status, ?string $reason = null): void
     {
         if ($submission->user_story_id !== null) {
             throw ValidationException::withMessages([
@@ -43,6 +44,9 @@ trait TriagesSubmissions
             ]);
         }
 
-        $submission->update(['status' => $status]);
+        $submission->update([
+            'status' => $status,
+            'decline_reason' => $status === SubmissionStatus::DECLINED ? $reason : null,
+        ]);
     }
 }

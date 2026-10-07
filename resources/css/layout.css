@@ -89,6 +89,7 @@
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+.list-foot .page-bar { margin: 0; }
 
 /* Long text in read mode (a story's description, a request body). */
 .prose { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.55; }

@@ -5,7 +5,7 @@
 //
 // Follows the projects-store pattern (stores/projects.js), keyed by project
 // slug: each project gets its own bucket of { items, loading, error, loaded,
-// canCreate } so switching projects never cross-contaminates lists. api.js stays
+// canCreate, paging } so switching projects never cross-contaminates lists. api.js stays
 // the transport; the resource's `can`/`meta` are preserved as-is.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
@@ -22,13 +22,16 @@ export const useSubmissionsStore = defineStore('submissions', () => {
     // The reactive bucket for a slug, created on first access.
     function forSlug(slug) {
         if (!bySlug.value[slug]) {
-            bySlug.value[slug] = { items: [], loading: false, error: false, loaded: false, canCreate: false, query: '', requested: '' };
+            bySlug.value[slug] = {
+                items: [], loading: false, error: false, loaded: false, canCreate: false, paging: null, query: '', requested: '',
+            };
         }
         return bySlug.value[slug];
     }
 
-    // `filters` ({ status, type, q }) become the index query string, empty values
-    // dropped. A bucket holds one query's result: loading with other filters
+    // `filters` ({ status, type, q, page, per_page }) become the index query
+    // string, empty values dropped. Sending `page` makes the API page the list;
+    // its paging meta lands in `bucket.paging` (null for an unpaged load). A bucket holds one query's result: loading with other filters
     // (or none, as the project board does) refetches. In-flight loads are shared
     // per slug + query, and only the most recently requested query may write the
     // bucket, so a slow older response never overwrites a newer filter.
@@ -56,6 +59,12 @@ export const useSubmissionsStore = defineStore('submissions', () => {
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
                 bucket.query = query;
                 bucket.canCreate = payload.meta?.can_create ?? false;
+                bucket.paging = payload.meta?.total === undefined ? null : {
+                    currentPage: payload.meta.current_page,
+                    lastPage: payload.meta.last_page,
+                    perPage: payload.meta.per_page,
+                    total: payload.meta.total,
+                };
                 bucket.loaded = true;
             } catch {
                 if (bucket.requested === query) {
@@ -86,6 +95,12 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         return submission;
     }
 
+    // One request by id (a deep link may name one that is not on the current
+    // page); a copy already in the list is refreshed with it.
+    async function fetchOne(slug, id) {
+        return replace(slug, (await apiGet(`/api/projects/${slug}/submissions/${id}`)).data);
+    }
+
     async function update(slug, id, body) {
         return replace(slug, (await apiPatch(`/api/projects/${slug}/submissions/${id}`, body)).data);
     }
@@ -102,13 +117,14 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         return replace(slug, (await apiDelete(`${base(slug, id)}/story`)).data);
     }
 
-    async function decline(slug, id) {
-        return replace(slug, (await apiPost(`${base(slug, id)}/decline`)).data);
+    // The reason is optional; the requester sees it.
+    async function decline(slug, id, reason = '') {
+        return replace(slug, (await apiPost(`${base(slug, id)}/decline`, reason ? { reason } : undefined)).data);
     }
 
     async function reopen(slug, id) {
         return replace(slug, (await apiPost(`${base(slug, id)}/reopen`)).data);
     }
 
-    return { for: forSlug, load, create, update, attachStory, detachStory, decline, reopen };
+    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen };
 });

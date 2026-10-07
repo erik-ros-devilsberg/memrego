@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * triages it (attach a story, decline), and from then on its status follows the
  * attached story.
  */
-#[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status'])]
+#[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status', 'decline_reason'])]
 class Submission extends Model
 {
     /** @use HasFactory<SubmissionFactory> */
@@ -74,7 +74,9 @@ class Submission extends Model
         // Only plain strings count: `?q[]=x` and the like are ignored, not a 500.
         $filters = array_filter($filters, fn ($value) => is_string($value) && $value !== '');
 
-        if (isset($filters['status'])) {
+        if (($filters['status'] ?? null) === SubmissionStatus::ACTIVE) {
+            $query->whereIn('status', SubmissionStatus::active());
+        } elseif (isset($filters['status'])) {
             $query->where('status', $filters['status']);
         }
         if (isset($filters['type'])) {

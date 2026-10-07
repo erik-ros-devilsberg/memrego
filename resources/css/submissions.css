@@ -1,25 +1,11 @@
 /* ==========================================
-   Submissions — stakeholder intake list + request form.
+   Submissions — the requests list, its detail panel and the request form.
    Rows come from rows.css, the form from modals.css, fields from forms.css.
    ========================================== */
 
-.submission-list__header {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 0.75rem;
-}
-
-/* Status and type selects plus search, above the requests page's list. */
-.submission-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
+/* The search box takes the room left in the requests toolbar. */
 .submission-filters__search {
-  flex: 1 1 12rem;
-  width: auto;
+  flex: 1 1 10rem;
 }
 
 .submission-list__status {
@@ -36,28 +22,17 @@
   font-size: 0.9rem;
 }
 
-/* Status + title + type-badge line at the top of a stacked submission row. */
+/* Title + status-and-type pill line at the top of a stacked request row. The
+   title wraps; the pill keeps to one line at the far end. */
 .submission-row__head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   min-width: 0;
 }
 
-/* The type pill closes the header line at the far end. */
+/* The pill closes the header line at the far end. */
 .submission-row__type {
-  margin-left: auto;
-}
-
-.submission-row__foot {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-/* The covering story sits on the left; the buttons (Decline/Reopen, Edit) are
-   pushed together to the far end. */
-.submission-row__foot > .btn:first-of-type {
   margin-left: auto;
 }
 
@@ -68,13 +43,14 @@
   color: var(--muted);
 }
 
-/* Feature/bug radio group in the request form. */
+/* Feature/bug radio group, bottom left of the request form beside its buttons. */
 .submission-form__type {
   display: flex;
+  align-items: center;
   gap: 1rem;
   border: none;
   padding: 0;
-  margin: 0 0 1rem;
+  margin: 0;
 }
 
 .submission-form__type-option {
@@ -83,4 +59,9 @@
   gap: 0.4rem;
   font-size: 0.9rem;
   color: var(--muted);
+}
+
+/* The story picker's list sits between its search box and its buttons. */
+.story-picker__list {
+  margin: 0.75rem 0 1rem;
 }

@@ -1,0 +1,141 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import StoryPicker from '../StoryPicker.vue';
+
+const stories = [
+    { id: 12, slug: 'dark-mode', title: 'Dark mode', status: 'backlog' },
+    { id: 13, slug: 'members', title: 'Members', status: 'in_sprint' },
+    { id: 14, slug: 'old', title: 'Old work', status: 'done' },
+    { id: 15, slug: 'shelved', title: 'Shelved idea', status: 'archived' },
+];
+
+function submission(overrides = {}) {
+    return {
+        id: 24,
+        type: 'feature',
+        title: 'Render markdown',
+        body: 'Fields show raw text.',
+        status: 'new',
+        user_story_id: null,
+        user_story: null,
+        can: { update: true, triage: true },
+        ...overrides,
+    };
+}
+
+// Stories index, story create (echoes the body with id 50) and the submission
+// story endpoints (echo the request back). `fail` makes the writes 422.
+function mockApi({ fail = false } = {}) {
+    return vi.fn(async (url, opts = {}) => {
+        const method = opts.method ?? 'GET';
+        if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+        if (method === 'GET' && url.endsWith('/stories')) {
+            return { ok: true, status: 200, json: async () => ({ data: stories, meta: {} }) };
+        }
+        if (fail) return { ok: false, status: 422, json: async () => ({ message: 'nope', errors: { slug: ['The slug has already been taken.'] } }) };
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        if (method === 'POST' && url.endsWith('/stories')) {
+            return { ok: true, status: 201, json: async () => ({ data: { id: 50, ...body } }) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: submission({ status: 'promoted' }) }) };
+    });
+}
+
+function mountPicker(overrides = {}) {
+    return mount(StoryPicker, { props: { slug: 'kopplr-werkt', submission: submission(overrides) } });
+}
+
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text().includes(text));
+const writes = () => global.fetch.mock.calls
+    .filter(([url, opts]) => opts?.method && opts.method !== 'GET' && !url.includes('csrf'))
+    .map(([url, opts]) => ({ method: opts.method, url, body: opts.body ? JSON.parse(opts.body) : null }));
+
+describe('StoryPicker.vue', () => {
+    beforeEach(() => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        global.fetch = mockApi();
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('lists only the open stories, and narrows them with the search', async () => {
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Dark mode');
+        expect(wrapper.text()).toContain('Members');
+        expect(wrapper.text()).not.toContain('Old work');
+        expect(wrapper.text()).not.toContain('Shelved idea');
+
+        await wrapper.find('input[type="search"]').setValue('memb');
+        expect(wrapper.text()).not.toContain('Dark mode');
+        expect(wrapper.text()).toContain('Members');
+    });
+
+    it('attaches the picked story and closes', async () => {
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        await button(wrapper, 'Dark mode').trigger('click');
+        await flushPromises();
+
+        expect(writes()).toEqual([{ method: 'PUT', url: '/api/projects/kopplr-werkt/submissions/24/story', body: { user_story_id: 12 } }]);
+        expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('creates a new story prefilled from the request, then attaches it', async () => {
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        await button(wrapper, 'Create a new story').trigger('click');
+        expect(wrapper.find('input[name="title"]').element.value).toBe('Render markdown');
+        expect(wrapper.find('textarea[name="description"]').element.value).toContain('Fields show raw text.');
+        expect(wrapper.find('textarea[name="description"]').element.value).toContain('request #24');
+
+        await button(wrapper, 'Create and add').trigger('click');
+        await flushPromises();
+
+        const [create, attach] = writes();
+        expect(create.method).toBe('POST');
+        expect(create.url).toBe('/api/projects/kopplr-werkt/stories');
+        expect(create.body).toMatchObject({ title: 'Render markdown', slug: 'render-markdown' });
+        expect(attach).toEqual({ method: 'PUT', url: '/api/projects/kopplr-werkt/submissions/24/story', body: { user_story_id: 50 } });
+        expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('offers Remove from story only when a story is attached', async () => {
+        const unattached = mountPicker();
+        await flushPromises();
+        expect(button(unattached, 'Remove from story')).toBeUndefined();
+
+        const attached = mountPicker({ user_story_id: 12, user_story: { slug: 'dark-mode', title: 'Dark mode', status: 'backlog' } });
+        await flushPromises();
+        await button(attached, 'Remove from story').trigger('click');
+        await flushPromises();
+
+        expect(writes().at(-1)).toEqual({ method: 'DELETE', url: '/api/projects/kopplr-werkt/submissions/24/story', body: null });
+        expect(attached.emitted('close')).toHaveLength(1);
+    });
+
+    it('stays open with the reason when a create fails', async () => {
+        global.fetch = mockApi({ fail: true });
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        await button(wrapper, 'Create a new story').trigger('click');
+        await button(wrapper, 'Create and add').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('The slug has already been taken.');
+        expect(wrapper.emitted('close')).toBeUndefined();
+    });
+
+    it('closes on Cancel without writing', async () => {
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        await button(wrapper, 'Cancel').trigger('click');
+
+        expect(writes()).toEqual([]);
+        expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+});

@@ -78,20 +78,32 @@ token's project scope.
 
 ## Submissions
 
-The project intake queue. **Broader than the human surface**, which is
-capture-only: here an agent can **triage** (change `status`) via `update` and
-**hard-delete** via `destroy` — each still bounded by the owner's role. `index`
-follows the dashboard scoping: a **product-owner** owner sees the whole queue,
-any other role sees only submissions its owner filed. Statuses: `new`,
-`promoted`, `declined`.
+The project intake queue (requests: bugs and features). The agent surface
+matches the human one, bounded by the owner's live role, plus one extra power:
+**hard delete** (product owner). `index` follows the dashboard scoping: a
+**product-owner** owner sees the whole queue, any other role sees only the
+submissions its owner filed. Statuses: `new` (needs a decision), `promoted` (a
+story covers it), `done` (that story is done), `declined` (we are not doing it).
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
 | `GET /projects/{slug}/submissions` | any member (PO sees all, else own) | List the queue |
 | `GET /projects/{slug}/submissions/{id}` | PO or the submitter | Read one |
 | `POST /projects/{slug}/submissions` | any member | Create (status forced to `new`, owner = token's human) |
-| `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO (or author while `new`); `user_story_id` is PO-only | Update / triage / link |
+| `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO or the submitter | Edit content (`type`, `title`, `body`) |
+| `PUT /projects/{slug}/submissions/{id}/story` | product-owner | Attach the covering story (promotes) |
+| `DELETE /projects/{slug}/submissions/{id}/story` | product-owner | Detach it (back to `new`) |
+| `POST /projects/{slug}/submissions/{id}/decline` | product-owner | Decline, with an optional `reason` |
+| `POST /projects/{slug}/submissions/{id}/reopen` | product-owner | Back to `new`; clears the reason |
 | `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete |
+
+**Filters.** `?status=` (one status, or `active` for `new` + `promoted`),
+`?type=` and `?q=` (title or body, case-insensitive) narrow the list within the
+caller's visibility, never widen it.
+
+**Paging is opt-in.** Without `page` the whole list comes back as `{ "data": [...] }`.
+Send `?page=N` (and `per_page`, 1 to 100, default 20) for one page plus
+`meta: { current_page, last_page, per_page, total }`.
 
 Create:
 
@@ -102,17 +114,18 @@ POST /api/agent/projects/devilsberg-os/submissions
 ```json
 { "data": { "id": 42, "project_id": 3, "user_id": 7, "type": "bug",
   "title": "Login 500s on empty email", "body": "Steps: ...", "status": "new",
-  "user_story_id": null, "user_story": null } }
+  "decline_reason": null, "user_story_id": null, "user_story": null } }
 ```
 
-Triage (promote/decline) via update. `user_story_id` records the story that
-covers the request; it may be sent with the status change, on its own, or as
-`null` to clear the link. The story must be on the **same project** — anything
-else is a `422` that does not say whether the story exists elsewhere.
+Triage has its own endpoints, because the status follows the covering story:
+attaching promotes (or makes it `done` if the story is done), detaching returns
+it to `new`. `PATCH` refuses `status` and `user_story_id` (422). The story must
+be on the **same project**; anything else is a `422` that does not say whether
+the story exists elsewhere.
 
 ```http
-PATCH /api/agent/projects/devilsberg-os/submissions/42
-{ "status": "promoted", "user_story_id": 17 }
+PUT /api/agent/projects/devilsberg-os/submissions/42/story
+{ "user_story_id": 17 }
 ```
 ```json
 { "data": { "id": 42, "status": "promoted", "user_story_id": 17,
@@ -120,12 +133,17 @@ PATCH /api/agent/projects/devilsberg-os/submissions/42
   "...": "..." } }
 ```
 
-Every submission payload carries the `user_story` block, `null` when unlinked.
+Decline and reopen only work while no story is attached (422; detach first). A
+decline may carry a `reason` (at most 1000 characters) that the requester sees;
+reopening or attaching a story clears it.
 
-Linking is a **product-owner** power and, unlike the rest of an update, it
-survives triage: a promoted submission is otherwise read-only, but its covering
-story stays correctable. Sending any other field on a triaged submission is
-still `403`.
+```http
+POST /api/agent/projects/devilsberg-os/submissions/42/decline
+{ "reason": "Covered by the sprint page rework" }
+```
+
+Every submission payload carries the `user_story` block (`null` when unlinked)
+and `decline_reason`.
 
 `DELETE .../submissions/42` → `204` (no body).
 

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
+use App\Http\Requests\DeclineSubmissionRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
@@ -15,16 +17,16 @@ use Illuminate\Http\Request;
 
 class SubmissionController extends Controller
 {
-    use TriagesSubmissions;
+    use PagesOnRequest, TriagesSubmissions;
 
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
 
         $user = $request->user();
-        // Eager-load the covering story so a queue of N submissions still costs
-        // one user_stories query.
-        $query = $project->submissions()->with('userStory')->latest();
+        // Eager-load the covering story and the filer so a queue of N submissions
+        // still costs one query each.
+        $query = $project->submissions()->with(['userStory', 'submitter:id,name'])->latest();
 
         // The product owner (and admin) sees the whole queue; everyone else only
         // the submissions they filed.
@@ -36,13 +38,14 @@ class SubmissionController extends Controller
 
         // Hand every row the already-bound project so the per-row `can` check
         // doesn't lazy-load it.
-        $submissions = $query->get()
-            ->each(fn (Submission $submission) => $submission->setRelation('project', $project));
+        [$submissions, $paging] = $this->pageOnRequest($query, $request);
+        $submissions->each(fn (Submission $submission) => $submission->setRelation('project', $project));
 
         return response()->json([
             'data' => $submissions->map(fn (Submission $s) => $this->present($request, $s)),
             'meta' => [
                 'can_create' => $user->can('create', [Submission::class, $project]),
+                ...$paging,
             ],
         ]);
     }
@@ -104,12 +107,12 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }
 
-    public function decline(Request $request, Project $project, Submission $submission): JsonResponse
+    public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
-        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED);
+        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
         return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }
@@ -160,8 +163,11 @@ class SubmissionController extends Controller
     private function present(Request $request, Submission $submission): array
     {
         $story = $submission->loadMissing('userStory')->userStory;
+        $filer = $submission->loadMissing('submitter:id,name')->submitter;
 
-        return array_merge($submission->toArray(), [
+        return array_merge(collect($submission->toArray())->except('submitter')->all(), [
+            // Who filed it: name only, never the email.
+            'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
             'user_story' => $story === null ? null : [
                 'slug' => $story->slug,
                 'title' => $story->title,

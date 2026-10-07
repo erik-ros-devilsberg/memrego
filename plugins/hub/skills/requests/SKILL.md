@@ -20,8 +20,8 @@ Output is the API's JSON.
 
 ## Commands
 
-List the queue (a product owner sees all, anyone else only their own); narrow it with `--status`,
-`--type` and `--search` (title or body):
+List the queue (a product owner sees all, anyone else only their own); narrow it with `--status`
+(one status, or `active` for new and promoted), `--type` and `--search` (title or body):
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list --status new --type bug --search login
@@ -44,9 +44,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions attach 5 --story-id 1
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions detach 5
 ```
 
-Decline a request, or reopen a declined one (only while no story is attached; detach first):
+Decline a request, or reopen a declined one (only while no story is attached; detach first). The
+`--reason` is optional and the requester sees it; reopening clears it:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions decline 5
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions decline 5 --reason "Out of scope for now"
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions reopen 5
 ```
 

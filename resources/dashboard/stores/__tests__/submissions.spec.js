@@ -186,4 +186,55 @@ describe('submissions store', () => {
         ]);
         expect(store.for('kopplr-werkt').items.map((s) => s.status)).toEqual(['after-4']);
     });
+
+    it('keeps the paging meta of a paged load, and none for an unpaged one', async () => {
+        const urls = [];
+        global.fetch = vi.fn(async (url) => {
+            urls.push(url);
+            const paged = url.includes('page=');
+            const meta = paged
+                ? { can_create: true, current_page: 2, last_page: 5, per_page: 5, total: 23 }
+                : { can_create: true };
+            return { ok: true, status: 200, json: async () => ({ data: [submission()], meta }) };
+        });
+        const store = useSubmissionsStore();
+
+        await store.load('kopplr-werkt', { filters: { status: 'active', page: 2, per_page: 5 } });
+        expect(urls.pop()).toContain('status=active&page=2&per_page=5');
+        expect(store.for('kopplr-werkt').paging).toEqual({ currentPage: 2, lastPage: 5, perPage: 5, total: 23 });
+
+        await store.load('kopplr-werkt');
+        expect(store.for('kopplr-werkt').paging).toBeNull();
+    });
+
+    it('declines with a reason when one is given', async () => {
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            sent.push(opts.body ? JSON.parse(opts.body) : null);
+            return { ok: true, status: 200, json: async () => ({ data: submission({ id: 7, status: 'declined' }) }) };
+        });
+        const store = useSubmissionsStore();
+
+        await store.decline('kopplr-werkt', 7, 'Out of scope');
+        await store.decline('kopplr-werkt', 7, '');
+
+        expect(sent).toEqual([{ reason: 'Out of scope' }, null]);
+    });
+
+    it('fetches one request by id and refreshes it in the list', async () => {
+        global.fetch = vi.fn(async (url) => {
+            if (url.endsWith('/submissions/7')) {
+                return { ok: true, status: 200, json: async () => ({ data: submission({ id: 7, title: 'Fresh' }) }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ data: [submission({ id: 7 })], meta: { can_create: true } }) };
+        });
+        const store = useSubmissionsStore();
+        await store.load('kopplr-werkt');
+
+        const one = await store.fetchOne('kopplr-werkt', 7);
+
+        expect(one.title).toBe('Fresh');
+        expect(store.for('kopplr-werkt').items[0].title).toBe('Fresh');
+    });
 });

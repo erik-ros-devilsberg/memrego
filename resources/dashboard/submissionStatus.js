@@ -1,0 +1,20 @@
+// Shared vocabulary for requests (submissions): the status filter options and
+// the one pill that says a request's status and type together ("New bug").
+
+// The status filter, in display order. `active` (new + promoted) is the
+// default; `all` asks for every status (the API gets no status filter).
+export const REQUEST_STATUS_FILTERS = [
+    { value: 'active', label: 'Active' },
+    { value: 'new', label: 'New' },
+    { value: 'promoted', label: 'Promoted' },
+    { value: 'done', label: 'Done' },
+    { value: 'declined', label: 'Declined' },
+    { value: 'all', label: 'All statuses' },
+];
+
+export const DEFAULT_REQUEST_STATUS = 'active';
+
+export function requestPill(submission) {
+    const status = submission.status ?? '';
+    return `${status.charAt(0).toUpperCase()}${status.slice(1)} ${submission.type ?? ''}`.trim();
+}

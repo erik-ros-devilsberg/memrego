@@ -279,6 +279,55 @@ class SubmissionControllerTest extends TestCase
 
     // --- filters and search -------------------------------------------------
 
+    public function test_index_active_status_hides_done_and_declined(): void
+    {
+        $project = Project::factory()->create();
+        foreach (SubmissionStatus::all() as $status) {
+            Submission::factory()->create(['project_id' => $project->id, 'status' => $status]);
+        }
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/submissions?status=active")
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    }
+
+    public function test_index_pages_when_asked_and_lists_everything_otherwise(): void
+    {
+        $project = Project::factory()->create();
+        Submission::factory()->count(3)->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'read');
+        $url = "/api/agent/projects/{$project->slug}/submissions";
+
+        $this->asAgent($token)->getJson("{$url}?page=2&per_page=2")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.last_page', 2);
+
+        $this->asAgent($token)->getJson($url)
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonMissingPath('meta');
+    }
+
+    public function test_decline_takes_a_reason_and_reopen_clears_it(): void
+    {
+        $project = Project::factory()->create();
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'write');
+        $url = "/api/agent/projects/{$project->slug}/submissions/{$s->id}";
+
+        $this->asAgent($token)->postJson("{$url}/decline", ['reason' => 'Duplicate of #3'])
+            ->assertOk()
+            ->assertJsonPath('data.decline_reason', 'Duplicate of #3');
+
+        $this->asAgent($token)->postJson("{$url}/reopen")
+            ->assertOk()
+            ->assertJsonPath('data.decline_reason', null);
+    }
+
     public function test_index_filters_by_status_type_and_search(): void
     {
         $project = Project::factory()->create();

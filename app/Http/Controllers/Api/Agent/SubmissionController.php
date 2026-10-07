@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
+use App\Http\Requests\DeclineSubmissionRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
@@ -25,7 +27,7 @@ use Illuminate\Http\Response;
  */
 class SubmissionController extends Controller
 {
-    use TriagesSubmissions;
+    use PagesOnRequest, TriagesSubmissions;
 
     public function index(Request $request, Project $project): JsonResponse
     {
@@ -45,8 +47,11 @@ class SubmissionController extends Controller
 
         $query->filtered($request->only(['status', 'type', 'q']));
 
+        [$submissions, $paging] = $this->pageOnRequest($query, $request);
+
         return response()->json([
-            'data' => $query->get()->map(fn (Submission $s) => $this->present($s)),
+            'data' => $submissions->map(fn (Submission $s) => $this->present($s)),
+            ...($paging ? ['meta' => $paging] : []),
         ]);
     }
 
@@ -108,12 +113,12 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($submission->fresh())]);
     }
 
-    public function decline(Request $request, Project $project, Submission $submission): JsonResponse
+    public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
-        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED);
+        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
         return response()->json(['data' => $this->present($submission->fresh())]);
     }

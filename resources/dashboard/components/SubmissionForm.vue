@@ -55,7 +55,7 @@ async function submit() {
         <div class="modal" role="dialog" aria-modal="true" aria-label="Submit a request">
             <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
             <h3 class="modal__heading">
-                {{ editing ? 'Edit request' : 'Request a feature / report a bug' }}
+                {{ editing ? 'Edit request' : 'New request' }}
             </h3>
 
             <form class="form" @submit.prevent="submit">
@@ -70,17 +70,6 @@ async function submit() {
                     </router-link>
                 </p>
 
-                <fieldset class="submission-form__type">
-                    <label class="submission-form__type-option">
-                        <input type="radio" name="type" value="feature" v-model="form.type" />
-                        Feature request
-                    </label>
-                    <label class="submission-form__type-option">
-                        <input type="radio" name="type" value="bug" v-model="form.type" />
-                        Bug report
-                    </label>
-                </fieldset>
-
                 <label class="field">
                     <span class="field__label">Title</span>
                     <input class="field__input" name="title" v-model="form.title" required />
@@ -93,11 +82,24 @@ async function submit() {
                     <span v-if="errors.body" class="field__error">{{ errors.body[0] }}</span>
                 </label>
 
-                <div class="form__actions">
-                    <button type="button" class="btn" @click="emit('close')">Cancel</button>
-                    <button type="submit" class="btn btn--primary" :disabled="submitting">
-                        {{ editing ? 'Save' : 'Send request' }}
-                    </button>
+                <!-- The feature / bug choice sits bottom left, beside the buttons. -->
+                <div class="form__actions form__actions--split">
+                    <fieldset class="submission-form__type">
+                        <label class="submission-form__type-option">
+                            <input type="radio" name="type" value="feature" v-model="form.type" />
+                            Feature
+                        </label>
+                        <label class="submission-form__type-option">
+                            <input type="radio" name="type" value="bug" v-model="form.type" />
+                            Bug
+                        </label>
+                    </fieldset>
+                    <div class="form__actions__right">
+                        <button type="button" class="btn" @click="emit('close')">Cancel</button>
+                        <button type="submit" class="btn btn--primary" :disabled="submitting">
+                            {{ editing ? 'Save' : 'Send request' }}
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>

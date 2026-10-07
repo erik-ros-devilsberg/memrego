@@ -37,7 +37,8 @@ def detach(client, args):
 
 
 def decline(client, args):
-    return client.request("POST", client.project_path("submissions", args.id, "decline"))
+    body = {"reason": args.reason} if args.reason else None
+    return client.request("POST", client.project_path("submissions", args.id, "decline"), body=body)
 
 
 def reopen(client, args):
@@ -52,7 +53,7 @@ def register(resources, common):
     actions = add_resource(resources, "submissions", "requests filed against the project")
 
     parser = add_action(actions, common, "list", "list the project's submissions", list_)
-    parser.add_argument("--status", help="new, promoted, done or declined")
+    parser.add_argument("--status", help="new, promoted, done, declined, or active (new and promoted)")
     parser.add_argument("--type", help="bug or feature")
     parser.add_argument("--search", help="text to find in the title or body")
 
@@ -79,6 +80,7 @@ def register(resources, common):
 
     parser = add_action(actions, common, "decline", "decline a request that has no story", decline)
     parser.add_argument("id", type=int)
+    parser.add_argument("--reason", help="why, shown to the requester")
 
     parser = add_action(actions, common, "reopen", "set a declined request back to new", reopen)
     parser.add_argument("id", type=int)

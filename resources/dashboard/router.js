@@ -3,6 +3,7 @@ import Overview from './views/Overview.vue';
 import Projects from './views/Projects.vue';
 import ProjectDetail from './views/ProjectDetail.vue';
 import ProjectDashboard from './views/ProjectDashboard.vue';
+import ProjectRequests from './views/ProjectRequests.vue';
 import ProjectSection from './views/ProjectSection.vue';
 import ProjectRoadmaps from './views/ProjectRoadmaps.vue';
 import ProjectSettings from './views/ProjectSettings.vue';
@@ -24,7 +25,7 @@ export const routes = [
         props: true,
         children: [
             { path: '', name: 'project-detail', component: ProjectDashboard, props: true, meta: { menu: 'dashboard' } },
-            { path: 'requests', name: 'project-requests', component: ProjectSection, props: section('submissions'), meta: { menu: 'requests' } },
+            { path: 'requests', name: 'project-requests', component: ProjectRequests, props: true, meta: { menu: 'requests' } },
             { path: 'stories', name: 'project-stories', component: ProjectSection, props: section('stories'), meta: { menu: 'stories' } },
             { path: 'sprints', name: 'project-sprints', component: ProjectSection, props: section('sprints'), meta: { menu: 'sprints' } },
             { path: 'roadmaps', name: 'project-roadmaps', component: ProjectRoadmaps, props: true, meta: { menu: 'roadmaps' } },

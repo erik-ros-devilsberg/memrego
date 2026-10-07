@@ -7,7 +7,7 @@
     {"method": "PATCH", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "update", "7", "--title", "Clearer title"]},
     {"method": "PUT", "uri": "api/agent/projects/{project}/submissions/{submission}/story", "example": ["submissions", "attach", "7", "--story-id", "12"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}/story", "example": ["submissions", "detach", "7"]},
-    {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/decline", "example": ["submissions", "decline", "7"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/decline", "example": ["submissions", "decline", "7", "--reason", "Out of scope for now"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/reopen", "example": ["submissions", "reopen", "7"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "delete", "7"]},
 

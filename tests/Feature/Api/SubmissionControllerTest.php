@@ -309,6 +309,34 @@ class SubmissionControllerTest extends TestCase
         $this->assertLessThanOrEqual(1, $storyQueries);
     }
 
+    public function test_index_and_show_name_who_filed_the_request_without_a_query_per_row(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $filer = User::factory()->create(['name' => 'Ada']);
+        $s = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $filer->id]);
+        Submission::factory()->count(2)->create(['project_id' => $project->id]);
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $rows = $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions")
+            ->assertOk()
+            ->json('data');
+        $userQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $q) => preg_match('/from [`"]?users[`"]?/', $q['query']))
+            ->count();
+        DB::disableQueryLog();
+
+        // One for the authenticated user, one for every filer at once.
+        $this->assertLessThanOrEqual(2, $userQueries);
+        $this->assertSame('Ada', collect($rows)->firstWhere('id', $s->id)['filed_by']['name']);
+
+        $this->actingAs($owner)->getJson($this->url($project, $s))
+            ->assertOk()
+            ->assertJsonPath('data.filed_by', ['id' => $filer->id, 'name' => 'Ada'])
+            ->assertJsonMissingPath('data.filed_by.email');
+    }
+
     // --- triage: status follows the attached story -------------------------
 
     private function url(Project $project, Submission $s, string $action = ''): string
@@ -377,6 +405,68 @@ class SubmissionControllerTest extends TestCase
             ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::DECLINED);
         $this->actingAs($owner)->postJson($this->url($project, $s, 'reopen'))
             ->assertStatus(200)->assertJsonPath('data.status', SubmissionStatus::NEW);
+    }
+
+    public function test_decline_stores_an_optional_reason_and_reopen_clears_it(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'), ['reason' => 'Out of scope for now'])
+            ->assertOk()
+            ->assertJsonPath('data.status', SubmissionStatus::DECLINED)
+            ->assertJsonPath('data.decline_reason', 'Out of scope for now');
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'reopen'))
+            ->assertOk()
+            ->assertJsonPath('data.decline_reason', null);
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'))
+            ->assertOk()
+            ->assertJsonPath('data.decline_reason', null);
+    }
+
+    public function test_attaching_a_story_to_a_declined_request_drops_the_old_reason(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'), ['reason' => 'Not now']);
+        $this->actingAs($owner)->putJson($this->url($project, $s, 'story'), ['user_story_id' => $story->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', SubmissionStatus::PROMOTED)
+            ->assertJsonPath('data.decline_reason', null);
+    }
+
+    public function test_decline_reason_must_be_short_text(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'), ['reason' => str_repeat('x', 1001)])
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'), ['reason' => ['x']])
+            ->assertUnprocessable()->assertJsonValidationErrors('reason');
+
+        $this->assertSame(SubmissionStatus::NEW, $s->fresh()->status);
+    }
+
+    public function test_the_requester_sees_why_their_request_was_declined(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $requester = $this->member('stakeholder', $project);
+        $s = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $requester->id]);
+
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'decline'), ['reason' => 'Covered by the new sprint page']);
+
+        $this->actingAs($requester)->getJson("/api/projects/{$project->slug}/submissions")
+            ->assertOk()
+            ->assertJsonPath('data.0.decline_reason', 'Covered by the new sprint page');
     }
 
     public function test_decline_and_reopen_are_refused_while_a_story_is_attached(): void
@@ -532,6 +622,94 @@ class SubmissionControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Mine: login');
+    }
+
+    public function test_active_status_lists_new_and_promoted_requests_only(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        foreach (SubmissionStatus::all() as $status) {
+            Submission::factory()->create(['project_id' => $project->id, 'status' => $status, 'title' => $status]);
+        }
+
+        $titles = $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions?status=active")
+            ->assertOk()
+            ->json('data.*.title');
+
+        $this->assertEqualsCanonicalizing([SubmissionStatus::NEW, SubmissionStatus::PROMOTED], $titles);
+    }
+
+    public function test_active_status_never_widens_a_non_owners_view(): void
+    {
+        $project = Project::factory()->create();
+        $alice = $this->member('stakeholder', $project);
+        $bob = $this->member('stakeholder', $project);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id]);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $bob->id]);
+
+        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?status=active")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.user_id', $alice->id);
+    }
+
+    public function test_index_pages_when_asked(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->count(5)->create(['project_id' => $project->id]);
+        $url = "/api/projects/{$project->slug}/submissions";
+
+        $this->actingAs($owner)->getJson("{$url}?page=1&per_page=2")
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.per_page', 2)
+            ->assertJsonPath('meta.total', 5)
+            ->assertJsonPath('meta.can_create', true);
+
+        $this->actingAs($owner)->getJson("{$url}?page=3&per_page=2")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('meta.current_page', 3);
+    }
+
+    public function test_index_without_a_page_returns_the_full_list_unpaged(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        Submission::factory()->count(25)->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions")
+            ->assertOk()
+            ->assertJsonCount(25, 'data')
+            ->assertJsonMissingPath('meta.total');
+    }
+
+    public function test_paging_counts_only_what_the_viewer_may_see_after_filters(): void
+    {
+        $project = Project::factory()->create();
+        $alice = $this->member('stakeholder', $project);
+        Submission::factory()->count(3)->create(['project_id' => $project->id, 'user_id' => $alice->id]);
+        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id, 'status' => SubmissionStatus::DECLINED]);
+        Submission::factory()->count(4)->create(['project_id' => $project->id]);
+
+        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?status=active&page=1&per_page=2")
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonPath('meta.last_page', 2);
+    }
+
+    public function test_paging_rejects_a_bad_page_or_page_size(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+        $url = "/api/projects/{$project->slug}/submissions";
+
+        $this->actingAs($owner)->getJson("{$url}?page=0")->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->actingAs($owner)->getJson("{$url}?page=1&per_page=101")->assertUnprocessable()->assertJsonValidationErrors('per_page');
     }
 
     public function test_empty_or_non_text_filters_are_ignored(): void

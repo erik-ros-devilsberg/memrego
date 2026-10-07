@@ -69,6 +69,14 @@ class SubmissionsTest(CommandCase):
     def test_decline(self):
         self.assert_request(self.call("submissions", "decline", "7"), "POST", PROJECT + "/submissions/7/decline")
 
+    def test_decline_with_a_reason(self):
+        opener = self.call("submissions", "decline", "7", "--reason", "Out of scope")
+        self.assert_request(opener, "POST", PROJECT + "/submissions/7/decline", body={"reason": "Out of scope"})
+
+    def test_list_active(self):
+        opener = self.call("submissions", "list", "--status", "active")
+        self.assert_request(opener, "GET", PROJECT + "/submissions", query={"status": ["active"]})
+
     def test_reopen(self):
         self.assert_request(self.call("submissions", "reopen", "7"), "POST", PROJECT + "/submissions/7/reopen")
 
