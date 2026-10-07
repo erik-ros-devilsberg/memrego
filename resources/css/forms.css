@@ -44,8 +44,10 @@
   border-color: var(--ink);
 }
 
-/* Compact inline select (e.g. a status control inside a row). */
-.field__select--compact {
+/* Compact select or input (a status control inside a row, a filter toolbar),
+   so a row of filters is one height. */
+.field__select--compact,
+.field__input--compact {
   width: auto;
   font-size: 0.85rem;
   padding: 0.25rem 0.4rem;
@@ -155,3 +157,13 @@
   display: flex;
   gap: 0;
 }
+
+/* The right-hand group stays right when the left one is hidden. */
+.form__actions--split .form__actions__right { margin-left: auto; }
+
+/* Independent actions stand apart; the joined (segmented) treatment is only
+   for a cancel / confirm pair. */
+.form__actions--apart,
+.form__actions--apart .form__actions__right { gap: 0.5rem; }
+.form__actions--apart .btn,
+.form__actions--apart .form__actions__right .btn { border-radius: var(--radius) !important; }

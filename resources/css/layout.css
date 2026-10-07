@@ -1,0 +1,95 @@
+/* ==========================================
+   Layout — page-level arrangement shared by every view: the readable page
+   width, the page toolbar, column grids (list | detail, wide | narrow, the
+   three-column board), and the small rows that hold a title or a group of
+   actions. No colour lives here.
+   ========================================== */
+
+/* A readable page width, centred. */
+.page-width { max-width: 80rem; margin: 0 auto; }
+
+/* A page-level toolbar: title, filters or actions in one wrapping row. */
+.page-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+}
+.page-bar__title {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 1.25rem;
+}
+
+/* Controls in one toolbar row share one height (selects, inputs, buttons). */
+.page-bar > .field__select--compact,
+.page-bar > .field__input--compact,
+.page-bar > .btn {
+  height: 2.1rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* One grid, reused: three equal columns (the sprint board), two equal ones
+   (list | detail), or a wide column and a narrow one (a story's text | its
+   facts). One column on a narrow screen. */
+.columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.columns--half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.columns--wide-first { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 60rem) {
+  .columns,
+  .columns--half,
+  .columns--wide-first { grid-template-columns: 1fr; }
+}
+
+/* The detail column stays in view while the list beside it scrolls. */
+.sticky { position: sticky; top: 1rem; }
+
+/* A card title with its edit icon: the title takes the room and wraps, the
+   icon stays top right. */
+.title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+.title-row > :first-child { flex: 1; min-width: 0; }
+
+/* A panel header set off from its body by a hairline. */
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+.panel-head__end { margin-left: auto; }
+
+/* The actions on a thing sit in one centred group. */
+.action-group {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.75rem;
+}
+.action-group .btn { height: 2.1rem; display: inline-flex; align-items: center; }
+.action-group .btn--label { display: inline-block; line-height: 2.1rem; padding-top: 0; padding-bottom: 0; }
+
+/* Under a list: the count on one side, the pager on the other. */
+.list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Long text in read mode (a story's description, a request body). */
+.prose { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.55; }
+.prose-list { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; line-height: 1.55; }

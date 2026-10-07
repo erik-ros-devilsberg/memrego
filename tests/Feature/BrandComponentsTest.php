@@ -42,6 +42,51 @@ class BrandComponentsTest extends TestCase
         }
     }
 
+    /**
+     * The shared building blocks the reworked pages lay out with (the mockups'
+     * PROPOSED rules, moved into the system). Each must exist once so a page
+     * story only arranges them.
+     */
+    private const SHARED_PRIMITIVES = [
+        'page-width', 'page-bar', 'page-bar__title', 'columns', 'columns--half', 'columns--wide-first',
+        'sticky', 'title-row', 'panel-head', 'action-group', 'list-foot', 'prose', 'prose-list',
+        'row--link', 'row--selected', 'row--add', 'rows--plain', 'row__body--clamp',
+        'field__input--compact', 'form__actions--apart',
+        'btn--icon', 'btn--label',
+        'stats', 'stat', 'stat--tile', 'stat--attention', 'progress', 'progress__fill',
+        'account-menu', 'account-menu__panel',
+    ];
+
+    public function test_shared_layout_primitives_are_defined(): void
+    {
+        $css = $this->appCss();
+
+        foreach (self::SHARED_PRIMITIVES as $class) {
+            $this->assertMatchesRegularExpression(
+                '/\.'.preg_quote($class, '/').'[\s,{:]/',
+                $css,
+                "Shared primitive .{$class} is not defined."
+            );
+        }
+    }
+
+    public function test_primary_button_wears_the_brand_colour_not_success(): void
+    {
+        $css = $this->appCss();
+
+        $this->assertMatchesRegularExpression('/\.btn--primary\s*\{\s*background:\s*var\(--primary\)/', $css);
+        $this->assertMatchesRegularExpression('/--primary:\s*var\(--indigo-ink\)/', $css);
+    }
+
+    public function test_badges_are_outlined_not_filled(): void
+    {
+        preg_match('/\.badge\s*\{([^}]*)\}/', $this->appCss(), $m);
+
+        $this->assertNotEmpty($m, '.badge block not found.');
+        $this->assertMatchesRegularExpression('/background:\s*transparent/', $m[1], 'A badge has no fill.');
+        $this->assertMatchesRegularExpression('/border:\s*1px solid/', $m[1], 'A badge is outlined.');
+    }
+
     public function test_no_light_surface_literals_remain(): void
     {
         $css = $this->appCss();

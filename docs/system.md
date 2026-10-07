@@ -407,8 +407,14 @@ only metadata and hands the secret to the component for a single ephemeral revea
 - **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
   - It is a `1fr auto 1fr` grid. The left column holds, in order: the default slot (a page title in
     `.app-header__title`), the `ProjectSwitcher`, and a `meta` slot. The logo sits dead centre and links to `/` (it
-    replaced the Overview link). The user and Log out sit on the right. Under 40rem the logo takes its
-    own row on top.
+    replaced the Overview link). The `AccountMenu` sits on the right. Under 40rem the logo takes its
+    own row on top and the title shrinks so a project name fits one line.
+  - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
+- **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
+  switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
+  and Log out (submits the hidden logout form). Escape closes and refocuses the button; an outside
+  `mousedown` closes it (listener only while open). It replaced the "name + Log out" pair and the role
+  badge beside the project name.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
     gated on `user.is_admin`).
   - The logo is a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
@@ -426,7 +432,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   carries `.app-header--ruled`, a bottom border, because there is no project menu to draw the dividing
   line. Below it is a flat alphabetical card grid of the visible projects on the shared `.card`.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
-  the project name in the default slot and the viewer's role badge in `meta`. There is no project
+  the project name in the default slot and passes the viewer's `role` to it (for the account menu). There is no project
   status indicator in the header. The header row shows on loading and no-access too, with empty slots. Below it is a `.tabs` menu of
   `router-link`s:
   Dashboard, Requests, Stories, Sprints, Roadmaps, Settings. Below it sits a `<router-view>` keyed by
@@ -521,12 +527,26 @@ the import manifest plus the app shell; the marketing `devilsberg/` copy is dele
 self-contained.
 
 - **`base.css` is the only place raw values live**: brand palette + a semantic token layer (`--surface*`,
-  `--overlay`, `--ink`, `--muted`, `--border`, `--danger/success/warning`, `--radius*`, `--shadow-*`) plus
-  `@font-face`, reset, typography. **Change one token → every consumer restyles.**
+  `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--neutral`, `--danger/success/warning`,
+  `--radius*`, `--shadow-*`) plus `@font-face`, reset, typography and the link style (links take the
+  surrounding ink, never underlined). **Change one token → every consumer restyles.**
 - Primitives, defined once and reused:
+  - `layout.css`: `.page-width`, `.page-bar(__title)` (a toolbar whose controls share one 2.1rem height),
+    `.columns` (three equal; `--half` for list | detail; `--wide-first` for text | facts; one column under
+    60rem), `.sticky`, `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`, `.prose(-list)`.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
-    brighten on hover; the plain grey button darkens instead.
-  - `cards.css`, `rows.css`, `badges.css`.
+    brighten on hover; the plain button darkens instead. `.btn--icon` is a square icon button (use
+    `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
+    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next). `.btn--label` carries a name on
+    one line with an ellipsis.
+  - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (list | detail), `--add` (the
+    "new one" card closing a list), `.rows--plain` (borderless checklist), `button.row`,
+    `.row__body--clamp`. On a phone a row's trailing part wraps under its main part (`mobile.css`).
+  - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
+    danger colour in its outline, feature is plain ink.
+  - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile` (white, border-colour top
+    edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline).
+  - `cards.css`.
   - `modals.css`, which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
     used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
     narrow screens.
@@ -535,11 +555,14 @@ self-contained.
   View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
   No component re-declares a surface a primitive already provides.
-- Theme is light-first: palette is indigo-ink, petal-frost, cerulean, rosy-copper (+ sea-green for
-  success). Page is a neutral off-white (**not** petal-frost) with white solid surfaces, indigo-ink text,
-  cerulean borders and panel tints, rosy-copper danger. Plain/cancel buttons are light grey
-  (`--neutral`) with ink text; primary/danger buttons and badges carry white text (`--ink-inverse`) —
-  petal-frost read too low-contrast there. Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
+- Theme is light-first (the mockups' "re-plugged" palette): indigo-ink, petal-frost, cerulean,
+  rosy-copper, sea-green. The page is a faint petal-tinted off-white; panels (`.card`) keep the cerulean
+  tint; rows, modals **and inputs** are white, so an input on a panel reads as an input. The primary
+  button is indigo-ink (`--primary`): the loudest thing on a page is the brand colour. `--success`
+  (sea-green) is kept for outcomes only ("Saved.", a met criterion), never for a button. Plain/cancel
+  buttons are a deep petal-frost (`--neutral`) with ink text, hover is pink (`--surface-hover`), and
+  `--muted` is 0.72 ink so secondary text stays readable. Primary/danger buttons carry white text
+  (`--ink-inverse`). Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
   has no other warning colour. The logo is the square Memrego mark: the header uses
   `/logo/memrego-logo-256x256.webp`, the login card the 756px one; it reads on both light and dark.
 

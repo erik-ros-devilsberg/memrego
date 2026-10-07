@@ -2,7 +2,6 @@
 import { computed, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
-import { roleLabel } from '../roles.js';
 import AppHeader from '../components/AppHeader.vue';
 
 // The project layout: the header row (with this project's identity), the project menu, and the page for the
@@ -74,17 +73,11 @@ watch(() => props.slug, load, { immediate: true });
     <section class="project-detail">
         <!-- The header row shows on every state; the identity only once the
              project has loaded and is visible. -->
-        <AppHeader>
+        <!-- The viewer's own role on this project goes to the account menu, so
+             read-only surfaces (settings, backlog) are self-explanatory. -->
+        <AppHeader :role="!loading && !noAccess ? project?.role ?? null : null">
             <template v-if="!loading && !noAccess && project">
                 <h1 class="app-header__title">{{ project.name }}</h1>
-            </template>
-            <!-- The viewer's own role on this project, so read-only
-                 surfaces (settings, backlog) are self-explanatory. -->
-            <template v-if="!loading && !noAccess && project?.role" #meta>
-                <span
-                    class="badge"
-                    :title="`Your role on this project: ${roleLabel(project.role)}`"
-                >{{ roleLabel(project.role) }}</span>
             </template>
         </AppHeader>
 

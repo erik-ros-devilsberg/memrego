@@ -28,7 +28,7 @@
 .btn:hover { filter: brightness(1.15); }
 .btn:active { transform: scale(0.97); }
 
-/* The plain grey button would brighten to white against a white modal, so
+/* The plain pink button would brighten to white against a white modal, so
    it darkens slightly instead. */
 .btn:not(.btn--primary, .btn--danger):hover { filter: brightness(0.95); }
 
@@ -37,9 +37,35 @@
 .btn--danger { color: var(--ink-inverse); }
 
 /* Primary — the affirmative action in a group. */
-.btn--primary { background: var(--success); }
+.btn--primary { background: var(--primary); }
 
 /* Danger — destructive / cancel-a-thing. */
 .btn--danger {
   background: var(--danger);
+}
+
+/* Icon — a square button for a common action (edit, delete, remove, archive,
+   search, paging), the same height as a text button. Its label lives in
+   aria-label and the title tooltip (IconButton.vue sets both). */
+.btn--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+}
+.btn--icon .icon { width: 1rem; height: 1rem; }
+
+/* Label — a button that carries a name (the attached story) keeps to one
+   line and cuts off with an ellipsis; the full name goes in its title. */
+.btn--label {
+  max-width: 20rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-transform: none;
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0;
 }

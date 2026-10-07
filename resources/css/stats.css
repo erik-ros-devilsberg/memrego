@@ -1,0 +1,57 @@
+/* ==========================================
+   Stats — headline numbers and progress. A stat is a number, its label and
+   one muted line of context; a tile is a stat on its own white surface with
+   a border-colour top edge, so a row of tiles reads as separate things on
+   the page. Text stays in ink tokens: only --attention carries meaning.
+   ========================================== */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  color: inherit;
+}
+
+.stat__value {
+  font-family: var(--font-title);
+  font-size: 2rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.stat__meta { font-size: 0.8rem; color: var(--muted); }
+
+.stat--tile {
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  border-top: 3px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+a.stat--tile:hover { background: var(--surface-hover); }
+
+/* The one number that asks for action. */
+.stat--attention { border-top-color: var(--danger); }
+.stat--attention .stat__value { color: var(--danger); }
+
+/* Progress bar: a --surface track with an ink fill. Set the fill's width
+   inline as a percentage. */
+.progress {
+  height: 0.4rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  overflow: hidden;
+}
+.progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }

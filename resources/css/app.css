@@ -7,12 +7,14 @@
  */
 
 @import url("base.css");
+@import url("layout.css");
 @import url("buttons.css");
 @import url("cards.css");
 @import url("badges.css");
 @import url("forms.css");
 @import url("rows.css");
 @import url("modals.css");
+@import url("stats.css");
 @import url("overview.css");
 @import url("project-detail.css");
 @import url("stories.css");
@@ -98,7 +100,28 @@
     grid-column: 1 / -1;
     grid-row: 1;
   }
+
+  /* The project name fits one line beside the switcher. */
+  .app-header__title { font-size: 1.2rem; }
 }
+
+/* --- Account menu ------------------------------------------------- */
+
+/* Account menu: the signed-in user behind one round button, opening the same
+   panel as the project switcher, anchored to the right edge instead. */
+.account-menu { position: relative; }
+.account-menu__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+.account-menu__panel { right: 0; left: auto; }
+.account-menu__who { padding: 0.45rem 0.6rem; }
+.account-menu__name { font-weight: 600; }
 
 /* --- Project switcher ---------------------------------------------- */
 

@@ -19,11 +19,9 @@
   font-family: var(--font-title);
   color: var(--ink);
   /* Link-safe: when the title is a router-link (story cards) it must read as a
-     heading, not a raw link. The hover underline keeps the click affordance. */
+     heading, not a raw link. */
   text-decoration: none;
 }
-
-a.card__title:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* The slug under a project title — a quiet monospace identifier. */
 .card__slug {

@@ -1,5 +1,8 @@
 /* ==========================================
    Badge & status dot — small status primitives.
+   Filled shapes are buttons, so a pill (never clickable) is outlined text
+   with no fill: it reads on rows and panels alike and is never mistaken for
+   a button.
    ========================================== */
 
 .badge {
@@ -9,13 +12,13 @@
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ink);
-  background: var(--surface);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--muted);
   white-space: nowrap;
 }
 
-.badge--feature,
-.badge--bug { color: var(--ink-inverse); }
-.badge--feature { background: var(--success); }
-.badge--bug { background: var(--danger); }
+/* A bug keeps its alarm colour in the outline; a feature is plain ink. */
+.badge--feature { color: var(--ink); border-color: var(--ink); }
+.badge--bug { color: var(--danger); border-color: var(--danger); }
 

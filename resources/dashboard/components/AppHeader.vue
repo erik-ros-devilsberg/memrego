@@ -1,13 +1,20 @@
 <script setup>
 import { computed, inject, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import AccountMenu from './AccountMenu.vue';
 import ProjectModal from './ProjectModal.vue';
 import ProjectSwitcher from './ProjectSwitcher.vue';
 
 // The header row every page starts with: the page title in the default slot,
-// the project switcher right after it, then the `meta` slot (a project's role
-// badge); the logo (home to the Overview) in the centre; and the signed-in user
-// with Log out. It replaces the old left sidebar.
+// the project switcher right after it, then the `meta` slot; the logo (home to
+// the Overview) in the centre; and the account menu (the signed-in user, their
+// role on the current project, Log out). It replaces the old left sidebar.
+defineProps({
+    // The viewer's role on the current project, for the account menu; null
+    // outside a project.
+    role: { type: String, default: null },
+});
+
 const route = useRoute();
 const user = inject('user', null);
 
@@ -16,11 +23,6 @@ const isAdmin = computed(() => user?.is_admin === true);
 const currentSlug = computed(() => route.params.slug ?? null);
 
 const showCreate = ref(false);
-
-function logout() {
-    const form = document.getElementById('dashboard-logout-form');
-    if (form) form.submit();
-}
 </script>
 
 <template>
@@ -52,8 +54,7 @@ function logout() {
 
         <!-- Right: the signed-in user. -->
         <div class="app-header__user">
-            <span v-if="user">{{ user.name }}</span>
-            <button type="button" class="btn" @click="logout">Log out</button>
+            <AccountMenu :role="role" />
         </div>
 
         <!-- The modal creates through the projects store, so the new project is

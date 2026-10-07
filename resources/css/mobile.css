@@ -12,6 +12,10 @@
   .projects-overview__grid {
     grid-template-columns: 1fr;
   }
+
+  /* A row's trailing part (pill, control) wraps under its main part instead
+     of squeezing the title to one word a line. */
+  .row { flex-wrap: wrap; }
 }
 
 /* Project detail: drop the section board to a single column on narrow

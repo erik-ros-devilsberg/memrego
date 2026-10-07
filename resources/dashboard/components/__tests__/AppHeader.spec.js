@@ -15,20 +15,27 @@ const ProjectSwitcherStub = {
     emits: ['add'],
     template: '<button class="switcher-stub" @click="$emit(\'add\')" />',
 };
+const AccountMenuStub = {
+    name: 'AccountMenu',
+    props: ['role'],
+    template: '<div class="account-stub" />',
+};
 const ProjectModalStub = {
     name: 'ProjectModal',
     emits: ['created', 'close'],
     template: '<button class="modal-stub" @click="$emit(\'created\', { id: 9 }); $emit(\'close\')" />',
 };
 
-function mountHeader(user = { name: 'Erik', is_admin: true }) {
+function mountHeader(user = { name: 'Erik', is_admin: true }, props = {}) {
     return mount(AppHeader, {
+        props,
         global: {
             provide: { user },
             stubs: {
                 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
                 ProjectSwitcher: ProjectSwitcherStub,
                 ProjectModal: ProjectModalStub,
+                AccountMenu: AccountMenuStub,
             },
         },
     });
@@ -40,14 +47,19 @@ describe('AppHeader.vue', () => {
         vi.restoreAllMocks();
     });
 
-    it('logs out by submitting the hidden logout form', async () => {
-        document.body.innerHTML = '<form id="dashboard-logout-form"></form>';
-        const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
-
+    it('puts the signed-in user behind the account menu, with no bare Log out button', () => {
         const wrapper = mountHeader();
-        await wrapper.findAll('button').find((b) => b.text() === 'Log out').trigger('click');
 
-        expect(submit).toHaveBeenCalledOnce();
+        expect(wrapper.findComponent(AccountMenuStub).exists()).toBe(true);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'Log out')).toBe(false);
+    });
+
+    it('hands the role on the current project to the account menu', () => {
+        const inProject = mountHeader(undefined, { role: 'stakeholder' });
+        expect(inProject.findComponent(AccountMenuStub).props('role')).toBe('stakeholder');
+
+        const outside = mountHeader();
+        expect(outside.findComponent(AccountMenuStub).props('role')).toBeNull();
     });
 
     it('opens the create modal when the switcher asks to add, and closes it after', async () => {
