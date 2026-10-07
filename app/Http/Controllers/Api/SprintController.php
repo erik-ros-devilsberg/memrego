@@ -24,16 +24,13 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $sprints = $project->sprints()
-            ->with('shapedBy:id,name')
-            ->withCount('stories')
+        $sprints = $this->withSummary($project->sprints())
             ->orderBy('slug')
             ->get()
-            // The list needs the shaper's name and a story count; expose them as
-            // flat fields so the SPA doesn't carry a nested user object around.
-            ->map(fn (Sprint $sprint) => $sprint->toArray() + [
-                'shaped_by_name' => $sprint->shapedBy?->name,
-            ]);
+            // Hand every row the already-bound project so the `can` checks don't
+            // lazy-load it once per sprint.
+            ->each(fn (Sprint $sprint) => $sprint->setRelation('project', $project))
+            ->map(fn (Sprint $sprint) => $this->present($request, $sprint));
 
         return response()->json(['data' => $sprints]);
     }
@@ -42,7 +39,9 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        return response()->json(['data' => $sprint->load('stories')]);
+        $summary = $this->withSummary($project->sprints())->with('stories')->findOrFail($sprint->id);
+
+        return response()->json(['data' => $this->present($request, $summary)]);
     }
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
@@ -75,6 +74,41 @@ class SprintController extends Controller
         $this->cascadeStoryStatuses($sprint);
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
+    }
+
+    /**
+     * The list and show shape: the sprint plus who shaped and closed it, its work
+     * package counts, and what the viewer may do with it.
+     *
+     * @return array<string, mixed>
+     */
+    private function present(Request $request, Sprint $sprint): array
+    {
+        $user = $request->user();
+
+        return $sprint->toArray() + [
+            'shaped_by_name' => $sprint->shapedBy?->name,
+            'closed_by_name' => $sprint->closedBy?->name,
+            'can' => [
+                'update' => $user->can('update', $sprint),
+                'approve' => $user->can('approve', $sprint),
+                'close' => $user->can('close', $sprint),
+            ],
+        ];
+    }
+
+    /**
+     * Eager-load what present() reads, so a list costs a fixed number of queries.
+     */
+    private function withSummary($query)
+    {
+        return $query
+            ->with(['shapedBy:id,name', 'closedBy:id,name'])
+            ->withCount([
+                'stories',
+                'workPackages',
+                'workPackages as work_packages_done_count' => fn ($q) => $q->where('status', WorkPackageStatus::DONE),
+            ]);
     }
 
     public function approve(Request $request, Project $project, Sprint $sprint): JsonResponse

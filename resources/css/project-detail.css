@@ -12,31 +12,8 @@
   letter-spacing: 0.01em;
 }
 
-/* Section board: a fixed split — requests on the left, the work on the
-   right. Deliberate placement beats the old multicol flow, where a
-   section landed wherever the column packer put it. */
-.project-detail__sections {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.25rem;
-  align-items: start;
-}
-
-/* Stacks to one column on narrow screens; source order puts requests first. */
-@media (max-width: 60rem) {
-  .project-detail__sections {
-    grid-template-columns: 1fr;
-  }
-}
-
-.project-detail__column {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  /* Grid children default to stretch; without this a short column's cards
-     grow to match the taller one. */
-  align-items: stretch;
-}
+/* Dashboard: the stat tiles sit apart from what follows them. */
+.dashboard__stats { margin-bottom: 1.5rem; }
 
 /* Section titles read as quiet channel labels, not competing headlines,
    so the project name stays the one dominant piece of type on the page.

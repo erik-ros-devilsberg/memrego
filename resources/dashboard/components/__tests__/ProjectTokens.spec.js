@@ -35,6 +35,8 @@ function mockApi({ tokens = [], canCreate = true, write } = {}) {
     });
 }
 
+const openCreate = (wrapper) => wrapper.findAll('button').find((b) => b.text() === 'New token').trigger('click');
+
 describe('ProjectTokens.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
@@ -47,7 +49,7 @@ describe('ProjectTokens.vue', () => {
 
         expect(wrapper.text()).toContain('ci-agent');
         expect(wrapper.text()).toContain('Ada Dev');
-        expect(wrapper.find('.btn--danger').exists()).toBe(true);
+        expect(wrapper.find('button[aria-label="Revoke token"]').exists()).toBe(true);
     });
 
     it('hides the create button when the actor cannot create', async () => {
@@ -56,7 +58,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        expect(wrapper.find('.project-tokens__add').exists()).toBe(false);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'New token')).toBe(false);
     });
 
     it('does not POST when the name is empty (required)', async () => {
@@ -66,7 +68,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-tokens__add .btn').trigger('click');
+        await openCreate(wrapper);
         // Leave the name blank; only fill the (optional) description.
         await wrapper.get('textarea[aria-label="Token description"]').setValue('desc only');
         await wrapper.get('form').trigger('submit.prevent');
@@ -82,7 +84,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-tokens__add .btn').trigger('click');
+        await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -98,7 +100,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-tokens__add .btn').trigger('click');
+        await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
         await wrapper.get('textarea[aria-label="Token description"]').setValue('Nightly build.');
         await wrapper.get('form').trigger('submit.prevent');
@@ -113,7 +115,7 @@ describe('ProjectTokens.vue', () => {
         expect(wrapper.find('.project-tokens__secret').text()).toBe('99|secretplaintext');
         expect(wrapper.text()).not.toContain('Nightly build.');
 
-        const done = wrapper.findAll('.card .btn').find((b) => b.text() === 'Done');
+        const done = wrapper.findAll('button').find((b) => b.text() === 'Done');
         await done.trigger('click');
 
         expect(wrapper.find('.project-tokens__secret').exists()).toBe(false);
@@ -126,7 +128,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-tokens__add .btn').trigger('click');
+        await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('brand-new');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -143,7 +145,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-tokens__add .btn').trigger('click');
+        await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -164,7 +166,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         // Clicking Revoke opens the confirm dialog but sends nothing yet.
-        await wrapper.get('.rows .btn--danger').trigger('click');
+        await wrapper.get('button[aria-label="Revoke token"]').trigger('click');
         await flushPromises();
         expect(sent).toBeNull();
         expect(wrapper.find('.modal--confirm').exists()).toBe(true);
@@ -185,7 +187,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.rows .btn--danger').trigger('click');
+        await wrapper.get('button[aria-label="Revoke token"]').trigger('click');
         await flushPromises();
         // Cancel dismisses the dialog and leaves the token in place.
         await wrapper.get('.modal--confirm .btn').trigger('click');
@@ -194,5 +196,14 @@ describe('ProjectTokens.vue', () => {
         expect(sent).toBeNull();
         expect(wrapper.find('.modal--confirm').exists()).toBe(false);
         expect(wrapper.text()).toContain('ci-agent');
+    });
+
+    it('creates in a modal titled New agent token', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [], meta: { can_create: true } }) }));
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await openCreate(wrapper);
+        expect(wrapper.find('[role="dialog"][aria-label="New agent token"]').exists()).toBe(true);
     });
 });

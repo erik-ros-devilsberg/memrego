@@ -11,13 +11,6 @@
   margin-bottom: 1rem;
 }
 
-.field--inline {
-  flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0;
-}
-
 .field__label {
   font-family: var(--font-title);
   font-size: 0.75rem;
@@ -167,3 +160,6 @@
 .form__actions--apart .form__actions__right { gap: 0.5rem; }
 .form__actions--apart .btn,
 .form__actions--apart .form__actions__right .btn { border-radius: var(--radius) !important; }
+
+/* A page form capped to a readable line length (Settings). */
+.form--readable { max-width: var(--article-max); }

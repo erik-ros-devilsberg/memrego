@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { ApiError } from '../api.js';
 import { useTokensStore } from '../stores/tokens.js';
 import ConfirmDialog from './ConfirmDialog.vue';
+import IconButton from './IconButton.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -102,21 +103,18 @@ async function revoke() {
 
 <template>
     <div class="project-tokens">
-        <p v-if="bucket.loading" class="project-tokens__status">Loading tokens…</p>
-        <p v-else-if="bucket.error" class="project-tokens__status project-tokens__status--error">
-            Could not load tokens.
-        </p>
+        <p v-if="bucket.loading" class="row__meta">Loading tokens…</p>
+        <p v-else-if="bucket.error" class="field__error">Could not load tokens.</p>
 
         <template v-else>
-            <p v-if="error" class="field__error">{{ error }}</p>
+            <p v-if="error && !creating" class="field__error">{{ error }}</p>
 
             <ul v-if="bucket.tokens.length" class="rows">
-                <li v-for="t in bucket.tokens" :key="t.id" class="card">
-                    <span class="row__title">{{ t.name }}</span>
-
+                <li v-for="t in bucket.tokens" :key="t.id" :class="['row', { 'row--stack': reveals[t.id] }]">
                     <!-- Just created: show only the one-time secret + Done. The
                          normal details appear once Done is clicked. -->
                     <template v-if="reveals[t.id]">
+                        <span class="row__title">{{ t.name }}</span>
                         <span class="row__meta">Copy this token now — it won’t be shown again.</span>
                         <div class="project-tokens__secret-line">
                             <code class="project-tokens__secret">{{ reveals[t.id].plainText }}</code>
@@ -128,30 +126,33 @@ async function revoke() {
                     </template>
 
                     <template v-else>
-                        <span v-if="t.description" class="row__body">{{ t.description }}</span>
-                        <span class="row__meta">
-                            {{ t.owner?.name }} · created {{ formatDate(t.created_at) }} · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
-                        </span>
-                        <div v-if="t.can?.revoke" class="form__actions">
-                            <button type="button" class="btn btn--danger" @click="pendingRevoke = t">Revoke</button>
+                        <div class="row__main">
+                            <span class="row__title">{{ t.name }}</span>
+                            <span v-if="t.description" class="row__meta">{{ t.description }}</span>
+                            <span class="row__meta">
+                                {{ t.owner?.name }} · created {{ formatDate(t.created_at) }} · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
+                            </span>
                         </div>
+                        <IconButton v-if="t.can?.revoke" icon="delete" label="Revoke token" @click="pendingRevoke = t" />
                     </template>
                 </li>
             </ul>
-            <p v-else class="project-tokens__empty">No agent tokens for this project yet.</p>
+            <p v-else class="row__meta">No agent tokens for this project yet.</p>
 
-            <!-- Create control, members only. Bounded .card panel. -->
-            <div v-if="bucket.canCreate" class="project-tokens__add">
-                <button v-if="!creating" type="button" class="btn" @click="openCreate">Create token</button>
+            <div v-if="bucket.canCreate" class="action-group">
+                <button type="button" class="btn btn--primary" @click="openCreate">New token</button>
+            </div>
+        </template>
 
-                <form v-else class="card project-tokens__create" @submit.prevent="create" @click.stop>
-                    <p class="project-tokens__create-heading">Create agent token</p>
-
+        <div v-if="creating" class="modal-overlay" @click.self="creating = false">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="New agent token">
+                <button type="button" class="modal__close" aria-label="Close" @click="creating = false">&times;</button>
+                <h3 class="modal__heading">New agent token</h3>
+                <form class="form" @submit.prevent="create">
                     <label class="field">
                         <span class="field__label">Name</span>
-                        <input class="field__input" name="name" aria-label="Token name" v-model="newName" required>
+                        <input class="field__input" name="name" aria-label="Token name" placeholder="e.g. laptop agent" v-model="newName" required>
                     </label>
-
                     <label class="field">
                         <span class="field__label">Description (optional)</span>
                         <textarea
@@ -162,19 +163,19 @@ async function revoke() {
                             rows="2"
                         ></textarea>
                     </label>
-
+                    <p v-if="error" class="field__error" role="alert">{{ error }}</p>
                     <div class="form__actions">
                         <button type="button" class="btn" @click="creating = false">Cancel</button>
-                        <button type="submit" class="btn btn--primary">Create token</button>
+                        <button type="submit" class="btn btn--primary">Create</button>
                     </div>
                 </form>
             </div>
-        </template>
+        </div>
 
         <ConfirmDialog
             v-if="pendingRevoke"
             title="Revoke token"
-            :message="`Revoke “${pendingRevoke.name}”? Any agent using it will lose access immediately. This cannot be undone.`"
+            :message="`Revoke “${pendingRevoke.name}”? Any agent using it stops working immediately. This cannot be undone.`"
             confirm-label="Revoke"
             @confirm="revoke"
             @cancel="pendingRevoke = null"

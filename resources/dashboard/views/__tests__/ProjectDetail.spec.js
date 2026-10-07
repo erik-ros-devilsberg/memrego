@@ -106,9 +106,9 @@ describe('ProjectDetail.vue (project layout)', () => {
         global.fetch = mockApi();
         const { wrapper, router } = await mountAt('/projects/kopplr-werkt');
 
-        // The dashboard keeps the three-section board.
+        // The dashboard is its own page of numbers, not the lists.
         const sections = () => wrapper.findAll('[data-section]').map((s) => s.attributes('data-section'));
-        expect(sections()).toEqual(['submissions', 'stories', 'sprints']);
+        expect(sections()).toEqual(['dashboard']);
 
         // The single-list pages show only their own list.
         await router.push('/projects/kopplr-werkt/requests');

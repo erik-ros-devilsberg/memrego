@@ -77,6 +77,10 @@ class SubmissionsTest(CommandCase):
         opener = self.call("submissions", "list", "--status", "active")
         self.assert_request(opener, "GET", PROJECT + "/submissions", query={"status": ["active"]})
 
+    def test_list_stories_filtered(self):
+        opener = self.call("stories", "list", "--status", "active", "--search", "board")
+        self.assert_request(opener, "GET", PROJECT + "/stories", query={"status": ["active"], "q": ["board"]})
+
     def test_reopen(self):
         self.assert_request(self.call("submissions", "reopen", "7"), "POST", PROJECT + "/submissions/7/reopen")
 

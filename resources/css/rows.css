@@ -94,12 +94,6 @@ button.row {
   justify-content: flex-start;
 }
 
-/* Roomier confirm/prompt box that wraps its controls. */
-.row--confirm {
-  padding: 1rem;
-  flex-wrap: wrap;
-}
-
 .row__main {
   display: flex;
   flex-direction: column;
@@ -111,6 +105,13 @@ button.row {
 }
 
 .row__title { font-weight: 600; }
+
+/* A row's trailing group: a pill with its icon actions. */
+.row__end {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
 
 .row__slug {
   font-size: 0.75rem;

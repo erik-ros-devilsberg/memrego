@@ -31,6 +31,8 @@ function mockApi({ members = [], canManage = true, assignableRoles = [], write }
     });
 }
 
+const openInvite = (wrapper) => wrapper.findAll('button').find((b) => b.text() === 'Invite member').trigger('click');
+
 describe('ProjectMembers.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
@@ -46,7 +48,7 @@ describe('ProjectMembers.vue', () => {
         await flushPromises();
 
         // The role is read-only on the card; the constrained roles appear in the invite form.
-        await wrapper.get('.project-members__add .btn').trigger('click');
+        await openInvite(wrapper);
         const options = wrapper.get('select[aria-label="Role to assign"]').findAll('option').map((o) => o.element.value);
         expect(options).toEqual(['developer', 'stakeholder']);
         expect(options).not.toContain('product-owner');
@@ -94,7 +96,7 @@ describe('ProjectMembers.vue', () => {
         await flushPromises();
 
         // Clicking Remove opens the confirm dialog but sends nothing yet.
-        await wrapper.get('.rows .btn--danger').trigger('click');
+        await wrapper.get('button[aria-label="Remove member"]').trigger('click');
         await flushPromises();
         expect(sent).toBeNull();
         expect(wrapper.find('.modal--confirm').exists()).toBe(true);
@@ -119,7 +121,7 @@ describe('ProjectMembers.vue', () => {
         const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.rows .btn--danger').trigger('click');
+        await wrapper.get('button[aria-label="Remove member"]').trigger('click');
         await flushPromises();
         // Cancel dismisses the dialog and leaves the member in place.
         await wrapper.get('.modal--confirm .btn').trigger('click');
@@ -142,7 +144,7 @@ describe('ProjectMembers.vue', () => {
         await flushPromises();
 
         // Open the invite panel, fill it in, submit.
-        await wrapper.get('.project-members__add .btn').trigger('click');
+        await openInvite(wrapper);
         await wrapper.get('input[aria-label="Email to invite"]').setValue('grace@example.com');
         await wrapper.get('input[aria-label="Name"]').setValue('Grace New');
         await wrapper.get('form').trigger('submit.prevent');
@@ -164,11 +166,21 @@ describe('ProjectMembers.vue', () => {
         const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.get('.project-members__add .btn').trigger('click');
+        await openInvite(wrapper);
         await wrapper.get('input[aria-label="Email to invite"]').setValue('anon@example.com');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 
         expect(sent.body).toEqual({ email: 'anon@example.com', name: null, role: 'developer' });
+    });
+
+    it('invites in a modal that explains how a new person gets in', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [], meta: { can_manage: true, assignable_roles: ['developer'] } }) }));
+        const wrapper = mount(ProjectMembers, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await openInvite(wrapper);
+        const dialog = wrapper.get('[role="dialog"][aria-label="Invite member"]');
+        expect(dialog.text()).toContain('Forgot password');
     });
 });

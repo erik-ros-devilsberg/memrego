@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
@@ -38,6 +39,15 @@ class UserStory extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Every sprint the story was planned into; closed sprints keep the link as
+     * history. Pivot is `sprint_story`.
+     */
+    public function sprints(): BelongsToMany
+    {
+        return $this->belongsToMany(Sprint::class, 'sprint_story')->withTimestamps();
     }
 
     public function votes(): HasMany
@@ -73,6 +83,7 @@ class UserStory extends Model
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
             'comments as comment_count',
+            'submissions as request_count',
         ])->with(['votes' => fn ($q) => $q->where('user_id', $userId)]);
     }
 
@@ -86,6 +97,7 @@ class UserStory extends Model
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
             'comments as comment_count',
+            'submissions as request_count',
         ])->load(['votes' => fn ($q) => $q->where('user_id', $userId)]);
     }
 
@@ -100,6 +112,32 @@ class UserStory extends Model
         }
 
         return $this->votes->first()?->direction();
+    }
+
+    /**
+     * The index filters shared by the human and agent surfaces: `status` (a
+     * status, or `active`) and `q`, a case-insensitive match on title, slug or
+     * description with `%` and `_` taken literally. Non-string or empty values
+     * are ignored.
+     *
+     * @param  Builder<UserStory>  $query
+     * @param  array<string, mixed>  $filters
+     */
+    public function scopeFiltered(Builder $query, array $filters): void
+    {
+        $filters = array_filter($filters, fn ($value) => is_string($value) && $value !== '');
+
+        if (($filters['status'] ?? null) === UserStoryStatus::ACTIVE) {
+            $query->whereIn('status', UserStoryStatus::active());
+        } elseif (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (isset($filters['q'])) {
+            $like = '%'.addcslashes($filters['q'], '\\%_').'%';
+            $query->where(fn (Builder $q) => $q->where('title', 'like', $like)
+                ->orWhere('slug', 'like', $like)
+                ->orWhere('description', 'like', $like));
+        }
     }
 
     /**

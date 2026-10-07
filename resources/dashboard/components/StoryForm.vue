@@ -3,7 +3,6 @@ import { reactive, ref, watch } from 'vue';
 import { ApiError } from '../api.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { slugify } from '../text.js';
-import { ASSIGNABLE, STATUS_LABELS } from '../storyStatus.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -95,13 +94,6 @@ async function submit() {
                     <span class="field__label">Acceptance criteria</span>
                     <textarea class="field__input" name="acceptance_criteria" v-model="form.acceptance_criteria" rows="4"></textarea>
                     <span v-if="errors.acceptance_criteria" class="field__error">{{ errors.acceptance_criteria[0] }}</span>
-                </label>
-
-                <label class="field">
-                    <span class="field__label">Status</span>
-                    <select class="field__select" name="status" v-model="form.status">
-                        <option v-for="s in ASSIGNABLE" :key="s" :value="s">{{ STATUS_LABELS[s] }}</option>
-                    </select>
                 </label>
 
                 <div class="form__actions">

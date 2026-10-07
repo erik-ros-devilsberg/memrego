@@ -96,7 +96,7 @@ describe('ProjectForm.vue', () => {
         expect(wrapper.find('input[name="slug"]').exists()).toBe(false);
         expect(wrapper.find('.field__readout').text()).toContain('kopplr-werkt');
 
-        await wrapper.find('.field__readout .btn').trigger('click');
+        await wrapper.find('button[aria-label="Edit slug"]').trigger('click');
         expect(wrapper.find('input[name="slug"]').exists()).toBe(true);
     });
 
@@ -105,7 +105,7 @@ describe('ProjectForm.vue', () => {
 
         const wrapper = mount(ProjectForm, { props: { project: project() } });
 
-        await wrapper.find('.field__readout .btn').trigger('click'); // Edit
+        await wrapper.find('button[aria-label="Edit slug"]').trigger('click'); // Edit
         await wrapper.find('input[name="slug"]').setValue('renamed-slug');
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
@@ -120,7 +120,7 @@ describe('ProjectForm.vue', () => {
 
         const wrapper = mount(ProjectForm, { props: { project: project() } });
 
-        await wrapper.find('.field__readout .btn').trigger('click'); // Edit
+        await wrapper.find('button[aria-label="Edit slug"]').trigger('click'); // Edit
         await wrapper.find('input[name="slug"]').setValue('discard-me');
         await wrapper.find('.field .form__actions .btn').trigger('click'); // Cancel
 
@@ -191,5 +191,14 @@ describe('ProjectForm.vue', () => {
 
         expect(global.fetch).not.toHaveBeenCalled();
         expect(wrapper.find('.field__error').exists()).toBe(true);
+    });
+
+    it('keeps the config JSON under a collapsed Advanced section', async () => {
+        const wrapper = mount(ProjectForm, { props: { project: project() } });
+
+        const advanced = wrapper.get('details');
+        expect(advanced.attributes('open')).toBeUndefined();
+        expect(advanced.get('summary').text()).toContain('Advanced');
+        expect(advanced.find('textarea[name="config"]').exists()).toBe(true);
     });
 });

@@ -42,11 +42,9 @@ describe('StoryForm.vue', () => {
         expect(wrapper.emitted().close).toBeTruthy();
     });
 
-    it('does not offer done as a starting status (only accept sets it)', () => {
+    it('has no status field: a new story starts in the backlog', () => {
         const wrapper = mount(StoryForm, mountOpts);
-        const values = wrapper.findAll('select[name="status"] option').map((o) => o.element.value);
-        expect(values).toContain('backlog');
-        expect(values).not.toContain('done');
+        expect(wrapper.find('select[name="status"]').exists()).toBe(false);
     });
 
     it('renders inline validation errors on a 422 and stays open', async () => {

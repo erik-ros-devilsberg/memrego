@@ -16,6 +16,7 @@ defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>` overrides). Output is th
 List and show:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list --status active --search board
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories show 41-human-request-triage
 ```
 

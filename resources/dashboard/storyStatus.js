@@ -34,3 +34,23 @@ export function transitionOptions(from) {
     const allowed = new Set([from, ...(TRANSITIONS[from] ?? [])]);
     return STATUSES.filter((s) => allowed.has(s));
 }
+
+// The Stories page's status filter, in menu order. `active` (not done or
+// archived) is the default; `all` means no status filter.
+export const STORY_STATUS_FILTERS = [
+    { value: 'active', label: 'Active' },
+    { value: 'backlog', label: 'Backlog' },
+    { value: 'shaping', label: 'Shaping' },
+    { value: 'in_sprint', label: 'In sprint' },
+    { value: 'done', label: 'Done' },
+    { value: 'archived', label: 'Archived' },
+    { value: 'all', label: 'All statuses' },
+];
+
+export const DEFAULT_STORY_STATUS = 'active';
+
+// A status as a pill reads it: "In sprint".
+export function storyPill(status) {
+    const label = STATUS_LABELS[status] ?? status;
+    return label.charAt(0).toUpperCase() + label.slice(1);
+}

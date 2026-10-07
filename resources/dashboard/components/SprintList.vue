@@ -1,70 +1,91 @@
 <script setup>
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { dateRange } from '../dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, sprintStatusLabel } from '../sprintStatus.js';
+import IconButton from './IconButton.vue';
 
+// The Sprints page's list: the sprints grouped by status, with a search on the
+// name. A row picks the sprint shown on the right; the page keeps the pick in
+// the URL. Approve and close fold back into the store, so a sprint moves
+// between groups here without a reload.
 const props = defineProps({
     slug: { type: String, required: true },
+    selected: { type: String, default: null },
 });
 
-// The sprint list comes from the shared store; the slug is fixed for the
-// component's life, so one reactive bucket drives the view. An approve/cancel in
-// the detail view folds back into this bucket, so a sprint moves groups here too.
+const emit = defineEmits(['select']);
+
 const sprintsStore = useSprintsStore();
 const bucket = sprintsStore.for(props.slug);
 
 onMounted(() => sprintsStore.load(props.slug));
 
-// Bucket sprints by status into the configured display groups, dropping any
-// group that ends up empty so the section stays compact.
-const groups = computed(() =>
-    SPRINT_GROUPS.map((group) => ({
+const search = ref('');
+
+const groups = computed(() => {
+    const q = search.value.trim().toLowerCase();
+    const matching = bucket.sprints.filter((s) => !q || s.name.toLowerCase().includes(q));
+    return SPRINT_GROUPS.map((group) => ({
         ...group,
-        sprints: bucket.sprints.filter((s) => group.statuses.includes(s.status)),
-    })).filter((group) => group.sprints.length > 0),
-);
+        sprints: matching.filter((s) => group.statuses.includes(s.status)),
+    })).filter((group) => group.sprints.length > 0);
+});
 
-function statusLabel(status) {
-    return sprintStatusLabel(status);
-}
+const pill = (status) => {
+    const label = sprintStatusLabel(status);
+    return label.charAt(0).toUpperCase() + label.slice(1);
+};
 
-// Show just the date portion of the ISO timestamp; good enough for a list.
-function formatWhen(value) {
-    return value ? String(value).slice(0, 10) : '';
+// A started sprint counts its work; one not started (or finished) its stories.
+function meta(sprint) {
+    const started = ['approved', 'in_progress', 'review'].includes(sprint.status) && sprint.work_packages_count > 0;
+    const stories = sprint.stories_count ?? 0;
+    const count = started
+        ? `${sprint.work_packages_done_count} of ${sprint.work_packages_count} done`
+        : `${stories} ${stories === 1 ? 'story' : 'stories'}`;
+    const when = dateRange(sprint.start_date, sprint.end_date) || String(sprint.created_at ?? '').slice(0, 10);
+    return [when, count].filter(Boolean).join(' · ');
 }
 </script>
 
 <template>
     <div class="sprint-list">
-        <p v-if="bucket.loading" class="sprint-list__status">Loading sprints…</p>
-        <p v-else-if="bucket.error" class="sprint-list__status sprint-list__status--error">
-            Could not load sprints.
-        </p>
-        <p v-else-if="bucket.sprints.length === 0" class="sprint-list__empty">
-            No sprints yet.
-        </p>
+        <div class="page-bar">
+            <input
+                v-model="search"
+                class="field__input field__input--compact submission-filters__search"
+                type="search"
+                placeholder="Search sprints"
+                aria-label="Search sprints"
+            />
+            <IconButton icon="search" label="Search" />
+        </div>
 
-        <template v-else>
-            <section v-for="group in groups" :key="group.key" class="sprint-group">
-                <h3 class="sprint-group__title">{{ group.title }}</h3>
-                <ul class="rows">
-                    <li v-for="sprint in group.sprints" :key="sprint.slug" class="row">
-                        <div class="row__main">
+        <p v-if="bucket.loading" class="row__meta">Loading sprints…</p>
+        <p v-else-if="bucket.error" class="row__meta">Could not load sprints.</p>
+        <p v-else-if="bucket.sprints.length === 0" class="row__meta">No sprints yet.</p>
+        <p v-else-if="groups.length === 0" class="row__meta">No sprints match.</p>
+
+        <section v-for="group in groups" :key="group.key" class="sprint-group">
+            <h3 class="sprint-group__title">{{ group.title }}</h3>
+            <ul class="rows">
+                <li v-for="sprint in group.sprints" :key="sprint.slug">
+                    <button
+                        type="button"
+                        :class="['row', 'row--link', { 'row--selected': sprint.slug === selected }]"
+                        :aria-current="sprint.slug === selected ? 'true' : undefined"
+                        data-sprint
+                        @click="emit('select', sprint.slug)"
+                    >
+                        <span class="row__main">
                             <span class="row__title">{{ sprint.name }}</span>
-                            <span class="row__meta">
-                                {{ sprint.stories_count }} stories
-                                · <span :class="['badge', `badge--sprint-${sprint.status}`]">{{ statusLabel(sprint.status) }}</span>
-                                <template v-if="sprint.shaped_by_name"> · shaped by {{ sprint.shaped_by_name }}</template>
-                                <template v-if="sprint.start_date && sprint.end_date"> · {{ sprint.start_date }} – {{ sprint.end_date }}</template>
-                                <template v-else-if="sprint.created_at"> · {{ formatWhen(sprint.created_at) }}</template>
-                            </span>
-                        </div>
-                        <router-link
-                            :to="`/projects/${slug}/sprints/${sprint.slug}`"
-                        >Open</router-link>
-                    </li>
-                </ul>
-            </section>
-        </template>
+                            <span class="row__meta">{{ meta(sprint) }}</span>
+                        </span>
+                        <span class="badge">{{ pill(sprint.status) }}</span>
+                    </button>
+                </li>
+            </ul>
+        </section>
     </div>
 </template>

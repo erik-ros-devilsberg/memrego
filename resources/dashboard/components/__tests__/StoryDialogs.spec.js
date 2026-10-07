@@ -1,0 +1,186 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import StoryEditDialog from '../StoryEditDialog.vue';
+import StoryArchiveDialog from '../StoryArchiveDialog.vue';
+import StorySprintPicker from '../StorySprintPicker.vue';
+import { useSprintsStore } from '../../stores/sprints.js';
+
+function story(overrides = {}) {
+    return {
+        id: 1, slug: '01-first', title: 'First', description: 'D', acceptance_criteria: '- a', status: 'backlog',
+        sprint: null, can: { update: true, delete: true }, ...overrides,
+    };
+}
+
+// Records every write and answers with `respond(method, url, body)`.
+function mockApi(respond = () => ({ data: story() }), { sprints = [] } = {}) {
+    const writes = [];
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        const method = opts.method ?? 'GET';
+        if (url.includes('/sanctum/csrf-cookie')) {
+            return { ok: true, status: 204, json: async () => null };
+        }
+        if (method === 'GET') {
+            return { ok: true, status: 200, json: async () => ({ data: sprints }) };
+        }
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        writes.push({ method, url, body });
+        const answer = respond(method, url, body);
+        if (answer.status) {
+            return { ok: false, status: answer.status, json: async () => answer.body };
+        }
+        return { ok: true, status: 200, json: async () => answer };
+    });
+    return writes;
+}
+
+const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
+
+describe('StoryEditDialog', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('saves title, description and criteria and emits the saved story', async () => {
+        const writes = mockApi((method, url, body) => ({ data: story(body) }));
+        const wrapper = mount(StoryEditDialog, { props: { slug: 'kw', story: story() } });
+
+        expect(wrapper.get('input[name="title"]').element.value).toBe('First');
+        await wrapper.get('input[name="title"]').setValue('Renamed');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(writes[0]).toEqual({
+            method: 'PATCH',
+            url: '/api/projects/kw/stories/01-first',
+            body: { title: 'Renamed', description: 'D', acceptance_criteria: '- a' },
+        });
+        expect(wrapper.emitted('saved')[0][0].title).toBe('Renamed');
+    });
+
+    it('shows a 422 inline and stays open', async () => {
+        mockApi(() => ({ status: 422, body: { errors: { title: ['The title is required.'] } } }));
+        const wrapper = mount(StoryEditDialog, { props: { slug: 'kw', story: story() } });
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('The title is required.');
+        expect(wrapper.emitted('saved')).toBeUndefined();
+    });
+});
+
+describe('StoryArchiveDialog', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('archives and says what happens', async () => {
+        const writes = mockApi(() => ({ data: story({ status: 'archived' }) }));
+        const wrapper = mount(StoryArchiveDialog, { props: { slug: 'kw', story: story() } });
+
+        expect(wrapper.text()).toContain('requests stay linked');
+        await button(wrapper, 'Archive').trigger('click');
+        await flushPromises();
+
+        expect(writes).toEqual([{ method: 'DELETE', url: '/api/projects/kw/stories/01-first', body: null }]);
+        expect(wrapper.emitted('saved')[0][0].status).toBe('archived');
+    });
+
+    it('records a reason as a comment on the story', async () => {
+        const writes = mockApi((method) => (method === 'POST' ? { data: { id: 3, body: 'x' } } : { data: story({ status: 'archived' }) }));
+        const wrapper = mount(StoryArchiveDialog, { props: { slug: 'kw', story: story() } });
+
+        await wrapper.get('textarea').setValue('Superseded by 62');
+        await button(wrapper, 'Archive').trigger('click');
+        await flushPromises();
+
+        expect(writes[1]).toEqual({
+            method: 'POST',
+            url: '/api/projects/kw/stories/01-first/comments',
+            body: { body: 'Archived: Superseded by 62' },
+        });
+    });
+});
+
+describe('StorySprintPicker', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    const sprints = [
+        { id: 1, slug: 'proposed-one', name: 'Proposed one', status: 'proposed', start_date: '2026-10-05', end_date: '2026-10-09' },
+        { id: 2, slug: 'running-one', name: 'Running one', status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' },
+        { id: 3, slug: 'approved-one', name: 'Approved one', status: 'approved' },
+        { id: 4, slug: 'review-one', name: 'Review one', status: 'review' },
+        { id: 5, slug: 'done-one', name: 'Done one', status: 'done' },
+    ];
+
+    async function mountPicker(props = {}, respond) {
+        const writes = mockApi(respond ?? ((method, url, body) => ({ data: story({ sprint: body?.sprint ? { slug: body.sprint } : null }) })), { sprints });
+        const wrapper = mount(StorySprintPicker, { props: { slug: 'kw', story: story(), ...props } });
+        await flushPromises();
+        return { wrapper, writes };
+    }
+
+    it('lists the proposed and running sprints only', async () => {
+        const { wrapper } = await mountPicker();
+        const names = wrapper.findAll('[data-sprint]').map((b) => b.find('.row__title').text());
+
+        expect(names).toEqual(['Proposed one', 'Running one', 'Approved one']);
+    });
+
+    it('puts the story into the picked sprint', async () => {
+        const { wrapper, writes } = await mountPicker();
+
+        await wrapper.findAll('[data-sprint]')[1].trigger('click');
+        await flushPromises();
+
+        expect(writes).toEqual([{ method: 'PUT', url: '/api/projects/kw/stories/01-first/sprint', body: { sprint: 'running-one' } }]);
+        expect(wrapper.emitted('saved')[0][0].sprint.slug).toBe('running-one');
+    });
+
+    it('sends a planned story back to the backlog', async () => {
+        const { wrapper, writes } = await mountPicker({ story: story({ sprint: { slug: 'proposed-one' }, status: 'shaping' }) });
+
+        await button(wrapper, 'Back to the backlog').trigger('click');
+        await flushPromises();
+
+        expect(writes[0].body).toEqual({ sprint: null });
+    });
+
+    it('marks the sprint the story is in', async () => {
+        const { wrapper } = await mountPicker({ story: story({ sprint: { slug: 'proposed-one' }, status: 'shaping' }) });
+        expect(wrapper.findAll('[data-sprint]')[0].attributes('aria-current')).toBe('true');
+    });
+
+    it('plans a new sprint with this story', async () => {
+        const { wrapper, writes } = await mountPicker({}, (method, url, body) => (method === 'POST'
+            ? { data: { id: 9, slug: 'new-sprint', name: 'New sprint', status: 'proposed' } }
+            : { data: story({ status: 'shaping', sprint: { slug: body.sprint } }) }));
+
+        await wrapper.findAll('button').find((b) => b.text().includes('Plan a new sprint')).trigger('click');
+        await wrapper.get('input[name="name"]').setValue('New sprint');
+        await wrapper.get('textarea[name="goal"]').setValue('Ship it');
+        await wrapper.get('input[name="start_date"]').setValue('2026-10-12');
+        await wrapper.get('input[name="end_date"]').setValue('2026-10-16');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(writes[0]).toEqual({
+            method: 'POST',
+            url: '/api/projects/kw/sprints',
+            body: { name: 'New sprint', slug: 'new-sprint', goal: 'Ship it', start_date: '2026-10-12', end_date: '2026-10-16' },
+        });
+        expect(writes[1]).toEqual({ method: 'PUT', url: '/api/projects/kw/stories/01-first/sprint', body: { sprint: 'new-sprint' } });
+        expect(wrapper.emitted('saved')[0][0].sprint.slug).toBe('new-sprint');
+        expect(useSprintsStore().for('kw').sprints.some((s) => s.slug === 'new-sprint')).toBe(true);
+    });
+
+    it('stays open with the error when planning fails', async () => {
+        const { wrapper } = await mountPicker({}, () => ({ status: 422, body: { errors: { sprint: ['The selected sprint is invalid.'] } } }));
+
+        await wrapper.findAll('[data-sprint]')[0].trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('The selected sprint is invalid.');
+        expect(wrapper.emitted('saved')).toBeUndefined();
+    });
+});

@@ -16,7 +16,7 @@
 // enforces the human-only approval policy — the store grants no client-side reach.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPatch } from '../api.js';
+import { apiGet, apiPatch, apiPost } from '../api.js';
 
 export const useSprintsStore = defineStore('sprints', () => {
     const bySlug = ref({});
@@ -71,6 +71,12 @@ export const useSprintsStore = defineStore('sprints', () => {
         return upsert(forSlug(projectSlug), payload.data);
     }
 
+    // Propose a sprint; it joins a loaded list.
+    async function create(projectSlug, body) {
+        const payload = await apiPost(`/api/projects/${projectSlug}/sprints`, body);
+        return upsert(forSlug(projectSlug), payload.data);
+    }
+
     async function update(projectSlug, sprintSlug, body) {
         const payload = await apiPatch(`/api/projects/${projectSlug}/sprints/${sprintSlug}`, body);
         return upsert(forSlug(projectSlug), payload.data);
@@ -84,5 +90,5 @@ export const useSprintsStore = defineStore('sprints', () => {
         return upsert(forSlug(projectSlug), payload.data);
     }
 
-    return { for: forSlug, load, fetchOne, update, transition };
+    return { for: forSlug, load, fetchOne, create, update, transition };
 });

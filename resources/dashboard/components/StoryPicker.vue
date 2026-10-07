@@ -98,7 +98,7 @@ const firstError = computed(() => Object.values(errors.value)[0]?.[0] ?? error.v
                     aria-label="Find a story"
                 />
                 <p v-if="stories.loading" class="row__meta">Loading stories…</p>
-                <ul class="rows story-picker__list">
+                <ul class="rows modal__list">
                     <li v-for="story in choices" :key="story.id">
                         <button type="button" class="row row--link" :disabled="busy" @click="pick(story)">
                             <span class="row__main">

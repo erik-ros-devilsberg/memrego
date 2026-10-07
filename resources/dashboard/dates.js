@@ -29,3 +29,31 @@ export function timeAgo(value, now = new Date()) {
 export function shortDate(value) {
     return value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
 }
+
+// A plain `Y-m-d` date at local midnight, so it never shifts a day by timezone.
+function localDay(value) {
+    return new Date(`${value}T00:00:00`);
+}
+
+// A sprint's range ("28 Sep – 2 Oct"), or nothing when a date is missing.
+export function dateRange(start, end) {
+    if (!start || !end) {
+        return '';
+    }
+    const format = (value) => localDay(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    return `${format(start)} – ${format(end)}`;
+}
+
+// Whole days until a sprint's end date: "4 days left", "last day", "2 days over".
+export function daysLeft(end, now = new Date()) {
+    if (!end) {
+        return '';
+    }
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const days = Math.round((localDay(end) - today) / DAY);
+    if (days === 0) {
+        return 'last day';
+    }
+    const count = Math.abs(days);
+    return `${count} day${count === 1 ? '' : 's'} ${days > 0 ? 'left' : 'over'}`;
+}

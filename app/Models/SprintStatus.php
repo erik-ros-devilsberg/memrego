@@ -45,4 +45,14 @@ final class SprintStatus
     {
         return array_values(array_diff(self::all(), [self::APPROVED, self::DONE]));
     }
+
+    /**
+     * Sprints that still take stories: not done and not cancelled.
+     *
+     * @return list<string>
+     */
+    public static function open(): array
+    {
+        return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::REVIEW];
+    }
 }

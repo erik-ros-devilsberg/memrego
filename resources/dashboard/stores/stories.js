@@ -19,7 +19,12 @@ export const useStoriesStore = defineStore('stories', () => {
 
     function forSlug(projectSlug) {
         if (!bySlug.value[projectSlug]) {
-            bySlug.value[projectSlug] = { items: [], loading: false, error: false, loaded: false, canCreate: false };
+            bySlug.value[projectSlug] = {
+                items: [], loading: false, error: false, loaded: false, canCreate: false,
+                // The Stories page's one filtered page, kept apart from the full
+                // list that pickers and the story page read.
+                page: { items: [], loading: false, error: false, canCreate: false, paging: null, requested: '' },
+            };
         }
         return bySlug.value[projectSlug];
     }
@@ -50,12 +55,47 @@ export const useStoriesStore = defineStore('stories', () => {
         return inflight[projectSlug];
     }
 
-    // Replace a story by id, or append it when new.
+    // One filtered page for the Stories page (`filters`: status, q, page,
+    // per_page; empty values dropped). Only the most recently requested query may
+    // write, so a slow older response never overwrites a newer filter.
+    async function loadPage(projectSlug, filters = {}) {
+        const page = forSlug(projectSlug).page;
+        const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
+        page.requested = query;
+        page.loading = true;
+        page.error = false;
+        try {
+            const payload = await apiGet(`/api/projects/${projectSlug}/stories${query ? `?${query}` : ''}`);
+            if (page.requested !== query) {
+                return;
+            }
+            page.items = Array.isArray(payload.data) ? payload.data : [];
+            page.canCreate = payload.meta?.can_create ?? false;
+            page.paging = payload.meta?.total === undefined ? null : {
+                currentPage: payload.meta.current_page,
+                lastPage: payload.meta.last_page,
+                perPage: payload.meta.per_page,
+                total: payload.meta.total,
+            };
+        } catch {
+            if (page.requested === query) {
+                page.error = true;
+            }
+        } finally {
+            if (page.requested === query) {
+                page.loading = false;
+            }
+        }
+    }
+
+    // Replace a story by id, or append it when new. The loaded page only takes
+    // replacements: what a page holds is the server's answer to its filter.
     function upsert(bucket, story) {
         const i = bucket.items.findIndex((s) => s.id === story.id);
         bucket.items = i === -1
             ? [...bucket.items, story]
             : bucket.items.map((s) => (s.id === story.id ? story : s));
+        bucket.page.items = bucket.page.items.map((s) => (s.id === story.id ? story : s));
     }
 
     function findStory(projectSlug, storySlug) {
@@ -102,6 +142,14 @@ export const useStoriesStore = defineStore('stories', () => {
         return payload?.data ?? null;
     }
 
+    // Plan the story into an open sprint (slug), or back to the backlog (null).
+    // The response carries the story page's details (sprint, requests).
+    async function plan(projectSlug, storySlug, sprintSlug) {
+        const payload = await apiPut(`/api/projects/${projectSlug}/stories/${storySlug}/sprint`, { sprint: sprintSlug });
+        upsert(forSlug(projectSlug), payload.data);
+        return payload.data;
+    }
+
     // Cast/switch the viewer's up or down vote. The server returns the full story
     // with fresh up/down counts and my_vote; fold it in so every surface (list
     // rows, detail) reflects the new tally without a reload.
@@ -129,5 +177,5 @@ export const useStoriesStore = defineStore('stories', () => {
         }
     }
 
-    return { for: forSlug, load, findStory, fetchOne, create, update, accept, remove, vote, withdrawVote, adjustCommentCount };
+    return { for: forSlug, load, loadPage, findStory, fetchOne, create, update, accept, remove, plan, vote, withdrawVote, adjustCommentCount };
 });

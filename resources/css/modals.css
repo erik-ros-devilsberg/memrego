@@ -65,6 +65,11 @@
   width: min(26rem, 100%);
 }
 
+/* A list of choices inside a modal (pickers). */
+.modal__list {
+  margin: 0.75rem 0 1rem;
+}
+
 .modal__message {
   margin: 0 0 1rem;
   color: var(--muted);
@@ -102,45 +107,8 @@
   border-bottom-color: var(--ink);
 }
 
-/* Authorisation tab: member roster + add control. Rows are shared .card
-   surfaces; only the add block needs layout. */
-.project-members__add {
-  margin-top: 1rem;
-}
-
-/* The invite form is a borderless raised .card; only its inner text needs styling. */
-.project-members__invite-heading {
-  margin: 0 0 0.25rem;
-  font-family: var(--font-title);
-}
-
-.project-members__invite-hint {
-  margin: 0 0 0.75rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-/* Agent tokens tab. List + create reuse .card/.row; only the status text, the
-   create heading, and the one-time secret reveal need their own rules. */
-.project-tokens__status {
-  color: var(--muted);
-}
-
 .project-tokens__status--error {
   color: var(--danger);
-}
-
-.project-tokens__empty {
-  color: var(--muted);
-}
-
-.project-tokens__add {
-  margin-top: 1rem;
-}
-
-.project-tokens__create-heading {
-  margin: 0 0 0.5rem;
-  font-family: var(--font-title);
 }
 
 /* The just-created token's secret: a lighter line carrying the value and the
@@ -162,10 +130,3 @@
   word-break: break-all;
 }
 
-.project-members__status {
-  color: var(--muted);
-}
-
-.project-members__status--error {
-  color: var(--danger);
-}

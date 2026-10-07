@@ -161,7 +161,7 @@ status `archived`, it does not delete the row.
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
-| `GET /projects/{slug}/stories` | any member | List the backlog |
+| `GET /projects/{slug}/stories` | any member | List the backlog; `?status=` (a status, or `active` = backlog, shaping, in sprint) and `?q=` (title, slug or description) narrow it |
 | `GET /projects/{slug}/stories/{story-slug}` | any member | Read one |
 | `POST /projects/{slug}/stories` | product-owner | Create |
 | `PUT\|PATCH /projects/{slug}/stories/{story-slug}` | product-owner | Update (guarded status transitions) |

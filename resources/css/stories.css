@@ -1,54 +1,3 @@
-/* ==========================================
-   User stories — list, inline status control, and the edit view.
-   Rows come from rows.css, the form from modals.css, fields from forms.css,
-   buttons from buttons.css. This holds only view-specific layout.
-   ========================================== */
-
-.story-list__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-}
-
-.story-list__toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.story-list__status {
-  color: var(--muted);
-}
-
-.story-list__status--error {
-  color: var(--danger);
-}
-
-.story-list__empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-/* Inline status cell (label + compact select) inside a row. */
-.story-status-cell {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-/* Trailing group in a story card: status on top, vote control beneath it. */
-.story-row__trailing {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.4rem;
-}
-
 /* Up/down vote control — one tinted pill surface: up arrow, up count, a slash,
    down count, down arrow. Arrows are muted glyph buttons that turn cerulean when
    the viewer's own vote is on that direction. Shared by the story list rows
@@ -99,26 +48,6 @@
   color: var(--border);
 }
 
-/* Story detail heading paired with the vote control on one line. */
-.story-edit__title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.story-edit__title-row .story-edit__heading {
-  margin: 0;
-}
-
-/* --- Story edit view --- */
-
-.story-edit__heading {
-  font-family: var(--font-title);
-  margin: 0 0 1rem;
-}
-
 .story-edit__form {
   display: flex;
   flex-direction: column;
@@ -139,3 +68,8 @@
 .story-edit__readonly dd {
   margin: 0;
 }
+
+/* Story page: the way back sits just above the title; the comment box sits
+   a little apart from the conversation above it. */
+.story-page__back { margin: 0 0 0.5rem; }
+.story-comments__form { margin-top: 0.75rem; }

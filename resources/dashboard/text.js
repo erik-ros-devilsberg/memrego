@@ -9,3 +9,13 @@ export function slugify(title) {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
 }
+
+// The items of a markdown list ("- one" or "* one" per line), for reading
+// acceptance criteria as a list. A line without a marker is an item too; blank
+// lines are dropped.
+export function listItems(text) {
+    return String(text ?? '')
+        .split('\n')
+        .map((line) => line.trim().replace(/^[-*]\s+/, ''))
+        .filter(Boolean);
+}

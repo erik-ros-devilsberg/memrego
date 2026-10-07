@@ -11,7 +11,9 @@ FIELDS = {
 
 
 def list_(client, args):
-    return client.request("GET", client.project_path("stories"))
+    filters = {"status": args.status, "q": args.search}
+    query = {key: value for key, value in filters.items() if value}
+    return client.request("GET", client.project_path("stories"), query=query)
 
 
 def show(client, args):
@@ -43,7 +45,9 @@ def add_fields(parser):
 def register(resources, common):
     actions = add_resource(resources, "stories", "the project's user stories")
 
-    add_action(actions, common, "list", "list the project's stories", list_)
+    parser = add_action(actions, common, "list", "list the project's stories", list_)
+    parser.add_argument("--status", help="backlog, shaping, in_sprint, done, archived, or active (not done or archived)")
+    parser.add_argument("--search", help="text to find in the title, slug or description")
 
     parser = add_action(actions, common, "show", "show one story", show)
     parser.add_argument("slug")

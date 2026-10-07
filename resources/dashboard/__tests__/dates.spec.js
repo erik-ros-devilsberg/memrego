@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { timeAgo, shortDate } from '../dates.js';
+import { timeAgo, shortDate, dateRange, daysLeft } from '../dates.js';
 
 const now = new Date('2026-10-07T12:00:00Z');
 
@@ -21,5 +21,20 @@ describe('dates', () => {
 
     it('formats a short day and month', () => {
         expect(shortDate('2026-09-24T10:00:00Z')).toMatch(/24.*Sep|Sep.*24/);
+    });
+
+    it('formats a sprint date range from plain dates', () => {
+        expect(dateRange('2026-09-28', '2026-10-02')).toMatch(/28.*Sep.*–.*2.*Oct|Sep.*28.*–.*Oct.*2/);
+        expect(dateRange(null, '2026-10-02')).toBe('');
+    });
+
+    it.each([
+        ['2026-10-09', '2 days left'],
+        ['2026-10-08', '1 day left'],
+        ['2026-10-07', 'last day'],
+        ['2026-10-05', '2 days over'],
+        [null, ''],
+    ])('says how many days are left until %s', (end, expected) => {
+        expect(daysLeft(end, new Date('2026-10-07T15:00:00'))).toBe(expected);
     });
 });

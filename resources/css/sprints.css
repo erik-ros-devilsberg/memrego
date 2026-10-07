@@ -15,12 +15,6 @@
   color: var(--muted);
 }
 
-.sprint-list__empty,
-.sprint-list__status {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
 .sprint-list__status--error {
   color: var(--danger);
 }
@@ -254,3 +248,7 @@
 .checklist__add {
   align-self: flex-start;
 }
+
+/* Sprints page panel: the progress line sits apart from the goal and stories. */
+.sprint-panel__progress { margin: 1rem 0; }
+.sprint-panel .prose { margin: 0.75rem 0 1rem; }

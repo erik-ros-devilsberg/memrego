@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
+import StoryPage from '../StoryPage.vue';
+import StoryComments from '../../components/StoryComments.vue';
+import StoryEditDialog from '../../components/StoryEditDialog.vue';
+import StorySprintPicker from '../../components/StorySprintPicker.vue';
+import StoryArchiveDialog from '../../components/StoryArchiveDialog.vue';
+
+function story(overrides = {}) {
+    return {
+        id: 1,
+        slug: '01-first',
+        title: 'First story',
+        description: 'Why we want it.',
+        acceptance_criteria: '- one\n- two',
+        status: 'backlog',
+        up_votes: 1,
+        down_votes: 0,
+        my_vote: null,
+        comment_count: 0,
+        created_at: '2026-09-26T10:00:00Z',
+        created_by_name: 'Erik',
+        sprint: null,
+        requests: [{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted' }],
+        can: { update: true, delete: true },
+        ...overrides,
+    };
+}
+
+function mockApi(show) {
+    global.fetch = vi.fn(async (url) => {
+        if (url.includes('/comments')) {
+            return { ok: true, status: 200, json: async () => ({ data: [] }) };
+        }
+        if (show === null) {
+            return { ok: false, status: 404, json: async () => ({}) };
+        }
+        return { ok: true, status: 200, json: async () => ({ data: show }) };
+    });
+}
+
+async function mountPage(data = story()) {
+    mockApi(data);
+    const wrapper = mount(StoryPage, {
+        props: { slug: 'kw', storySlug: '01-first' },
+        global: { stubs: { RouterLink: RouterLinkStub } },
+    });
+    await flushPromises();
+    return wrapper;
+}
+
+const facts = (wrapper) => wrapper.get('[aria-label="Story facts"]');
+
+describe('StoryPage.vue', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('always loads the story fresh, for its sprint and requests', async () => {
+        await mountPage();
+        expect(global.fetch).toHaveBeenCalledWith('/api/projects/kw/stories/01-first', expect.anything());
+    });
+
+    it('reads the description as text and the criteria as a list, with no preview boxes', async () => {
+        const wrapper = await mountPage();
+
+        expect(wrapper.get('h2').text()).toBe('First story');
+        expect(wrapper.text()).toContain('Why we want it.');
+        expect(wrapper.findAll('[aria-label="Acceptance criteria"] li').map((li) => li.text())).toEqual(['one', 'two']);
+        // The only text box on the page is the comment box.
+        expect(wrapper.findAll('textarea').map((t) => t.attributes('aria-label'))).toEqual(['Add a comment']);
+    });
+
+    it('lists the facts on the side', async () => {
+        const wrapper = await mountPage(story({ sprint: { slug: 'next', name: 'Next sprint', status: 'proposed' } }));
+        const side = facts(wrapper);
+
+        expect(side.text()).toContain('Backlog');
+        expect(side.text()).toContain('Next sprint');
+        expect(side.text()).toContain('01-first');
+        expect(side.text()).toContain('by Erik');
+        const sprintLink = side.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Next sprint');
+        expect(sprintLink.props('to')).toBe('/projects/kw/sprints/next');
+    });
+
+    it('says when the story is not planned', async () => {
+        const wrapper = await mountPage();
+        expect(facts(wrapper).text()).toContain('Not planned');
+    });
+
+    it('links the requests it answers', async () => {
+        const wrapper = await mountPage();
+        const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Page is hard to read'));
+
+        expect(link.props('to')).toEqual({ path: '/projects/kw/requests', query: { request: 4 } });
+        expect(link.text()).toContain('Promoted feature');
+    });
+
+    it('leads back to the list', async () => {
+        const wrapper = await mountPage();
+        const back = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Stories'));
+        expect(back.props('to')).toBe('/projects/kw/stories');
+    });
+
+    it('opens the edit modal from the pen, for an editor', async () => {
+        const wrapper = await mountPage();
+
+        await wrapper.get('button[aria-label="Edit story"]').trigger('click');
+        expect(wrapper.findComponent(StoryEditDialog).exists()).toBe(true);
+    });
+
+    it('opens the sprint picker and the archive modal from the actions', async () => {
+        const wrapper = await mountPage();
+
+        await wrapper.findAll('button').find((b) => b.text() === 'Add to sprint').trigger('click');
+        expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(true);
+
+        await wrapper.findAll('button').find((b) => b.text() === 'Archive').trigger('click');
+        expect(wrapper.findComponent(StoryArchiveDialog).exists()).toBe(true);
+    });
+
+    it('a planned story offers to change its sprint', async () => {
+        const wrapper = await mountPage(story({ sprint: { slug: 'next', name: 'Next', status: 'proposed' }, status: 'shaping' }));
+        expect(wrapper.findAll('button').some((b) => b.text() === 'Change sprint')).toBe(true);
+    });
+
+    it('takes the planned story the picker returns', async () => {
+        const wrapper = await mountPage();
+        await wrapper.findAll('button').find((b) => b.text() === 'Add to sprint').trigger('click');
+
+        wrapper.findComponent(StorySprintPicker).vm.$emit('saved', story({ status: 'shaping', sprint: { slug: 'next', name: 'Next', status: 'proposed' } }));
+        await flushPromises();
+
+        expect(facts(wrapper).text()).toContain('Shaping');
+        expect(facts(wrapper).text()).toContain('Next');
+        expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(false);
+    });
+
+    it('a read-only viewer gets no pen and no actions', async () => {
+        const wrapper = await mountPage(story({ can: { update: false, delete: false } }));
+
+        expect(wrapper.find('button[aria-label="Edit story"]').exists()).toBe(false);
+        expect(wrapper.findAll('button').some((b) => ['Add to sprint', 'Archive'].includes(b.text()))).toBe(false);
+        expect(wrapper.findComponent(StoryComments).exists()).toBe(true);
+    });
+
+    it('an archived story can be brought back to the backlog', async () => {
+        const wrapper = await mountPage(story({ status: 'archived' }));
+        expect(wrapper.findAll('button').some((b) => b.text() === 'Restore')).toBe(true);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'Archive')).toBe(false);
+    });
+
+    it('shows no access for a story it cannot load', async () => {
+        const wrapper = await mountPage(null);
+
+        expect(wrapper.text()).toContain('No access');
+        expect(wrapper.findComponent(StoryComments).exists()).toBe(false);
+    });
+});

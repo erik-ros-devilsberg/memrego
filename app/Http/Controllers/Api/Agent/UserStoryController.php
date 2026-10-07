@@ -26,7 +26,7 @@ class UserStoryController extends Controller
         $this->guardProjectVisible($request, $project);
 
         return response()->json([
-            'data' => $project->stories()->orderBy('slug')->get(),
+            'data' => $project->stories()->filtered($request->only(['status', 'q']))->orderBy('slug')->get(),
         ]);
     }
 

@@ -21,11 +21,27 @@ final class UserStoryStatus
     public const ARCHIVED = 'archived';
 
     /**
+     * Not a stored status: the `?status=active` filter, meaning still being
+     * planned or worked on.
+     */
+    public const ACTIVE = 'active';
+
+    /**
      * @return list<string>
      */
     public static function all(): array
     {
         return [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::DONE, self::ARCHIVED];
+    }
+
+    /**
+     * The statuses the `active` filter covers: everything not done or archived.
+     *
+     * @return list<string>
+     */
+    public static function active(): array
+    {
+        return [self::BACKLOG, self::SHAPING, self::IN_SPRINT];
     }
 
     /**

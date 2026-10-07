@@ -4,6 +4,7 @@ import { ApiError } from '../api.js';
 import { useMembersStore } from '../stores/members.js';
 import { roleLabel } from '../roles.js';
 import ConfirmDialog from './ConfirmDialog.vue';
+import IconButton from './IconButton.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -81,42 +82,40 @@ async function invite() {
 
 <template>
     <div class="project-members">
-        <p v-if="bucket.loading" class="project-members__status">Loading members…</p>
-        <p v-else-if="bucket.error" class="project-members__status project-members__status--error">
-            Could not load members.
-        </p>
+        <p v-if="bucket.loading" class="row__meta">Loading members…</p>
+        <p v-else-if="bucket.error" class="field__error">Could not load members.</p>
 
         <template v-else>
-            <p v-if="error" class="field__error">{{ error }}</p>
+            <p v-if="error && !inviting" class="field__error">{{ error }}</p>
 
             <ul class="rows">
-                <li v-for="m in bucket.members" :key="m.id" class="card">
-                    <span class="row__title">{{ m.name }}</span>
-                    <span class="row__meta">{{ m.email }} · {{ label(m.role) }}</span>
-
-                    <div v-if="m.can?.remove" class="form__actions">
-                        <button type="button" class="btn btn--danger" @click="pendingRemove = m">Remove</button>
+                <li v-for="m in bucket.members" :key="m.id" class="row">
+                    <div class="row__main">
+                        <span class="row__title">{{ m.name }}</span>
+                        <span class="row__meta">{{ m.email }}</span>
+                    </div>
+                    <div class="row__end">
+                        <span class="badge">{{ label(m.role) }}</span>
+                        <IconButton v-if="m.can?.remove" icon="delete" label="Remove member" @click="pendingRemove = m" />
                     </div>
                 </li>
             </ul>
 
-            <!-- Invite control, managers only. When open it is a bounded .card
-                 panel and clicks inside it never bubble out to dismiss anything. -->
-            <div v-if="bucket.canManage" class="project-members__add">
-                <button v-if="!inviting" type="button" class="btn" @click="openInvite">Invite member</button>
+            <div v-if="bucket.canManage" class="action-group">
+                <button type="button" class="btn btn--primary" @click="openInvite">Invite member</button>
+            </div>
+        </template>
 
-                <form
-                    v-else
-                    class="card project-members__invite"
-                    @submit.prevent="invite"
-                    @click.stop
-                >
-                    <p class="project-members__invite-heading">Invite member</p>
-                    <p class="project-members__invite-hint">
-                        Enter an email. If they have no account yet, one is created and they
-                        set a password via “Forgot password”.
-                    </p>
-
+        <!-- Invite, managers only. The role list is what the viewer may assign. -->
+        <div v-if="inviting" class="modal-overlay" @click.self="inviting = false">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="Invite member">
+                <button type="button" class="modal__close" aria-label="Close" @click="inviting = false">&times;</button>
+                <h3 class="modal__heading">Invite member</h3>
+                <p class="modal__message">
+                    If they have no account yet, one is created and they set a password via
+                    “Forgot password”.
+                </p>
+                <form class="form" @submit.prevent="invite">
                     <label class="field">
                         <span class="field__label">Email</span>
                         <input
@@ -128,12 +127,10 @@ async function invite() {
                             required
                         >
                     </label>
-
                     <label class="field">
                         <span class="field__label">Name (optional)</span>
                         <input class="field__input" name="name" aria-label="Name" v-model="newName">
                     </label>
-
                     <label class="field">
                         <span class="field__label">Role</span>
                         <select class="field__select" aria-label="Role to assign" v-model="newRole" required>
@@ -142,14 +139,14 @@ async function invite() {
                             </option>
                         </select>
                     </label>
-
+                    <p v-if="error" class="field__error" role="alert">{{ error }}</p>
                     <div class="form__actions">
                         <button type="button" class="btn" @click="inviting = false">Cancel</button>
                         <button type="submit" class="btn btn--primary">Send invite</button>
                     </div>
                 </form>
             </div>
-        </template>
+        </div>
 
         <ConfirmDialog
             v-if="pendingRemove"

@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryControll
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
+use App\Http\Controllers\Api\ProjectSummaryController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
@@ -32,6 +33,8 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::get('/projects/{project:slug}', [ProjectController::class, 'show'])->name('api.projects.show');
     Route::patch('/projects/{project:slug}', [ProjectController::class, 'update'])->name('api.projects.update');
     Route::delete('/projects/{project:slug}', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
+    // The project dashboard's numbers, counted server-side.
+    Route::get('/projects/{project:slug}/summary', ProjectSummaryController::class)->name('api.projects.summary');
 
     // Stories nested under a project; the project binds by its slug route key,
     // the story binds by slug scoped to that project's stories() relation.
@@ -44,6 +47,8 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::scopeBindings()->group(function () {
         // Accepting a story (done) is the product owner's human-only gate.
         Route::patch('/projects/{project:slug}/stories/{story:slug}/accept', [UserStoryController::class, 'accept'])->name('api.projects.stories.accept');
+        // Plan a story into an open sprint, or back to the backlog (sprint: null).
+        Route::put('/projects/{project:slug}/stories/{story:slug}/sprint', [UserStoryController::class, 'plan'])->name('api.projects.stories.sprint');
 
         Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote'])->name('api.projects.stories.vote');
         Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw'])->name('api.projects.stories.vote.withdraw');

@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { ApiError } from '../api.js';
 import { useProjectsStore } from '../stores/projects.js';
+import IconButton from './IconButton.vue';
 
 // The project form, shared by the create modal and the Settings page.
 const props = defineProps({
@@ -139,7 +140,7 @@ async function submit() {
 </script>
 
 <template>
-    <form v-if="canEdit" class="form" @submit.prevent="submit">
+    <form v-if="canEdit" class="form form--readable" @submit.prevent="submit">
         <p v-if="formError" class="field__error">{{ formError }}</p>
 
         <label class="field">
@@ -173,7 +174,7 @@ async function submit() {
 
             <div v-else class="field__readout">
                 <span name="slug-value">{{ form.slug }}</span>
-                <button type="button" class="btn" @click="editSlug">Edit</button>
+                <IconButton icon="edit" label="Edit slug" @click="editSlug" />
             </div>
         </div>
 
@@ -215,10 +216,11 @@ async function submit() {
             <textarea class="field__input" name="priorities" v-model="form.priorities" rows="4"></textarea>
         </label>
 
-        <label class="field">
-            <span class="field__label">Config (JSON)</span>
-            <textarea class="field__input" name="config" v-model="form.config" rows="3" spellcheck="false"></textarea>
-        </label>
+        <!-- Raw per-project config is rarely touched: it stays folded away. -->
+        <details class="field">
+            <summary class="field__label">Advanced: config (JSON)</summary>
+            <textarea class="field__input" name="config" v-model="form.config" rows="4" spellcheck="false" aria-label="Config (JSON)"></textarea>
+        </details>
 
         <div class="form__actions">
             <!-- Only the create modal has something to cancel out of; the
@@ -232,7 +234,7 @@ async function submit() {
 
     <!-- Read-only view for a viewer who cannot update. Values are shown as
          plain text, not boxed fields. -->
-    <div v-else class="form form--readonly">
+    <div v-else class="form form--readonly form--readable">
         <div class="field">
             <span class="field__label">Name</span>
             <p class="field__preview">{{ project.name }}</p>

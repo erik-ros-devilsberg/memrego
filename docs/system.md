@@ -262,9 +262,21 @@ Two surfaces, strictly separated by auth mechanism.
 - `/api/projects` — index (admin all, else attached), show (404 if not attached), store (admin only;
   attaches creator as `product-owner` in a transaction), `PATCH` (product-owner writes, others read),
   destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block.
-- `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; a `present()`
-  helper adds `can:{update,delete}` and index adds `meta.can_create`. `store` stamps `created_by`;
-  destroy archives. `PATCH …/stories/{story:slug}/accept` (product owner; no agent route) sets `done`.
+- `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; rows carry
+  `can:{update,delete}` and `request_count` (how many requests the story answers), index adds
+  `meta.can_create`. The index takes `?status=` (a status, or `active` = backlog, shaping, in sprint,
+  `UserStoryStatus::active()`) and `?q=` (title, slug or description; `%`/`_` literal) from the shared
+  `UserStory::filtered` scope, which the agent index uses too, and pages on request (`PagesOnRequest`,
+  as submissions). Single-story responses (show and every write on this controller) add what the story
+  page needs: `created_by_name`, `sprint:{slug,name,status}|null` (an open sprint over the closed
+  history) and `requests:[{id,title,type,status}]`, limited to what the viewer may see (a product owner
+  all, others their own). `store` stamps `created_by`; destroy archives.
+  `PATCH …/stories/{story:slug}/accept` (product owner; no agent route) sets `done`.
+  `PUT …/stories/{story:slug}/sprint {sprint: slug|null}` (product owner, `update` policy; no agent
+  route) plans a story in one transaction: it leaves any other open sprint (closed sprints keep it as
+  history), joins the target, and its status follows: `shaping` in a proposed sprint, `in_sprint` in a
+  started one, `backlog` with null. Only an open sprint of the project is valid (`SprintStatus::open()`,
+  422 otherwise); a done or archived story is a 422.
 - `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
   it. Session-only (an agent token is rejected by `authvia:session`). Both return the full story with
   fresh counts, so a client folds one response back into its cache. Voting is idempotent; withdrawing
@@ -273,8 +285,18 @@ Two surfaces, strictly separated by auth mechanism.
   `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
   Returns `StoryCommentResource` (`author{id,name}|null`, `edited`, `can:{update,delete}`). `DELETE`
   returns 204.
+- `GET /api/projects/{project:slug}/summary` (`ProjectSummaryController`) — the project dashboard's numbers,
+  counted in the database: `requests` (`to_decide` = new, with `bugs`/`features` and `oldest_at`;
+  `in_progress` = promoted; `done_this_week`; `can_triage`), counted within the viewer's visibility like the
+  submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
+  `can_decide` = product owner or admin); `running_sprint` (in progress, else review, else approved; null
+  when none) with work-package counts by status, criteria met/total, stories accepted and its stories.
+  There is no done-at stamp on a request: "done this week" reads a done request's `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
+  Index and show rows carry `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
+  `work_packages_done_count` and `can:{update,approve,close}`; the writes return the plain sprint with
+  `stories`, which the SPA store merges over the row.
 - `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `POST` (appended,
   open, unassigned; `text`, optional `story`), `PATCH …/work-packages/{workPackage}` (`text`, `story`
   and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
@@ -367,7 +389,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
   (`YYYY-MM-DD`; both required on create). Sprint `--criterion`/`--done-criterion` share one ordered
-  list; they and `--story` replace the whole list on update. `work-packages assign --me` calls `whoami`
+  list; they and `--story` replace the whole list on update. `stories list` takes `--status` and `--search`, as
+  `submissions list` does. `work-packages assign --me` calls `whoami`
   first for the user id; `work-packages update --no-story` sends `story: null`. Enum values are not checked client-side — the API's 422 is the source of truth.
 - **`routes.json` is the CLI↔API contract**: one entry per agent route (method, Laravel URI, example
   argv). `tests/test_manifest.py` runs every example against a fake opener and asserts it hits that route,
@@ -452,49 +475,78 @@ only metadata and hands the secret to the component for a single ephemeral revea
   - Child pages get the project via `provide('project')`. A non-visible project shows "No access" with
     no menu on every child route.
   - Child routes:
-    - `''` → `ProjectDashboard`: the fixed two-column board, **requests left; stories + sprints right**
-      (`1fr 1fr`, stacking under 60rem).
+    - `''` → `ProjectDashboard` (below).
     - `requests` → `ProjectRequests`: the list | detail page (below).
-    - `stories`/`sprints` → `ProjectSection`: one list full width, picked by a `section` route prop.
+    - `stories` → `ProjectStories`; `sprints` → `ProjectSprints` (below).
     - `roadmaps` → `ProjectRoadmaps`, a placeholder with no API call.
     - `settings` → `ProjectSettings`.
-    - `stories/:storySlug` → `StoryEdit`; `sprints/:sprintSlug` → `SprintDetail`.
+    - `stories/:storySlug` → `StoryPage`; `sprints/:sprintSlug` → `SprintDetail`.
   - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
     inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
     Settings.
-- **`ProjectForm.vue`** — the project form, shared by both callers. Null `project` = create (free slug that
-  auto-follows the name, Cancel emits `cancel`). A project = edit (slug read-only behind Edit, no Cancel).
-  It edits all fields incl. `config` as raw JSON (parsed on submit: empty or `[]` → `{}`, bad JSON → local
-  field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
+- **Dashboard (`ProjectDashboard.vue`)** — numbers first, from `/summary` (never counted from lists): four
+  white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
+  `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
+  is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
+  `.card` panel (not a link): name, status, dates and days left, "Open sprint", three progress tiles (work
+  packages done, criteria met, stories accepted) and its stories. No running sprint, no panel.
+- **`ProjectForm.vue`** — the project form, shared by both callers, capped to `--article-max`
+  (`.form--readable`). Null `project` = create (free slug that auto-follows the name, Cancel emits
+  `cancel`). A project = edit (slug read-only behind an edit icon, no Cancel). It edits all fields; `config`
+  is raw JSON under a collapsed `<details>` "Advanced" (parsed on submit: empty or `[]` → `{}`, bad JSON →
+  local field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
   - **`ProjectSettings.vue`** is the Settings page: a `Project | Authorisation | Agent tokens` tab bar,
     "Saved." after a write, and a `router.replace` to `/projects/<new>/settings` on a slug rename.
-- **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug), driven
-  by the response's `can`/`meta` hints: role shown read-only, a Remove button behind the shared
-  `ConfirmDialog`, and an email-invite panel (a borderless `.card`) — all shown only when `can_manage`
-  (`assignable_roles` constrains the invite role picker so a PO is never offered `product-owner`).
-  Read-only for developers/stakeholders. Mutations reflect in place; the last-owner 422 surfaces inline.
-- **`ProjectTokens.vue`** (Agent tokens tab) — token list from the tokens store with owner/last-used and a
-  per-row Revoke (behind the shared `ConfirmDialog`) gated on `can.revoke`; a borderless `.card` create form
-  (name required, description optional); and a one-time plaintext reveal shown once after create, held in a
-  component-local ephemeral map (never in store state). Create button gated on `meta.can_create`.
-- **Stories** — all four share the stories store (keyed by slug): `StoryList` (title, slug, a **read-only**
-  status label, the vote control and "N comments" — status editing lives in the detail view, not the row), `StoryForm`
-  modal (slug auto-suggests from title; markdown "preview" is escaped text interpolation — no markdown
-  lib), `StoryEdit` view (resolves its story from the store, a status `<select>` offering only legal
-  transitions mirrored from `UserStoryStatus`, reopen checkbox on `done`, delete = soft-archive that the
-  store folds back into the list, then back to the Stories page), and `VoteControl` (up/down arrows + both counts, `aria-pressed` on the
-  viewer's own direction). Clicking the active direction withdraws; a vote is low-stakes so there is no
-  confirm. The control writes through the store, which folds the returned story back into the cached
-  list, and emits it so a parent holding its own copy re-hydrates.
-- **Comments** — `StoryComments.vue` on `StoryEdit`, backed by `stores/comments.js`, which is keyed by
-  **project + story slug** (not project alone). It has an add box, a newest-first list, inline edit, and a
-  delete behind `ConfirmDialog`, all gated on each comment's `can`. Adding or deleting a comment calls the
-  stories store's `adjustCommentCount`, so the list count updates without a refetch.
-- **Sprints** — both share the sprints store: `SprintList` buckets into Proposed / Approved·In-progress /
-  In review / Recent, and shows a row's date range (its creation date when
-  undated); there is no sprint-create form (sprints are shaped through the API). `SprintDetail`
+- **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug) as rows
+  (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
+  the shared `ConfirmDialog`, and "Invite member" (`can_manage`) opening a modal (email, optional name, role)
+  that says a new person sets a password via "Forgot password". `assignable_roles` constrains the role
+  picker so a PO is never offered `product-owner`. Read-only for developers/stakeholders. Mutations reflect
+  in place; the last-owner 422 surfaces inline.
+- **`ProjectTokens.vue`** (Agent tokens tab) — token rows from the tokens store (name, owner, created, last
+  used) with a revoke icon (`can.revoke`) behind the shared `ConfirmDialog`; "New token"
+  (`meta.can_create`) opens a modal (name required, description optional). After create the row shows the
+  plaintext once, held in a component-local ephemeral map (never in store state).
+- **Stories page** (`ProjectStories` + `StoryList`) — the list on its own in the left half
+  (`.columns--half`). The URL query is the state (`status`, absent = `active`; `all` = no filter; `q`;
+  `page`). The list loads one page of 10 through the stories store's `loadPage`, which keeps the page in
+  `bucket.page`, apart from the full `items` list that pickers and other views read; a write replaces a
+  story in both. A row links to the story page: title, status pill, and slug, ▲ votes, comments and
+  requests on the meta line (zeros left out). Toolbar: status select (`STORY_STATUS_FILTERS`) and search
+  (300 ms debounce, or Enter / the search button). Pager as on Requests. "New story" is the last card
+  (`can_create`) and opens `StoryForm` (title, slug that follows the title, description, criteria; a new
+  story starts in the backlog); a created story opens its page.
+- **Story page** (`StoryPage`) — always fetches the story (only single-story responses carry `sprint`,
+  `created_by_name` and `requests`). Two columns (`.columns--wide-first`): description as text, criteria as
+  a list (`listItems` reads a markdown list), `StoryComments`; then facts (status pill, sprint link, votes,
+  slug, created) with the actions, and the linked requests (each links to `requests?request=<id>`).
+  "« Stories" leads back. With `can.update`: the pen opens `StoryEditDialog` (title, description,
+  criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed, in progress and
+  approved sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
+  it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
+  `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
+  archived story offers Restore (back to the backlog). A vote answers with the plain story shape, so the
+  page merges it over its copy to keep the details.
+- **Comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js`, which is keyed by
+  **project + story slug** (not project alone). The heading carries the count; comments read oldest first
+  (the store keeps the API's newest-first order) with author and short date, edit and delete as icon
+  buttons gated on each comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at
+  the bottom. Adding or deleting a comment calls the stories store's `adjustCommentCount`, so the list count
+  updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
+  own direction) writes through the store; clicking the active direction withdraws.
+- **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — list | detail like Requests. The
+  list groups the store's sprints (Proposed / Approved·In progress / In review / Recent) with a name
+  search; a row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
+  the status pill. The pick is kept in `?sprint=`; without it the running sprint (in progress, else review,
+  else approved) is shown, else the first. The sticky panel fetches the sprint and changes with its
+  status: proposed shows goal, stories, criteria and work-package counts and Approve; started shows a
+  progress bar (work packages) with criteria met and days left, and the stories with status; review adds
+  Sign off, which is close: it loads the open sprints and work packages and opens `SprintCloseDialog`;
+  done shows what it delivered and who signed it off. Approve and Sign off follow the row's
+  `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
+- **Sprint page** — `SprintDetail`
   (`views/`) is read-first: a header (name, status, date range, actions), the goal, two `.card` panels
   (linked stories with an Accept button on each `in_sprint` one; the criteria as a read-only checklist
   showing waived/carried), then the work-package board. The fields (name/goal/start/end/risks and the
@@ -506,7 +558,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   until all are decided and shows the count. A refused close keeps the modal open with the error. On a
   `review` sprint Send back (a plain status update to `in_progress`) is offered too. Every write folds
   back into the list, so a status change moves the sprint between groups without a reload. The story
-  form and edit view never offer `done` (`storyStatus.js` `ASSIGNABLE`, and no transition to it).
+  form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`, and no transition to it).
   `WorkPackageList` (backed by `stores/workPackages.js`, keyed by **project + sprint slug**) is the board:
   Open / In progress / Done columns of `.card`s with assignee and a story select (the sprint's stories,
   or "No story"), shown only with `can.update`; a refused change shows an error and resets the select.
@@ -563,16 +615,17 @@ self-contained.
     one line with an ellipsis.
   - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (list | detail), `--add` (the
     "new one" card closing a list), `.rows--plain` (borderless checklist), `button.row`,
-    `.row__body--clamp`. On a phone a row's trailing part wraps under its main part (`mobile.css`).
+    `.row__body--clamp`, `.row__end` (a trailing pill with its icon actions). On a phone a row's trailing part wraps under its main part (`mobile.css`).
   - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
     danger colour in its outline, feature is plain ink.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile` (white, border-colour top
     edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline).
   - `cards.css`.
-  - `modals.css`, which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
+  - `modals.css` (incl. `.modal__list`, a picker's list of choices), which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
     used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
     narrow screens.
-  - `forms.css`, incl. the shared `.form__saved` confirmation.
+  - `forms.css`, incl. the shared `.form__saved` confirmation and `.form--readable` (a page form capped
+    to `--article-max`).
 
   View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
@@ -620,11 +673,12 @@ self-contained.
   (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
-- The story delete in `StoryEdit.vue` still uses an inline confirm row instead of the shared
-  `ConfirmDialog`, which breaks the destructive-action rule.
 - The sprint board shows work packages read-only apart from the story link; creating, claiming and
   moving them between columns is API-only.
-- The dashboard cannot create a sprint (the human `POST` sprints API exists, but has no UI yet); sprints
-  arrive only via agents. The Roadmaps menu page is a placeholder until that feature is built.
+- The dashboard creates a sprint only from a story ("Plan a new sprint" on the story page); there is no
+  sprint form on the Sprints page. The Roadmaps menu page is a placeholder until that feature is built.
+- `02-stakeholder-view`: stakeholders still see the dashboard's sprint panel and the Sprints page.
+- The project board mode of `SubmissionList` (no `filters` prop, unpaged, rows link to the requests page)
+  has no caller since the dashboard became numbers; `StoryPicker` still loads the full story list.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.
 - Pint flags `app/Models/UserStoryStatus.php`.

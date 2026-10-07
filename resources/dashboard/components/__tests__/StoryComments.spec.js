@@ -30,7 +30,9 @@ function seed(items) {
 
 const mountOpts = { props: { slug: 'kopplr-werkt', storySlug: '01-first' } };
 
-const buttonsLabelled = (w, label) => w.findAll('button').filter((b) => b.text() === label);
+// Comment actions are icon buttons named "Edit comment" / "Delete comment".
+const buttonsLabelled = (w, label) => w.findAll('button')
+    .filter((b) => b.text() === label || b.attributes('aria-label') === `${label} comment`);
 
 describe('StoryComments.vue', () => {
     beforeEach(() => {
@@ -39,16 +41,26 @@ describe('StoryComments.vue', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('renders comments with author and body, and an empty state when none', async () => {
+    it('renders comments oldest first, like a conversation, with the count in the heading', async () => {
         seed([comment({ id: 2, body: 'Newer', author: { id: 8, name: 'Bo' } }), comment({ id: 1, body: 'Older' })]);
         const wrapper = mount(StoryComments, mountOpts);
         await flushPromises();
 
         const items = wrapper.findAll('li');
         expect(items).toHaveLength(2);
-        expect(items[0].text()).toContain('Bo');
-        expect(items[0].text()).toContain('Newer');
-        expect(items[1].text()).toContain('Ada');
+        expect(items[0].text()).toContain('Ada');
+        expect(items[0].text()).toContain('Older');
+        expect(items[1].text()).toContain('Bo');
+        expect(wrapper.get('h3').text()).toBe('Comments · 2');
+    });
+
+    it('puts the comment box after the comments', async () => {
+        seed([comment()]);
+        const wrapper = mount(StoryComments, mountOpts);
+        await flushPromises();
+
+        const html = wrapper.html();
+        expect(html.indexOf('<li')).toBeLessThan(html.indexOf('aria-label="Add a comment"'));
     });
 
     it('shows an empty state when there are no comments', async () => {
@@ -73,8 +85,8 @@ describe('StoryComments.vue', () => {
         await flushPromises();
 
         const items = wrapper.findAll('li');
-        expect(items[0].text()).toContain('edited');
-        expect(items[1].text()).not.toContain('edited');
+        expect(items[1].text()).toContain('edited');
+        expect(items[0].text()).not.toContain('edited');
     });
 
     it('offers edit and delete only where the comment allows it', async () => {
@@ -87,10 +99,10 @@ describe('StoryComments.vue', () => {
         await flushPromises();
 
         const items = wrapper.findAll('li');
-        const labels = (li) => li.findAll('button').map((b) => b.text());
-        expect(labels(items[0])).toEqual(['Edit', 'Delete']);
-        expect(labels(items[1])).toEqual(['Delete']);
-        expect(labels(items[2])).toEqual([]);
+        const labels = (li) => li.findAll('button').map((b) => b.attributes('aria-label'));
+        expect(labels(items[2])).toEqual(['Edit comment', 'Delete comment']);
+        expect(labels(items[1])).toEqual(['Delete comment']);
+        expect(labels(items[0])).toEqual([]);
     });
 
     it('adds a comment through the store and clears the box', async () => {

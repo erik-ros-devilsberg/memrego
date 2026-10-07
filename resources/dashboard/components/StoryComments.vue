@@ -2,10 +2,12 @@
 import { computed, onMounted, ref } from 'vue';
 import { ApiError } from '../api.js';
 import { useCommentsStore } from '../stores/comments.js';
+import { shortDate } from '../dates.js';
 import ConfirmDialog from './ConfirmDialog.vue';
+import IconButton from './IconButton.vue';
 
-// The comments panel on the story detail view: an add box, then the comments
-// newest first. Each comment's `can` block decides whether this viewer gets the
+// The comments panel on the story page: the comments oldest first, then the
+// add box. Each comment's `can` block decides whether this viewer gets the
 // inline Edit (author only) and Delete (author, product-owner, admin) controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
@@ -33,9 +35,9 @@ const deleteError = ref(null);
 
 onMounted(() => commentsStore.load(props.slug, props.storySlug));
 
-function formatDate(value) {
-    return value ? new Date(value).toLocaleString() : '';
-}
+// The store keeps the API's newest-first order; the page reads oldest first,
+// like a conversation, with the box at the bottom.
+const conversation = computed(() => [...bucket.value.items].reverse());
 
 // Prefer the server's validation message; fall back to a generic one.
 function messageFrom(e, fallback) {
@@ -104,24 +106,7 @@ async function confirmDelete() {
 
 <template>
     <section class="card">
-        <h2 class="project-detail__section-title">Comments</h2>
-
-        <form class="form" @submit.prevent="add">
-            <label class="field">
-                <span class="field__label">Add a comment</span>
-                <textarea
-                    class="field__input"
-                    name="body"
-                    rows="3"
-                    :maxlength="MAX_LENGTH"
-                    v-model="draft"
-                ></textarea>
-                <span v-if="addError" class="field__error">{{ addError }}</span>
-            </label>
-            <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="adding || !draft.trim()">Comment</button>
-            </div>
-        </form>
+        <h3 class="project-detail__section-title">Comments · {{ bucket.items.length }}</h3>
 
         <p v-if="deleteError" class="field__error">{{ deleteError }}</p>
 
@@ -132,12 +117,17 @@ async function confirmDelete() {
         <p v-else-if="bucket.items.length === 0" class="row__meta">No comments yet.</p>
 
         <ul v-else class="rows">
-            <li v-for="comment in bucket.items" :key="comment.id" class="row row--stack">
-                <span class="row__meta">
-                    <strong>{{ comment.author?.name ?? 'Deleted user' }}</strong>
-                    · {{ formatDate(comment.created_at) }}
-                    <template v-if="comment.edited"> · edited</template>
-                </span>
+            <li v-for="comment in conversation" :key="comment.id" class="row row--stack">
+                <div class="title-row">
+                    <span class="row__meta">
+                        {{ comment.author?.name ?? 'Deleted user' }} · {{ shortDate(comment.created_at) }}
+                        <template v-if="comment.edited"> · edited</template>
+                    </span>
+                    <div v-if="editingId !== comment.id && (comment.can?.update || comment.can?.delete)" class="segmented">
+                        <IconButton v-if="comment.can?.update" icon="edit" label="Edit comment" @click="startEdit(comment)" />
+                        <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" @click="pendingDelete = comment" />
+                    </div>
+                </div>
 
                 <template v-if="editingId === comment.id">
                     <textarea
@@ -158,26 +148,26 @@ async function confirmDelete() {
                         >Save</button>
                     </div>
                 </template>
-
-                <template v-else>
-                    <p class="row__body">{{ comment.body }}</p>
-                    <div v-if="comment.can?.update || comment.can?.delete" class="form__actions">
-                        <button
-                            v-if="comment.can?.update"
-                            type="button"
-                            class="btn"
-                            @click="startEdit(comment)"
-                        >Edit</button>
-                        <button
-                            v-if="comment.can?.delete"
-                            type="button"
-                            class="btn btn--danger"
-                            @click="pendingDelete = comment"
-                        >Delete</button>
-                    </div>
-                </template>
+                <p v-else class="row__body">{{ comment.body }}</p>
             </li>
         </ul>
+
+        <!-- The box sits under the conversation it adds to. -->
+        <form class="form story-comments__form" @submit.prevent="add">
+            <textarea
+                class="field__input"
+                name="body"
+                rows="3"
+                placeholder="Add a comment"
+                aria-label="Add a comment"
+                :maxlength="MAX_LENGTH"
+                v-model="draft"
+            ></textarea>
+            <span v-if="addError" class="field__error">{{ addError }}</span>
+            <div class="form__actions">
+                <button type="submit" class="btn btn--primary" :disabled="adding || !draft.trim()">Comment</button>
+            </div>
+        </form>
 
         <ConfirmDialog
             v-if="pendingDelete"

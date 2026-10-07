@@ -133,4 +133,26 @@ describe('sprints store', () => {
         expect(closed.status).toBe('done');
         expect(store.for('kopplr-werkt').sprints[0].status).toBe('done');
     });
+
+    it('create POSTs the sprint and adds it to a loaded list', async () => {
+        const calls = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) {
+                return { ok: true, status: 204, json: async () => null };
+            }
+            if ((opts.method ?? 'GET') === 'GET') {
+                return { ok: true, status: 200, json: async () => ({ data: [] }) };
+            }
+            calls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
+            return { ok: true, status: 201, json: async () => ({ data: listSprint({ id: 5, slug: 'new', name: 'New' }) }) };
+        });
+        const store = useSprintsStore();
+        await store.load('kw');
+
+        const created = await store.create('kw', { name: 'New', slug: 'new' });
+
+        expect(calls[0]).toEqual({ url: '/api/projects/kw/sprints', method: 'POST', body: { name: 'New', slug: 'new' } });
+        expect(created.slug).toBe('new');
+        expect(store.for('kw').sprints.map((s) => s.slug)).toContain('new');
+    });
 });

@@ -37,6 +37,8 @@ class UserStoryResource extends JsonResource
             'down_votes' => (int) ($this->down_votes ?? 0),
             'my_vote' => $this->myVoteDirection(),
             'comment_count' => (int) ($this->comment_count ?? 0),
+            // How many requests this story answers.
+            'request_count' => (int) ($this->request_count ?? 0),
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 'delete' => (bool) $user?->can('delete', $this->resource),
