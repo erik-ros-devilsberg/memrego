@@ -17,6 +17,10 @@ report back. Everything is behind auth.
 This project is developed through the hub itself, to learn how that feels before other projects rely
 on it. When something in the flow is awkward or broken, it becomes a request.
 
+**We do everything textbook Scrum** (the Scrum Guide): it is the only way to properly dogfood the
+application. When the human asks for a shortcut (reopening a sprint in review, slipping work into a
+finished sprint), say what Scrum prescribes before doing anything.
+
 1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. Create stories without
    asking, and link the request a story answers.
