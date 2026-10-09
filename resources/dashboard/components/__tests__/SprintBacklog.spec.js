@@ -94,6 +94,25 @@ describe('SprintBacklog.vue', () => {
         expect(button(group(wrapper, 'Signup'), 'Accept')).toBeUndefined();
     });
 
+    it('ends every story head with a same-width status pill, after any Accept', async () => {
+        global.fetch = mockApi({ index: [
+            workPackage({ id: 1, status: 'done', story: login }),
+            workPackage({ id: 2, status: 'open', story: signup }),
+            workPackage({ id: 3, status: 'open', story: null }),
+        ] });
+        const wrapper = mountBacklog();
+        await flushPromises();
+
+        const heads = wrapper.findAll('.sprint-backlog__head');
+        expect(heads.length).toBe(3);
+        for (const head of heads) {
+            const last = head.element.lastElementChild;
+            expect(last.classList.contains('badge')).toBe(true);
+            expect(last.classList.contains('badge--fixed')).toBe(true);
+        }
+        expect(group(wrapper, 'Login').find('.badge--fixed').text()).toBe('1 of 1 done');
+    });
+
     it('offers no Accept to a viewer who may not accept, nor on a story already done', async () => {
         global.fetch = mockApi({ index: [workPackage({ id: 1, status: 'done', story: login })] });
         const wrapper = mountBacklog({ canAccept: false });

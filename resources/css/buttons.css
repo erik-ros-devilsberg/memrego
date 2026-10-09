@@ -14,7 +14,7 @@
   letter-spacing: 0.08em;
   text-decoration: none;
   text-align: center;
-  color: var(--ink);
+  color: var(--primary);
   background: var(--neutral);
   border: none;
   border-radius: var(--radius);
@@ -28,7 +28,7 @@
 .btn:hover { filter: brightness(1.15); }
 .btn:active { transform: scale(0.97); }
 
-/* The plain pink button would brighten to white against a white modal, so
+/* The plain grey button would brighten to white against a white modal, so
    it darkens slightly instead. */
 .btn:not(.btn--primary, .btn--danger):hover { filter: brightness(0.95); }
 

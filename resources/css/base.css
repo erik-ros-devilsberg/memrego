@@ -21,6 +21,7 @@
   --pale-oak: #d9c5b2;
   --cerulean: #397390;
   --rosy-copper: #db504a;
+  --oak-brown: #6b4f3a;                  /* pale-oak's deep shade: the go colour */
   --sea-green: #058C42;                  /* functional: outcomes only */
 
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -44,10 +45,11 @@
   --ink-inverse: #ffffff;                /* text on a filled accent */
   --muted: rgba(20, 17, 15, 0.64);       /* secondary text that stays readable */
 
-  /* Lines & accents: go is warm, plain is neutral, danger is cold. */
+  /* Lines & accents: go is a deep brown, no is light grey with brown text,
+     danger is cold. No orange on buttons, so go and no never look alike. */
   --border: #d6d1cc;                     /* light grey lines, never heavy */
-  --primary: var(--rosy-copper);         /* go: primary buttons */
-  --neutral: var(--pale-oak);            /* plain / cancel / decline button fill */
+  --primary: var(--oak-brown);           /* go: primary buttons; also the plain button's text */
+  --neutral: #eceae7;                    /* plain / cancel / decline button fill: light grey */
   --danger: var(--cerulean);             /* danger is the cold option */
   --success: var(--sea-green);           /* outcomes only: "Saved.", a met criterion */
   --warning: #f59e0b;

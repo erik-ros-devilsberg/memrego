@@ -103,6 +103,16 @@ describe('SubmissionList.vue', () => {
         expect(openItem.querySelector('.detail-stub')).not.toBeNull();
     });
 
+    it('drops the date from the open request header; the open request shows it', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        await flushPromises();
+
+        const [closed, open] = rows(wrapper);
+        expect(closed.text()).toContain('today');
+        expect(open.text()).not.toContain('today');
+    });
+
     it('opens a request on click, and folds the open one closed on a second click', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
         const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
@@ -111,6 +121,15 @@ describe('SubmissionList.vue', () => {
         await rows(wrapper)[0].trigger('click');
         await rows(wrapper)[1].trigger('click');
         expect(wrapper.emitted('select')).toEqual([[1], [null]]);
+    });
+
+    it('folds the open request closed on a click on its body', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        await flushPromises();
+
+        await wrapper.find('.detail-stub').trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[null]]);
     });
 
     it('shows a deep-linked request that is not on the page open at the top', async () => {
@@ -234,14 +253,16 @@ describe('SubmissionList.vue', () => {
     });
 
     describe('new request', () => {
-        it('puts a plain New request button at the top that opens the form', async () => {
+        it('puts a + button at the top that opens the form', async () => {
             global.fetch = mockApi({ index: [submission()] });
             const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            const button = wrapper.findAll('button').find((b) => b.text() === 'New request');
+            const button = wrapper.find('button[aria-label="New request"]');
             expect(button.exists()).toBe(true);
-            // At the top, above the list, and only its label (no title and description card).
+            // At the top, above the list, and only a + (no label, no title and description card).
+            expect(button.text()).toBe('');
+            expect(button.find('svg').exists()).toBe(true);
             expect(button.element.closest('ul')).toBeNull();
             expect(button.element.compareDocumentPosition(wrapper.find('ul').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
             expect(wrapper.text()).not.toContain('A bug or a feature you want');
@@ -255,7 +276,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            expect(wrapper.findAll('button').some((b) => b.text().includes('New request'))).toBe(false);
+            expect(wrapper.find('button[aria-label="New request"]').exists()).toBe(false);
         });
 
         it('selects the request it just filed', async () => {
@@ -263,7 +284,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            await wrapper.findAll('button').find((b) => b.text().includes('New request')).trigger('click');
+            await wrapper.find('button[aria-label="New request"]').trigger('click');
             wrapper.findComponent(SubmissionForm).vm.$emit('saved', { id: 99 });
             await flushPromises();
 

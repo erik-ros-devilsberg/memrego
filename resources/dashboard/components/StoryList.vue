@@ -5,6 +5,7 @@ import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyS
 import IconButton from './IconButton.vue';
 import StoryForm from './StoryForm.vue';
 import StorySummary from './StorySummary.vue';
+import { closesFold } from '../fold.js';
 
 // The Stories page's list: one filtered page from the API, a toolbar (status,
 // search and New story), and the pager. A row folds the
@@ -23,6 +24,11 @@ const emit = defineEmits(['update:filters', 'update:page', 'created', 'select'])
 
 function toggle(storySlug) {
     emit('select', storySlug === props.selected ? null : storySlug);
+}
+
+// A click on the open item's body (not on a control in it) folds it closed.
+function closeOnBody(event) {
+    if (closesFold(event)) emit('select', null);
 }
 
 const PER_PAGE = 10;
@@ -114,8 +120,8 @@ const showForm = ref(false);
                 @keydown.enter.prevent="setFilter('q', search)"
             />
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
-            <!-- Writing a story: a plain button at the top, right of the filters. -->
-            <button v-if="page.canCreate" type="button" class="btn page-bar__end" @click="showForm = true">New story</button>
+            <!-- Writing a story: a + at the top, right of the filters. -->
+            <IconButton v-if="page.canCreate" icon="add" label="New story" class="page-bar__end" @click="showForm = true" />
         </div>
 
         <p v-if="page.loading" class="row__meta">Loading stories…</p>
@@ -141,7 +147,7 @@ const showForm = ref(false);
                     </span>
                     <span class="row__meta">{{ meta(story) }}</span>
                 </button>
-                <div v-if="story.slug === selected" class="fold__body">
+                <div v-if="story.slug === selected" class="fold__body" @click="closeOnBody">
                     <StorySummary :slug="slug" :story="story" />
                 </div>
             </li>

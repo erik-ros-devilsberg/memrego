@@ -60,6 +60,13 @@ describe('ProjectSettings.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
+    it('sits in the centred column the overviews use', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountSettings();
+
+        expect(wrapper.find('.list-page .tabs').exists()).toBe(true);
+    });
+
     it('saves the project in place and confirms it, staying on settings', async () => {
         global.fetch = mockApi();
         const { wrapper, router } = await mountSettings();

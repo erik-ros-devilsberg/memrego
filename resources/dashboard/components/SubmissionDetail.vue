@@ -27,7 +27,8 @@ const error = ref(false);
 const s = computed(() => props.submission);
 const done = computed(() => s.value.status === 'done');
 const canTriage = computed(() => s.value.can?.triage === true && !done.value);
-const storyLabel = computed(() => (s.value.user_story ? `Story: ${s.value.user_story.title}` : 'Add to story'));
+const canEdit = computed(() => s.value.can?.update === true && !done.value);
+const storyLabel = computed(() => `Story: ${s.value.user_story?.title}`);
 
 const facts = computed(() => [
     s.value.filed_by ? `filed by ${s.value.filed_by.name}` : null,
@@ -46,15 +47,7 @@ async function reopen() {
 
 <template>
     <section class="submission-detail" aria-label="Open request">
-        <div class="title-row">
-            <p class="row__meta">{{ facts }}</p>
-            <IconButton
-                v-if="s.can?.update && !done"
-                icon="edit"
-                label="Edit request"
-                @click="editing = true"
-            />
-        </div>
+        <p class="row__meta">{{ facts }}</p>
 
         <p v-if="s.body" class="prose">{{ s.body }}</p>
 
@@ -71,19 +64,25 @@ async function reopen() {
             <router-link :to="`/projects/${slug}/stories/${s.user_story.slug}`"><strong>{{ s.user_story.title }}</strong></router-link>
         </p>
 
-        <div v-if="canTriage" class="action-group">
+        <!-- One centred group of icons; an attached story keeps its name on a label button. -->
+        <div v-if="canTriage || canEdit" class="action-group">
             <div class="segmented">
-                <!-- Only a request without a story has a status of its own. -->
-                <template v-if="!s.user_story">
-                    <button v-if="s.status === 'declined'" type="button" class="btn" @click="reopen">Reopen</button>
-                    <button v-else type="button" class="btn" @click="declining = true">Decline</button>
+                <template v-if="canTriage">
+                    <!-- Only a request without a story has a status of its own. -->
+                    <template v-if="!s.user_story">
+                        <IconButton v-if="s.status === 'declined'" icon="reopen" label="Reopen" @click="reopen" />
+                        <IconButton v-else icon="remove" label="Decline" @click="declining = true" />
+                        <IconButton icon="link" label="Add to story" @click="picking = true" />
+                    </template>
+                    <button
+                        v-else
+                        type="button"
+                        class="btn btn--label"
+                        :title="storyLabel"
+                        @click="picking = true"
+                    >{{ storyLabel }}</button>
                 </template>
-                <button
-                    type="button"
-                    :class="['btn', { 'btn--label': s.user_story }]"
-                    :title="s.user_story ? storyLabel : undefined"
-                    @click="picking = true"
-                >{{ storyLabel }}</button>
+                <IconButton v-if="canEdit" icon="edit" label="Edit request" @click="editing = true" />
             </div>
         </div>
         <p v-if="error" class="field__error" role="alert">Could not save the change.</p>

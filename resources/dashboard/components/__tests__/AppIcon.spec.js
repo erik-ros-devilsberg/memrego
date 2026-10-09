@@ -6,7 +6,7 @@ import IconButton from '../IconButton.vue';
 describe('AppIcon.vue', () => {
     it('has the shared icon set', () => {
         expect(ICON_NAMES).toEqual(
-            expect.arrayContaining(['edit', 'delete', 'remove', 'archive', 'search', 'previous', 'next']),
+            expect.arrayContaining(['edit', 'delete', 'remove', 'archive', 'search', 'previous', 'next', 'add', 'link', 'reopen']),
         );
     });
 

@@ -19,6 +19,16 @@
 }
 
 /* A bug keeps its alarm colour in the outline; a feature is plain ink. */
+/* Fixed — one width for a column of pills (a sprint's story statuses), so
+   they line up whatever their text. */
+.badge--fixed {
+  flex: none;
+  width: 9rem;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .badge--feature { color: var(--ink); border-color: var(--ink); }
 .badge--bug { color: var(--danger); border-color: var(--danger); }
 

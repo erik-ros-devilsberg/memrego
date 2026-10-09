@@ -93,6 +93,14 @@ describe('StoryList.vue', () => {
         expect(wrapper.emitted('select')).toEqual([[null]]);
     });
 
+    it('folds the open story closed on a click on its body', async () => {
+        mockApi({ items: [story(), story({ id: 2, slug: '02-second', title: 'Second story' })] });
+        const wrapper = await mountList(undefined, '02-second');
+
+        await wrapper.find('.summary-stub').trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[null]]);
+    });
+
     it('leaves out counts that are zero', async () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
@@ -135,11 +143,13 @@ describe('StoryList.vue', () => {
         expect(wrapper.emitted('update:page')).toEqual([[2]]);
     });
 
-    it('a plain New story button at the top opens the form; a created story is emitted', async () => {
+    it('a + button at the top opens the form; a created story is emitted', async () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
 
-        const button = wrapper.findAll('button').find((b) => b.text() === 'New story');
+        const button = wrapper.find('button[aria-label="New story"]');
+        expect(button.text()).toBe('');
+        expect(button.find('svg').exists()).toBe(true);
         expect(button.element.closest('ul')).toBeNull();
         expect(button.element.compareDocumentPosition(wrapper.find('ul').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(wrapper.text()).not.toContain('Write it here, or start one from a request');
@@ -155,7 +165,7 @@ describe('StoryList.vue', () => {
         mockApi({ items: [story()], canCreate: false });
         const wrapper = await mountList();
 
-        expect(wrapper.text()).not.toContain('New story');
+        expect(wrapper.find('button[aria-label="New story"]').exists()).toBe(false);
     });
 
     it('offers a reset when a filter matches nothing', async () => {

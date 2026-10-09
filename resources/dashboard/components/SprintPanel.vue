@@ -146,7 +146,7 @@ async function signOff() {
             <ul v-if="stories.length" class="rows rows--plain">
                 <li v-for="story in stories" :key="story.slug" class="row">
                     <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
-                    <span v-if="status !== 'proposed'" :class="story.status === 'done' ? 'badge' : 'row__meta'">{{ storyPill(story.status) }}</span>
+                    <span v-if="status !== 'proposed'" class="badge badge--fixed">{{ storyPill(story.status) }}</span>
                 </li>
             </ul>
             <p v-if="status === 'proposed'" class="row__meta">

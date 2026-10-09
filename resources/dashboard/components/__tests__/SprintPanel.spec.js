@@ -91,6 +91,10 @@ describe('SprintPanel.vue', () => {
         expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('29');
         expect(wrapper.text()).toContain('In sprint');
         expect(wrapper.text()).toContain('Done');
+        // Every story status is a same-width pill, so the pills line up.
+        const rows = wrapper.findAll('.rows .row');
+        expect(rows.length).toBeGreaterThan(0);
+        for (const row of rows) expect(row.find('.badge.badge--fixed').exists()).toBe(true);
         expect(button(wrapper, 'Approve plan')).toBeUndefined();
         expect(button(wrapper, 'Sign off')).toBeUndefined();
     });

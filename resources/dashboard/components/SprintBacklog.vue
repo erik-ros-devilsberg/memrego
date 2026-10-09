@@ -110,15 +110,16 @@ async function accept() {
                     :to="`/projects/${slug}/stories/${group.story.slug}`"
                 >{{ group.title }}</router-link>
                 <span v-else class="row__title sprint-backlog__title">{{ group.title }}</span>
-                <span v-if="group.story?.status === 'done'" class="badge">{{ storyPill('done') }}</span>
-                <span v-else-if="group.total" class="row__meta">{{ group.done }} of {{ group.total }} done</span>
-                <span v-else class="row__meta">No work packages</span>
                 <button
                     v-if="acceptable(group)"
                     type="button"
                     class="btn btn--primary"
                     @click="startAccept(group.story)"
                 >Accept</button>
+                <!-- The status is always last and the same width, so the pills line up. -->
+                <span v-if="group.story?.status === 'done'" class="badge badge--fixed">{{ storyPill('done') }}</span>
+                <span v-else-if="group.total" class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
+                <span v-else class="badge badge--fixed">No work packages</span>
             </header>
 
             <ul v-if="group.packages.length" class="rows rows--plain">

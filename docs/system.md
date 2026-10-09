@@ -512,7 +512,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   local field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
-  - **`ProjectSettings.vue`** is the Settings page: a `Project | Definition of Done | Authorisation | Agent
+  - **`ProjectSettings.vue`** is the Settings page, in the same centred column as the list pages
+    (`.list-page`): a `Project | Definition of Done | Authorisation | Agent
     tokens` tab bar ("Saved." sits beside the Save button, in `ProjectForm` and `DefinitionOfDone`), and a `router.replace` to `/projects/<new>/settings` on a slug
     rename. `DefinitionOfDone.vue` edits the list (text rows with Remove, "Add item", Save; empty rows are
     dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
@@ -529,7 +530,9 @@ only metadata and hands the secret to the component for a single ephemeral revea
   plaintext once, held in a component-local ephemeral map (never in store state).
 - **Fold-out list pages** (Requests, Stories, Sprints) — one centred column (`.list-page`, max 48rem)
   with no side panel. A row is a button with `aria-expanded`; clicking it emits `select` with its id or
-  slug, and clicking the open row emits `select(null)` to fold it closed. The open item is the row's `li`
+  slug, and clicking the open row emits `select(null)` to fold it closed. So does a click on the open
+  body itself (`fold.js` `closesFold`): not on a button, link, field or label in it, not inside a dialog
+  opened from it (dialogs render inside the body), and not when the click ended a text selection. The open item is the row's `li`
   as `.fold.fold--open` with a `.fold__body` under the row, sharing a thin `--primary` stripe,
   so they read as one block. The list renders the body itself (`SubmissionDetail`, `StorySummary`,
   `SprintPanel`), which does not repeat the row's title or pill. The page keeps the open item in the URL
@@ -541,8 +544,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   story in both. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
   line (zeros left out); open, `StorySummary` shows the description with Open story (the page) and Edit
   (`StoryEditDialog`, `can.update`). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
-  debounce, or Enter / the search button) and a plain "New story" button at the far end
-  (`.page-bar__end`, `can_create`). Pager as on Requests. "New story" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
+  debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
+  (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
   story starts in the backlog); a created story opens its page.
 - **Story page** (`StoryPage`) — always fetches the story (only single-story responses carry `sprint`,
   `created_by_name` and `requests`). Two columns (`.columns--wide-first`): description as text, criteria as
@@ -567,7 +570,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   search; a row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
   the status pill. The open sprint is kept in `?sprint=`. Its `SprintPanel` fetches the sprint and changes
   with its status: proposed shows goal, stories and work packages planned with Approve plan; started
-  shows a progress bar (work packages) and days left, and the stories with status; ready for review adds
+  shows a progress bar (work packages) and days left, and the stories with a status pill
+  (`.badge--fixed`, so the pills line up); ready for review adds
   Sign off (see the sprint page for the close flow); done shows what it delivered and who signed it off. Approve plan
   and Sign off follow the row's `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
 - **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
@@ -591,7 +595,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
     API refuses to clear one.
   - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): each of
     the sprint's stories with its work packages (status · assignee, and a story select with `can.update`;
-    a refused change resets it) and "x of y done"; work packages with no story (or a story no longer in
+    a refused change resets it). A story head ends with a same-width pill (`.badge--fixed`: "x of y
+    done", Done, or "No work packages"), after Accept when there is one, so the pills line up; work packages with no story (or a story no longer in
     the sprint) form "Not linked to a story". A story is **ready** when all its work packages are done:
     with `canAccept` (started sprint and `can.close`) it gets a primary **Accept**, which opens
     `AcceptStoryDialog`: the Definition of Done as checkboxes, Accept disabled until all are ticked
@@ -610,18 +615,21 @@ only metadata and hands the secret to the component for a single ephemeral revea
   - **Layout.** A fold-out list page (above). A deep-linked request that is not on the current page is
     fetched on its own (`fetchOne`) and handed to the list as `linked`, which shows it open on top.
   - **List.** A row shows the title, one pill saying status
-    and type (`requestPill`: "New bug"), and the covering story and age (`timeAgo`) on the meta line.
+    and type (`requestPill`: "New bug"), and the covering story and age (`timeAgo`) on the meta line;
+    the open request's row drops the age (its detail shows the date). At phone width the pill is hidden
+    (`mobile.css`): it broke the row.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
     type select and a search box (300 ms debounce, or at once with Enter or the search `IconButton`).
     It loads 10 per page; the foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden
-    where there is nowhere to go. A plain "New request" button ends the toolbar (`.page-bar__end`, when
+    where there is nowhere to go. A "+" icon button (`add`, labelled "New request") ends the toolbar (`.page-bar__end`, when
     `can_create`) and opens `SubmissionForm` (its submit says Save); a filed request opens. On the project board (no `filters` prop)
     the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
-  - **Detail** (the fold body). "filed by <name> · <date>" with an edit `IconButton` (`can.update`, not
-    on a done request), the body, and the decline reason on a declined request. A triager (`can.triage`)
-    gets Decline (opens `DeclineDialog`: optional reason, the requester sees it) or Reopen while no story
-    is attached, and "Add to story" (opens `StoryPicker`); once attached the button reads "Story: <title>"
-    (`.btn--label`). A done request shows "Shipped with <story>" and no actions; anyone else sees
+  - **Detail** (the fold body). "filed by <name> · <date>", the body, and the decline reason on a
+    declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
+    Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
+    and Add to story (`link`; opens `StoryPicker`) while no story is attached; once attached a label
+    button reads "Story: <title>" (`.btn--label`) and opens the picker. Edit (`edit`, `can.update`, not on
+    a done request) closes the group. A done request shows "Shipped with <story>" and no actions; anyone else sees
     "Covered by <story>".
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
     attaches the picked one, offers "Create a new story" (title and description prefilled from the
@@ -651,14 +659,15 @@ self-contained.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead. `.btn--icon` is a square icon button (use
     `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
-    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next). `.btn--label` carries a name on
+    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, reopen). `.btn--label` carries a name on
     one line with an ellipsis.
   - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (a picker's current choice),
     `--add` (the label-only "new one" choice closing a picker's list), `.fold(--open)` / `.fold__body` (a
     fold-out list item), `.rows--plain` (borderless checklist), `button.row`,
     `.row__body--clamp`, `.row__end` (a trailing pill with its icon actions). On a phone a row's trailing part wraps under its main part (`mobile.css`).
   - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
-    danger colour in its outline, feature is plain ink.
+    danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
+    width (a sprint's story statuses) so they line up.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile` (white, border-colour top
     edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline).
   - `cards.css`.
@@ -672,13 +681,15 @@ self-contained.
   View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
   No component re-declares a surface a primitive already provides.
-- Theme is light and neutral. Palette: pitch-black, pale-oak, cerulean, rosy-copper, plus sea-green as
+- Theme is light and neutral. Palette: pitch-black, pale-oak, oak-brown (pale-oak's deep shade),
+  cerulean, rosy-copper, plus sea-green as
   a functional outcome colour. Text is pitch-black (`--ink`); the page is near-white and panels
   (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
-  input; lines are a light grey (`--border`), never heavy. **Go is warm, plain is neutral, danger is
-  cold:** primary buttons are rosy-copper (`--primary`), plain/cancel/decline buttons pale-oak
-  (`--neutral`) with ink text, danger (and the bug pill) cerulean (`--danger`). The open fold-out item
-  carries a thin rosy-copper stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
+  input; lines are a light grey (`--border`), never heavy. **Go is brown, no is grey, danger is
+  cold:** primary buttons are an oak-brown fill (`--primary`); plain/cancel/decline buttons (and icon
+  buttons) are light grey (`--neutral`) with oak-brown text; danger (and the bug pill) cerulean
+  (`--danger`). No orange on buttons, so go and no never look alike. The open fold-out item carries a
+  thin oak-brown stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
   (sea-green) is kept for outcomes only ("Saved."), never for a button. `--muted` is 0.64 ink. Filled
   buttons carry white text (`--ink-inverse`). `paused` keeps a functional amber. The logo is the
   Memrego mark (a rosy-copper arrow on a white circle): the header uses

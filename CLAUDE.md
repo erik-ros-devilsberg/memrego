@@ -29,9 +29,11 @@ finished sprint), say what Scrum prescribes before doing anything.
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
    the project's Definition of Done applies to every story.
 3. **Execute** work package by work package, tests first (red, then green), keeping the work packages
-   up to date and `docs/system.md` current. Then set the sprint to `review` and **stop**: the human
-   accepts each finished story against the Definition of Done and closes the sprint in the dashboard
-   (stories not accepted go back to the backlog). `/agile:review` is optional.
+   up to date and `docs/system.md` current. When all work packages are done, report it and **stop**:
+   never change the sprint's status yourself. The human developer verifies the work (and may add work
+   that serves the sprint goal), then sets the sprint to `review`. The human accepts each finished
+   story against the Definition of Done and closes the sprint in the dashboard (stories not accepted
+   go back to the backlog). `/agile:review` is optional.
 4. **Commit** with `/agile:commit` when the human asks.
 
 **`docs/system.md` stays tight:** it describes what the system *is now*, not a changelog. Edit the

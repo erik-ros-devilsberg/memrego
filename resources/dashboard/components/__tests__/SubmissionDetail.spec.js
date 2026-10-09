@@ -39,6 +39,7 @@ function mountDetail(overrides = {}) {
 }
 
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
+const iconButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}"]`);
 
 describe('SubmissionDetail.vue', () => {
     beforeEach(() => {
@@ -74,11 +75,24 @@ describe('SubmissionDetail.vue', () => {
     it('offers a triager Decline and Add to story on a new request', async () => {
         const wrapper = mountDetail();
 
-        await button(wrapper, 'Decline').trigger('click');
+        await iconButton(wrapper, 'Decline').trigger('click');
         expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
 
-        await button(wrapper, 'Add to story').trigger('click');
+        await iconButton(wrapper, 'Add to story').trigger('click');
         expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
+    });
+
+    it('puts Decline, Add to story and Edit as icons in one centred group', () => {
+        const wrapper = mountDetail();
+        const group = wrapper.find('.action-group');
+
+        for (const label of ['Decline', 'Add to story', 'Edit request']) {
+            const b = group.find(`button[aria-label="${label}"]`);
+            expect(b.exists()).toBe(true);
+            expect(b.text()).toBe('');
+            expect(b.find('svg').exists()).toBe(true);
+        }
+        expect(wrapper.find('.title-row [aria-label="Edit request"]').exists()).toBe(false);
     });
 
     it('shows the attached story on the story button, with no Decline', () => {
@@ -91,14 +105,14 @@ describe('SubmissionDetail.vue', () => {
         const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
         expect(storyButton.exists()).toBe(true);
         expect(storyButton.attributes('title')).toBe('Story: Render Markdown in the Dashboard');
-        expect(button(wrapper, 'Decline')).toBeUndefined();
+        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
     });
 
     it('shows a declined request with its reason and lets a triager reopen it', async () => {
         const wrapper = mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' });
 
         expect(wrapper.text()).toContain('Out of scope for now');
-        await button(wrapper, 'Reopen').trigger('click');
+        await iconButton(wrapper, 'Reopen').trigger('click');
         await flushPromises();
 
         const reopen = global.fetch.mock.calls.find(([url, opts]) => opts?.method === 'POST' && url.endsWith('/reopen'));
@@ -115,7 +129,7 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.text()).toContain('Shipped with');
         expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/9-sprint-board"]').text()).toBe('Sprint Board');
         expect(wrapper.findAll('.action-group button')).toHaveLength(0);
-        expect(button(wrapper, 'Decline')).toBeUndefined();
+        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
     });
 
     it('shows someone who cannot triage where their request ended up, without triage actions', () => {
@@ -127,7 +141,7 @@ describe('SubmissionDetail.vue', () => {
         });
 
         expect(wrapper.text()).toContain('Covered by');
-        expect(button(wrapper, 'Decline')).toBeUndefined();
+        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
         expect(button(wrapper, 'Story: Markdown')).toBeUndefined();
     });
 });

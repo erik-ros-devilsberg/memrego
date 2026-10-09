@@ -28,7 +28,7 @@ function onSaved(updated) {
 </script>
 
 <template>
-    <div class="project-detail__section card">
+    <div class="project-detail__section card list-page">
         <nav class="tabs" role="tablist">
             <button
                 v-for="tab in tabs"

@@ -6,6 +6,7 @@ import { useSubmissionsStore } from '../stores/submissions.js';
 import IconButton from './IconButton.vue';
 import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
+import { closesFold } from '../fold.js';
 
 // The requests list. On the requests page it gets the URL's filters and page,
 // shows the toolbar and the pager, and folds the open request out under its
@@ -83,8 +84,10 @@ const range = computed(() => {
     return `${first}–${Math.min(first + p.perPage - 1, p.total)} of ${p.total}`;
 });
 
+// The open request's header drops its age: the folded-out detail shows the date.
 function meta(s) {
-    return [s.user_story?.title, timeAgo(s.created_at)].filter(Boolean).join(' · ');
+    const open = onPage.value && s.id === props.selectedId;
+    return [s.user_story?.title, open ? null : timeAgo(s.created_at)].filter(Boolean).join(' · ');
 }
 
 const showForm = ref(false);
@@ -101,6 +104,11 @@ const shown = computed(() => {
 
 function toggle(id) {
     emit('select', id === props.selectedId ? null : id);
+}
+
+// A click on the open item's body (not on a control in it) folds it closed.
+function closeOnBody(event) {
+    if (closesFold(event)) emit('select', null);
 }
 </script>
 
@@ -137,8 +145,8 @@ function toggle(id) {
                 @keydown.enter.prevent="setFilter('q', search)"
             />
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
-            <!-- Filing a request: a plain button at the top, right of the filters. -->
-            <button v-if="bucket.canCreate" type="button" class="btn page-bar__end" @click="showForm = true">New request</button>
+            <!-- Filing a request: a + at the top, right of the filters. -->
+            <IconButton v-if="bucket.canCreate" icon="add" label="New request" class="page-bar__end" @click="showForm = true" />
         </div>
 
         <p v-if="bucket.loading" class="submission-list__status">Loading requests…</p>
@@ -181,7 +189,7 @@ function toggle(id) {
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </router-link>
-                <div v-if="onPage && s.id === selectedId" class="fold__body">
+                <div v-if="onPage && s.id === selectedId" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />
                 </div>
             </li>

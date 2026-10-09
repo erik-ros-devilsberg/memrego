@@ -5,6 +5,7 @@ import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from './IconButton.vue';
 import SprintPanel from './SprintPanel.vue';
+import { closesFold } from '../fold.js';
 
 // The Sprints page's list: the sprints grouped by status, with a search on the
 // name. A row folds the sprint out in place (SprintPanel); a click emits which
@@ -20,6 +21,11 @@ const emit = defineEmits(['select']);
 
 function toggle(sprintSlug) {
     emit('select', sprintSlug === props.selected ? null : sprintSlug);
+}
+
+// A click on the open item's body (not on a control in it) folds it closed.
+function closeOnBody(event) {
+    if (closesFold(event)) emit('select', null);
 }
 
 const sprintsStore = useSprintsStore();
@@ -90,7 +96,7 @@ function meta(sprint) {
                         </span>
                         <span class="badge">{{ pill(sprint.status) }}</span>
                     </button>
-                    <div v-if="sprint.slug === selected" class="fold__body">
+                    <div v-if="sprint.slug === selected" class="fold__body" @click="closeOnBody">
                         <SprintPanel :key="sprint.slug" :slug="slug" :sprint-slug="sprint.slug" />
                     </div>
                 </li>

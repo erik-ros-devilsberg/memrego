@@ -75,7 +75,29 @@ class BrandComponentsTest extends TestCase
         $css = $this->appCss();
 
         $this->assertMatchesRegularExpression('/\.btn--primary\s*\{\s*background:\s*var\(--primary\)/', $css);
-        $this->assertMatchesRegularExpression('/--primary:\s*var\(--rosy-copper\)/', $css);
+        $this->assertMatchesRegularExpression('/--primary:\s*var\(--oak-brown\)/', $css);
+    }
+
+    public function test_go_is_a_brown_fill_and_no_a_grey_button_with_brown_text(): void
+    {
+        $css = $this->appCss();
+
+        // Go and no read apart: no orange on buttons, the plain (no) button is
+        // light grey with the go colour as its text.
+        preg_match('/^\.btn\s*\{([^}]*)\}/m', $css, $m);
+        $this->assertNotEmpty($m, '.btn block not found.');
+        $this->assertMatchesRegularExpression('/background:\s*var\(--neutral\)/', $m[1]);
+        $this->assertMatchesRegularExpression('/color:\s*var\(--primary\)/', $m[1]);
+        $this->assertDoesNotMatchRegularExpression('/--neutral:\s*var\(--(pale-oak|rosy-copper)\)/', $css);
+    }
+
+    public function test_request_rows_drop_their_pill_at_phone_width(): void
+    {
+        $mobile = file_get_contents(resource_path('css/mobile.css'));
+
+        preg_match('/@media \(max-width: 40rem\)\s*\{(.*)\}\s*$/s', $mobile, $m);
+        $this->assertNotEmpty($m, 'No phone-width block in mobile.css.');
+        $this->assertMatchesRegularExpression('/\.submission-row__type\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
     }
 
     public function test_badges_are_outlined_not_filled(): void

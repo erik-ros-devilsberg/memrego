@@ -62,6 +62,13 @@ describe('SprintList.vue', () => {
         expect(wrapper.emitted('select')).toEqual([['triage'], [null]]);
     });
 
+    it('folds the open sprint closed on a click on its body', async () => {
+        const wrapper = await mountList({ selected: 'members' });
+
+        await wrapper.find('.panel-stub').trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[null]]);
+    });
+
     it('searches by name and drops empty groups', async () => {
         const wrapper = await mountList();
 
