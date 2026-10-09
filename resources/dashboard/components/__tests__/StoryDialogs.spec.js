@@ -108,7 +108,6 @@ describe('StorySprintPicker', () => {
     const sprints = [
         { id: 1, slug: 'proposed-one', name: 'Proposed one', status: 'proposed', start_date: '2026-10-05', end_date: '2026-10-09' },
         { id: 2, slug: 'running-one', name: 'Running one', status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' },
-        { id: 3, slug: 'approved-one', name: 'Approved one', status: 'approved' },
         { id: 4, slug: 'review-one', name: 'Review one', status: 'review' },
         { id: 5, slug: 'done-one', name: 'Done one', status: 'done' },
     ];
@@ -124,7 +123,7 @@ describe('StorySprintPicker', () => {
         const { wrapper } = await mountPicker();
         const names = wrapper.findAll('[data-sprint]').map((b) => b.find('.row__title').text());
 
-        expect(names).toEqual(['Proposed one', 'Running one', 'Approved one']);
+        expect(names).toEqual(['Proposed one', 'Running one']);
     });
 
     it('puts the story into the picked sprint', async () => {

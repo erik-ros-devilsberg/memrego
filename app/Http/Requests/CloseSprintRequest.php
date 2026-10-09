@@ -34,7 +34,7 @@ class CloseSprintRequest extends FormRequest
     }
 
     /**
-     * Only a started sprint (approved, in progress or review) closes.
+     * Only a started sprint (in progress or review) closes.
      *
      * @return array<int, callable>
      */

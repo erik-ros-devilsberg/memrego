@@ -32,10 +32,25 @@ class StoreSprintRequest extends FormRequest
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'risks' => ['nullable', 'string'],
-            // `approved` and `done` are only reached through approve and close.
-            'status' => ['nullable', Rule::in(SprintStatus::assignable())],
+            // `done` is only reached through close. A new sprint has not been
+            // approved, so it cannot start: only approve starts a sprint.
+            'status' => [
+                'nullable',
+                Rule::in(SprintStatus::assignable()),
+                Rule::notIn(SprintStatus::started()),
+            ],
             'stories' => ['nullable', 'array'],
             'stories.*' => ['string'], // story slugs, resolved against this project in the controller
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'status.not_in' => 'Only approving a sprint starts it; create it as proposed.',
         ];
     }
 }

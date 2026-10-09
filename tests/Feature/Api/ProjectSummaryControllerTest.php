@@ -162,12 +162,11 @@ class ProjectSummaryControllerTest extends TestCase
             ->assertJsonPath('data.running_sprint.stories.0.status', UserStoryStatus::DONE);
     }
 
-    public function test_running_sprint_prefers_in_progress_over_review_and_approved(): void
+    public function test_running_sprint_prefers_in_progress_over_review(): void
     {
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
 
-        Sprint::factory()->for($project)->create(['status' => SprintStatus::APPROVED, 'slug' => 'approved-one']);
         Sprint::factory()->for($project)->create(['status' => SprintStatus::IN_PROGRESS, 'slug' => 'running-one']);
         Sprint::factory()->for($project)->create(['status' => SprintStatus::REVIEW, 'slug' => 'review-one']);
 

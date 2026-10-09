@@ -139,22 +139,28 @@ A sprint is a timebox: `start_date`/`end_date` (`Y-m-d`, cast `date:Y-m-d`) are 
 (end on or after start; a one-day sprint is fine) but nullable in the table, so sprints from before dates
 existed stay valid. An update may send one date; `UpdateSprintRequest::after()` checks it against the
 stored other. A sent date can change but never be cleared (422 on null).
-**A started sprint is locked**: on an `approved`, `in_progress` or `review` sprint
+**A started sprint is locked**: on an `in_progress` or `review` sprint
 (`SprintStatus::started()`), a write that *changes* `goal`, `start_date` or `end_date` is a 422 on that
 field, on both surfaces (`UpdateSprintRequest::after()`); sending the stored value is fine, since the
 Edit form sends every field. To change them, cancel the sprint. Proposed, done and cancelled sprints stay
 editable. A sprint has **no criteria** (the project's Definition of Done replaced them; the column and
 its data were dropped) and no tasks (see Work packages); legacy `acceptance_criteria` and `tasks` on
 sprint writes are ignored.
-`SprintStatus` (`proposed|approved|in_progress|review|done|cancelled`) is a **validated set with no
+`SprintStatus` (`proposed|in_progress|review|done|cancelled`) is a **validated set with no
 transition rules** — deliberate contrast with stories; a mistake is trivial to fix. The two human gates
-are the exception: `assignable()` excludes `approved` and `done`, so no plain create/update (human or
-agent, one shared request pair) sets them; only the session-only `approve` and `close` endpoints do,
-recording `approved_by/at` and `closed_by/at`. `review` is how an agent (or a human) says the work
-is finished; it can go back to `in_progress`. Setting sprint status **cascades to linked stories**
-(approved→`in_sprint`, cancelled→`backlog`; the others leave them) as a direct system action, bypassing
-story-status rules. Sprint↔story sync + cascade live in the `SyncsSprintStories` trait, shared by human
-and agent controllers.
+are the exception, both session-only endpoints. **Approving starts the sprint**: there is no `approved`
+status (Scrum has no gap between planning and the sprint). `approve` takes only a `proposed` sprint
+(`ApproveSprintRequest`, 422 otherwise, since approving again would reset accepted stories), moves it
+to `in_progress`, records `approved_by/at` and moves its stories to `in_sprint`. So no plain
+create/update (human or agent, one shared request pair) may start a sprint: a create can't set a
+started status, and an update can't move a sprint into one from outside one (`UpdateSprintRequest::after()`;
+review back to `in_progress` is fine). A cancelled or done sprint can't be resumed that way either;
+set it to `proposed` and approve it again. `close` is the only way to `done` (`assignable()` excludes
+it) and records `closed_by/at`. `review` is how an agent (or a human) says the work is finished.
+Cancelling **cascades to linked stories** (→`backlog`) as a direct system action, bypassing
+story-status rules; other plain status writes leave stories alone. Sprint↔story sync, the cancel
+cascade and `moveStoriesTo()` (used by approve) live in the `SyncsSprintStories` trait, shared by human
+and agent controllers. A data migration moved sprints that were `approved` to `in_progress`.
 **Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
 (against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
 each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
@@ -289,7 +295,7 @@ Two surfaces, strictly separated by auth mechanism.
   counted in the database: `requests` (`to_decide` = new, with `bugs`/`features` and `oldest_at`;
   `in_progress` = promoted; `done_this_week`; `can_triage`), counted within the viewer's visibility like the
   submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
-  `can_decide` = product owner or admin); `running_sprint` (in progress, else review, else approved; null
+  `can_decide` = product owner or admin); `running_sprint` (in progress, else review; null
   when none) with work-package counts by status, stories accepted and its stories.
   There is no done-at stamp on a request: "done this week" reads a done request's `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
@@ -344,7 +350,7 @@ sprints, and submissions, each mirroring the human controllers' authorization (o
 payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only), no vote or comment routes (both are session-only); agent sprint writes share
-the human requests, so `approved` and `done` are rejected 422.
+the human requests, so starting a sprint and `done` are rejected 422.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
@@ -534,8 +540,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   a list (`listItems` reads a markdown list), `StoryComments`; then facts (status pill, sprint link, votes,
   slug, created) with the actions, and the linked requests (each links to `requests?request=<id>`).
   "« Stories" leads back. With `can.update`: the pen opens `StoryEditDialog` (title, description,
-  criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed, in progress and
-  approved sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
+  criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
+  sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
   archived story offers Restore (back to the backlog). A vote answers with the plain story shape, so the
@@ -548,17 +554,18 @@ only metadata and hands the secret to the component for a single ephemeral revea
   updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
   own direction) writes through the store; clicking the active direction withdraws.
 - **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — list | detail like Requests. The
-  list groups the store's sprints (Proposed / Plan approved·Running / Ready for review / Recent) with a name
+  list groups the store's sprints (Proposed / Running / Ready for review / Recent) with a name
   search; a row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
-  the status pill. The pick is kept in `?sprint=`; without it the running sprint (in progress, else review,
-  else approved) is shown, else the first. The sticky panel fetches the sprint and changes with its
+  the status pill. The pick is kept in `?sprint=`; without it the running sprint (in progress, else review)
+  is shown, else the first. The sticky panel fetches the sprint and changes with its
   status: proposed shows goal, stories and work packages planned with Approve plan; started shows a
   progress bar (work packages) and days left, and the stories with status; ready for review adds Sign
   off, which opens `SprintCloseDialog`; done shows what it delivered and who signed it off. Approve plan
   and Sign off follow the row's `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
 - **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
-  statuses read as gates — proposed, **plan approved**, **running**, **ready for review**, done,
-  cancelled — and `SPRINT_STEPS` is the page's five-step lifecycle (cancelled is off it). The verbs are
+  statuses read as gates — proposed, **running**, **ready for review**, done, cancelled — and
+  `SPRINT_STEPS` is the page's four-step lifecycle (cancelled is off it). Approve plan moves a proposed
+  sprint straight to running. The verbs are
   Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
 - **Sprint page** — `SprintDetail` (`views/`), built around what a sprint is. Top down: the header (name,
   status pill, date range, the actions, "Saved." in view); the **sprint goal** as a labelled card; the
@@ -569,7 +576,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   `.columns--wide-first` with the sprint backlog and a side column (Definition of Done, risks).
   - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
     (started, `can.close`, primary only in review); Send back (review, `can.update`); Edit (`can.update`);
-    Cancel sprint (proposed/approved/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
+    Cancel sprint (proposed/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
     none. Every write goes through the sprints store, so the list follows without a reload.
   - **Edit modal**: name, goal, start, end, risks. On a started sprint the goal and dates are disabled
     with a note and left out of the save (the API locks them); an empty date is left out too, since the

@@ -33,25 +33,27 @@ trait SyncsSprintStories
     }
 
     /**
-     * Push the sprint's status down to its linked stories. Statuses without a
-     * mapping (proposed, in_progress, review) leave stories as they are. `done`
+     * Push the sprint's status down to its linked stories. Only cancelling has
+     * a mapping (stories go back to the backlog); the others leave stories as
+     * they are. Approving moves them to in_sprint itself (moveStoriesTo), since
+     * a plain write to in progress (review back to running) must not. `done`
      * has none either: closing decides per story, and stories become done only
      * when the product owner accepts them.
      */
     protected function cascadeStoryStatuses(Sprint $sprint): void
     {
-        $map = [
-            SprintStatus::APPROVED => UserStoryStatus::IN_SPRINT,
-            SprintStatus::CANCELLED => UserStoryStatus::BACKLOG,
-        ];
-
-        $target = $map[$sprint->status] ?? null;
-        if ($target === null) {
-            return;
+        if ($sprint->status === SprintStatus::CANCELLED) {
+            $this->moveStoriesTo($sprint, UserStoryStatus::BACKLOG);
         }
+    }
 
+    /**
+     * Set every linked story to the given status, directly.
+     */
+    protected function moveStoriesTo(Sprint $sprint, string $status): void
+    {
         $storyIds = $sprint->stories()->pluck('user_stories.id');
-        UserStory::whereIn('id', $storyIds)->update(['status' => $target]);
+        UserStory::whereIn('id', $storyIds)->update(['status' => $status]);
 
         // A mass update fires no model events, so the requests are synced here.
         Submission::followStories($storyIds);

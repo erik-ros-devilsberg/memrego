@@ -107,7 +107,7 @@ class RequestsFollowStoryStatusTest extends TestCase
     {
         // The cancel cascade returns even done stories to the backlog.
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
-        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::APPROVED]);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $sprint->stories()->attach($story->id);
 
         $this->actingAs($this->owner)

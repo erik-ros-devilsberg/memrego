@@ -19,7 +19,7 @@ const bucket = sprintsStore.for(props.slug);
 
 onMounted(() => sprintsStore.load(props.slug));
 
-const RUNNING = ['in_progress', 'review', 'approved'];
+const RUNNING = ['in_progress', 'review'];
 
 const selected = computed(() => {
     const asked = typeof route.query.sprint === 'string' ? route.query.sprint : '';

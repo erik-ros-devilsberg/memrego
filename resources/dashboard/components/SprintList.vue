@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { dateRange } from '../dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
-import { SPRINT_GROUPS, sprintStatusLabel } from '../sprintStatus.js';
+import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from './IconButton.vue';
 
 // The Sprints page's list: the sprints grouped by status, with a search on the
@@ -39,7 +39,7 @@ const pill = (status) => {
 
 // A started sprint counts its work; one not started (or finished) its stories.
 function meta(sprint) {
-    const started = ['approved', 'in_progress', 'review'].includes(sprint.status) && sprint.work_packages_count > 0;
+    const started = STARTED_STATUSES.includes(sprint.status) && sprint.work_packages_count > 0;
     const stories = sprint.stories_count ?? 0;
     const count = started
         ? `${sprint.work_packages_done_count} of ${sprint.work_packages_count} done`

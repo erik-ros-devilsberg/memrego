@@ -188,7 +188,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $user = $this->member('product-owner', $project);
 
-        foreach ([SprintStatus::APPROVED, SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+        foreach ([SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
             $sprint = Sprint::factory()->create([
                 'project_id' => $project->id, 'status' => $status, 'goal' => 'Ship it.',
                 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
@@ -341,17 +341,17 @@ class SprintControllerTest extends TestCase
             ->assertStatus(200)->assertJsonPath('data.status', SprintStatus::IN_PROGRESS);
     }
 
-    public function test_a_plain_write_cannot_set_approved_or_done(): void
+    public function test_a_plain_write_cannot_set_done_or_the_old_approved(): void
     {
-        // Both have their own human-only endpoint that records who and when;
-        // a plain write would skip that record.
+        // Done has its own human-only endpoint that records who and when; a
+        // plain write would skip that record. `approved` is no status at all.
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
         $sprint->stories()->attach($story->id);
         $admin = $this->admin();
 
-        foreach ([SprintStatus::APPROVED, SprintStatus::DONE] as $status) {
+        foreach (['approved', SprintStatus::DONE] as $status) {
             $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => $status,
             ])->assertStatus(422)->assertJsonValidationErrors('status');
@@ -380,20 +380,65 @@ class SprintControllerTest extends TestCase
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);
 
-        // ...but the same human at the dashboard (session) can approve.
+        // ...but the same human at the dashboard (session) can approve, and
+        // approving starts the sprint.
         $this->actingAs($human)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(200)
-            ->assertJsonPath('data.status', SprintStatus::APPROVED)
+            ->assertJsonPath('data.status', SprintStatus::IN_PROGRESS)
             ->assertJsonPath('data.approved_by', $human->id);
+        $this->assertNotNull($sprint->fresh()->approved_at);
 
         // Cascade: the linked story moved to in_sprint.
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::IN_SPRINT]);
     }
 
+    public function test_only_a_proposed_sprint_can_be_approved(): void
+    {
+        // Approving again would reset accepted stories to in_sprint.
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+
+        foreach ([SprintStatus::IN_PROGRESS, SprintStatus::REVIEW, SprintStatus::DONE, SprintStatus::CANCELLED] as $status) {
+            [$sprint, $stories] = $this->sprintWithStories($project, $status, ["accepted-{$status}" => UserStoryStatus::DONE]);
+
+            $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
+                ->assertStatus(422)->assertJsonValidationErrors('status');
+
+            $this->assertSame($status, $sprint->fresh()->status);
+            $this->assertNull($sprint->fresh()->approved_by);
+            $this->assertSame(UserStoryStatus::DONE, $stories["accepted-{$status}"]->fresh()->status);
+        }
+    }
+
+    public function test_a_plain_write_cannot_start_a_sprint(): void
+    {
+        // Only approval starts a sprint: no write moves one into running or
+        // ready for review from outside those, not even an admin's.
+        $project = Project::factory()->create();
+        $admin = $this->admin();
+
+        foreach ([SprintStatus::PROPOSED, SprintStatus::DONE, SprintStatus::CANCELLED] as $from) {
+            $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $from]);
+
+            foreach (SprintStatus::started() as $to) {
+                $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", ['status' => $to])
+                    ->assertStatus(422)->assertJsonValidationErrors('status');
+            }
+
+            $this->assertSame($from, $sprint->fresh()->status);
+        }
+
+        foreach (SprintStatus::started() as $to) {
+            $this->actingAs($admin)->postJson("/api/projects/{$project->slug}/sprints", [
+                'slug' => "new-{$to}", 'name' => 'N', 'start_date' => '2026-11-09', 'end_date' => '2026-11-13', 'status' => $to,
+            ])->assertStatus(422)->assertJsonValidationErrors('status');
+        }
+    }
+
     public function test_cancel_reverts_stories_to_backlog(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::APPROVED]);
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::DONE]);
         $sprint->stories()->attach($story->id);
         $admin = $this->admin();
@@ -504,7 +549,7 @@ class SprintControllerTest extends TestCase
         [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
             '01-open' => UserStoryStatus::IN_SPRINT,
         ]);
-        $next = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'next', 'status' => SprintStatus::APPROVED]);
+        $next = Sprint::factory()->create(['project_id' => $project->id, 'slug' => 'next', 'status' => SprintStatus::PROPOSED]);
         $open = WorkPackage::factory()->create(['sprint_id' => $sprint->id]);
 
         $this->actingAs($this->member('product-owner', $project))
@@ -545,7 +590,7 @@ class SprintControllerTest extends TestCase
                 ->assertStatus(422)->assertJsonValidationErrors('status');
         }
 
-        foreach ([SprintStatus::APPROVED, SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+        foreach ([SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
             $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
             $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
                 ->assertOk();

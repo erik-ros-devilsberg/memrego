@@ -38,7 +38,7 @@ function mockApi(detail, after = {}) {
 }
 
 async function mountPanel(detail) {
-    const writes = mockApi(detail, { status: 'approved' });
+    const writes = mockApi(detail, { status: 'in_progress' });
     const wrapper = mount(SprintPanel, {
         props: { slug: 'kw', sprintSlug: detail.slug },
         global: { stubs: { RouterLink: RouterLinkStub } },

@@ -127,7 +127,7 @@ class UserStoryPageTest extends TestCase
         $closed = $this->sprint(SprintStatus::DONE);
         $from->stories()->attach($story);
         $closed->stories()->attach($story);
-        $to = $this->sprint(SprintStatus::APPROVED);
+        $to = $this->sprint(SprintStatus::IN_PROGRESS);
 
         $this->putSprint($story, $to->slug)->assertOk();
 

@@ -31,7 +31,7 @@ describe('SprintList.vue', () => {
     it('groups the sprints in display order', async () => {
         const wrapper = await mountList();
 
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Plan approved / Running', 'Ready for review', 'Recent']);
+        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Recent']);
     });
 
     it('shows dates, a short count and the status pill on a row', async () => {

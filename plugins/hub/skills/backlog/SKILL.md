@@ -74,9 +74,10 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --risks "P
 
 The developers break the stories into work packages with the `work` skill (`work-packages create <sprint> --text ... --story <slug>`).
 
-Sprint statuses: `proposed`, `approved`, `in_progress`, `review`, `done`, `cancelled`. **Approval and
-closing are human-only**: an agent can never set `approved` or `done`. Propose the sprint, then stop
-for the human to approve it in the dashboard. When its work is finished, set it to `review` and stop:
+Sprint statuses: `proposed`, `in_progress` (running), `review`, `done`, `cancelled`. **Approval and
+closing are human-only**: approving the plan in the dashboard starts the sprint (`proposed` to
+`in_progress`), and an agent can never start a sprint itself or set `done`. Propose the sprint, then
+stop for the human to approve it. When its work is finished, set it to `review` and stop:
 the product owner accepts the finished stories (checking each against the Definition of Done) and
 closes the sprint in the dashboard. Closing sends every story not accepted back to the backlog.
 
@@ -91,6 +92,6 @@ closes the sprint in the dashboard. Closing sends every story not accepted back 
 | 2 | 401: token rejected | Stop; run the `setup` skill. |
 | 3 | 403: not allowed | The human's role doesn't permit this (backlog writes need product owner). Stop and tell the human. |
 | 4 | 404: no such story or sprint | Check the slug with `list`. |
-| 5 | 422: validation failed | E.g. slug taken, illegal status move, `approved` or `done` set by an agent. Fix the named fields and retry once. |
+| 5 | 422: validation failed | E.g. slug taken, illegal status move, starting a sprint or setting `done` as an agent. Fix the named fields and retry once. |
 | 6 | A setting is missing | Run the `setup` skill. |
 | 7 | The hub can't be reached | Tell the human the hub seems down. |

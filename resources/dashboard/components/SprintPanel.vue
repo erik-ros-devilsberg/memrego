@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { dateRange, daysLeft, shortDate } from '../dates.js';
-import { sprintStatusLabel } from '../sprintStatus.js';
+import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { storyPill } from '../storyStatus.js';
 import SprintCloseDialog from './SprintCloseDialog.vue';
@@ -45,7 +45,7 @@ const delivered = computed(() => stories.value.filter((s) => s.status === 'done'
 const packages = computed(() => sprint.value?.work_packages_count ?? 0);
 const packagesDone = computed(() => sprint.value?.work_packages_done_count ?? 0);
 const percent = computed(() => (packages.value ? Math.round((packagesDone.value / packages.value) * 100) : 0));
-const started = computed(() => ['approved', 'in_progress', 'review'].includes(status.value));
+const started = computed(() => STARTED_STATUSES.includes(status.value));
 
 // The line under the title: pill, dates, then what fits the status.
 const facts = computed(() => {
@@ -53,7 +53,6 @@ const facts = computed(() => {
     const when = dateRange(s.start_date, s.end_date);
     const extra = {
         proposed: s.shaped_by_name ? `shaped by ${s.shaped_by_name}` : '',
-        approved: daysLeft(s.end_date),
         in_progress: daysLeft(s.end_date),
         review: 'ready for review',
         done: s.closed_by_name ? `signed off by ${s.closed_by_name}` : '',
@@ -152,7 +151,7 @@ async function signOff() {
         <div class="action-group">
             <div class="segmented">
                 <router-link
-                    :class="['btn', { 'btn--primary': status === 'in_progress' || status === 'approved' }]"
+                    :class="['btn', { 'btn--primary': status === 'in_progress' }]"
                     :to="`/projects/${slug}/sprints/${sprint.slug}`"
                 >Open sprint</router-link>
                 <button v-if="status === 'proposed' && can.approve" type="button" class="btn btn--primary" :disabled="acting" @click="approve">Approve plan</button>

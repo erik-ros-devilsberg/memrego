@@ -150,7 +150,7 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
 
         // Full CRUD on sprints. No approve route — approval is human-only, and
-        // the write requests reject `status=approved`.
+        // the write requests refuse to start a sprint.
         Route::get('sprints', [AgentSprintController::class, 'index']);
         Route::post('sprints', [AgentSprintController::class, 'store']);
         Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show']);

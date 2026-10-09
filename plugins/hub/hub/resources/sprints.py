@@ -1,7 +1,8 @@
 """`hub sprints ...`: the project's sprints, addressed by slug. Approval and
-closing are human-only, so there is no approve or close command and the API
-rejects `--status approved` and `--status done`. An agent that finished a sprint
-sets `--status review`. A sprint has no criteria of its own: `sprints show`
+closing are human-only, so there is no approve or close command. Approving
+starts a sprint, so the API refuses to move a proposed (or cancelled, or done)
+sprint to `in_progress` or `review`, and refuses `--status done`. An agent that
+finished a sprint sets `--status review`. A sprint has no criteria of its own: `sprints show`
 returns the project's Definition of Done instead."""
 
 from . import add_action, add_resource, body_from
@@ -38,7 +39,7 @@ def add_fields(parser):
     parser.add_argument("--start", metavar="YYYY-MM-DD", help="first day of the sprint (required on create; fixed once approved)")
     parser.add_argument("--end", metavar="YYYY-MM-DD", help="last day of the sprint (required on create; fixed once approved)")
     parser.add_argument("--risks")
-    parser.add_argument("--status", help="e.g. in_progress, or review when finished; not approved or done (human-only)")
+    parser.add_argument("--status", help="review when finished, in_progress to go back to work; approving starts a sprint and closing ends it (both human-only)")
     parser.add_argument("--story", dest="stories", action="append", metavar="SLUG",
                         help="a story in this sprint; repeat for more (replaces the list)")
 

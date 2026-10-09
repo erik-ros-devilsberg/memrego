@@ -110,8 +110,8 @@ describe('SprintDetail.vue', () => {
             const wrapper = await mountPage(sprint({ status: 'review' }));
 
             const steps = wrapper.findAll('.stepper__step');
-            expect(steps.map((s) => s.text())).toEqual(['Proposed', 'Plan approved', 'Running', 'Ready for review', 'Done']);
-            expect(steps[3].attributes('aria-current')).toBe('step');
+            expect(steps.map((s) => s.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Done']);
+            expect(steps[2].attributes('aria-current')).toBe('step');
             expect(steps[1].classes()).toContain('stepper__step--past');
         });
 
@@ -182,7 +182,6 @@ describe('SprintDetail.vue', () => {
             };
 
             expect(await primary('proposed')).toEqual(['Approve plan']);
-            expect(await primary('approved')).toEqual([]);
             expect(await primary('in_progress')).toEqual([]);
             expect(await primary('review')).toEqual(['Sign off']);
             expect(await primary('done')).toEqual([]);
@@ -190,7 +189,6 @@ describe('SprintDetail.vue', () => {
 
         it('offers each action only in its phase', async () => {
             expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Edit', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'approved' })))).toEqual(['Sign off', 'Edit', 'Cancel sprint']);
             expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Edit', 'Cancel sprint']);
             expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back', 'Edit']);
             expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual(['Edit']);
@@ -202,15 +200,15 @@ describe('SprintDetail.vue', () => {
             expect(labels(await mountPage(sprint({ status: 'proposed', can: STAKEHOLDER })))).toEqual([]);
         });
 
-        it('approves the plan and reflects the new status without reload', async () => {
-            const onApprove = vi.fn(async () => ok(sprint({ status: 'approved' })));
+        it('approves the plan, which starts the sprint, without reload', async () => {
+            const onApprove = vi.fn(async () => ok(sprint({ status: 'in_progress' })));
             const wrapper = await mountPage(sprint(), { onApprove });
 
             await button(wrapper, 'Approve plan').trigger('click');
             await flushPromises();
 
             expect(onApprove).toHaveBeenCalled();
-            expect(wrapper.find('.sprint-detail__title .badge').text()).toBe('Plan approved');
+            expect(wrapper.find('.sprint-detail__title .badge').text()).toBe('Running');
         });
 
         it('cancels only after confirmation', async () => {

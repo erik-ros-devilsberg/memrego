@@ -25,9 +25,9 @@ finished sprint), say what Scrum prescribes before doing anything.
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. Create stories without
    asking, and link the request a story answers.
 2. **Shape** stories into a hub sprint (`proposed`) with work packages, then **stop**: the human
-   approves it in the dashboard. Never build a sprint that is not `approved`. A sprint has no criteria
-   of its own: stories carry their acceptance criteria, and the project's Definition of Done applies
-   to every story.
+   approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
+   not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
+   the project's Definition of Done applies to every story.
 3. **Execute** work package by work package, tests first (red, then green), keeping the work packages
    up to date and `docs/system.md` current. Then set the sprint to `review` and **stop**: the human
    accepts each finished story against the Definition of Done and closes the sprint in the dashboard

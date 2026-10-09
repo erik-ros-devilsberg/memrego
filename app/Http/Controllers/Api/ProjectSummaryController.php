@@ -76,16 +76,16 @@ class ProjectSummaryController extends Controller
     }
 
     /**
-     * The sprint being worked on: in progress first, then one in review, then
-     * an approved one that has not started. Null when there is none.
+     * The sprint being worked on: in progress first, then one in review. Null
+     * when there is none.
      *
      * @return array<string, mixed>|null
      */
     private function runningSprint(Project $project): ?array
     {
         $sprint = $project->sprints()
-            ->whereIn('status', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW, SprintStatus::APPROVED])
-            ->orderByRaw('field(status, ?, ?, ?)', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW, SprintStatus::APPROVED])
+            ->whereIn('status', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW])
+            ->orderByRaw('field(status, ?, ?)', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW])
             ->orderBy('start_date')
             ->with(['stories' => fn ($query) => $query->orderBy('title')])
             ->first();

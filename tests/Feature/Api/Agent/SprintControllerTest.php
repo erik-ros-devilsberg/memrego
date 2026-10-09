@@ -14,8 +14,8 @@ use Tests\TestCase;
 /**
  * The agent sprints surface: full CRUD gated by token abilities, reusing the
  * human story-sync + status cascade. Approval and closing stay human-only —
- * there is no approve or close route and an update to `approved` or `done` is
- * rejected; `review` is how an agent says it is finished.
+ * there is no approve or close route, a write cannot start a sprint (only
+ * approval does) nor set `done`; `review` is how an agent says it is finished.
  */
 class SprintControllerTest extends TestCase
 {
@@ -255,14 +255,17 @@ class SprintControllerTest extends TestCase
         $sprint->stories()->attach($story->id);
         $token = $this->agentToken($project, 'write');
 
-        // Even with full write ability, setting status=approved is rejected so
-        // the approval cascade cannot fire from a token.
-        $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
-                'status' => SprintStatus::APPROVED,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('status');
+        // Even with full write ability, a token cannot start the sprint (the
+        // only way in is approval) nor send the old `approved` status, so the
+        // approval cascade cannot fire from a token.
+        foreach (['approved', SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+            $this->asAgent($token)
+                ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+                    'status' => $status,
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('status');
+        }
 
         $this->assertDatabaseHas('sprints', [
             'id' => $sprint->id,
@@ -275,19 +278,23 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
-    public function test_store_cannot_set_status_approved(): void
+    public function test_store_cannot_create_a_started_sprint(): void
     {
         $project = Project::factory()->create();
         $token = $this->agentToken($project, 'write');
 
-        $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
-                'slug' => 'sneaky',
-                'name' => 'Sneaky approve',
-                'status' => SprintStatus::APPROVED,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('status');
+        foreach (['approved', SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+            $this->asAgent($token)
+                ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+                    'slug' => "sneaky-{$status}",
+                    'name' => 'Sneaky start',
+                    'start_date' => '2026-11-09',
+                    'end_date' => '2026-11-13',
+                    'status' => $status,
+                ])
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('status');
+        }
     }
 
     public function test_no_approve_route_exists_on_the_agent_surface(): void

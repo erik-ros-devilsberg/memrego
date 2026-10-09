@@ -16,8 +16,8 @@ use Laravel\Sanctum\PersonalAccessToken;
  * surface an agent uses) but cannot create, delete, or approve one.
  *
  * The one extra rule: only humans approve and close. An agent is a personal
- * access token, so a request authenticated by such a token cannot move a sprint
- * to `approved` or `done` — those gates stay with a human at the dashboard.
+ * access token, so a request authenticated by such a token cannot approve
+ * (start) or close a sprint — those gates stay with a human at the dashboard.
  */
 class SprintPolicy
 {

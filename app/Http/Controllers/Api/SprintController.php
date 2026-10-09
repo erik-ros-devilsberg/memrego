@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ApproveSprintRequest;
 use App\Http\Requests\CloseSprintRequest;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
@@ -129,18 +130,20 @@ class SprintController extends Controller
             ]);
     }
 
-    public function approve(Request $request, Project $project, Sprint $sprint): JsonResponse
+    /**
+     * The product owner approves the plan, which starts the sprint: it moves
+     * straight to in progress, records who and when, and its stories go
+     * in_sprint. Only a proposed sprint is approved (ApproveSprintRequest).
+     */
+    public function approve(ApproveSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-        $this->authorize('approve', $sprint);
-
         $sprint->update([
-            'status' => SprintStatus::APPROVED,
+            'status' => SprintStatus::IN_PROGRESS,
             'approved_by' => $request->user()->id,
             'approved_at' => now(),
         ]);
 
-        $this->cascadeStoryStatuses($sprint);
+        $this->moveStoriesTo($sprint, UserStoryStatus::IN_SPRINT);
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }

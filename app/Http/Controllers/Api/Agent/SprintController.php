@@ -15,8 +15,8 @@ use Illuminate\Http\Response;
 /**
  * The agent-facing sprints surface. Authorization is the token owner's own — the
  * same policies the human surface uses, judged by the owner's LIVE project role.
- * Approval is human-only: there is no approve route and the write requests reject
- * `status=approved`, so the approval cascade can never fire from a token.
+ * Approval is human-only: there is no approve route and the write requests refuse
+ * to start a sprint, so a token can never start one or fire the approval cascade.
  * Store/update reuse the shared story-sync + status cascade so agent and human
  * sprints behave identically.
  */

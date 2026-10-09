@@ -5,17 +5,16 @@ namespace App\Models;
 /**
  * Status values for a Sprint.
  *
- * Unlike a state machine, there are no transition rules — a sprint can move to
- * any of these at any time so a mistake is trivial to correct. The only
- * constraint is that the value must be one of this set (enforced via `Rule::in`
- * on writes), and that `approved` and `done` are only reached through their
- * human-only endpoints (see assignable()).
+ * Unlike a state machine, there are no transition rules — a mistake is trivial
+ * to correct. The constraints: the value must be one of this set (enforced via
+ * `Rule::in` on writes), `done` is only reached through the human-only close
+ * endpoint (see assignable()), and only the human-only approve endpoint starts
+ * a sprint: no plain write moves one into a started status (see started()).
+ * There is no `approved` status: approving a plan starts the sprint.
  */
 final class SprintStatus
 {
     public const PROPOSED = 'proposed';
-
-    public const APPROVED = 'approved';
 
     public const IN_PROGRESS = 'in_progress';
 
@@ -31,19 +30,20 @@ final class SprintStatus
      */
     public static function all(): array
     {
-        return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::REVIEW, self::DONE, self::CANCELLED];
+        return [self::PROPOSED, self::IN_PROGRESS, self::REVIEW, self::DONE, self::CANCELLED];
     }
 
     /**
      * Statuses a plain sprint write (create or update, human or agent) may set.
-     * Everything except `approved` and `done`: approving and closing are human
-     * acts with their own endpoints, which record who and when.
+     * Everything except `done`: closing is a human act with its own endpoint,
+     * which records who and when. A started status is only reachable from
+     * another started one (the write requests check that).
      *
      * @return list<string>
      */
     public static function assignable(): array
     {
-        return array_values(array_diff(self::all(), [self::APPROVED, self::DONE]));
+        return array_values(array_diff(self::all(), [self::DONE]));
     }
 
     /**
@@ -54,7 +54,7 @@ final class SprintStatus
      */
     public static function started(): array
     {
-        return [self::APPROVED, self::IN_PROGRESS, self::REVIEW];
+        return [self::IN_PROGRESS, self::REVIEW];
     }
 
     /**
@@ -64,6 +64,6 @@ final class SprintStatus
      */
     public static function open(): array
     {
-        return [self::PROPOSED, self::APPROVED, self::IN_PROGRESS, self::REVIEW];
+        return [self::PROPOSED, self::IN_PROGRESS, self::REVIEW];
     }
 }

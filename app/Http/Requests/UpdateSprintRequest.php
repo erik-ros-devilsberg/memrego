@@ -40,7 +40,7 @@ class UpdateSprintRequest extends FormRequest
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'risks' => ['nullable', 'string'],
-            // `approved` and `done` are only reached through approve and close.
+            // `done` is only reached through close; starting is checked in after().
             'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
             'stories' => ['sometimes', 'array'],
             'stories.*' => ['string'],
@@ -48,16 +48,31 @@ class UpdateSprintRequest extends FormRequest
     }
 
     /**
-     * Two checks against the stored sprint. A started sprint's goal and dates
-     * are fixed, so a changed value is refused (an unchanged one, as the Edit
-     * form sends, is fine). A partial update may send one date: check the end
-     * against the start the sprint will have after this write, sent or stored.
+     * Three checks against the stored sprint. Only approve starts a sprint, so
+     * a write cannot move one into a started status from outside one (review
+     * back to running is fine). A started sprint's goal and dates are fixed, so
+     * a changed value is refused (an unchanged one, as the Edit form sends, is
+     * fine). A partial update may send one date: check the end against the
+     * start the sprint will have after this write, sent or stored.
      *
      * @return array<int, callable>
      */
     public function after(): array
     {
         return [
+            function (Validator $validator) {
+                /** @var Sprint $sprint */
+                $sprint = $this->route('sprint');
+                $started = SprintStatus::started();
+
+                if ($validator->errors()->has('status') || ! in_array($this->input('status'), $started, true)) {
+                    return;
+                }
+
+                if (! in_array($sprint->status, $started, true)) {
+                    $validator->errors()->add('status', "Only approving a sprint starts it; a {$sprint->status} sprint cannot become {$this->input('status')}.");
+                }
+            },
             function (Validator $validator) {
                 /** @var Sprint $sprint */
                 $sprint = $this->route('sprint');

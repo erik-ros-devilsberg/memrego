@@ -98,7 +98,7 @@ const actions = computed(() => ({
     signOff: started.value && can.value.close,
     sendBack: status.value === 'review' && can.value.update,
     edit: can.value.update,
-    cancel: ['proposed', 'approved', 'in_progress'].includes(status.value) && can.value.cancel,
+    cancel: ['proposed', 'in_progress'].includes(status.value) && can.value.cancel,
 }));
 
 // The increment of a done sprint: what was accepted and what went back. A sprint

@@ -99,16 +99,17 @@ describe('sprints store', () => {
     });
 
     it('transition approves and reflects the new status in the list', async () => {
-        const onApprove = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: detailSprint({ status: 'approved' }) }) }));
+        const onApprove = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: detailSprint({ status: 'in_progress' }) }) }));
         mockApi({ index: [listSprint({ status: 'proposed', stories_count: 3 })], onApprove });
         const store = useSprintsStore();
         await store.load('kopplr-werkt');
 
         const approved = await store.transition('kopplr-werkt', '01-first', 'approve');
 
-        expect(approved.status).toBe('approved');
+        // Approving starts the sprint.
+        expect(approved.status).toBe('in_progress');
         // The list item's status updates so it moves groups; the count is kept.
-        expect(store.for('kopplr-werkt').sprints[0].status).toBe('approved');
+        expect(store.for('kopplr-werkt').sprints[0].status).toBe('in_progress');
         expect(store.for('kopplr-werkt').sprints[0].stories_count).toBe(3);
     });
 

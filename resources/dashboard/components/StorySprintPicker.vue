@@ -18,7 +18,7 @@ const props = defineProps({
 
 const emit = defineEmits(['saved', 'close']);
 
-const PICKABLE = ['proposed', 'in_progress', 'approved'];
+const PICKABLE = ['proposed', 'in_progress'];
 
 const sprintsStore = useSprintsStore();
 const storiesStore = useStoriesStore();
