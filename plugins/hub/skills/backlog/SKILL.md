@@ -77,9 +77,13 @@ The developers break the stories into work packages with the `work` skill (`work
 Sprint statuses: `proposed`, `in_progress` (running), `review`, `done`, `cancelled`. **Approval and
 closing are human-only**: approving the plan in the dashboard starts the sprint (`proposed` to
 `in_progress`), and an agent can never start a sprint itself or set `done`. Propose the sprint, then
-stop for the human to approve it. When its work is finished, set it to `review` and stop:
-the product owner accepts the finished stories (checking each against the Definition of Done) and
-closes the sprint in the dashboard. Closing sends every story not accepted back to the backlog.
+stop for the human to approve it. When its work is finished, check your token's setting with
+`python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" whoami`: with `human_sends_to_review: true` (the default)
+report the work as done and stop, because a human developer verifies it and sends the sprint to
+`review` (the API refuses an agent's move into or out of review with a 422). With
+`human_sends_to_review: false`, set it to `review` yourself and stop. Either way the product owner
+then accepts the finished stories (checking each against the Definition of Done) and closes the
+sprint in the dashboard. Closing sends every story not accepted back to the backlog.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
 

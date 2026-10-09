@@ -5,6 +5,8 @@ import { ApiError } from '../api.js';
 import { dateRange, shortDate, timebox } from '../dates.js';
 import { STARTED_STATUSES, SPRINT_STEPS, sprintStatusLabel, sprintStep } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
+import { useWorkPackagesStore } from '../stores/workPackages.js';
+import { isReady } from '../storyStatus.js';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
@@ -20,6 +22,8 @@ const props = defineProps({
 
 const router = useRouter();
 const sprintsStore = useSprintsStore();
+// The sprint backlog loads the work packages; the sign-off dialog reads which stories are ready.
+const workPackages = useWorkPackagesStore().for(props.slug, props.sprintSlug);
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -65,6 +69,9 @@ onMounted(load);
 const status = computed(() => sprint.value?.status);
 const can = computed(() => sprint.value?.can ?? {});
 const started = computed(() => STARTED_STATUSES.includes(status.value));
+const readySlugs = computed(() => (sprint.value?.stories ?? [])
+    .filter((story) => isReady(story, workPackages.items))
+    .map((story) => story.slug));
 const pill = computed(() => {
     const label = sprintStatusLabel(status.value);
     return label.charAt(0).toUpperCase() + label.slice(1);
@@ -311,6 +318,7 @@ function onAccepted(accepted) {
                     :stories="sprint.stories ?? []"
                     :can-accept="started && !!can.close"
                     :definition-of-done="sprint.definition_of_done ?? []"
+                    :planning="sprint.status === 'proposed'"
                     @accepted="onAccepted"
                 />
 
@@ -390,11 +398,15 @@ function onAccepted(accepted) {
 
             <SprintCloseDialog
                 v-if="closing"
+                :slug="slug"
                 :sprint="sprint"
+                :ready-slugs="readySlugs"
+                :definition-of-done="sprint.definition_of_done ?? []"
                 :busy="acting"
                 :error="closeError"
                 @confirm="signOff"
                 @cancel="closing = false"
+                @accepted="onAccepted"
             />
         </template>
     </section>

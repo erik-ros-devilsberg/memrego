@@ -1,0 +1,120 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import WorkPackageRow from '../WorkPackageRow.vue';
+
+const ME = { id: 5, name: 'Ada' };
+
+function workPackage(overrides = {}) {
+    return {
+        id: 3, text: 'Build the form', status: 'open', story: null, assignee: null,
+        can: { update: true, delete: true, change_status: true, claim: true, release: false },
+        ...overrides,
+    };
+}
+
+// Record every write; answer with `respond(method, url, body)` or the work package itself.
+function mockApi(respond) {
+    const writes = [];
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+        const body = opts.body ? JSON.parse(opts.body) : null;
+        writes.push({ method: opts.method, url, body });
+        return respond(opts.method, url, body);
+    });
+    return writes;
+}
+
+const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
+
+function mountRow(wp, props = {}) {
+    return mount(WorkPackageRow, {
+        props: { slug: 'kw', sprintSlug: 'w40', workPackage: wp, stories: [], ...props },
+        global: { provide: { user: ME } },
+        attachTo: document.body,
+    });
+}
+
+const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label || b.attributes('aria-label') === label);
+const URL = '/api/projects/kw/sprints/w40/work-packages/3';
+
+describe('WorkPackageRow.vue', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    it('shows a stakeholder the work package read-only', () => {
+        const wrapper = mountRow(workPackage({ can: {} , assignee: { id: 7, name: 'Bo' }, status: 'in_progress' }));
+
+        expect(wrapper.text()).toContain('Build the form');
+        expect(wrapper.text()).toContain('In progress · Bo');
+        expect(wrapper.findAll('button')).toHaveLength(0);
+    });
+
+    it('edits the text in place', async () => {
+        const writes = mockApi((m, u, body) => ok(workPackage(body)));
+        const wrapper = mountRow(workPackage());
+
+        await button(wrapper, 'Edit Build the form').trigger('click');
+        const input = wrapper.find('input[name="text"]');
+        expect(input.element.value).toBe('Build the form');
+        await input.setValue('Build the login form');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(writes).toEqual([{ method: 'PATCH', url: URL, body: { text: 'Build the login form' } }]);
+        expect(wrapper.find('input[name="text"]').exists()).toBe(false);
+    });
+
+    it('claims an unassigned work package for me, and releases mine', async () => {
+        const writes = mockApi((m, u, body) => ok(workPackage({ assignee: body.user_id ? ME : null })));
+        const wrapper = mountRow(workPackage());
+
+        await button(wrapper, 'Claim').trigger('click');
+        await flushPromises();
+        expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: 5 } });
+
+        const mine = mountRow(workPackage({ assignee: ME, can: { release: true } }));
+        await button(mine, 'Release').trigger('click');
+        await flushPromises();
+        expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: null } });
+    });
+
+    it('moves its status: Start when assigned, then Done, then Reopen', async () => {
+        const writes = mockApi((m, u, body) => ok(workPackage(body)));
+        const can = { change_status: true };
+
+        expect(button(mountRow(workPackage({ can })), 'Start')).toBeUndefined();
+
+        await button(mountRow(workPackage({ can, assignee: ME })), 'Start').trigger('click');
+        await button(mountRow(workPackage({ can, assignee: ME, status: 'in_progress' })), 'Done').trigger('click');
+        await button(mountRow(workPackage({ can, assignee: ME, status: 'done' })), 'Reopen').trigger('click');
+        await flushPromises();
+
+        expect(writes.map((w) => w.body)).toEqual([{ status: 'in_progress' }, { status: 'done' }, { status: 'open' }]);
+    });
+
+    it('deletes only after confirmation', async () => {
+        const writes = mockApi(() => ({ ok: true, status: 204, json: async () => null }));
+        const wrapper = mountRow(workPackage());
+
+        await button(wrapper, 'Delete Build the form').trigger('click');
+        expect(writes).toEqual([]);
+        await button(wrapper.find('[role="alertdialog"]'), 'Delete').trigger('click');
+        await flushPromises();
+
+        expect(writes).toEqual([{ method: 'DELETE', url: URL, body: null }]);
+    });
+
+    it('says so when a change is refused', async () => {
+        mockApi(() => ({ ok: false, status: 422, json: async () => ({ message: 'no', errors: {} }) }));
+        const wrapper = mountRow(workPackage());
+
+        await button(wrapper, 'Claim').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('[role="alert"]').text()).toBe('Could not save the change. Please try again.');
+    });
+});

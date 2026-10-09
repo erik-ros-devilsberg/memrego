@@ -48,7 +48,9 @@ overrides). Output is the API's JSON.
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --status done
    ```
    Finishing a work package does not finish its story: the product owner accepts the story in the
-   dashboard.
+   dashboard. When the last work package of the sprint is done, `whoami` says what comes next:
+   with `human_sends_to_review: true` (the default) report the sprint's work as done and stop, as a
+   human developer sends it to `review`; with `false`, set the sprint to `review` (backlog skill).
 
 5. **Can't finish?** Hand it back. Releasing resets it to `open`:
    ```

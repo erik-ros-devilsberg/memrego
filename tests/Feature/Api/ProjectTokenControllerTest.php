@@ -254,6 +254,81 @@ class ProjectTokenControllerTest extends TestCase
             ->assertStatus(401);
     }
 
+    public function test_a_new_token_has_a_human_send_the_sprint_to_review(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $this->tokenFor($developer, $project);
+
+        $this->actingAs($developer)->getJson("/api/projects/{$project->slug}/tokens")
+            ->assertOk()
+            ->assertJsonPath('data.0.human_sends_to_review', true)
+            ->assertJsonPath('data.0.can.configure', true);
+    }
+
+    public function test_the_owner_turns_human_sends_to_review_off_and_on(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $this->tokenFor($developer, $project);
+        $token = $developer->tokens()->first();
+        $url = "/api/projects/{$project->slug}/tokens/{$token->id}";
+
+        $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => false])
+            ->assertOk()
+            ->assertJsonPath('data.human_sends_to_review', false);
+        $this->assertFalse((bool) $token->fresh()->human_sends_to_review);
+
+        $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => true])->assertOk();
+        $this->assertTrue((bool) $token->fresh()->human_sends_to_review);
+
+        $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('human_sends_to_review');
+    }
+
+    public function test_only_the_owner_changes_human_sends_to_review(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $this->tokenFor($developer, $project);
+        $token = $developer->tokens()->first();
+        $owner = $this->member('product-owner', $project);
+
+        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/tokens")
+            ->assertJsonPath('data.0.can.configure', false);
+
+        $this->actingAs($owner)
+            ->patchJson("/api/projects/{$project->slug}/tokens/{$token->id}", ['human_sends_to_review' => false])
+            ->assertForbidden();
+        $this->assertTrue((bool) $token->fresh()->human_sends_to_review);
+    }
+
+    public function test_a_token_from_another_project_is_not_configurable_here(): void
+    {
+        $project = Project::factory()->create();
+        $other = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $other->users()->attach($developer->id, ['role' => 'developer']);
+        $this->tokenFor($developer, $other);
+        $token = $developer->tokens()->first();
+
+        $this->actingAs($developer)
+            ->patchJson("/api/projects/{$project->slug}/tokens/{$token->id}", ['human_sends_to_review' => false])
+            ->assertNotFound();
+    }
+
+    public function test_agent_whoami_reports_the_setting(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $plain = $developer->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+
+        $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/agent/whoami')
+            ->assertOk()
+            ->assertJsonPath('human_sends_to_review', true);
+    }
+
     public function test_can_revoke_hints_reflect_the_actor(): void
     {
         $project = Project::factory()->create();

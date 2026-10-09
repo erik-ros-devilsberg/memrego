@@ -151,7 +151,18 @@ describe('SprintDetail.vue', () => {
 
             const story = wrapper.find('.sprint-backlog__story');
             expect(story.find('.sprint-backlog__title').text()).toBe('Login flow');
-            expect(story.text()).toContain('Build the form');
+            await story.find('.sprint-backlog__title').trigger('click');
+            expect(wrapper.find('.sprint-backlog__story').text()).toContain('Build the form');
+        });
+
+        it('lets work packages move between stories only while the sprint is proposed', async () => {
+            const workPackages = [{ id: 3, text: 'Form', status: 'open', story: null, assignee: null, can: { update: true } }];
+
+            const proposed = await mountPage(sprint(), { workPackages });
+            expect(proposed.find('[aria-label="Move Form to another story"]').exists()).toBe(true);
+
+            const running = await mountPage(sprint({ status: 'in_progress' }), { workPackages });
+            expect(running.find('[aria-label="Move Form to another story"]').exists()).toBe(false);
         });
 
         it('lets a product owner accept a ready story on a running sprint, and shows it done', async () => {
@@ -304,6 +315,25 @@ describe('SprintDetail.vue', () => {
     });
 
     describe('sign off', () => {
+        it('offers Accept on a ready story in the sign-off dialog, and keeps it out of the backlog', async () => {
+            const wrapper = await mountPage(sprint({
+                status: 'review',
+                definition_of_done: [],
+                stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint', outcome: null }],
+            }), {
+                workPackages: [{ id: 3, text: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
+            });
+
+            await button(wrapper, 'Sign off').trigger('click');
+            await flushPromises();
+            const dialog = wrapper.findComponent({ name: 'SprintCloseDialog' });
+            expect(button(dialog, 'Accept')).toBeTruthy();
+
+            dialog.vm.$emit('accepted', { slug: '03-login', status: 'done' });
+            await flushPromises();
+            expect(wrapper.find('[aria-label="Sign off sprint"]').text()).toContain('Every story is accepted.');
+        });
+
         it('lists the stories going back to the backlog and closes with no choices', async () => {
             const onClose = vi.fn(async () => ok(sprint({
                 status: 'done',
@@ -326,7 +356,7 @@ describe('SprintDetail.vue', () => {
             await flushPromises();
             const dialog = wrapper.find('[aria-label="Sign off sprint"]');
             expect(dialog.text()).toContain('go back to the backlog');
-            expect(dialog.findAll('li').map((li) => li.text())).toEqual(['Login flow']);
+            expect(dialog.findAll('li .row__title').map((t) => t.text())).toEqual(['Login flow']);
             expect(dialog.find('select').exists()).toBe(false);
 
             await button(dialog, 'Sign off').trigger('click');

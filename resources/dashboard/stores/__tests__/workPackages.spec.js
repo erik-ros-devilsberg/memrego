@@ -65,4 +65,55 @@ describe('work packages store', () => {
         }]);
         expect(store.for('kopplr-werkt', 'week-40').items[0].story.slug).toBe('41-login');
     });
+
+    // Load one work package, then answer every write with `respond(url, method, body)`.
+    async function loaded(respond) {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()], meta: { can_create: true } }) }));
+        const store = useWorkPackagesStore();
+        await store.load('kw', 'w40');
+        const calls = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            const body = opts.body ? JSON.parse(opts.body) : null;
+            calls.push({ url, method: opts.method, body });
+            return respond(url, opts.method, body);
+        });
+        return { store, calls, bucket: store.for('kw', 'w40') };
+    }
+
+    it('keeps whether the viewer may add work packages', async () => {
+        const { bucket } = await loaded(() => null);
+        expect(bucket.canCreate).toBe(true);
+    });
+
+    it('create POSTs a work package and adds it to the bucket', async () => {
+        const { store, calls, bucket } = await loaded(() => ({
+            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, text: 'New' }) }),
+        }));
+
+        await store.create('kw', 'w40', { text: 'New', story: '41-login' });
+
+        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages', method: 'POST', body: { text: 'New', story: '41-login' } }]);
+        expect(bucket.items.map((w) => w.id)).toEqual([3, 9]);
+    });
+
+    it('assign PUTs the assignee (null releases) and replaces the work package', async () => {
+        const { store, calls, bucket } = await loaded(() => ({
+            ok: true, status: 200, json: async () => ({ data: workPackage({ assignee: { id: 5, name: 'Ada' } }) }),
+        }));
+
+        await store.assign('kw', 'w40', 3, 5);
+
+        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages/3/assignee', method: 'PUT', body: { user_id: 5 } }]);
+        expect(bucket.items[0].assignee.name).toBe('Ada');
+    });
+
+    it('remove DELETEs the work package and drops it from the bucket', async () => {
+        const { store, calls, bucket } = await loaded(() => ({ ok: true, status: 204, json: async () => null }));
+
+        await store.remove('kw', 'w40', 3);
+
+        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages/3', method: 'DELETE', body: null }]);
+        expect(bucket.items).toEqual([]);
+    });
 });

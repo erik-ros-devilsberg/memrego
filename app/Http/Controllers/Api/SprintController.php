@@ -33,7 +33,10 @@ class SprintController extends Controller
             ->each(fn (Sprint $sprint) => $sprint->setRelation('project', $project))
             ->map(fn (Sprint $sprint) => $this->present($request, $sprint));
 
-        return response()->json(['data' => $sprints]);
+        return response()->json([
+            'data' => $sprints,
+            'meta' => ['can_create' => $request->user()->can('create', [Sprint::class, $project])],
+        ]);
     }
 
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse

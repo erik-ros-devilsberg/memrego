@@ -19,6 +19,9 @@ trait SyncsSprintStories
     /**
      * Link the sprint to the given story slugs, scoped to the project so a slug
      * from another project can't be attached. Null leaves the links untouched.
+     * On a started sprint the change moves the stories too: one added is in the
+     * sprint, one removed goes back to the backlog (the plan endpoint does the
+     * same for a single story). Done and archived stories keep their status.
      *
      * @param  array<int, string>|null  $slugs
      */
@@ -29,7 +32,34 @@ trait SyncsSprintStories
         }
 
         $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id');
-        $sprint->stories()->sync($ids);
+        $changes = $sprint->stories()->sync($ids);
+
+        if (! in_array($sprint->status, SprintStatus::started(), true)) {
+            return;
+        }
+
+        $this->moveOpenStories($changes['attached'], UserStoryStatus::IN_SPRINT);
+        $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
+    }
+
+    /**
+     * Set the given stories to a status, leaving done and archived ones alone.
+     *
+     * @param  array<int, int>  $storyIds
+     */
+    private function moveOpenStories(array $storyIds, string $status): void
+    {
+        if ($storyIds === []) {
+            return;
+        }
+
+        $ids = UserStory::whereIn('id', $storyIds)
+            ->whereNotIn('status', [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED])
+            ->pluck('id');
+        UserStory::whereIn('id', $ids)->update(['status' => $status]);
+
+        // A mass update fires no model events, so the requests are synced here.
+        Submission::followStories($ids);
     }
 
     /**

@@ -20,7 +20,7 @@ function sprint(overrides = {}) {
 
 // GET sprint show answers `detail`; other GETs (lists) answer empty; writes
 // are recorded and answered with the detail plus `after`.
-function mockApi(detail, after = {}) {
+function mockApi(detail, after = {}, workPackages = []) {
     const writes = [];
     global.fetch = vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
@@ -28,7 +28,8 @@ function mockApi(detail, after = {}) {
             return { ok: true, status: 204, json: async () => null };
         }
         if (method === 'GET') {
-            const data = url.endsWith(`/sprints/${detail.slug}`) ? detail : [];
+            const data = url.endsWith(`/sprints/${detail.slug}`) ? detail
+                : url.endsWith('/work-packages') ? workPackages : [];
             return { ok: true, status: 200, json: async () => ({ data }) };
         }
         writes.push({ method, url, body: opts.body ? JSON.parse(opts.body) : null });
@@ -37,8 +38,8 @@ function mockApi(detail, after = {}) {
     return writes;
 }
 
-async function mountPanel(detail) {
-    const writes = mockApi(detail, { status: 'in_progress' });
+async function mountPanel(detail, workPackages = []) {
+    const writes = mockApi(detail, { status: 'in_progress' }, workPackages);
     const wrapper = mount(SprintPanel, {
         props: { slug: 'kw', sprintSlug: detail.slug },
         global: { stubs: { RouterLink: RouterLinkStub } },
@@ -97,6 +98,45 @@ describe('SprintPanel.vue', () => {
         for (const row of rows) expect(row.find('.badge.badge--fixed').exists()).toBe(true);
         expect(button(wrapper, 'Approve plan')).toBeUndefined();
         expect(button(wrapper, 'Sign off')).toBeUndefined();
+    });
+
+    it('offers Accept on each ready story, next to Sign off', async () => {
+        const workPackages = [{ id: 1, status: 'done', story: { slug: 'add-member' } }];
+        const { wrapper } = await mountPanel(sprint({ status: 'review' }), workPackages);
+
+        const row = wrapper.findAll('.rows .row').find((r) => r.text().includes('Adding a Member Sticks'));
+        expect(button(row, 'Accept')).toBeTruthy();
+        expect(button(wrapper.findAll('.rows .row').find((r) => r.text().includes('Request Modal Layout')), 'Accept')).toBeUndefined();
+
+        wrapper.findComponent({ name: 'StoryAccept' }).vm.$emit('accepted', { slug: 'add-member', status: 'done' });
+        await flushPromises();
+        const after = wrapper.findAll('.rows .row').find((r) => r.text().includes('Adding a Member Sticks'));
+        expect(button(after, 'Accept')).toBeUndefined();
+        expect(after.find('.badge').text()).toBe('Done');
+    });
+
+    it('offers no Accept on a story with open work, nor to a viewer who may not close', async () => {
+        const open = [{ id: 1, status: 'open', story: { slug: 'add-member' } }];
+        const { wrapper } = await mountPanel(sprint({ status: 'review' }), open);
+        expect(button(wrapper, 'Accept')).toBeUndefined();
+
+        const done = [{ id: 1, status: 'done', story: { slug: 'add-member' } }];
+        const developer = await mountPanel(sprint({ status: 'review', can: { update: true, close: false } }), done);
+        expect(button(developer.wrapper, 'Accept')).toBeUndefined();
+    });
+
+    it('offers Accept on a ready story in the sign-off dialog too', async () => {
+        const workPackages = [{ id: 1, status: 'done', story: { slug: 'add-member' } }];
+        const { wrapper } = await mountPanel(sprint({ status: 'review' }), workPackages);
+
+        await button(wrapper, 'Sign off').trigger('click');
+        await flushPromises();
+        const dialog = wrapper.findComponent(SprintCloseDialog);
+        expect(button(dialog, 'Accept')).toBeTruthy();
+
+        dialog.vm.$emit('accepted', { slug: 'add-member', status: 'done' });
+        await flushPromises();
+        expect(wrapper.findComponent(SprintCloseDialog).text()).toContain('Every story is accepted.');
     });
 
     it('a sprint in review offers Sign off, which opens the close dialog', async () => {

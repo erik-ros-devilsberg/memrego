@@ -27,6 +27,7 @@ class WorkPackageController extends Controller
 
         return response()->json([
             'data' => WorkPackageResource::collection($this->workPackagesFor($project, $sprint))->resolve($request),
+            'meta' => ['can_create' => $request->user()->can('create', [WorkPackage::class, $sprint])],
         ]);
     }
 

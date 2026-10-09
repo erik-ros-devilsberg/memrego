@@ -71,6 +71,17 @@ class SprintControllerTest extends TestCase
             ->assertJsonPath('data.0.stories_count', 2);
     }
 
+    public function test_index_meta_says_whether_the_viewer_may_plan_a_sprint(): void
+    {
+        $project = Project::factory()->create();
+
+        foreach (['product-owner' => true, 'developer' => false, 'stakeholder' => false] as $role => $canCreate) {
+            $this->actingAs($this->member($role, $project))->getJson("/api/projects/{$project->slug}/sprints")
+                ->assertOk()
+                ->assertJsonPath('meta.can_create', $canCreate);
+        }
+    }
+
     public function test_team_member_can_create_and_shaped_by_is_stamped(): void
     {
         $project = Project::factory()->create();
@@ -449,6 +460,39 @@ class SprintControllerTest extends TestCase
 
         // Even a done story reverts — cascade is a direct set, no reopen flag needed.
         $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'status' => UserStoryStatus::BACKLOG]);
+    }
+
+    public function test_a_story_added_to_a_running_sprint_is_in_the_sprint_and_one_removed_goes_back(): void
+    {
+        $project = Project::factory()->create();
+        [$sprint, $stories] = $this->sprintWithStories($project, SprintStatus::IN_PROGRESS, [
+            'kept' => UserStoryStatus::IN_SPRINT,
+            'removed' => UserStoryStatus::IN_SPRINT,
+            'accepted' => UserStoryStatus::DONE,
+        ]);
+        $added = UserStory::factory()->create(['project_id' => $project->id, 'slug' => 'added', 'status' => UserStoryStatus::BACKLOG]);
+
+        $this->actingAs($this->admin())->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            'stories' => ['kept', 'accepted', 'added'],
+        ])->assertOk();
+
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $added->fresh()->status);
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $stories['kept']->fresh()->status);
+        $this->assertSame(UserStoryStatus::DONE, $stories['accepted']->fresh()->status);
+        $this->assertSame(UserStoryStatus::BACKLOG, $stories['removed']->fresh()->status);
+    }
+
+    public function test_a_story_added_to_a_proposed_sprint_keeps_its_status(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'slug' => 'later', 'status' => UserStoryStatus::BACKLOG]);
+
+        $this->actingAs($this->admin())->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            'stories' => ['later'],
+        ])->assertOk();
+
+        $this->assertSame(UserStoryStatus::BACKLOG, $story->fresh()->status);
     }
 
     private function sprintWithStories(Project $project, string $status, array $storyStatuses): array

@@ -8,6 +8,7 @@ use App\Models\SprintStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class UpdateSprintRequest extends FormRequest
 {
@@ -48,12 +49,14 @@ class UpdateSprintRequest extends FormRequest
     }
 
     /**
-     * Three checks against the stored sprint. Only approve starts a sprint, so
+     * Four checks against the stored sprint. Only approve starts a sprint, so
      * a write cannot move one into a started status from outside one (review
      * back to running is fine). A started sprint's goal and dates are fixed, so
      * a changed value is refused (an unchanged one, as the Edit form sends, is
      * fine). A partial update may send one date: check the end against the
-     * start the sprint will have after this write, sent or stored.
+     * start the sprint will have after this write, sent or stored. And an agent
+     * token with "human sends to review" on cannot move a sprint into or out of
+     * review.
      *
      * @return array<int, callable>
      */
@@ -106,6 +109,23 @@ class UpdateSprintRequest extends FormRequest
                 // Y-m-d strings compare correctly as strings.
                 if ($start !== null && $end !== null && $end < $start) {
                     $validator->errors()->add('end_date', 'The end date must be on or after the start date.');
+                }
+            },
+            function (Validator $validator) {
+                // An agent token with "human sends to review" on may not move a
+                // sprint into or out of review: a human developer does that.
+                $token = $this->user()?->currentAccessToken();
+                if (! $token instanceof PersonalAccessToken || ! $token->human_sends_to_review) {
+                    return;
+                }
+
+                /** @var Sprint $sprint */
+                $sprint = $this->route('sprint');
+                $target = $this->input('status');
+                $moves = $this->has('status') && $target !== $sprint->status;
+
+                if ($moves && ($target === SprintStatus::REVIEW || $sprint->status === SprintStatus::REVIEW)) {
+                    $validator->errors()->add('status', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on.)');
                 }
             },
         ];

@@ -1,11 +1,11 @@
 // The work packages store — a sprint's work packages, the unit developers and
 // agents pick up. Follows the store pattern, but keyed by project AND sprint slug,
 // since work packages only exist within a sprint. The sprint page lists them and
-// edits the story link; claiming and status moves happen through the agent API
-// (and the sprint board to come), so only `update` is here.
+// lets humans add, edit, claim, move and delete them; every write throws on
+// failure so the caller shows the error.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPatch } from '../api.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../api.js';
 
 export const useWorkPackagesStore = defineStore('workPackages', () => {
     const byKey = ref({});
@@ -17,7 +17,7 @@ export const useWorkPackagesStore = defineStore('workPackages', () => {
     function forSprint(projectSlug, sprintSlug) {
         const key = keyOf(projectSlug, sprintSlug);
         if (!byKey.value[key]) {
-            byKey.value[key] = { items: [], loading: false, error: false, loaded: false };
+            byKey.value[key] = { items: [], canCreate: false, loading: false, error: false, loaded: false };
         }
         return byKey.value[key];
     }
@@ -37,6 +37,7 @@ export const useWorkPackagesStore = defineStore('workPackages', () => {
             try {
                 const payload = await apiGet(base(projectSlug, sprintSlug));
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
+                bucket.canCreate = payload.meta?.can_create === true;
                 bucket.loaded = true;
             } catch {
                 bucket.error = true;
@@ -48,14 +49,37 @@ export const useWorkPackagesStore = defineStore('workPackages', () => {
         return inflight[key];
     }
 
-    // PATCH text, status or the story link (`story`: a sprint story slug, or null).
-    // Throws on failure so the caller shows the error.
-    async function update(projectSlug, sprintSlug, id, body) {
-        const payload = await apiPatch(`${base(projectSlug, sprintSlug)}/${id}`, body);
+    function replace(projectSlug, sprintSlug, workPackage) {
         const bucket = forSprint(projectSlug, sprintSlug);
-        bucket.items = bucket.items.map((w) => (w.id === id ? payload.data : w));
+        bucket.items = bucket.items.map((w) => (w.id === workPackage.id ? workPackage : w));
+        return workPackage;
+    }
+
+    // POST a new one (`text`, and `story`: a sprint story slug, or null).
+    async function create(projectSlug, sprintSlug, body) {
+        const payload = await apiPost(base(projectSlug, sprintSlug), body);
+        const bucket = forSprint(projectSlug, sprintSlug);
+        bucket.items = [...bucket.items, payload.data];
         return payload.data;
     }
 
-    return { for: forSprint, load, update };
+    // PATCH text, status or the story link (`story`: a sprint story slug, or null).
+    async function update(projectSlug, sprintSlug, id, body) {
+        const payload = await apiPatch(`${base(projectSlug, sprintSlug)}/${id}`, body);
+        return replace(projectSlug, sprintSlug, payload.data);
+    }
+
+    // PUT the assignee: a user id to claim or hand over, null to release.
+    async function assign(projectSlug, sprintSlug, id, userId) {
+        const payload = await apiPut(`${base(projectSlug, sprintSlug)}/${id}/assignee`, { user_id: userId });
+        return replace(projectSlug, sprintSlug, payload.data);
+    }
+
+    async function remove(projectSlug, sprintSlug, id) {
+        await apiDelete(`${base(projectSlug, sprintSlug)}/${id}`);
+        const bucket = forSprint(projectSlug, sprintSlug);
+        bucket.items = bucket.items.filter((w) => w.id !== id);
+    }
+
+    return { for: forSprint, load, create, update, assign, remove };
 });

@@ -52,6 +52,33 @@ describe('ProjectTokens.vue', () => {
         expect(wrapper.find('button[aria-label="Revoke token"]').exists()).toBe(true);
     });
 
+    it('lets the owner turn off that a human sends the sprint to review', async () => {
+        const writes = [];
+        mockApi({
+            tokens: [token({ human_sends_to_review: true, can: { revoke: true, configure: true } })],
+            write: (w) => writes.push(w),
+        });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        const toggle = wrapper.find('input[type="checkbox"][name="human_sends_to_review"]');
+        expect(toggle.element.checked).toBe(true);
+        expect(wrapper.text()).toContain('A human developer sends the sprint to review');
+        await toggle.setValue(false);
+        await flushPromises();
+
+        expect(writes).toEqual([{ url: '/api/projects/kopplr-werkt/tokens/1', method: 'PATCH', body: { human_sends_to_review: false } }]);
+    });
+
+    it('shows the setting read-only to anyone but the owner', async () => {
+        mockApi({ tokens: [token({ human_sends_to_review: true, can: { revoke: true, configure: false } })] });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        expect(wrapper.find('input[name="human_sends_to_review"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('A human developer sends the sprint to review');
+    });
+
     it('hides the create button when the actor cannot create', async () => {
         mockApi({ tokens: [], canCreate: false });
 

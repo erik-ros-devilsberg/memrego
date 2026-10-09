@@ -24,7 +24,7 @@ export const useSprintsStore = defineStore('sprints', () => {
 
     function forSlug(projectSlug) {
         if (!bySlug.value[projectSlug]) {
-            bySlug.value[projectSlug] = { sprints: [], loading: false, error: false, loaded: false };
+            bySlug.value[projectSlug] = { sprints: [], canCreate: false, loading: false, error: false, loaded: false };
         }
         return bySlug.value[projectSlug];
     }
@@ -43,6 +43,7 @@ export const useSprintsStore = defineStore('sprints', () => {
             try {
                 const payload = await apiGet(`/api/projects/${projectSlug}/sprints`);
                 bucket.sprints = Array.isArray(payload.data) ? payload.data : [];
+                bucket.canCreate = payload.meta?.can_create === true;
                 bucket.loaded = true;
             } catch {
                 bucket.error = true;

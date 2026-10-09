@@ -16,12 +16,15 @@ const SPRINTS = [
     sprint({ id: 4, slug: 'triage', name: 'Request Triage', status: 'done', stories_count: 1 }),
 ];
 
-async function mountList(props = {}, sprints = SPRINTS) {
-    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints }) }));
+async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints, meta: { can_create: canCreate } }) }));
     // The open sprint's body is SprintPanel; a stub shows which one is open.
     const wrapper = mount(SprintList, {
         props: { slug: 'kw', selected: null, ...props },
-        global: { stubs: { SprintPanel: { props: ['slug', 'sprintSlug'], template: '<div class="panel-stub">{{ sprintSlug }}</div>' } } },
+        global: { stubs: {
+            SprintPanel: { props: ['slug', 'sprintSlug'], template: '<div class="panel-stub">{{ sprintSlug }}</div>' },
+            SprintForm: { name: 'SprintForm', props: ['slug'], emits: ['created', 'close'], template: '<div class="form-stub" />' },
+        } },
     });
     await flushPromises();
     return wrapper;
@@ -77,12 +80,32 @@ describe('SprintList.vue', () => {
         expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Ready for review']);
     });
 
-    it('says when nothing matches or there are no sprints', async () => {
+    it('says when nothing matches', async () => {
         const wrapper = await mountList();
         await wrapper.get('input[aria-label="Search sprints"]').setValue('zzz');
         expect(wrapper.text()).toContain('No sprints match.');
+    });
 
-        const empty = await mountList({ slug: 'other' }, []);
-        expect(empty.text()).toContain('No sprints yet.');
+    it('keeps every group header, with a quiet placeholder when it is empty', async () => {
+        const wrapper = await mountList({ slug: 'other' }, [SPRINTS[1]]);
+
+        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Recent']);
+        const review = wrapper.findAll('.sprint-group').find((g) => g.find('h3').text() === 'Ready for review');
+        expect(review.find('.sprint-group__empty').text()).toBe('None right now.');
+    });
+
+    it('plans a new sprint from the + at the top, for someone who may', async () => {
+        const viewer = await mountList({ slug: 'a' }, SPRINTS, false);
+        expect(viewer.find('[aria-label="Plan a new sprint"]').exists()).toBe(false);
+
+        const owner = await mountList({ slug: 'b' }, SPRINTS, true);
+        await owner.get('[aria-label="Plan a new sprint"]').trigger('click');
+        const form = owner.findComponent({ name: 'SprintForm' });
+        expect(form.exists()).toBe(true);
+
+        form.vm.$emit('created', { slug: 'next' });
+        await flushPromises();
+        expect(owner.emitted('select')).toEqual([['next']]);
+        expect(owner.findComponent({ name: 'SprintForm' }).exists()).toBe(false);
     });
 });

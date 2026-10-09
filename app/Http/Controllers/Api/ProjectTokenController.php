@@ -59,24 +59,54 @@ class ProjectTokenController extends Controller
         return response()->json(['data' => $data], 201);
     }
 
+    /**
+     * The owner's settings for their token: whether a human developer sends the
+     * sprint to review (the agent may not). Only the person in charge of the
+     * agent changes it, not a product owner overseeing the project's tokens.
+     */
+    public function update(Request $request, Project $project, PersonalAccessToken $token): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->guardTokenOnProject($project, $token);
+
+        if (! $this->isOwner($request, $token)) {
+            abort(403);
+        }
+
+        $data = $request->validate(['human_sends_to_review' => ['required', 'boolean']]);
+        $token->forceFill($data)->save();
+
+        return (new TokenResource($token->loadMissing('tokenable')))->response();
+    }
+
     public function destroy(Request $request, Project $project, PersonalAccessToken $token): Response
     {
         $this->guardProjectVisible($request, $project);
+        $this->guardTokenOnProject($project, $token);
 
-        // The token must belong to this project's scope, else it isn't part of
-        // this list — 404 (don't leak tokens from other projects).
-        if (! in_array("project:{$project->slug}", $token->abilities ?? [], true)) {
-            abort(404);
-        }
-
-        $isOwner = $token->tokenable_type === User::class && $token->tokenable_id === $request->user()->id;
-        if (! $isOwner && ! $request->user()->can('manageProjectTokens', $project)) {
+        if (! $this->isOwner($request, $token) && ! $request->user()->can('manageProjectTokens', $project)) {
             abort(403);
         }
 
         $token->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * The token must belong to this project's scope, else it isn't part of this
+     * list — 404 (don't leak tokens from other projects).
+     */
+    private function guardTokenOnProject(Project $project, PersonalAccessToken $token): void
+    {
+        if (! in_array("project:{$project->slug}", $token->abilities ?? [], true)) {
+            abort(404);
+        }
+    }
+
+    private function isOwner(Request $request, PersonalAccessToken $token): bool
+    {
+        return $token->tokenable_type === User::class && $token->tokenable_id === $request->user()->id;
     }
 
     /**

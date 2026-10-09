@@ -87,6 +87,17 @@ class SkillTest(unittest.TestCase):
                     code, _, err, _ = run(shlex.split(call), opener=opener)
                     self.assertEqual(code, 0, err)
 
+    def test_a_skill_that_sets_review_respects_human_sends_to_review(self):
+        # An agent whose token has the setting on must report and stop instead
+        # of setting `review` (the API refuses it with a 422).
+        for name in EXPECTED_SKILLS:
+            text = skill_text(name)
+            if "`review`" not in text:
+                continue
+            with self.subTest(skill=name):
+                self.assertIn("human_sends_to_review", text)
+                self.assertIn("whoami", text)
+
 
 if __name__ == "__main__":
     unittest.main()

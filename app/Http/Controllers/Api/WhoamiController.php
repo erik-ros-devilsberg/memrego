@@ -26,6 +26,9 @@ class WhoamiController extends Controller
             'is_admin' => (bool) $user->is_admin,
             'auth' => $isToken ? 'token' : 'session',
             'abilities' => $isToken ? ($token->abilities ?? []) : [],
+            // An agent with this on reports its work done and stops; a human
+            // developer sends the sprint to review.
+            'human_sends_to_review' => $isToken ? (bool) $token->human_sends_to_review : null,
         ]);
     }
 }

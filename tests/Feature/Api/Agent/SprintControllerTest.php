@@ -24,12 +24,15 @@ class SprintControllerTest extends TestCase
     // Tokens carry only a project scope now; the $action arg is retained for
     // call-site brevity but no longer shapes the token. What the agent may do is
     // decided by the owner's role (default product-owner).
-    private function agentToken(Project $project, string $action = 'read', string $role = 'product-owner'): string
+    private function agentToken(Project $project, string $action = 'read', string $role = 'product-owner', bool $humanSendsToReview = true): string
     {
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $new = $agent->createToken('agent', ["project:{$project->slug}"]);
+        $new->accessToken->forceFill(['human_sends_to_review' => $humanSendsToReview])->save();
+
+        return $new->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -153,6 +156,21 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
+    public function test_a_story_the_agent_adds_to_a_running_sprint_is_in_the_sprint(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $story = UserStory::factory()->create([
+            'project_id' => $project->id, 'slug' => 'joins', 'status' => UserStoryStatus::BACKLOG,
+        ]);
+
+        $this->asAgent($this->agentToken($project, 'write'))
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", ['stories' => ['joins']])
+            ->assertStatus(200);
+
+        $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
+    }
+
     public function test_agent_moves_a_finished_sprint_to_review_without_touching_its_stories(): void
     {
         $project = Project::factory()->create();
@@ -165,7 +183,7 @@ class SprintControllerTest extends TestCase
             'status' => SprintStatus::IN_PROGRESS,
         ]);
         $sprint->stories()->attach($story->id);
-        $token = $this->agentToken($project, 'write', 'developer');
+        $token = $this->agentToken($project, 'write', 'developer', humanSendsToReview: false);
 
         $this->asAgent($token)
             ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
@@ -180,6 +198,37 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
+    public function test_while_a_human_sends_to_review_the_agent_cannot_move_a_sprint_into_or_out_of_review(): void
+    {
+        $project = Project::factory()->create();
+        $running = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $inReview = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $token = $this->agentToken($project, 'write', 'developer');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$running->slug}", ['status' => SprintStatus::REVIEW])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status')
+            ->assertJsonPath('errors.status.0', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on.)');
+
+        $this->asAgent($token)
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$inReview->slug}", ['status' => SprintStatus::IN_PROGRESS])
+            ->assertStatus(422);
+
+        $this->assertSame(SprintStatus::IN_PROGRESS, $running->fresh()->status);
+        $this->assertSame(SprintStatus::REVIEW, $inReview->fresh()->status);
+    }
+
+    public function test_while_a_human_sends_to_review_the_agent_still_edits_the_sprint_otherwise(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+
+        $this->asAgent($this->agentToken($project, 'write'))
+            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", ['risks' => 'Tight', 'status' => SprintStatus::IN_PROGRESS])
+            ->assertOk();
+    }
+
     public function test_agent_cannot_change_the_goal_or_dates_of_a_started_sprint(): void
     {
         $project = Project::factory()->create();
@@ -187,7 +236,7 @@ class SprintControllerTest extends TestCase
             'project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS, 'goal' => 'Ship it.',
             'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
         ]);
-        $token = $this->agentToken($project, 'write');
+        $token = $this->agentToken($project, 'write', humanSendsToReview: false);
         $url = "/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}";
 
         $this->asAgent($token)->patchJson($url, ['goal' => 'Changed', 'end_date' => '2026-10-09'])

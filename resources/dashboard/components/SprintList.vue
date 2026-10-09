@@ -4,6 +4,7 @@ import { dateRange } from '../dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from './IconButton.vue';
+import SprintForm from './SprintForm.vue';
 import SprintPanel from './SprintPanel.vue';
 import { closesFold } from '../fold.js';
 
@@ -11,7 +12,9 @@ import { closesFold } from '../fold.js';
 // name. A row folds the sprint out in place (SprintPanel); a click emits which
 // sprint to open, or null to fold the open one closed, and the page keeps it in
 // the URL. Approve and close fold back into the store, so a sprint moves
-// between groups here without a reload.
+// between groups here without a reload. Every group keeps its header (a quiet
+// placeholder when empty) so the page does not jump; only a search drops the
+// empty ones. A product owner plans a new sprint from the + at the top.
 const props = defineProps({
     slug: { type: String, required: true },
     selected: { type: String, default: null },
@@ -38,11 +41,19 @@ const search = ref('');
 const groups = computed(() => {
     const q = search.value.trim().toLowerCase();
     const matching = bucket.sprints.filter((s) => !q || s.name.toLowerCase().includes(q));
-    return SPRINT_GROUPS.map((group) => ({
+    const all = SPRINT_GROUPS.map((group) => ({
         ...group,
         sprints: matching.filter((s) => group.statuses.includes(s.status)),
-    })).filter((group) => group.sprints.length > 0);
+    }));
+    return q ? all.filter((group) => group.sprints.length > 0) : all;
 });
+
+const planning = ref(false);
+
+function created(sprint) {
+    planning.value = false;
+    emit('select', sprint.slug);
+}
 
 const pill = (status) => {
     const label = sprintStatusLabel(status);
@@ -72,16 +83,17 @@ function meta(sprint) {
                 aria-label="Search sprints"
             />
             <IconButton icon="search" label="Search" />
+            <IconButton v-if="bucket.canCreate" icon="add" label="Plan a new sprint" class="page-bar__end" @click="planning = true" />
         </div>
 
         <p v-if="bucket.loading" class="row__meta">Loading sprints…</p>
         <p v-else-if="bucket.error" class="row__meta">Could not load sprints.</p>
-        <p v-else-if="bucket.sprints.length === 0" class="row__meta">No sprints yet.</p>
         <p v-else-if="groups.length === 0" class="row__meta">No sprints match.</p>
 
         <section v-for="group in groups" :key="group.key" class="sprint-group">
             <h3 class="sprint-group__title">{{ group.title }}</h3>
-            <ul class="rows">
+            <p v-if="group.sprints.length === 0" class="row__meta sprint-group__empty">None right now.</p>
+            <ul v-else class="rows">
                 <li v-for="sprint in group.sprints" :key="sprint.slug" :class="['fold', { 'fold--open': sprint.slug === selected }]">
                     <button
                         type="button"
@@ -102,5 +114,7 @@ function meta(sprint) {
                 </li>
             </ul>
         </section>
+
+        <SprintForm v-if="planning" :slug="slug" @created="created" @close="planning = false" />
     </div>
 </template>

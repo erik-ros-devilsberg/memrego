@@ -8,8 +8,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * The read shape of a sprint work package on the human surface. The `can` block tells the
- * SPA which controls to offer this viewer; assignment rights depend on the target,
- * so they are not flagged here — the API answers 403/422 on the attempt.
+ * SPA which controls to offer this viewer. Of the assignment rights (which depend on the
+ * target) it flags the two the dashboard offers: claim (take it yourself, while nobody
+ * has it) and release (hand it back to nobody); the API still answers 403/422.
  *
  * @mixin WorkPackage
  */
@@ -42,6 +43,10 @@ class WorkPackageResource extends JsonResource
                 'update' => (bool) $user?->can('update', $this->resource),
                 'delete' => (bool) $user?->can('delete', $this->resource),
                 'change_status' => (bool) $user?->can('changeStatus', $this->resource),
+                'claim' => $user !== null && $this->assignee_id === null
+                    && $user->can('assign', [$this->resource, $user]),
+                'release' => $user !== null && $this->assignee_id !== null
+                    && $user->can('assign', [$this->resource, null]),
             ],
         ];
     }

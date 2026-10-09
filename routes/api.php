@@ -111,6 +111,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     // the controller verifies the token's project scope and 404s otherwise.
     Route::get('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'index'])->name('api.projects.tokens.index');
     Route::post('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'store'])->name('api.projects.tokens.store');
+    Route::patch('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'update'])->name('api.projects.tokens.update');
     Route::delete('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'destroy'])->name('api.projects.tokens.destroy');
 });
 

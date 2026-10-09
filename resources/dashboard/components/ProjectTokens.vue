@@ -16,6 +16,18 @@ const bucket = tokensStore.for(props.slug);
 
 const error = ref(null);
 
+// The owner turns off (or on) that a human developer sends the sprint to
+// review; a refused change puts the box back.
+async function setHumanSendsToReview(t, event) {
+    error.value = null;
+    try {
+        await tokensStore.update(props.slug, t.id, { human_sends_to_review: event.target.checked });
+    } catch {
+        event.target.checked = t.human_sends_to_review;
+        error.value = 'Could not change the setting. Please try again.';
+    }
+}
+
 // The create-form state.
 const creating = ref(false);
 const newName = ref('');
@@ -132,6 +144,16 @@ async function revoke() {
                             <span class="row__meta">
                                 {{ t.owner?.name }} · created {{ formatDate(t.created_at) }} · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
                             </span>
+                            <label v-if="t.can?.configure" class="checklist__item">
+                                <input
+                                    type="checkbox"
+                                    name="human_sends_to_review"
+                                    :checked="t.human_sends_to_review"
+                                    @change="setHumanSendsToReview(t, $event)"
+                                />
+                                A human developer sends the sprint to review
+                            </label>
+                            <span v-else-if="t.human_sends_to_review" class="row__meta">A human developer sends the sprint to review</span>
                         </div>
                         <IconButton v-if="t.can?.revoke" icon="delete" label="Revoke token" @click="pendingRevoke = t" />
                     </template>

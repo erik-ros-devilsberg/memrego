@@ -54,3 +54,10 @@ export function storyPill(status) {
     const label = STATUS_LABELS[status] ?? status;
     return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+// A story is ready for the product owner to accept when it is still in the
+// sprint and every work package that delivers it is done (none counts as done).
+export function isReady(story, workPackages) {
+    if (story.status !== 'in_sprint') return false;
+    return workPackages.filter((w) => w.story?.slug === story.slug).every((w) => w.status === 'done');
+}

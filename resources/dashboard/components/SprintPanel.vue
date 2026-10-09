@@ -3,14 +3,17 @@ import { computed, onMounted, ref } from 'vue';
 import { dateRange, daysLeft, shortDate } from '../dates.js';
 import { STARTED_STATUSES } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
-import { storyPill } from '../storyStatus.js';
+import { useWorkPackagesStore } from '../stores/workPackages.js';
+import { isReady, storyPill } from '../storyStatus.js';
 import SprintCloseDialog from './SprintCloseDialog.vue';
+import StoryAccept from './StoryAccept.vue';
 
 // The open sprint, folded out under its row on the Sprints page (which carries
 // the name and pill): what it is and what it needs from you, changing with its
 // status. Proposed shows the plan and Approve plan; a
 // started sprint its progress; one ready for review Sign off; a done one what it
-// delivered. The verbs match the sprint page.
+// delivered. The verbs match the sprint page. On a started sprint the product
+// owner accepts each ready story right here, next to Sign off.
 // "Open sprint" always leads to the full page with the board.
 const props = defineProps({
     slug: { type: String, required: true },
@@ -20,6 +23,8 @@ const props = defineProps({
 const emit = defineEmits(['changed']);
 
 const sprintsStore = useSprintsStore();
+const workPackagesStore = useWorkPackagesStore();
+const workPackages = workPackagesStore.for(props.slug, props.sprintSlug);
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -28,6 +33,7 @@ const error = ref(false);
 onMounted(async () => {
     try {
         sprint.value = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
+        if (canAccept.value) await workPackagesStore.load(props.slug, props.sprintSlug);
     } catch {
         error.value = true;
     } finally {
@@ -43,6 +49,17 @@ const packages = computed(() => sprint.value?.work_packages_count ?? 0);
 const packagesDone = computed(() => sprint.value?.work_packages_done_count ?? 0);
 const percent = computed(() => (packages.value ? Math.round((packagesDone.value / packages.value) * 100) : 0));
 const started = computed(() => STARTED_STATUSES.includes(status.value));
+const canAccept = computed(() => started.value && can.value.close === true);
+const acceptable = (story) => canAccept.value && isReady(story, workPackages.items);
+const readySlugs = computed(() => stories.value.filter(acceptable).map((story) => story.slug));
+
+// An accepted story shows Done in place; Sign off then no longer sends it back.
+function onAccepted(accepted) {
+    sprint.value = {
+        ...sprint.value,
+        stories: stories.value.map((s) => (s.slug === accepted.slug ? { ...s, status: accepted.status } : s)),
+    };
+}
 
 // The facts line: dates, then what fits the status.
 const facts = computed(() => {
@@ -146,6 +163,13 @@ async function signOff() {
             <ul v-if="stories.length" class="rows rows--plain">
                 <li v-for="story in stories" :key="story.slug" class="row">
                     <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                    <StoryAccept
+                        v-if="acceptable(story)"
+                        :slug="slug"
+                        :story="story"
+                        :definition-of-done="sprint.definition_of_done ?? []"
+                        @accepted="onAccepted"
+                    />
                     <span v-if="status !== 'proposed'" class="badge badge--fixed">{{ storyPill(story.status) }}</span>
                 </li>
             </ul>
@@ -168,11 +192,15 @@ async function signOff() {
 
         <SprintCloseDialog
             v-if="closing"
+            :slug="slug"
             :sprint="sprint"
+            :ready-slugs="readySlugs"
+            :definition-of-done="sprint.definition_of_done ?? []"
             :busy="acting"
             :error="closeError"
             @confirm="signOff"
             @cancel="closing = false"
+            @accepted="onAccepted"
         />
     </section>
 </template>

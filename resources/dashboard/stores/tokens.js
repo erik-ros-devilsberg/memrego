@@ -11,7 +11,7 @@
 // the caller for a single reveal, so a reload can never resurrect it.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPost, apiDelete } from '../api.js';
+import { apiGet, apiPost, apiPatch, apiDelete } from '../api.js';
 
 export const useTokensStore = defineStore('tokens', () => {
     const bySlug = ref({});
@@ -61,11 +61,19 @@ export const useTokensStore = defineStore('tokens', () => {
         return { token, plainText: plain_text_token };
     }
 
+    // The owner's settings on their token (`human_sends_to_review`).
+    async function update(slug, tokenId, body) {
+        const payload = await apiPatch(`/api/projects/${slug}/tokens/${tokenId}`, body);
+        const bucket = forSlug(slug);
+        bucket.tokens = bucket.tokens.map((t) => (t.id === tokenId ? payload.data : t));
+        return payload.data;
+    }
+
     async function revoke(slug, tokenId) {
         await apiDelete(`/api/projects/${slug}/tokens/${tokenId}`);
         const bucket = forSlug(slug);
         bucket.tokens = bucket.tokens.filter((t) => t.id !== tokenId);
     }
 
-    return { for: forSlug, load, create, revoke };
+    return { for: forSlug, load, create, update, revoke };
 });

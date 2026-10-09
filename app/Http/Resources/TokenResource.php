@@ -9,7 +9,8 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * A project-scoped agent token as shown in the agent-tokens tab: the human
- * owner, the description, and a `can.revoke` hint. The plaintext value is never
+ * owner, the description, whether a human sends the sprint to review, and the
+ * `can.revoke` / `can.configure` hints (configure: the owner only). The plaintext value is never
  * here — the controller adds it once, only in the create response.
  *
  * @mixin PersonalAccessToken
@@ -32,6 +33,7 @@ class TokenResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'description' => $this->description,
+            'human_sends_to_review' => (bool) $this->human_sends_to_review,
             'owner' => [
                 'id' => $this->tokenable?->id,
                 'name' => $this->tokenable?->name,
@@ -41,6 +43,7 @@ class TokenResource extends JsonResource
             'last_used_at' => $this->last_used_at,
             'can' => [
                 'revoke' => $canRevoke,
+                'configure' => $isOwner,
             ],
         ];
     }

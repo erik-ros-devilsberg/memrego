@@ -101,4 +101,40 @@ class IndexTest extends TestCase
             ->assertJsonPath('data.0.can.update', false)
             ->assertJsonPath('data.0.can.change_status', false);
     }
+
+    public function test_can_block_says_who_may_claim_or_release(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $dev = $this->member('developer', $project);
+        $other = $this->member('developer', $project);
+        $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
+        $this->workPackage($sprint, ['position' => 2]);
+        $this->workPackage($sprint, ['position' => 3, 'assignee_id' => $other->id]);
+
+        $this->actingAs($dev)
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
+            ->assertJsonPath('data.0.can.claim', false)
+            ->assertJsonPath('data.0.can.release', true)
+            ->assertJsonPath('data.1.can.claim', true)
+            ->assertJsonPath('data.1.can.release', false)
+            ->assertJsonPath('data.2.can.claim', false)
+            ->assertJsonPath('data.2.can.release', false);
+
+        $this->actingAs($this->member('stakeholder', $project))
+            ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
+            ->assertJsonPath('data.1.can.claim', false);
+    }
+
+    public function test_meta_says_whether_the_viewer_may_add_work_packages(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+
+        foreach (['product-owner' => true, 'developer' => true, 'stakeholder' => false] as $role => $canCreate) {
+            $this->actingAs($this->member($role, $project))
+                ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
+                ->assertJsonPath('meta.can_create', $canCreate);
+        }
+    }
 }
