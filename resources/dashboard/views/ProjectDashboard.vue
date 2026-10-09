@@ -90,13 +90,6 @@ const progress = computed(() => {
             meta: `${packages.in_progress} in progress · ${packages.open} open`,
         },
         {
-            label: 'Criteria met',
-            part: s.criteria.met,
-            total: s.criteria.total,
-            noun: 'criteria met',
-            meta: `${s.criteria.total - s.criteria.met} still open`,
-        },
-        {
             label: 'Stories accepted',
             part: s.stories_accepted,
             total: storiesTotal,

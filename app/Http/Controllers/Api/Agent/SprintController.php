@@ -40,7 +40,9 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        return response()->json(['data' => $sprint->load('stories')]);
+        return response()->json(['data' => $sprint->load('stories')->toArray() + [
+            'definition_of_done' => $project->definition_of_done ?? [],
+        ]]);
     }
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse

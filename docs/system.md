@@ -93,8 +93,11 @@ sprints, and submissions hang off a project.
   `can('create', [Sprint::class, $project])` — the argument's type picks the policy.
 
 **Projects** — `projects(slug unique, name, description, status, repo_url?, goals?, priorities?,
-config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
-column for per-project tweaks. Archive (status → `archived`), never hard-delete. `project_user(project_id,
+definition_of_done json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
+column for per-project tweaks. `definition_of_done` is the team's **Definition of Done**: an ordered
+list of strings (`[]` by default; MariaDB gives a JSON column no default, so the model's `$attributes`
+does). It replaced sprint-level criteria: stories carry their own acceptance criteria, and the
+Definition of Done applies to every story the product owner accepts. Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
 
 **Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
@@ -128,15 +131,21 @@ but `done`) is what store/update accept on both surfaces, so no plain write, hum
 Only the session-only `accept` action does, and only from `in_sprint` (422 otherwise);
 `UserStoryPolicy::accept` is product owner and refuses a token, like sprint approve.
 
-**Sprints** — `sprints(project_id, slug, name, goal, start_date?, end_date?, acceptance_criteria json,
+**Sprints** — `sprints(project_id, slug, name, goal, start_date?, end_date?,
 risks?, status, shaped_by?, approved_by?, approved_at?, closed_by?, closed_at?, ...)` +
-`sprint_story` pivot (named explicitly).
+`sprint_story(sprint_id, user_story_id, outcome?)` pivot (named explicitly; `outcome` is the close
+record, see Closing).
 A sprint is a timebox: `start_date`/`end_date` (`Y-m-d`, cast `date:Y-m-d`) are **required on create**
 (end on or after start; a one-day sprint is fine) but nullable in the table, so sprints from before dates
 existed stay valid. An update may send one date; `UpdateSprintRequest::after()` checks it against the
 stored other. A sent date can change but never be cleared (422 on null).
-`acceptance_criteria` is a structured `{text, done}` checklist ("what we're doing now"). The work is **not**
-a sprint field (see Work packages); a legacy `tasks` array on sprint writes is ignored.
+**A started sprint is locked**: on an `approved`, `in_progress` or `review` sprint
+(`SprintStatus::started()`), a write that *changes* `goal`, `start_date` or `end_date` is a 422 on that
+field, on both surfaces (`UpdateSprintRequest::after()`); sending the stored value is fine, since the
+Edit form sends every field. To change them, cancel the sprint. Proposed, done and cancelled sprints stay
+editable. A sprint has **no criteria** (the project's Definition of Done replaced them; the column and
+its data were dropped) and no tasks (see Work packages); legacy `acceptance_criteria` and `tasks` on
+sprint writes are ignored.
 `SprintStatus` (`proposed|approved|in_progress|review|done|cancelled`) is a **validated set with no
 transition rules** — deliberate contrast with stories; a mistake is trivial to fix. The two human gates
 are the exception: `assignable()` excludes `approved` and `done`, so no plain create/update (human or
@@ -146,24 +155,15 @@ is finished; it can go back to `in_progress`. Setting sprint status **cascades t
 (approved→`in_sprint`, cancelled→`backlog`; the others leave them) as a direct system action, bypassing
 story-status rules. Sprint↔story sync + cascade live in the `SyncsSprintStories` trait, shared by human
 and agent controllers.
-**Closing** is a per-item decision with **no defaults and no automatic carry-over**. Only a started
-sprint (`approved|in_progress|review`) closes (422 otherwise). `CloseSprintRequest` needs a choice for
-every unfinished item (422 on the missing or invalid key), where "open sprint" is another sprint of the
-project that is not done/cancelled:
-- `unfinished: {story-slug: accept | backlog | open-sprint-slug}` for each linked story not `done`.
-  `accept` is the product owner's acceptance (only from `in_sprint`); backlog sets `backlog`; a sprint
-  gets the story attached, `shaping` if it is `proposed`, else `in_sprint`. Per-story updates, so
-  requests follow.
-- `criteria: {index: met | waived | open-sprint-slug}` for each criterion neither `done` nor `waived`.
-  `met` sets `done`; `waived` and carrying keep the criterion on the closed sprint flagged `waived: true`
-  or `carried_to: <slug>` (the record; sprint updates accept both keys so an edit keeps them), and a
-  carried criterion is appended to the target open.
-- `work_packages: {id: done | drop | open-sprint-slug}` for each work package not `done`. `drop`
-  deletes it; a move appends it to the target (position order kept) and keeps its story link only if
-  that story is in the target sprint.
-All of it runs in one transaction. The gates (404 for a non-visible project, then the `close` policy)
-sit in the request's `authorize()`, so a refused caller never gets a validation answer about the
-sprint's contents. The closed sprint keeps all its story links as history.
+**Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
+(against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
+each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
+updates, so requests follow) with `outcome: returned`; work packages stay on the closed sprint exactly as
+they are (they only mean something within their sprint). Nothing moves into another sprint: unfinished
+work goes back to the product backlog to be re-prioritised. The request body is ignored. The closed sprint
+keeps all its story links as history; `outcome` is null while a sprint is open and for sprints closed
+before it existed. The gates (404 for a non-visible project, then the `close` policy) sit in
+`CloseSprintRequest::authorize()`.
 
 **Work packages** — the unit of **parallel work** within a sprint, created by the developers (humans or
 agents) at planning and during the sprint; no product-owner gate. `work_packages(sprint_id,
@@ -290,13 +290,20 @@ Two surfaces, strictly separated by auth mechanism.
   `in_progress` = promoted; `done_this_week`; `can_triage`), counted within the viewer's visibility like the
   submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
   `can_decide` = product owner or admin); `running_sprint` (in progress, else review, else approved; null
-  when none) with work-package counts by status, criteria met/total, stories accepted and its stories.
+  when none) with work-package counts by status, stories accepted and its stories.
   There is no done-at stamp on a request: "done this week" reads a done request's `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
-  dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`. `store` stamps `shaped_by`, accepts a `stories` slug array.
+  dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
+  (gated by `update`). `store` stamps `shaped_by`, accepts a `stories` slug array.
   Index and show rows carry `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
-  `work_packages_done_count` and `can:{update,approve,close}`; the writes return the plain sprint with
-  `stories`, which the SPA store merges over the row.
+  `work_packages_done_count` and `can:{update,approve,close,cancel}`. Show (and the close response) adds
+  `stories[].outcome` and the project's `definition_of_done`; there `closed_by` is the loaded
+  `{id,name}` relation, not the id (gotcha). The other writes return the plain sprint with `stories`,
+  which the SPA store merges over the row.
+- `PUT /api/projects/{project:slug}/definition-of-done {items: string[]}` — replaces the project's
+  Definition of Done (`present` list, so `[]` clears it); product owner or admin (project `update`
+  policy), 404 for a non-member. Returns the project. The agent sprint show carries `definition_of_done`
+  too; there is no agent write.
 - `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `POST` (appended,
   open, unassigned; `text`, optional `story`), `PATCH …/work-packages/{workPackage}` (`text`, `story`
   and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
@@ -366,7 +373,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   - `requests` — submissions: list, file, edit, triage (`attach`/`detach`/`decline`/`reopen`; proposed,
     not done unasked).
   - `backlog` — stories (with the status transition table; `done` is the product owner's accept) and
-    sprints (dates required); approving, accepting and closing are human-only.
+    sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
+    instead); approving, accepting and closing are human-only.
   - `work` — the work-package loop: `--mine`, claim, `in_progress`, `done`, hand back; splitting stories
     into work packages linked with `--story`.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
@@ -388,8 +396,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   its own line), 6 = missing config, 7 = unreachable. The token is scrubbed from every output path.
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
-  (`YYYY-MM-DD`; both required on create). Sprint `--criterion`/`--done-criterion` share one ordered
-  list; they and `--story` replace the whole list on update. `stories list` takes `--status` and `--search`, as
+  (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;
+  sprints have no criteria options (`sprints show` returns the Definition of Done). `stories list` takes `--status` and `--search`, as
   `submissions list` does. `work-packages assign --me` calls `whoami`
   first for the user id; `work-packages update --no-story` sends `story: null`. Enum values are not checked client-side — the API's 422 is the source of truth.
 - **`routes.json` is the CLI↔API contract**: one entry per agent route (method, Laravel URI, example
@@ -399,7 +407,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   route without a CLI command, or the reverse, fails a test.
 - Tests: `python3 -m unittest discover plugins/hub/tests` — a fake opener, no network. Nothing tests the
   CLI against a real server yet; that is a manual smoke run.
-- Gaps: no way to clear a sprint's stories or criteria (an empty list is not exposed); long text goes
+- Gaps: no way to clear a sprint's stories (an empty list is not exposed); long text goes
   through shell quoting (no read-from-file option).
 
 ## Dashboard SPA
@@ -488,8 +496,8 @@ only metadata and hands the secret to the component for a single ephemeral revea
   white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
   `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
   is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
-  `.card` panel (not a link): name, status, dates and days left, "Open sprint", three progress tiles (work
-  packages done, criteria met, stories accepted) and its stories. No running sprint, no panel.
+  `.card` panel (not a link): name, status, dates and days left, "Open sprint", two progress tiles (work
+  packages done, stories accepted) and its stories. No running sprint, no panel.
 - **`ProjectForm.vue`** — the project form, shared by both callers, capped to `--article-max`
   (`.form--readable`). Null `project` = create (free slug that auto-follows the name, Cancel emits
   `cancel`). A project = edit (slug read-only behind an edit icon, no Cancel). It edits all fields; `config`
@@ -497,8 +505,11 @@ only metadata and hands the secret to the component for a single ephemeral revea
   local field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
-  - **`ProjectSettings.vue`** is the Settings page: a `Project | Authorisation | Agent tokens` tab bar,
-    "Saved." after a write, and a `router.replace` to `/projects/<new>/settings` on a slug rename.
+  - **`ProjectSettings.vue`** is the Settings page: a `Project | Definition of Done | Authorisation | Agent
+    tokens` tab bar, "Saved." after a write, and a `router.replace` to `/projects/<new>/settings` on a slug
+    rename. `DefinitionOfDone.vue` edits the list (text rows with Remove, "Add item", Save; empty rows are
+    dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
+    read-only list.
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug) as rows
   (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
   the shared `ConfirmDialog`, and "Invite member" (`can_manage`) opening a modal (email, optional name, role)
@@ -537,32 +548,43 @@ only metadata and hands the secret to the component for a single ephemeral revea
   updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
   own direction) writes through the store; clicking the active direction withdraws.
 - **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — list | detail like Requests. The
-  list groups the store's sprints (Proposed / Approved·In progress / In review / Recent) with a name
+  list groups the store's sprints (Proposed / Plan approved·Running / Ready for review / Recent) with a name
   search; a row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
   the status pill. The pick is kept in `?sprint=`; without it the running sprint (in progress, else review,
   else approved) is shown, else the first. The sticky panel fetches the sprint and changes with its
-  status: proposed shows goal, stories, criteria and work-package counts and Approve; started shows a
-  progress bar (work packages) with criteria met and days left, and the stories with status; review adds
-  Sign off, which is close: it loads the open sprints and work packages and opens `SprintCloseDialog`;
-  done shows what it delivered and who signed it off. Approve and Sign off follow the row's
-  `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
-- **Sprint page** — `SprintDetail`
-  (`views/`) is read-first: a header (name, status, date range, actions), the goal, two `.card` panels
-  (linked stories with an Accept button on each `in_sprint` one; the criteria as a read-only checklist
-  showing waived/carried), then the work-package board. The fields (name/goal/start/end/risks and the
-  criteria editor) are edited in an **Edit modal**; an empty date is left out of the save, since the API
-  refuses to clear one, and the criteria keep their close flags. Approve/Cancel/Close hit dedicated
-  endpoints; Cancel goes through `ConfirmDialog`. **Close sprint** (approved, in progress, review) loads
-  the open sprints and the work packages, then opens `SprintCloseDialog`: every unaccepted story, open
-  criterion and open work package with a select that starts on "Choose…"; the confirm button is disabled
-  until all are decided and shows the count. A refused close keeps the modal open with the error. On a
-  `review` sprint Send back (a plain status update to `in_progress`) is offered too. Every write folds
-  back into the list, so a status change moves the sprint between groups without a reload. The story
-  form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`, and no transition to it).
-  `WorkPackageList` (backed by `stores/workPackages.js`, keyed by **project + sprint slug**) is the board:
-  Open / In progress / Done columns of `.card`s with assignee and a story select (the sprint's stories,
-  or "No story"), shown only with `can.update`; a refused change shows an error and resets the select.
-  Claiming and status moves have no UI yet.
+  status: proposed shows goal, stories and work packages planned with Approve plan; started shows a
+  progress bar (work packages) and days left, and the stories with status; ready for review adds Sign
+  off, which opens `SprintCloseDialog`; done shows what it delivered and who signed it off. Approve plan
+  and Sign off follow the row's `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
+- **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
+  statuses read as gates — proposed, **plan approved**, **running**, **ready for review**, done,
+  cancelled — and `SPRINT_STEPS` is the page's five-step lifecycle (cancelled is off it). The verbs are
+  Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
+- **Sprint page** — `SprintDetail` (`views/`), built around what a sprint is. Top down: the header (name,
+  status pill, date range, the actions, "Saved." in view); the **sprint goal** as a labelled card; the
+  **timebox** (`dates.js` `timebox()`: the stepper, "Day X of Y · N days left" or "Starts in N days", and a
+  bar of time used; a started sprint past its end gets `.timebox--over` and "N days over"); for a done
+  sprint the **Increment** card (Delivered | Back to the backlog by `stories[].outcome`, falling back to the
+  story status for sprints closed before outcomes existed, and "Signed off by … on …"); then
+  `.columns--wide-first` with the sprint backlog and a side column (Definition of Done, risks).
+  - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
+    (started, `can.close`, primary only in review); Send back (review, `can.update`); Edit (`can.update`);
+    Cancel sprint (proposed/approved/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
+    none. Every write goes through the sprints store, so the list follows without a reload.
+  - **Edit modal**: name, goal, start, end, risks. On a started sprint the goal and dates are disabled
+    with a note and left out of the save (the API locks them); an empty date is left out too, since the
+    API refuses to clear one.
+  - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): each of
+    the sprint's stories with its work packages (status · assignee, and a story select with `can.update`;
+    a refused change resets it) and "x of y done"; work packages with no story (or a story no longer in
+    the sprint) form "Not linked to a story". A story is **ready** when all its work packages are done:
+    with `canAccept` (started sprint and `can.close`) it gets a primary **Accept**, which opens
+    `AcceptStoryDialog`: the Definition of Done as checkboxes, Accept disabled until all are ticked
+    (plain confirmation when the list is empty; ticks are not stored, and the server does not check
+    them). The accepted story shows Done in place. Claiming and status moves have no UI yet.
+  - **Sign off** opens `SprintCloseDialog`: a confirmation listing the stories that go back to the
+    backlog (or "Every story is accepted."); it sends no body. A refused close keeps it open with the
+    error. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
   `StoryPicker` and `DeclineDialog`, all on the submissions store.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
@@ -634,7 +656,7 @@ self-contained.
   rosy-copper, sea-green. The page is a faint petal-tinted off-white; panels (`.card`) keep the cerulean
   tint; rows, modals **and inputs** are white, so an input on a panel reads as an input. The primary
   button is indigo-ink (`--primary`): the loudest thing on a page is the brand colour. `--success`
-  (sea-green) is kept for outcomes only ("Saved.", a met criterion), never for a button. Plain/cancel
+  (sea-green) is kept for outcomes only ("Saved."), never for a button. Plain/cancel
   buttons are a deep petal-frost (`--neutral`) with ink text, hover is pink (`--surface-hover`), and
   `--muted` is 0.72 ink so secondary text stays readable. Primary/danger buttons carry white text
   (`--ink-inverse`). Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
@@ -673,8 +695,10 @@ self-contained.
   (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
-- The sprint board shows work packages read-only apart from the story link; creating, claiming and
-  moving them between columns is API-only.
+- The sprint backlog shows work packages read-only apart from the story link; creating, claiming and
+  changing their status is API-only.
+- The Definition of Done check at Accept is UI-only: the accept endpoint does not record or verify it.
+- Cancel is gated by the sprint `update` policy, so a developer can cancel a sprint; worth revisiting.
 - The dashboard creates a sprint only from a story ("Plan a new sprint" on the story page); there is no
   sprint form on the Sprints page. The Roadmaps menu page is a placeholder until that feature is built.
 - `02-stakeholder-view`: stakeholders still see the dashboard's sprint panel and the Sprints page.

@@ -98,7 +98,6 @@ class ProjectSummaryController extends Controller
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
-        $criteria = collect($sprint->acceptance_criteria ?? []);
 
         return [
             'slug' => $sprint->slug,
@@ -111,10 +110,6 @@ class ProjectSummaryController extends Controller
                 'done' => (int) ($packages[WorkPackageStatus::DONE] ?? 0),
                 'in_progress' => (int) ($packages[WorkPackageStatus::IN_PROGRESS] ?? 0),
                 'open' => (int) ($packages[WorkPackageStatus::OPEN] ?? 0),
-            ],
-            'criteria' => [
-                'total' => $criteria->count(),
-                'met' => $criteria->where('done', true)->count(),
             ],
             'stories_accepted' => $sprint->stories->where('status', UserStoryStatus::DONE)->count(),
             'stories' => $sprint->stories->map(fn ($story) => [

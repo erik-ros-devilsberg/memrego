@@ -103,6 +103,19 @@ describe('projects store', () => {
         expect(store.find('kopplr-werkt').name).toBe('New Name');
     });
 
+    it('replaces the Definition of Done with a PUT and folds the project back in', async () => {
+        const writes = [];
+        mockApi({ list: [project({ definition_of_done: [] })], write: (w) => writes.push(w) });
+        const store = useProjectsStore();
+        await store.load();
+
+        await store.saveDefinitionOfDone('kopplr-werkt', ['Tests pass']);
+
+        expect(writes).toEqual([{ url: '/api/projects/kopplr-werkt/definition-of-done', method: 'PUT', body: { items: ['Tests pass'] } }]);
+        // The mock echoes the body; what matters is that the response is folded in.
+        expect(store.find('kopplr-werkt').items).toEqual(['Tests pass']);
+    });
+
     it('fetchOne folds a single project into the list for deep links', async () => {
         mockApi({ list: [project({ id: 7, slug: 'deep', name: 'Deep' })] });
         const store = useProjectsStore();

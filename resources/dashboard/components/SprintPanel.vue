@@ -3,13 +3,13 @@ import { computed, onMounted, ref } from 'vue';
 import { dateRange, daysLeft, shortDate } from '../dates.js';
 import { sprintStatusLabel } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
-import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { storyPill } from '../storyStatus.js';
 import SprintCloseDialog from './SprintCloseDialog.vue';
 
 // The selected sprint on the Sprints page: what it is and what it needs from
-// you, changing with its status. Proposed shows the plan and Approve; a started
-// sprint its progress; one in review Sign off; a done one what it delivered.
+// you, changing with its status. Proposed shows the plan and Approve plan; a
+// started sprint its progress; one ready for review Sign off; a done one what it
+// delivered. The verbs match the sprint page.
 // "Open sprint" always leads to the full page with the board.
 const props = defineProps({
     slug: { type: String, required: true },
@@ -19,7 +19,6 @@ const props = defineProps({
 const emit = defineEmits(['changed']);
 
 const sprintsStore = useSprintsStore();
-const workPackagesStore = useWorkPackagesStore();
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -43,8 +42,6 @@ const pill = computed(() => {
 const can = computed(() => sprint.value?.can ?? {});
 const stories = computed(() => sprint.value?.stories ?? []);
 const delivered = computed(() => stories.value.filter((s) => s.status === 'done'));
-const criteria = computed(() => sprint.value?.acceptance_criteria ?? []);
-const met = computed(() => criteria.value.filter((c) => c.done).length);
 const packages = computed(() => sprint.value?.work_packages_count ?? 0);
 const packagesDone = computed(() => sprint.value?.work_packages_done_count ?? 0);
 const percent = computed(() => (packages.value ? Math.round((packagesDone.value / packages.value) * 100) : 0));
@@ -58,7 +55,7 @@ const facts = computed(() => {
         proposed: s.shaped_by_name ? `shaped by ${s.shaped_by_name}` : '',
         approved: daysLeft(s.end_date),
         in_progress: daysLeft(s.end_date),
-        review: 'waiting for sign-off',
+        review: 'ready for review',
         done: s.closed_by_name ? `signed off by ${s.closed_by_name}` : '',
     }[s.status] ?? '';
     return [s.status === 'done' && s.closed_at ? shortDate(s.closed_at) : when, extra].filter(Boolean).join(' · ');
@@ -80,29 +77,20 @@ async function approve() {
     }
 }
 
-// Sign off is closing: the dialog asks what happens to each unfinished item,
-// so it needs the open sprints and the work packages first.
+// Sign off is closing: no choices, the dialog shows which stories go back to the backlog.
 const closing = ref(false);
 const closeError = ref(null);
-const openSprints = computed(() => sprintsStore.for(props.slug).sprints.filter(
-    (s) => s.slug !== props.sprintSlug && ['proposed', 'approved', 'in_progress', 'review'].includes(s.status),
-));
-const workPackages = computed(() => workPackagesStore.for(props.slug, props.sprintSlug).items);
 
-async function startSignOff() {
+function startSignOff() {
     closeError.value = null;
-    await Promise.all([
-        sprintsStore.load(props.slug),
-        workPackagesStore.load(props.slug, props.sprintSlug),
-    ]);
     closing.value = true;
 }
 
-async function signOff(choices) {
+async function signOff() {
     acting.value = true;
     closeError.value = null;
     try {
-        sprint.value = await sprintsStore.transition(props.slug, props.sprintSlug, 'close', choices);
+        sprint.value = await sprintsStore.transition(props.slug, props.sprintSlug, 'close');
         closing.value = false;
         emit('changed', sprint.value);
     } catch {
@@ -124,7 +112,7 @@ async function signOff(choices) {
 
         <div v-if="started" class="stat sprint-panel__progress">
             <span class="row__meta">
-                {{ packagesDone }} of {{ packages }} work packages done · {{ met }} of {{ criteria.length }} criteria met
+                {{ packagesDone }} of {{ packages }} work packages done
             </span>
             <div
                 class="progress"
@@ -156,7 +144,7 @@ async function signOff(choices) {
                 </li>
             </ul>
             <p v-if="status === 'proposed'" class="row__meta">
-                {{ criteria.length }} acceptance criteria · {{ packages }} work packages planned
+                {{ packages }} work packages planned
             </p>
         </template>
 
@@ -167,7 +155,7 @@ async function signOff(choices) {
                     :class="['btn', { 'btn--primary': status === 'in_progress' || status === 'approved' }]"
                     :to="`/projects/${slug}/sprints/${sprint.slug}`"
                 >Open sprint</router-link>
-                <button v-if="status === 'proposed' && can.approve" type="button" class="btn btn--primary" :disabled="acting" @click="approve">Approve</button>
+                <button v-if="status === 'proposed' && can.approve" type="button" class="btn btn--primary" :disabled="acting" @click="approve">Approve plan</button>
                 <button v-if="status === 'review' && can.close" type="button" class="btn btn--primary" :disabled="acting" @click="startSignOff">Sign off</button>
             </div>
         </div>
@@ -175,8 +163,6 @@ async function signOff(choices) {
         <SprintCloseDialog
             v-if="closing"
             :sprint="sprint"
-            :work-packages="workPackages"
-            :open-sprints="openSprints"
             :busy="acting"
             :error="closeError"
             @confirm="signOff"

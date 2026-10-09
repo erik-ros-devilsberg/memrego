@@ -141,14 +141,7 @@ class ProjectSummaryControllerTest extends TestCase
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
 
-        $sprint = Sprint::factory()->for($project)->create([
-            'status' => SprintStatus::IN_PROGRESS,
-            'acceptance_criteria' => [
-                ['text' => 'a', 'done' => true],
-                ['text' => 'b', 'done' => false],
-                ['text' => 'c', 'done' => false],
-            ],
-        ]);
+        $sprint = Sprint::factory()->for($project)->create(['status' => SprintStatus::IN_PROGRESS]);
         $accepted = UserStory::factory()->for($project)->create(['status' => UserStoryStatus::DONE, 'title' => 'Accepted one']);
         $open = UserStory::factory()->for($project)->create(['status' => UserStoryStatus::IN_SPRINT, 'title' => 'Open one']);
         $sprint->stories()->attach([$accepted->id, $open->id]);
@@ -162,7 +155,7 @@ class ProjectSummaryControllerTest extends TestCase
             ->assertJsonPath('data.running_sprint.slug', $sprint->slug)
             ->assertJsonPath('data.running_sprint.status', SprintStatus::IN_PROGRESS)
             ->assertJsonPath('data.running_sprint.work_packages', ['total' => 4, 'done' => 1, 'in_progress' => 1, 'open' => 2])
-            ->assertJsonPath('data.running_sprint.criteria', ['total' => 3, 'met' => 1])
+            ->assertJsonMissingPath('data.running_sprint.criteria')
             ->assertJsonPath('data.running_sprint.stories_accepted', 1)
             ->assertJsonCount(2, 'data.running_sprint.stories')
             ->assertJsonPath('data.running_sprint.stories.0.title', 'Accepted one')

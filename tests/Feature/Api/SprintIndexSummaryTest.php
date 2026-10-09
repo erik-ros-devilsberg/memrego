@@ -48,10 +48,10 @@ class SprintIndexSummaryTest extends TestCase
         Sprint::factory()->for($project)->create(['status' => SprintStatus::PROPOSED]);
 
         $this->actingAs($this->member($project, 'product-owner'))->getJson("/api/projects/{$project->slug}/sprints")
-            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => true, 'close' => true]);
+            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => true, 'close' => true, 'cancel' => true]);
 
         $this->actingAs($this->member($project, 'developer'))->getJson("/api/projects/{$project->slug}/sprints")
-            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => false, 'close' => false]);
+            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => false, 'close' => false, 'cancel' => true]);
     }
 
     public function test_show_carries_the_same_summary_fields(): void

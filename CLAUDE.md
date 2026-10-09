@@ -20,11 +20,14 @@ on it. When something in the flow is awkward or broken, it becomes a request.
 1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. Create stories without
    asking, and link the request a story answers.
-2. **Shape** a story into a hub sprint (`proposed`) with criteria and tasks, then **stop**: the human
-   approves it in the dashboard. Never build a sprint that is not `approved`.
-3. **Execute** task by task, tests first (red, then green), keeping the hub tasks and criteria up to
-   date and `docs/system.md` current. Then set the sprint to `review` and **stop**: the human signs it
-   off in the dashboard (that sets it and its stories `done`). `/agile:review` is optional.
+2. **Shape** stories into a hub sprint (`proposed`) with work packages, then **stop**: the human
+   approves it in the dashboard. Never build a sprint that is not `approved`. A sprint has no criteria
+   of its own: stories carry their acceptance criteria, and the project's Definition of Done applies
+   to every story.
+3. **Execute** work package by work package, tests first (red, then green), keeping the work packages
+   up to date and `docs/system.md` current. Then set the sprint to `review` and **stop**: the human
+   accepts each finished story against the Definition of Done and closes the sprint in the dashboard
+   (stories not accepted go back to the backlog). `/agile:review` is optional.
 4. **Commit** with `/agile:commit` when the human asks.
 
 **`docs/system.md` stays tight:** it describes what the system *is now*, not a changelog. Edit the

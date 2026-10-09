@@ -33,6 +33,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::get('/projects/{project:slug}', [ProjectController::class, 'show'])->name('api.projects.show');
     Route::patch('/projects/{project:slug}', [ProjectController::class, 'update'])->name('api.projects.update');
     Route::delete('/projects/{project:slug}', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
+    Route::put('/projects/{project:slug}/definition-of-done', [ProjectController::class, 'definitionOfDone'])->name('api.projects.definition-of-done');
     // The project dashboard's numbers, counted server-side.
     Route::get('/projects/{project:slug}/summary', ProjectSummaryController::class)->name('api.projects.summary');
 

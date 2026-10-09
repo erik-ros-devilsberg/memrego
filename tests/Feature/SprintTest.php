@@ -22,17 +22,6 @@ class SprintTest extends TestCase
         $this->assertSame(SprintStatus::PROPOSED, $sprint->status);
     }
 
-    public function test_acceptance_criteria_casts_to_an_array(): void
-    {
-        $sprint = Sprint::factory()->create([
-            'acceptance_criteria' => [['text' => 'A criterion', 'done' => false]],
-        ]);
-
-        $fresh = $sprint->fresh();
-        $this->assertIsArray($fresh->acceptance_criteria);
-        $this->assertSame('A criterion', $fresh->acceptance_criteria[0]['text']);
-    }
-
     public function test_relations_resolve(): void
     {
         $project = Project::factory()->create();

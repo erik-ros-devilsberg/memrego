@@ -12,7 +12,7 @@
 //   - the resource's `can`/`meta` are kept as-is, never re-derived here.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { apiGet, apiPost, apiPatch } from '../api.js';
+import { apiGet, apiPost, apiPatch, apiPut } from '../api.js';
 
 export const useProjectsStore = defineStore('projects', () => {
     const projects = ref([]);
@@ -78,7 +78,14 @@ export const useProjectsStore = defineStore('projects', () => {
         return payload.data;
     }
 
-    return { projects, loading, error, loaded, load, upsert, find, fetchOne, create, update };
+    // Replace the project's Definition of Done (product owner); the project comes back.
+    async function saveDefinitionOfDone(slug, items) {
+        const payload = await apiPut(`/api/projects/${slug}/definition-of-done`, { items });
+        upsert(payload.data);
+        return payload.data;
+    }
+
+    return { projects, loading, error, loaded, load, upsert, find, fetchOne, create, update, saveDefinitionOfDone };
 });
 
 function sortByName(list) {

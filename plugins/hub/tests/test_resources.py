@@ -125,19 +125,18 @@ class SprintsTest(CommandCase):
         opener = self.call("sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--goal", "A client",
                            "--start", "2026-09-28", "--end", "2026-10-02",
                            "--risks", "Few", "--status", "planned",
-                           "--criterion", "One", "--done-criterion", "Two", "--criterion", "Three",
                            "--story", "40-agent-skills", "--story", "41-more")
         self.assert_request(opener, "POST", PROJECT + "/sprints", body={
             "slug": "hub-cli", "name": "Hub CLI", "goal": "A client", "risks": "Few", "status": "planned",
             "start_date": "2026-09-28", "end_date": "2026-10-02",
-            # Order is kept across the two criterion options.
-            "acceptance_criteria": [
-                {"text": "One", "done": False},
-                {"text": "Two", "done": True},
-                {"text": "Three", "done": False},
-            ],
             "stories": ["40-agent-skills", "41-more"],
         })
+
+    def test_sprint_criteria_are_gone(self):
+        # The project's Definition of Done replaced them.
+        for option in ("--criterion", "--done-criterion"):
+            code, _, _, _ = run(["sprints", "update", "hub-cli", option, "One"])
+            self.assertNotEqual(code, 0)
 
     def test_update(self):
         opener = self.call("sprints", "update", "hub-cli", "--new-slug", "hub-client", "--status", "in_progress")

@@ -1,5 +1,5 @@
 /* ==========================================
-   Sprints — list grouping and the sprint-detail editor with its checklist.
+   Sprints — list grouping, the sprint page and its backlog, the accept checklist.
    Rows come from rows.css, buttons from buttons.css, fields from forms.css.
    ========================================== */
 
@@ -19,7 +19,7 @@
   color: var(--danger);
 }
 
-/* --- Sprint detail: header, goal, stories + criteria panels, then the board --- */
+/* --- Sprint page: header, goal, timebox and lifecycle, then backlog | side --- */
 
 .sprint-detail {
   display: flex;
@@ -53,71 +53,23 @@
   gap: 0.5rem;
 }
 
-.sprint-detail__goal {
-  margin: 0;
+/* The goal is the sprint's commitment: it leads the page. */
+.sprint-detail__goal .prose {
+  margin: 0.5rem 0 0;
   max-width: var(--article-max);
+  font-size: 1.1rem;
 }
 
-.sprint-detail__muted {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.sprint-detail__saved {
-  color: var(--success);
-  font-size: 0.9rem;
-}
-
-.sprint-detail__section-title {
-  margin: 0;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.sprint-detail__panels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-  gap: 1rem;
-}
-
-.sprint-detail__story-list,
-.sprint-detail__criteria {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.sprint-detail__side {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
-}
-
-.sprint-detail__story-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
-.sprint-detail__story {
-  flex: 1;
+  gap: 1rem;
   min-width: 0;
 }
 
-.sprint-detail__criterion {
-  display: flex;
-  gap: 0.5rem;
-  font-size: 0.9rem;
-}
-
-.sprint-detail__criterion--done {
-  color: var(--muted);
-}
-
-.sprint-detail__check {
-  flex: none;
-  width: 1rem;
-  color: var(--success);
+.sprint-detail__risks {
+  margin: 0.5rem 0 0;
+  white-space: pre-line;
 }
 
 .sprint-detail__form {
@@ -133,97 +85,91 @@
   gap: 0.75rem;
 }
 
-/* --- Board: one column per work-package status --- */
+/* --- Timebox: the lifecycle stepper, the day count and the time used --- */
 
-.board {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
-
-@media (max-width: 48rem) {
-  .board {
-    grid-template-columns: 1fr;
-  }
-}
-
-.board__column {
+.timebox {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.timebox__text {
+  font-size: 0.9rem;
+}
+
+.timebox--over .timebox__text { color: var(--danger); }
+.timebox--over .progress__fill { background: var(--danger); }
+
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.stepper__step {
+  counter-increment: step;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stepper__step::before {
+  content: counter(step) ". ";
+}
+
+.stepper__step--past { color: var(--ink); }
+
+.stepper__step--current {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* --- Sprint backlog: each story with the work packages that deliver it --- */
+
+.sprint-backlog {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
   min-width: 0;
 }
 
-.board__title {
-  margin: 0;
-  font-size: 0.9rem;
-  font-family: var(--font-title);
-  font-weight: 400;
-}
-
-.board__count {
-  color: var(--muted);
-}
-
-.work-package {
+.sprint-backlog__story {
+  display: flex;
+  flex-direction: column;
   gap: 0.35rem;
-  padding: 0.75rem;
-}
-
-.work-package__text {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.work-package__story {
-  font-size: 0.8rem;
-}
-
-/* --- Close sprint modal: one group per item kind, a choice per item --- */
-
-.close-sprint {
-  width: min(48rem, 100%);
-}
-
-.close-sprint__group {
-  margin-bottom: 1rem;
-}
-
-.close-sprint__title {
-  margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.close-sprint__item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 14rem;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.4rem 0;
+  padding-top: 0.75rem;
   border-top: 1px solid var(--surface-hover);
 }
 
-@media (max-width: 40rem) {
-  .close-sprint__item {
-    grid-template-columns: 1fr;
-    gap: 0.35rem;
-  }
+/* Ready for acceptance: every work package done. */
+.sprint-backlog__story--ready {
+  box-shadow: inset 3px 0 0 var(--ink);
+  padding-left: 0.75rem;
 }
 
-.close-sprint__text {
+.sprint-backlog__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.sprint-backlog__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.sprint-backlog__text {
+  display: block;
   font-size: 0.9rem;
 }
 
-.close-sprint__hint {
-  display: block;
-  color: var(--muted);
-}
-
-/* Checklist editor (acceptance criteria). */
+/* Checklist (the Definition of Done check when accepting a story). */
 .checklist {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

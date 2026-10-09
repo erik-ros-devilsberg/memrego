@@ -1,30 +1,16 @@
 """`hub sprints ...`: the project's sprints, addressed by slug. Approval and
 closing are human-only, so there is no approve or close command and the API
 rejects `--status approved` and `--status done`. An agent that finished a sprint
-sets `--status review`."""
-
-import argparse
+sets `--status review`. A sprint has no criteria of its own: `sprints show`
+returns the project's Definition of Done instead."""
 
 from . import add_action, add_resource, body_from
 
 FIELDS = {"name": "name", "goal": "goal", "start": "start_date", "end": "end_date", "risks": "risks", "status": "status", "stories": "stories"}
 
 
-class Criterion(argparse.Action):
-    """`--criterion` and `--done-criterion` append to one list, so the
-    acceptance criteria keep the order they were given in."""
-
-    def __call__(self, parser, namespace, value, option_string=None):
-        criteria = getattr(namespace, self.dest) or []
-        criteria.append({"text": value, "done": option_string == "--done-criterion"})
-        setattr(namespace, self.dest, criteria)
-
-
 def body(args, slug_dest):
-    data = body_from(args, dict({slug_dest: "slug"}, **FIELDS))
-    if args.criteria is not None:
-        data["acceptance_criteria"] = args.criteria
-    return data
+    return body_from(args, dict({slug_dest: "slug"}, **FIELDS))
 
 
 def list_(client, args):
@@ -48,15 +34,11 @@ def delete(client, args):
 
 
 def add_fields(parser):
-    parser.add_argument("--goal")
-    parser.add_argument("--start", metavar="YYYY-MM-DD", help="first day of the sprint (required on create)")
-    parser.add_argument("--end", metavar="YYYY-MM-DD", help="last day of the sprint (required on create)")
+    parser.add_argument("--goal", help="fixed once the sprint is approved")
+    parser.add_argument("--start", metavar="YYYY-MM-DD", help="first day of the sprint (required on create; fixed once approved)")
+    parser.add_argument("--end", metavar="YYYY-MM-DD", help="last day of the sprint (required on create; fixed once approved)")
     parser.add_argument("--risks")
     parser.add_argument("--status", help="e.g. in_progress, or review when finished; not approved or done (human-only)")
-    parser.add_argument("--criterion", dest="criteria", action=Criterion, metavar="TEXT",
-                        help="an open acceptance criterion; repeat for more (replaces the list)")
-    parser.add_argument("--done-criterion", dest="criteria", action=Criterion, metavar="TEXT",
-                        help="a met acceptance criterion; mix freely with --criterion")
     parser.add_argument("--story", dest="stories", action="append", metavar="SLUG",
                         help="a story in this sprint; repeat for more (replaces the list)")
 

@@ -180,6 +180,23 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
+    public function test_agent_cannot_change_the_goal_or_dates_of_a_started_sprint(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create([
+            'project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS, 'goal' => 'Ship it.',
+            'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
+        ]);
+        $token = $this->agentToken($project, 'write');
+        $url = "/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}";
+
+        $this->asAgent($token)->patchJson($url, ['goal' => 'Changed', 'end_date' => '2026-10-09'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['goal', 'end_date']);
+
+        $this->asAgent($token)->patchJson($url, ['status' => SprintStatus::REVIEW])->assertOk();
+    }
+
     public function test_agent_cannot_close_via_update(): void
     {
         $project = Project::factory()->create();

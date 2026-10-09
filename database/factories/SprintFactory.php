@@ -27,7 +27,6 @@ class SprintFactory extends Factory
             'goal' => fake()->paragraph(),
             'start_date' => '2026-09-28',
             'end_date' => '2026-10-02',
-            'acceptance_criteria' => [['text' => fake()->sentence(), 'done' => false]],
             'risks' => null,
             'status' => SprintStatus::PROPOSED,
             'shaped_by' => null,

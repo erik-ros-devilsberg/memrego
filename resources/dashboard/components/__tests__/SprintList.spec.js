@@ -31,7 +31,7 @@ describe('SprintList.vue', () => {
     it('groups the sprints in display order', async () => {
         const wrapper = await mountList();
 
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Approved / In progress', 'In review', 'Recent']);
+        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Plan approved / Running', 'Ready for review', 'Recent']);
     });
 
     it('shows dates, a short count and the status pill on a row', async () => {
@@ -41,7 +41,7 @@ describe('SprintList.vue', () => {
         expect(proposed).toContain('2 stories');
         expect(proposed).toContain('Proposed');
         expect(running).toContain('2 of 7 done');
-        expect(running).toContain('In progress');
+        expect(running).toContain('Running');
         expect(review).toContain('9 of 9 done');
         expect(done).toContain('1 story');
     });
@@ -60,7 +60,7 @@ describe('SprintList.vue', () => {
 
         await wrapper.get('input[aria-label="Search sprints"]').setValue('weekly');
         expect(rows(wrapper).map((r) => r.text())).toHaveLength(1);
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['In review']);
+        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Ready for review']);
     });
 
     it('says when nothing matches or there are no sprints', async () => {

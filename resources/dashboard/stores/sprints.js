@@ -83,8 +83,8 @@ export const useSprintsStore = defineStore('sprints', () => {
     }
 
     // Approve / cancel / close hit dedicated endpoints and return the fresh sprint, whose
-    // new status folds into the list so it moves to the right group. Close carries a
-    // body: where each unfinished story goes.
+    // new status folds into the list so it moves to the right group. Close takes no
+    // body and returns the full show shape (stories with their outcome).
     async function transition(projectSlug, sprintSlug, action, body) {
         const payload = await apiPatch(`/api/projects/${projectSlug}/sprints/${sprintSlug}/${action}`, body);
         return upsert(forSlug(projectSlug), payload.data);

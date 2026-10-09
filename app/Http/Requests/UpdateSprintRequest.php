@@ -39,12 +39,6 @@ class UpdateSprintRequest extends FormRequest
             // against the stored date is in after().
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
-            'acceptance_criteria' => ['nullable', 'array'],
-            'acceptance_criteria.*.text' => ['required_with:acceptance_criteria', 'string'],
-            'acceptance_criteria.*.done' => ['boolean'],
-            // The close record: kept through later edits.
-            'acceptance_criteria.*.waived' => ['sometimes', 'boolean'],
-            'acceptance_criteria.*.carried_to' => ['sometimes', 'string'],
             'risks' => ['nullable', 'string'],
             // `approved` and `done` are only reached through approve and close.
             'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
@@ -54,14 +48,36 @@ class UpdateSprintRequest extends FormRequest
     }
 
     /**
-     * A partial update may send one date: check the end against the start the
-     * sprint will have after this write, sent or stored.
+     * Two checks against the stored sprint. A started sprint's goal and dates
+     * are fixed, so a changed value is refused (an unchanged one, as the Edit
+     * form sends, is fine). A partial update may send one date: check the end
+     * against the start the sprint will have after this write, sent or stored.
      *
      * @return array<int, callable>
      */
     public function after(): array
     {
         return [
+            function (Validator $validator) {
+                /** @var Sprint $sprint */
+                $sprint = $this->route('sprint');
+
+                if (! in_array($sprint->status, SprintStatus::started(), true)) {
+                    return;
+                }
+
+                $stored = [
+                    'goal' => $sprint->goal,
+                    'start_date' => $sprint->start_date?->format('Y-m-d'),
+                    'end_date' => $sprint->end_date?->format('Y-m-d'),
+                ];
+
+                foreach ($stored as $field => $value) {
+                    if ($this->has($field) && $this->input($field) !== $value && ! $validator->errors()->has($field)) {
+                        $validator->errors()->add($field, 'The '.str_replace('_', ' ', $field).' of a started sprint cannot change; cancel the sprint instead.');
+                    }
+                }
+            },
             function (Validator $validator) {
                 if ($validator->errors()->hasAny(['start_date', 'end_date'])) {
                     return;

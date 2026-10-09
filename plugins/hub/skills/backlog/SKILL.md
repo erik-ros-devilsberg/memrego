@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: Write and shape the backlog in the Central Planning hub - create and edit user stories, create sprints, attach stories and acceptance criteria, move story and sprint status. Use when the user asks to write a story, shape or plan a sprint, or check what is in the backlog.
+description: Write and shape the backlog in the Central Planning hub - create and edit user stories, create sprints, attach stories, move story and sprint status. Use when the user asks to write a story, shape or plan a sprint, or check what is in the backlog.
 user-invocable: true
 allowed-tools:
   - Bash
@@ -53,21 +53,23 @@ never set it (422); when a story's work is finished, say so and leave it `in_spr
 
 ## Sprints
 
-List and show:
+List and show. `sprints show` includes the project's `definition_of_done`: the checklist every
+story must meet before the product owner accepts it. A sprint has no criteria of its own; what a
+story must do is in the story's own acceptance criteria.
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage
 ```
 
-Create a sprint from shaped stories. `--criterion` (open) and `--done-criterion` (met) build the
-acceptance criteria in the order given; `--story` attaches a story by slug. Both repeat:
+Create a sprint from shaped stories. `--story` attaches a story by slug and repeats:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --start 2026-09-28 --end 2026-10-02 --goal "Product owners triage requests in the dashboard." --risks "None" --criterion "A product owner can promote a request" --criterion "Developers see no triage controls" --story 41-human-request-triage
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --start 2026-09-28 --end 2026-10-02 --goal "Product owners triage requests in the dashboard." --risks "None" --story 41-human-request-triage
 ```
 
-Update. `--criterion`/`--done-criterion` and `--story` **replace the whole list**, so pass all of them:
+Update. `--story` **replaces the whole list**, so pass all of them. The goal and the dates are fixed
+once the sprint is approved (422); to change them, the human cancels the sprint:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --done-criterion "A product owner can promote a request" --criterion "Developers see no triage controls"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --risks "Paging may be slow" --story 41-human-request-triage
 ```
 
 The developers break the stories into work packages with the `work` skill (`work-packages create <sprint> --text ... --story <slug>`).
@@ -75,7 +77,8 @@ The developers break the stories into work packages with the `work` skill (`work
 Sprint statuses: `proposed`, `approved`, `in_progress`, `review`, `done`, `cancelled`. **Approval and
 closing are human-only**: an agent can never set `approved` or `done`. Propose the sprint, then stop
 for the human to approve it in the dashboard. When its work is finished, set it to `review` and stop:
-the product owner accepts the finished stories and closes the sprint in the dashboard.
+the product owner accepts the finished stories (checking each against the Definition of Done) and
+closes the sprint in the dashboard. Closing sends every story not accepted back to the backlog.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
 

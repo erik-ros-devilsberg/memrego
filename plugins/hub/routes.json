@@ -18,9 +18,9 @@
     {"method": "DELETE", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "delete", "login"]},
 
     {"method": "GET", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "list"]},
-    {"method": "POST", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--start", "2026-09-28", "--end", "2026-10-02", "--criterion", "Works", "--story", "login"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--start", "2026-09-28", "--end", "2026-10-02", "--goal", "Works", "--story", "login"]},
     {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "show", "hub-cli"]},
-    {"method": "PATCH", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "update", "hub-cli", "--done-criterion", "Works"]},
+    {"method": "PATCH", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "update", "hub-cli", "--status", "review"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/sprints/{sprint}", "example": ["sprints", "delete", "hub-cli"]},
 
     {"method": "GET", "uri": "api/agent/projects/{project}/work-packages", "example": ["work-packages", "list", "--mine", "--status", "open,in_progress"]},

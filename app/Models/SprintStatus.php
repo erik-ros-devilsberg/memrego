@@ -47,6 +47,17 @@ final class SprintStatus
     }
 
     /**
+     * Sprints whose timebox has started: approved and not yet closed. Their goal
+     * and dates are fixed; to change them, cancel the sprint.
+     *
+     * @return list<string>
+     */
+    public static function started(): array
+    {
+        return [self::APPROVED, self::IN_PROGRESS, self::REVIEW];
+    }
+
+    /**
      * Sprints that still take stories: not done and not cancelled.
      *
      * @return list<string>

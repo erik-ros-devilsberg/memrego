@@ -14,7 +14,6 @@ function summary(overrides = {}) {
             slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress',
             start_date: '2026-09-28', end_date: '2026-10-02',
             work_packages: { total: 7, done: 3, in_progress: 1, open: 3 },
-            criteria: { total: 7, met: 3 },
             stories_accepted: 2,
             stories: [
                 { slug: 'adding-a-member', title: 'Adding a Member Sticks', status: 'in_sprint' },
@@ -86,10 +85,11 @@ describe('ProjectDashboard', () => {
         const panel = wrapper.get('[aria-label="Running sprint"]');
 
         expect(panel.text()).toContain('Members and Quick Fixes');
-        expect(panel.text()).toContain('in progress');
+        expect(panel.text()).toContain('running');
         expect(panel.text()).toContain('3 / 7');
         expect(panel.text()).toContain('1 in progress · 3 open');
-        expect(panel.text()).toContain('4 still open');
+        // Sprint criteria are gone: the Definition of Done replaced them.
+        expect(panel.text()).not.toContain('Criteria');
         expect(panel.text()).toContain('2 / 2');
         expect(panel.text()).toContain('Adding a Member Sticks');
         expect(panel.text()).toContain('Accepted');

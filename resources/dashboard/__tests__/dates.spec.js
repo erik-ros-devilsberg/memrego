@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { timeAgo, shortDate, dateRange, daysLeft } from '../dates.js';
+import { timeAgo, shortDate, dateRange, daysLeft, timebox } from '../dates.js';
 
 const now = new Date('2026-10-07T12:00:00Z');
 
@@ -36,5 +36,32 @@ describe('dates', () => {
         [null, ''],
     ])('says how many days are left until %s', (end, expected) => {
         expect(daysLeft(end, new Date('2026-10-07T15:00:00'))).toBe(expected);
+    });
+
+    describe('timebox', () => {
+        const at = (day) => new Date(`${day}T15:00:00`);
+
+        it('counts the day of the sprint and the days left, both ends included', () => {
+            expect(timebox('2026-10-05', '2026-10-09', at('2026-10-07'))).toEqual({
+                day: 3, total: 5, left: 2, before: 0, over: 0, percent: 60,
+            });
+        });
+
+        it('is the last day on the end date', () => {
+            expect(timebox('2026-10-05', '2026-10-09', at('2026-10-09'))).toMatchObject({ day: 5, left: 0, over: 0, percent: 100 });
+        });
+
+        it('says how many days until a sprint starts', () => {
+            expect(timebox('2026-10-05', '2026-10-09', at('2026-10-02'))).toMatchObject({ day: 0, before: 3, percent: 0 });
+        });
+
+        it('says how many days a sprint is past its end', () => {
+            expect(timebox('2026-10-05', '2026-10-09', at('2026-10-12'))).toMatchObject({ day: 5, left: 0, over: 3, percent: 100 });
+        });
+
+        it('is null without both dates', () => {
+            expect(timebox(null, '2026-10-09')).toBeNull();
+            expect(timebox('2026-10-05', null)).toBeNull();
+        });
     });
 });

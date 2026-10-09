@@ -15,6 +15,7 @@ function project(overrides = {}) {
         goals: '',
         priorities: '',
         config: [],
+        definition_of_done: ['Tests pass'],
         can: { update: true },
         ...overrides,
     };
@@ -31,6 +32,9 @@ function mockApi(base = project()) {
         const method = opts.method ?? 'GET';
         if (method === 'PATCH') {
             return json({ data: { ...base, ...JSON.parse(opts.body) } });
+        }
+        if (method === 'PUT' && url.endsWith('/definition-of-done')) {
+            return json({ data: { ...base, definition_of_done: JSON.parse(opts.body).items } });
         }
         if (url === '/api/projects/kopplr-werkt') {
             return json({ data: base });
@@ -104,5 +108,54 @@ describe('ProjectSettings.vue', () => {
         await flushPromises();
 
         expect(global.fetch.mock.calls.some(([url]) => url === '/api/projects/kopplr-werkt/members')).toBe(true);
+    });
+
+    describe('Definition of Done tab', () => {
+        async function openTab() {
+            const { wrapper } = await mountSettings();
+            await wrapper.findAll('[role="tab"]').find((b) => b.text() === 'Definition of Done').trigger('click');
+            return wrapper;
+        }
+
+        it('edits, adds and removes items and saves the list', async () => {
+            global.fetch = mockApi();
+            const wrapper = await openTab();
+
+            const inputs = () => wrapper.findAll('input[name="dod-item"]');
+            expect(inputs().map((i) => i.element.value)).toEqual(['Tests pass']);
+
+            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await inputs()[1].setValue('Docs updated');
+            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await inputs()[2].setValue('Dropped');
+            await wrapper.findAll('button').filter((b) => b.text() === 'Remove')[2].trigger('click');
+            await wrapper.find('form').trigger('submit');
+            await flushPromises();
+
+            const [url, opts] = writes()[0];
+            expect(url).toBe('/api/projects/kopplr-werkt/definition-of-done');
+            expect(opts.method).toBe('PUT');
+            expect(JSON.parse(opts.body)).toEqual({ items: ['Tests pass', 'Docs updated'] });
+            expect(wrapper.find('[role="status"]').text()).toBe('Saved.');
+        });
+
+        it('leaves out empty items', async () => {
+            global.fetch = mockApi();
+            const wrapper = await openTab();
+
+            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await wrapper.find('form').trigger('submit');
+            await flushPromises();
+
+            expect(JSON.parse(writes()[0][1].body)).toEqual({ items: ['Tests pass'] });
+        });
+
+        it('is read-only for a viewer who cannot update', async () => {
+            global.fetch = mockApi(project({ can: { update: false } }));
+            const wrapper = await openTab();
+
+            expect(wrapper.find('form').exists()).toBe(false);
+            expect(wrapper.findAll('li').map((li) => li.text())).toContain('Tests pass');
+        });
     });
 });

@@ -8,13 +8,12 @@ function sprint(overrides = {}) {
         id: 1, slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress',
         goal: 'Adding a member works.', start_date: '2026-09-28', end_date: '2026-10-09',
         shaped_by_name: 'Erik', closed_by_name: null,
-        acceptance_criteria: [{ text: 'a', done: true }, { text: 'b', done: false }, { text: 'c', done: false }],
         work_packages_count: 7, work_packages_done_count: 2,
         stories: [
             { id: 1, slug: 'add-member', title: 'Adding a Member Sticks', status: 'in_sprint' },
             { id: 2, slug: 'modal', title: 'Request Modal Layout', status: 'done' },
         ],
-        can: { update: true, approve: true, close: true },
+        can: { update: true, approve: true, close: true, cancel: true },
         ...overrides,
     };
 }
@@ -55,26 +54,27 @@ describe('SprintPanel.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('a proposed sprint shows its goal, stories and plan, with Approve', async () => {
+    it('a proposed sprint shows its goal, stories and plan, with Approve plan', async () => {
         const { wrapper, writes } = await mountPanel(sprint({ status: 'proposed' }));
 
         expect(wrapper.get('h2').text()).toBe('Members and Quick Fixes');
         expect(wrapper.text()).toContain('shaped by Erik');
         expect(wrapper.text()).toContain('Adding a member works.');
         expect(wrapper.text()).toContain('Stories · 2');
-        expect(wrapper.text()).toContain('3 acceptance criteria · 7 work packages planned');
+        expect(wrapper.text()).toContain('7 work packages planned');
+        expect(wrapper.text()).not.toContain('criteria');
         expect(openSprint(wrapper).props('to')).toBe('/projects/kw/sprints/members');
 
-        await button(wrapper, 'Approve').trigger('click');
+        await button(wrapper, 'Approve plan').trigger('click');
         await flushPromises();
         expect(writes[0]).toMatchObject({ method: 'PATCH', url: '/api/projects/kw/sprints/members/approve' });
         expect(wrapper.emitted('changed')).toBeTruthy();
     });
 
-    it('offers no Approve to a viewer who may not approve', async () => {
-        const { wrapper } = await mountPanel(sprint({ status: 'proposed', can: { update: true, approve: false, close: false } }));
+    it('offers no Approve plan to a viewer who may not approve', async () => {
+        const { wrapper } = await mountPanel(sprint({ status: 'proposed', can: { update: true, approve: false, close: false, cancel: true } }));
 
-        expect(button(wrapper, 'Approve')).toBeUndefined();
+        expect(button(wrapper, 'Approve plan')).toBeUndefined();
         expect(openSprint(wrapper).exists()).toBe(true);
     });
 
@@ -83,33 +83,36 @@ describe('SprintPanel.vue', () => {
         const { wrapper } = await mountPanel(sprint());
         vi.useRealTimers();
 
-        expect(wrapper.text()).toContain('2 of 7 work packages done · 1 of 3 criteria met');
+        expect(wrapper.text()).toContain('2 of 7 work packages done');
+        expect(wrapper.text()).not.toContain('criteria');
         expect(wrapper.text()).toContain('2 days left');
         expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('29');
         expect(wrapper.text()).toContain('In sprint');
         expect(wrapper.text()).toContain('Done');
-        expect(button(wrapper, 'Approve')).toBeUndefined();
+        expect(button(wrapper, 'Approve plan')).toBeUndefined();
         expect(button(wrapper, 'Sign off')).toBeUndefined();
     });
 
     it('a sprint in review offers Sign off, which opens the close dialog', async () => {
         const { wrapper } = await mountPanel(sprint({ status: 'review' }));
 
-        expect(wrapper.text()).toContain('waiting for sign-off');
+        expect(wrapper.text()).toContain('ready for review');
         await button(wrapper, 'Sign off').trigger('click');
         await flushPromises();
         expect(wrapper.findComponent(SprintCloseDialog).exists()).toBe(true);
     });
 
-    it('signing off sends the choices to close and reports the change', async () => {
+    it('signing off closes with no choices and reports the change', async () => {
         const { wrapper, writes } = await mountPanel(sprint({ status: 'review' }));
         await button(wrapper, 'Sign off').trigger('click');
         await flushPromises();
 
-        wrapper.findComponent(SprintCloseDialog).vm.$emit('confirm', { unfinished: { 'add-member': 'accept' } });
+        // The dialog lists the story that goes back to the backlog.
+        expect(wrapper.findComponent(SprintCloseDialog).text()).toContain('Adding a Member Sticks');
+        wrapper.findComponent(SprintCloseDialog).vm.$emit('confirm');
         await flushPromises();
 
-        expect(writes[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/sprints/members/close', body: { unfinished: { 'add-member': 'accept' } } });
+        expect(writes[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/sprints/members/close', body: null });
         expect(wrapper.findComponent(SprintCloseDialog).exists()).toBe(false);
         expect(wrapper.emitted('changed')).toBeTruthy();
     });
