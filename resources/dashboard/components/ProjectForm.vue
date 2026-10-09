@@ -40,6 +40,8 @@ const form = reactive({
 });
 
 const submitting = ref(false);
+// "Saved." beside the Save button after an edit is written.
+const saved = ref(false);
 const formError = ref(null);
 
 // Turn a title into a URL-safe slug: lowercase, non-alphanumerics to hyphens,
@@ -103,6 +105,7 @@ async function submit() {
     }
 
     submitting.value = true;
+    saved.value = false;
     try {
         const body = {
             name: form.name,
@@ -125,6 +128,7 @@ async function submit() {
             }
             const updated = await projectsStore.update(props.project.slug, body);
             editingSlug.value = false;
+            saved.value = true;
             emit('saved', updated);
         }
     } catch (e) {
@@ -223,6 +227,7 @@ async function submit() {
         </details>
 
         <div class="form__actions">
+            <p v-if="saved" class="form__saved" role="status">Saved.</p>
             <!-- Only the create modal has something to cancel out of; the
                  Settings page is a place, not a dialog. -->
             <button v-if="isCreate" type="button" class="btn" @click="emit('cancel')">Cancel</button>

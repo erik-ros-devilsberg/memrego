@@ -34,10 +34,13 @@ function mockApi({ items = [], canCreate = true, paging = { current_page: 1, las
     return urls;
 }
 
-async function mountList(filters = { status: 'active', q: '', page: 1 }) {
+// The open story's body is StorySummary; a stub shows which one is open.
+const summaryStub = { props: ['slug', 'story'], template: '<div class="summary-stub">{{ story.slug }}</div>' };
+
+async function mountList(filters = { status: 'active', q: '', page: 1 }, selected = null) {
     const wrapper = mount(StoryList, {
-        props: { slug: 'kw', filters },
-        global: { stubs: { RouterLink: RouterLinkStub } },
+        props: { slug: 'kw', filters, selected },
+        global: { stubs: { RouterLink: RouterLinkStub, StorySummary: summaryStub } },
     });
     await flushPromises();
     return wrapper;
@@ -61,12 +64,15 @@ describe('StoryList.vue', () => {
         expect(urls[0]).toBe('/api/projects/kw/stories?page=1&per_page=10');
     });
 
-    it('a whole row links to the story page and shows the title, pill and meta', async () => {
+    it('a whole row opens the story in place and shows the title, pill and meta', async () => {
         mockApi({ items: [story({ status: 'in_sprint', up_votes: 2, comment_count: 1, request_count: 3 })] });
         const wrapper = await mountList();
 
-        const row = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('First story'));
-        expect(row.props('to')).toBe('/projects/kw/stories/01-first');
+        const row = wrapper.find('[data-story]');
+        expect(row.element.tagName).toBe('BUTTON');
+        expect(row.attributes('aria-expanded')).toBe('false');
+        await row.trigger('click');
+        expect(wrapper.emitted('select')).toEqual([['01-first']]);
         expect(row.text()).toContain('In sprint');
         expect(row.text()).toContain('01-first');
         expect(row.text()).toContain('▲ 2');
@@ -74,11 +80,24 @@ describe('StoryList.vue', () => {
         expect(row.text()).toContain('3 requests');
     });
 
+    it('folds the open story out under its own row, and closes it on a second click', async () => {
+        mockApi({ items: [story(), story({ id: 2, slug: '02-second', title: 'Second story' })] });
+        const wrapper = await mountList(undefined, '02-second');
+
+        const rows = wrapper.findAll('[data-story]');
+        expect(rows.map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true']);
+        expect(wrapper.findAll('.summary-stub').map((s) => s.text())).toEqual(['02-second']);
+        expect(rows[1].element.closest('li').classList.contains('fold--open')).toBe(true);
+
+        await rows[1].trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[null]]);
+    });
+
     it('leaves out counts that are zero', async () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
 
-        const row = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('First story'));
+        const row = wrapper.find('[data-story]');
         expect(row.text()).not.toContain('comment');
         expect(row.text()).not.toContain('request');
         expect(row.text()).not.toContain('▲');
@@ -116,13 +135,15 @@ describe('StoryList.vue', () => {
         expect(wrapper.emitted('update:page')).toEqual([[2]]);
     });
 
-    it('New story is the last card and opens the form; a created story is emitted', async () => {
+    it('a plain New story button at the top opens the form; a created story is emitted', async () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
 
-        const rows = wrapper.findAll('li');
-        expect(rows.at(-1).text()).toContain('New story');
-        await rows.at(-1).get('button').trigger('click');
+        const button = wrapper.findAll('button').find((b) => b.text() === 'New story');
+        expect(button.element.closest('ul')).toBeNull();
+        expect(button.element.compareDocumentPosition(wrapper.find('ul').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(wrapper.text()).not.toContain('Write it here, or start one from a request');
+        await button.trigger('click');
 
         const form = wrapper.findComponent(StoryForm);
         expect(form.exists()).toBe(true);

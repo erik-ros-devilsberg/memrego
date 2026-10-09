@@ -86,6 +86,9 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
+        // A "new" button carries only its label.
+        expect(button(wrapper, 'Create a new story').text()).toBe('Create a new story');
+
         await button(wrapper, 'Create a new story').trigger('click');
         expect(wrapper.find('input[name="title"]').element.value).toBe('Render markdown');
         expect(wrapper.find('textarea[name="description"]').element.value).toContain('Fields show raw text.');

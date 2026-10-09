@@ -82,6 +82,16 @@ describe('ProjectSwitcher.vue', () => {
         expect(toggle().attributes('aria-expanded')).toBe('false');
     });
 
+    it('names the current project on its button, or the Overview off-project', async () => {
+        await mountSwitcher();
+        expect(toggle().text()).toBe('Kopplr Werkt');
+        expect(toggle().attributes('aria-label')).toBe('Change project (current: Kopplr Werkt)');
+        wrapper.unmount();
+
+        await mountSwitcher({ currentSlug: null });
+        expect(toggle().text()).toBe('Overview');
+    });
+
     it('marks the Overview as current off-project', async () => {
         await mountSwitcher({ currentSlug: null });
         await open();

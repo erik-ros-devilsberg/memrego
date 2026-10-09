@@ -102,10 +102,7 @@ function meta(sprint) {
                 </li>
                 <li>
                     <button type="button" class="row row--link row--add" @click="planning = true">
-                        <span class="row__main">
-                            <span class="row__title">Plan a new sprint</span>
-                            <span class="row__meta">Start one with this story</span>
-                        </span>
+                        <span class="row__title">Plan a new sprint</span>
                     </button>
                 </li>
             </ul>

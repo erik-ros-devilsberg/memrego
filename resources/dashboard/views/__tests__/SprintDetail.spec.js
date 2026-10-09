@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SprintDetail from '../SprintDetail.vue';
 
+// Closing a sprint moves to the sprints overview; record where it goes.
+const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }));
+
 const routerLinkStub = {
     'router-link': {
         props: ['to'],
@@ -251,7 +255,7 @@ describe('SprintDetail.vue', () => {
                 start_date: '2026-10-05', end_date: '2026-10-10',
             });
             expect(wrapper.find('.sprint-detail__goal').text()).toContain('A sharper goal');
-            expect(wrapper.find('.sprint-detail__header [role="status"]').text()).toBe('Saved.');
+            expect(wrapper.find('.sprint-detail__actions [role="status"]').text()).toBe('Saved.');
         });
 
         it('locks the goal and dates of a started sprint and leaves them out of the save', async () => {
@@ -330,19 +334,39 @@ describe('SprintDetail.vue', () => {
 
             expect(onClose).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/close', undefined);
             expect(wrapper.find('[aria-label="Sign off sprint"]').exists()).toBe(false);
-            expect(wrapper.find('.sprint-detail__title .badge').text()).toBe('Done');
+            // Closed: back to the sprints overview.
+            expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt/sprints');
         });
 
-        it('says every story is accepted when none goes back', async () => {
+        it('closes at once, without a confirmation, when every story is accepted', async () => {
+            pushMock.mockClear();
+            const onClose = vi.fn(async () => ok(sprint({ status: 'done' })));
             const wrapper = await mountPage(sprint({
                 status: 'review',
                 stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
-            }));
+            }), { onClose });
 
             await button(wrapper, 'Sign off').trigger('click');
             await flushPromises();
 
-            expect(wrapper.find('[aria-label="Sign off sprint"]').text()).toContain('Every story is accepted.');
+            expect(wrapper.find('[aria-label="Sign off sprint"]').exists()).toBe(false);
+            expect(onClose).toHaveBeenCalled();
+            expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt/sprints');
+        });
+
+        it('shows a refusal of a direct close by the actions', async () => {
+            pushMock.mockClear();
+            const onClose = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
+            const wrapper = await mountPage(sprint({
+                status: 'review',
+                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
+            }), { onClose });
+
+            await button(wrapper, 'Sign off').trigger('click');
+            await flushPromises();
+
+            expect(wrapper.find('.sprint-detail__header [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
+            expect(pushMock).not.toHaveBeenCalled();
         });
 
         it('keeps the dialog open with the refusal', async () => {

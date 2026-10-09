@@ -4,17 +4,21 @@ import { timeAgo } from '../dates.js';
 import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import IconButton from './IconButton.vue';
+import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
 
-// The requests list. On the requests page it is the left column of a list |
-// detail layout: it gets the URL's filters and page, shows the toolbar and the
-// pager, and emits which request to show on the right. On the project board it
-// gets no filters and each row links to that request on the requests page.
+// The requests list. On the requests page it gets the URL's filters and page,
+// shows the toolbar and the pager, and folds the open request out under its
+// row (SubmissionDetail); a click emits which request to open, or null to fold
+// the open one closed. On the project board it gets no filters and each row
+// links to that request on the requests page.
 const props = defineProps({
     slug: { type: String, required: true },
     // { status, type, q, page } on the requests page; undefined on the board.
     filters: { type: Object, default: undefined },
     selectedId: { type: Number, default: null },
+    // The open request when a deep link names one that is not on this page.
+    linked: { type: Object, default: null },
 });
 
 const emit = defineEmits(['update:filters', 'update:page', 'select']);
@@ -88,6 +92,16 @@ const showForm = ref(false);
 function filed(submission) {
     emit('select', submission.id);
 }
+
+// The page's requests, with a deep-linked open one on top when it is not among them.
+const shown = computed(() => {
+    const extra = props.linked && !bucket.items.some((s) => s.id === props.linked.id) ? [props.linked] : [];
+    return [...extra, ...bucket.items];
+});
+
+function toggle(id) {
+    emit('select', id === props.selectedId ? null : id);
+}
 </script>
 
 <template>
@@ -123,6 +137,8 @@ function filed(submission) {
                 @keydown.enter.prevent="setFilter('q', search)"
             />
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
+            <!-- Filing a request: a plain button at the top, right of the filters. -->
+            <button v-if="bucket.canCreate" type="button" class="btn page-bar__end" @click="showForm = true">New request</button>
         </div>
 
         <p v-if="bucket.loading" class="submission-list__status">Loading requests…</p>
@@ -138,14 +154,14 @@ function filed(submission) {
         </p>
 
         <ul v-if="!bucket.loading && !bucket.error" class="rows">
-            <li v-for="s in bucket.items" :key="s.id">
+            <li v-for="s in shown" :key="s.id" :class="['fold', { 'fold--open': onPage && s.id === selectedId }]">
                 <button
                     v-if="onPage"
                     type="button"
-                    :class="['row', 'row--stack', 'row--link', { 'row--selected': s.id === selectedId }]"
-                    :aria-current="s.id === selectedId ? 'true' : undefined"
+                    class="row row--stack row--link"
+                    :aria-expanded="s.id === selectedId ? 'true' : 'false'"
                     data-request
-                    @click="emit('select', s.id)"
+                    @click="toggle(s.id)"
                 >
                     <span class="submission-row__head">
                         <span class="row__title">{{ s.title }}</span>
@@ -165,15 +181,9 @@ function filed(submission) {
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </router-link>
-            </li>
-            <!-- Filing a request is always the last card of the list. -->
-            <li v-if="bucket.canCreate">
-                <button type="button" class="row row--link row--add" @click="showForm = true">
-                    <span class="row__main">
-                        <span class="row__title">New request</span>
-                        <span class="row__meta">A bug or a feature you want</span>
-                    </span>
-                </button>
+                <div v-if="onPage && s.id === selectedId" class="fold__body">
+                    <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />
+                </div>
             </li>
         </ul>
 

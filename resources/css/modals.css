@@ -56,7 +56,7 @@
 .modal__heading {
   margin: 0 0 1rem;
   padding-right: 2.25rem;
-  font-family: var(--font-title);
+  font-family: var(--font);
 }
 
 /* Confirm dialog reuses the .modal shell; it is just narrower and carries a
@@ -88,13 +88,15 @@
   overflow-x: auto;
 }
 
-.tabs__tab {
+/* The header's project switcher shares the menu's understated type. */
+.tabs__tab,
+.project-switcher__button {
   padding: 0.5rem 0.75rem;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--ink);
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-weight: 300;
   font-size: 0.85rem;
   text-decoration: none;
@@ -105,6 +107,13 @@
 .tabs__tab--active {
   font-weight: 500;
   border-bottom-color: var(--ink);
+}
+
+/* The project menu inside the header row: the header draws the rule. */
+.tabs--header {
+  margin: 0;
+  border-bottom: none;
+  min-width: 0;
 }
 
 .project-tokens__status--error {

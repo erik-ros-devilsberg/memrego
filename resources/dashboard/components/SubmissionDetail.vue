@@ -1,15 +1,15 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { shortDate } from '../dates.js';
-import { requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import DeclineDialog from './DeclineDialog.vue';
 import IconButton from './IconButton.vue';
 import StoryPicker from './StoryPicker.vue';
 import SubmissionForm from './SubmissionForm.vue';
 
-// The selected request, right of the requests list: read it and decide on it
-// without a modal in between. A triager (product owner or admin) declines or
+// The open request, folded out under its row in the requests list (which
+// carries the title and pill): read it and decide on it without a modal in
+// between. A triager (product owner or admin) declines or
 // reopens a request without a story, and attaches, swaps or removes the
 // covering story; a done request is a record of what shipped it.
 const props = defineProps({
@@ -45,9 +45,9 @@ async function reopen() {
 </script>
 
 <template>
-    <section class="card">
+    <section class="submission-detail" aria-label="Open request">
         <div class="title-row">
-            <h2 class="page-bar__title">{{ s.title }}</h2>
+            <p class="row__meta">{{ facts }}</p>
             <IconButton
                 v-if="s.can?.update && !done"
                 icon="edit"
@@ -55,10 +55,6 @@ async function reopen() {
                 @click="editing = true"
             />
         </div>
-        <p class="row__meta">
-            <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
-            <template v-if="facts"> · {{ facts }}</template>
-        </p>
 
         <p v-if="s.body" class="prose">{{ s.body }}</p>
 

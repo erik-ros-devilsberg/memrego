@@ -43,9 +43,9 @@
   opacity: 0.6;
 }
 
-/* The viewer's own vote turns its arrow cerulean. */
+/* The viewer's own vote turns its arrow the accent colour. */
 .vote-control__btn--active {
-  color: var(--border);
+  color: var(--primary);
 }
 
 .story-edit__form {
@@ -69,7 +69,6 @@
   margin: 0;
 }
 
-/* Story page: the way back sits just above the title; the comment box sits
-   a little apart from the conversation above it. */
-.story-page__back { margin: 0 0 0.5rem; }
+/* Story page: the comment box sits a little apart from the conversation
+   above it. */
 .story-comments__form { margin-top: 0.75rem; }

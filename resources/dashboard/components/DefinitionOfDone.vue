@@ -48,7 +48,6 @@ async function save() {
         </p>
 
         <form v-if="project.can?.update" class="form" @submit.prevent="save">
-            <p v-if="saved" class="form__saved" role="status">Saved.</p>
             <p v-if="error" class="field__error" role="alert">{{ error }}</p>
 
             <fieldset class="checklist">
@@ -67,6 +66,7 @@ async function save() {
             </fieldset>
 
             <div class="form__actions">
+                <p v-if="saved" class="form__saved" role="status">Saved.</p>
                 <button type="submit" class="btn btn--primary" :disabled="saving">Save</button>
             </div>
         </form>

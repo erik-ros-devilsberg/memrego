@@ -50,11 +50,13 @@ describe('SubmissionDetail.vue', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('shows the request: title, pill, who filed it and when, and the body', () => {
+    it('shows who filed the request and when, and the body, without repeating the row', () => {
+        // Folded out under its row, which already carries the title and pill.
         const wrapper = mountDetail();
 
-        expect(wrapper.find('h2').text()).toBe('Render markdown');
-        expect(wrapper.text()).toContain('New feature');
+        expect(wrapper.find('h2').exists()).toBe(false);
+        expect(wrapper.find('.card').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Render markdown');
         expect(wrapper.text()).toContain('filed by Ada');
         expect(wrapper.text()).toMatch(/24.*Sep|Sep.*24/);
         expect(wrapper.text()).toContain('Fields show raw text.');

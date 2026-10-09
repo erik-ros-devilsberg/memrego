@@ -70,7 +70,7 @@ describe('ProjectSettings.vue', () => {
 
         expect(writes()).toHaveLength(1);
         expect(router.currentRoute.value.fullPath).toBe('/projects/kopplr-werkt/settings');
-        expect(wrapper.text()).toContain('Saved.');
+        expect(wrapper.find('.form__actions [role="status"]').text()).toBe('Saved.');
         // The shared header reflects the saved name.
         expect(wrapper.find('h1').text()).toBe('Renamed');
     });
@@ -136,7 +136,7 @@ describe('ProjectSettings.vue', () => {
             expect(url).toBe('/api/projects/kopplr-werkt/definition-of-done');
             expect(opts.method).toBe('PUT');
             expect(JSON.parse(opts.body)).toEqual({ items: ['Tests pass', 'Docs updated'] });
-            expect(wrapper.find('[role="status"]').text()).toBe('Saved.');
+            expect(wrapper.find('.form__actions [role="status"]').text()).toBe('Saved.');
         });
 
         it('leaves out empty items', async () => {

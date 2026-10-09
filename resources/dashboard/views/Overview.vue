@@ -24,10 +24,10 @@ const sortedProjects = computed(() =>
 </script>
 
 <template>
-    <!-- The page title takes the spot a project's name holds on project pages.
-         No project menu here, so the header draws its own dividing line. -->
-    <AppHeader class="app-header--ruled">
-        <h1 class="app-header__title">Projects</h1>
+    <!-- The switcher reads "Overview", so the page heading is for screen
+         readers only, as on project pages. -->
+    <AppHeader>
+        <h1 class="visually-hidden">Projects</h1>
     </AppHeader>
 
     <section class="projects-overview">

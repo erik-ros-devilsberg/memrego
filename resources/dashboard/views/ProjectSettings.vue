@@ -18,10 +18,7 @@ const project = inject('project');
 
 const tabs = ['Project', 'Definition of Done', 'Authorisation', 'Agent tokens'];
 const activeTab = ref('Project');
-const saved = ref(false);
-
 function onSaved(updated) {
-    saved.value = true;
     // The slug is part of the URL; after a rename, move to the new address
     // and stay on Settings.
     if (updated.slug !== props.slug) {
@@ -46,7 +43,6 @@ function onSaved(updated) {
         </nav>
 
         <template v-if="activeTab === 'Project'">
-            <p v-if="saved" class="form__saved" role="status">Saved.</p>
             <ProjectForm :project="project" @saved="onSaved" />
         </template>
 

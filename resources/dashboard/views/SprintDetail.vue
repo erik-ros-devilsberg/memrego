@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ApiError } from '../api.js';
 import { dateRange, shortDate, timebox } from '../dates.js';
 import { STARTED_STATUSES, SPRINT_STEPS, sprintStatusLabel, sprintStep } from '../sprintStatus.js';
@@ -17,6 +18,7 @@ const props = defineProps({
     sprintSlug: { type: String, required: true },
 });
 
+const router = useRouter();
 const sprintsStore = useSprintsStore();
 
 const sprint = ref(null);
@@ -169,8 +171,16 @@ function startEdit() {
     editing.value = true;
 }
 
+// Sign off is closing. When a story would go back to the backlog the dialog
+// shows which first; with every story accepted it closes at once. A closed
+// sprint leads back to the sprints overview.
 function startSignOff() {
     closeError.value = null;
+    actionError.value = null;
+    if ((sprint.value.stories ?? []).every((s) => s.status === 'done')) {
+        signOff();
+        return;
+    }
     closing.value = true;
 }
 
@@ -180,8 +190,14 @@ async function signOff() {
     try {
         hydrate(await sprintsStore.transition(props.slug, props.sprintSlug, 'close'));
         closing.value = false;
+        router.push(`/projects/${props.slug}/sprints`);
     } catch {
-        closeError.value = 'Could not sign off the sprint. Please try again.';
+        const message = 'Could not sign off the sprint. Please try again.';
+        if (closing.value) {
+            closeError.value = message;
+        } else {
+            actionError.value = message;
+        }
     } finally {
         acting.value = false;
     }
@@ -225,9 +241,9 @@ function onAccepted(accepted) {
                     <button v-if="actions.sendBack" type="button" class="btn" :disabled="acting" @click="sendBack">Send back</button>
                     <button v-if="actions.edit" type="button" class="btn" @click="startEdit">Edit</button>
                     <button v-if="actions.cancel" type="button" class="btn" :disabled="acting" @click="confirmingCancel = true">Cancel sprint</button>
+                    <p v-if="saved" class="form__saved" role="status">Saved.</p>
                 </div>
 
-                <p v-if="saved" class="form__saved" role="status">Saved.</p>
                 <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
             </header>
 

@@ -44,9 +44,14 @@ function mockApi({ index = [], canCreate = true, paging = null } = {}) {
 
 const PAGE_FILTERS = { status: 'active', type: '', q: '', page: 1 };
 
+// The open request's body is SubmissionDetail; a stub shows which one is open.
+const detailStub = {
+    SubmissionDetail: { props: ['slug', 'submission'], template: '<div class="detail-stub">{{ submission.id }}</div>' },
+};
+
 const mountOpts = (props = {}) => ({
     props: { slug: 'kopplr-werkt', ...props },
-    global: { stubs: routerLinkStub },
+    global: { stubs: { ...routerLinkStub, ...detailStub } },
 });
 const indexUrls = (fetch) => fetch.mock.calls
     .map(([url, opts]) => [url, opts?.method ?? 'GET'])
@@ -86,16 +91,37 @@ describe('SubmissionList.vue', () => {
         expect(second.text()).toContain('Dark Mode');
     });
 
-    it('selects a request on click and marks the selected one', async () => {
+    it('folds the open request out under its own row and marks it open', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
         const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
         await flushPromises();
 
-        expect(rows(wrapper)[1].attributes('aria-current')).toBe('true');
-        expect(rows(wrapper)[0].attributes('aria-current')).toBeUndefined();
+        expect(rows(wrapper).map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true']);
+        expect(wrapper.findAll('.detail-stub').map((d) => d.text())).toEqual(['2']);
+        const openItem = rows(wrapper)[1].element.closest('li');
+        expect(openItem.classList.contains('fold--open')).toBe(true);
+        expect(openItem.querySelector('.detail-stub')).not.toBeNull();
+    });
+
+    it('opens a request on click, and folds the open one closed on a second click', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        await flushPromises();
 
         await rows(wrapper)[0].trigger('click');
-        expect(wrapper.emitted('select')).toEqual([[1]]);
+        await rows(wrapper)[1].trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[1], [null]]);
+    });
+
+    it('shows a deep-linked request that is not on the page open at the top', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1 })] });
+        const linked = submission({ id: 42, title: 'Linked' });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 42, linked }));
+        await flushPromises();
+
+        expect(rows(wrapper).map((r) => r.text())).toEqual([expect.stringContaining('Linked'), expect.stringContaining('Login broken')]);
+        expect(rows(wrapper)[0].attributes('aria-expanded')).toBe('true');
+        expect(wrapper.findAll('.detail-stub').map((d) => d.text())).toEqual(['42']);
     });
 
     it('links each request to the requests page on the project board (no filters)', async () => {
@@ -208,14 +234,19 @@ describe('SubmissionList.vue', () => {
     });
 
     describe('new request', () => {
-        it('ends the list with a New request card that opens the form', async () => {
+        it('puts a plain New request button at the top that opens the form', async () => {
             global.fetch = mockApi({ index: [submission()] });
             const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            const card = wrapper.findAll('button').find((b) => b.text().includes('New request'));
-            expect(card.exists()).toBe(true);
-            await card.trigger('click');
+            const button = wrapper.findAll('button').find((b) => b.text() === 'New request');
+            expect(button.exists()).toBe(true);
+            // At the top, above the list, and only its label (no title and description card).
+            expect(button.element.closest('ul')).toBeNull();
+            expect(button.element.compareDocumentPosition(wrapper.find('ul').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(wrapper.text()).not.toContain('A bug or a feature you want');
+
+            await button.trigger('click');
             expect(wrapper.findComponent(SubmissionForm).exists()).toBe(true);
         });
 

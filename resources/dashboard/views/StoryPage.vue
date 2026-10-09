@@ -84,9 +84,6 @@ async function restore() {
         </div>
 
         <template v-else-if="story">
-            <p class="row__meta story-page__back">
-                <router-link :to="`/projects/${slug}/stories`">&laquo; Stories</router-link>
-            </p>
             <div class="page-bar">
                 <h2 class="page-bar__title">{{ story.title }}</h2>
                 <IconButton v-if="canEdit" icon="edit" label="Edit story" @click="modal = 'edit'" />

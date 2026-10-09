@@ -58,6 +58,36 @@ button.row {
 /* The selected row in a list | detail layout. */
 .row--selected { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
 
+/* Fold-out list item (Requests, Stories, Sprints): clicking a row opens it in
+   place into its summary and actions. The open row and its body read as one
+   block with a thin go-coloured stripe, so the open item stands out without
+   heavy lines. */
+.fold--open > .row {
+  border-color: var(--border);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.fold__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: var(--surface-solid);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+/* The body's content (SubmissionDetail, StorySummary, SprintPanel) keeps the
+   same rhythm inside. */
+.fold__body > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
 /* The "add a new one" card at the end of a list: filled in the button colour
    (filled = clickable) with an ink plus at the far end, where a row's pill
    sits, so it stands apart from the white rows above while its title lines

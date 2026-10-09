@@ -18,9 +18,12 @@
 }
 .page-bar__title {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 1.25rem;
 }
+
+/* A toolbar control pushed to the far end of the row (New request, New story). */
+.page-bar__end { margin-left: auto; }
 
 /* Controls in one toolbar row share one height (selects, inputs, buttons). */
 .page-bar > .field__select--compact,
@@ -50,6 +53,12 @@
 
 /* The detail column stays in view while the list beside it scrolls. */
 .sticky { position: sticky; top: 1rem; }
+
+/* A list page (Requests, Stories, Sprints): one list column, centred. */
+.list-page {
+  max-width: 48rem;
+  margin-inline: auto;
+}
 
 /* A card title with its edit icon: the title takes the room and wraps, the
    icon stays top right. */

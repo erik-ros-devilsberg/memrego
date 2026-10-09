@@ -26,9 +26,10 @@ const ProjectModalStub = {
     template: '<button class="modal-stub" @click="$emit(\'created\', { id: 9 }); $emit(\'close\')" />',
 };
 
-function mountHeader(user = { name: 'Erik', is_admin: true }, props = {}) {
+function mountHeader(user = { name: 'Erik', is_admin: true }, props = {}, slots = {}) {
     return mount(AppHeader, {
         props,
+        slots,
         global: {
             provide: { user },
             stubs: {
@@ -45,6 +46,21 @@ describe('AppHeader.vue', () => {
     afterEach(() => {
         document.body.innerHTML = '';
         vi.restoreAllMocks();
+    });
+
+    it('lays out one row: logo, project switcher, the page menu, then the account', () => {
+        const wrapper = mountHeader(undefined, {}, { default: '<nav class="menu-stub" />' });
+
+        const order = [...wrapper.element.querySelectorAll('.app-header__home, .switcher-stub, .menu-stub, .account-stub')]
+            .map((el) => el.className.split(' ')[0]);
+        expect(order).toEqual(['app-header__home', 'switcher-stub', 'menu-stub', 'account-stub']);
+    });
+
+    it('takes the logo home to the Overview', () => {
+        const home = mountHeader().find('.app-header__home');
+
+        expect(home.attributes('href')).toBe('/');
+        expect(home.find('img').attributes('alt')).toBe('Memrego');
     });
 
     it('puts the signed-in user behind the account menu, with no bare Log out button', () => {

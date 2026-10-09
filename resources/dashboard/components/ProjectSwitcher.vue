@@ -1,13 +1,13 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onBeforeUpdate, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 
-// The "Change" button in the header row: a menu of the Overview and the
-// visible projects that switches to the one picked. Admins also get
-// "+ Add project" at the end,
-// which the header answers by opening the create modal.
+// The project selector in the header row, named after the current project: a
+// menu of the Overview and the visible projects that switches to the one
+// picked. Admins also get "+ Add project" at the end, which the header answers
+// by opening the create modal.
 const props = defineProps({
     // The project currently shown, or null off-project (the Overview).
     currentSlug: { type: String, default: null },
@@ -19,6 +19,11 @@ const emit = defineEmits(['add']);
 const router = useRouter();
 // The store keeps the list name-sorted, so it renders in order as-is.
 const { projects } = storeToRefs(useProjectsStore());
+
+// The button names where you are: the current project, or the Overview.
+const currentName = computed(() =>
+    projects.value.find((p) => p.slug === props.currentSlug)?.name ?? 'Overview',
+);
 
 const isOpen = ref(false);
 const root = ref(null);
@@ -99,13 +104,14 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         <button
             ref="button"
             type="button"
-            class="btn"
+            class="project-switcher__button"
             aria-haspopup="menu"
             :aria-expanded="isOpen ? 'true' : 'false'"
-            aria-label="Change project"
+            :aria-label="`Change project (current: ${currentName})`"
             title="Change project"
             @click="toggle"
         >
+            {{ currentName }}
             <!-- Up/down chevrons: the usual "switch between options" mark. -->
             <svg
                 class="project-switcher__icon"

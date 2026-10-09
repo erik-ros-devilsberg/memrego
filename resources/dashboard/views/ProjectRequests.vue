@@ -1,15 +1,14 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import SubmissionDetail from '../components/SubmissionDetail.vue';
 import SubmissionList from '../components/SubmissionList.vue';
 import { DEFAULT_REQUEST_STATUS } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
-// The Requests menu page: the list on the left, the selected request on the
-// right. Everything a view depends on lives in the URL query, so a filtered
+// The Requests menu page: one centred list whose open request folds out in
+// place. Everything a view depends on lives in the URL query, so a filtered
 // page with a request open can be reloaded and shared: status (left out when it
-// is the default, Active), type, q, page, and the selected request's id.
+// is the default, Active), type, q, page, and the open request's id.
 const props = defineProps({
     slug: { type: String, required: true },
 });
@@ -47,12 +46,13 @@ function setPage(page) {
     writeQuery({ ...route.query, page: page > 1 ? String(page) : '' });
 }
 
+// Open a request, or fold the open one closed (null).
 function select(id) {
-    writeQuery({ ...route.query, request: String(id) });
+    writeQuery({ ...route.query, request: id == null ? '' : String(id) });
 }
 
 // A deep link may name a request that is not on the current page (or not in
-// the current filter): fetch it on its own so the right column still shows it.
+// the current filter): fetch it on its own so the list can still show it open.
 const linked = ref(null);
 watch(requestedId, async (id) => {
     linked.value = null;
@@ -65,32 +65,22 @@ watch(requestedId, async (id) => {
     }
 }, { immediate: true });
 
-// The request on the right: the one in the URL, or else the first on the page.
-const selected = computed(() => {
-    const id = requestedId.value;
-    if (id) {
-        return bucket.items.find((s) => s.id === id) ?? (linked.value?.id === id ? linked.value : null);
-    }
-    return bucket.items[0] ?? null;
-});
+// The deep-linked request, only while it is the open one.
+const linkedOpen = computed(() => (linked.value?.id === requestedId.value ? linked.value : null));
 </script>
 
 <template>
-    <div data-section="submissions" class="columns columns--half">
+    <div data-section="submissions" class="list-page">
         <section class="card">
             <SubmissionList
                 :slug="slug"
                 :filters="filters"
-                :selected-id="selected?.id ?? null"
+                :selected-id="requestedId"
+                :linked="linkedOpen"
                 @update:filters="setFilters"
                 @update:page="setPage"
                 @select="select"
             />
         </section>
-
-        <div class="sticky">
-            <SubmissionDetail v-if="selected" :key="selected.id" :slug="slug" :submission="selected" />
-            <p v-else-if="!bucket.loading" class="card row__meta">Select a request to read it here.</p>
-        </div>
     </div>
 </template>

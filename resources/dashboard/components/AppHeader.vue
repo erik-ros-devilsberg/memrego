@@ -5,10 +5,11 @@ import AccountMenu from './AccountMenu.vue';
 import ProjectModal from './ProjectModal.vue';
 import ProjectSwitcher from './ProjectSwitcher.vue';
 
-// The header row every page starts with: the page title in the default slot,
-// the project switcher right after it, then the `meta` slot; the logo (home to
-// the Overview) in the centre; and the account menu (the signed-in user, their
-// role on the current project, Log out). It replaces the old left sidebar.
+// The header row every page starts with, one calm row: the logo (home to the
+// Overview), the project switcher (named after the current project), then the
+// default slot (a project's menu, and the page's visually hidden h1), and the
+// account menu (the signed-in user, their role on the current project, Log
+// out) on the right. It replaces the old left sidebar.
 defineProps({
     // The viewer's role on the current project, for the account menu; null
     // outside a project.
@@ -27,20 +28,7 @@ const showCreate = ref(false);
 
 <template>
     <header class="app-header">
-        <!-- Left: the page title, the project switcher, then the page's meta. -->
-        <div class="app-header__start">
-            <slot />
-
-            <ProjectSwitcher
-                :current-slug="currentSlug"
-                :can-add="isAdmin"
-                @add="showCreate = true"
-            />
-
-            <slot name="meta" />
-        </div>
-
-        <!-- Centre: the logo, home to the Overview. -->
+        <!-- The logo, home to the Overview. -->
         <router-link to="/" class="app-header__home" aria-label="Overview">
             <!-- Bound, so Vite serves it from /public as-is instead of trying
                  to import it as a module. -->
@@ -48,9 +36,17 @@ const showCreate = ref(false);
                 class="app-header__logo"
                 :src="'/logo/memrego-logo-256x256.webp'"
                 alt="Memrego"
-                height="40"
+                height="32"
             >
         </router-link>
+
+        <ProjectSwitcher
+            :current-slug="currentSlug"
+            :can-add="isAdmin"
+            @add="showCreate = true"
+        />
+
+        <slot />
 
         <!-- Right: the signed-in user. -->
         <div class="app-header__user">

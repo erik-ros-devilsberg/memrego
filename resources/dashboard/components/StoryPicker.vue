@@ -109,10 +109,7 @@ const firstError = computed(() => Object.values(errors.value)[0]?.[0] ?? error.v
                     </li>
                     <li>
                         <button type="button" class="row row--link row--add" @click="creating = true">
-                            <span class="row__main">
-                                <span class="row__title">Create a new story</span>
-                                <span class="row__meta">Start one from this request</span>
-                            </span>
+                            <span class="row__title">Create a new story</span>
                         </button>
                     </li>
                 </ul>

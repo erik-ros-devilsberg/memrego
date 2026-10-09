@@ -97,7 +97,7 @@ async function submit() {
                     <div class="form__actions__right">
                         <button type="button" class="btn" @click="emit('close')">Cancel</button>
                         <button type="submit" class="btn btn--primary" :disabled="submitting">
-                            {{ editing ? 'Save' : 'Send request' }}
+                            Save
                         </button>
                     </div>
                 </div>

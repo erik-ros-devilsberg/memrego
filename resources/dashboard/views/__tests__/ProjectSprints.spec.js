@@ -4,9 +4,9 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import ProjectSprints from '../ProjectSprints.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
 
-// Stand-ins for the list and the panel, so only the page's selection wiring is
-// under test.
-const { ListStub, PanelStub } = vi.hoisted(() => {
+// A stand-in for the list (which folds the open sprint out itself), so only the
+// page's URL wiring is under test.
+const { ListStub } = vi.hoisted(() => {
     const { defineComponent, h } = require('vue');
     return {
         ListStub: defineComponent({
@@ -15,16 +15,10 @@ const { ListStub, PanelStub } = vi.hoisted(() => {
             emits: ['select'],
             setup: () => () => h('div'),
         }),
-        PanelStub: defineComponent({
-            name: 'SprintPanel',
-            props: { slug: String, sprintSlug: String },
-            setup: () => () => h('div'),
-        }),
     };
 });
 
 vi.mock('../../components/SprintList.vue', () => ({ default: ListStub }));
-vi.mock('../../components/SprintPanel.vue', () => ({ default: PanelStub }));
 
 async function mountAt(path, sprints) {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints }) }));
@@ -49,30 +43,37 @@ const SPRINTS = [
 ];
 
 describe('ProjectSprints', () => {
-    it('selects the running sprint on open', async () => {
+    const list = (wrapper) => wrapper.findComponent(ListStub);
+
+    it('is one centred list, with no side panel', async () => {
         const { wrapper } = await mountAt('/projects/kw/sprints', SPRINTS);
 
-        expect(wrapper.findComponent(ListStub).props('selected')).toBe('running');
-        expect(wrapper.findComponent(PanelStub).props('sprintSlug')).toBe('running');
+        expect(wrapper.classes()).toContain('list-page');
+        expect(wrapper.find('.sticky').exists()).toBe(false);
     });
 
-    it('falls back to the first sprint when none is running', async () => {
-        const { wrapper } = await mountAt('/projects/kw/sprints', SPRINTS.slice(0, 1));
-        expect(wrapper.findComponent(PanelStub).props('sprintSlug')).toBe('proposed');
+    it('opens nothing by default', async () => {
+        const { wrapper } = await mountAt('/projects/kw/sprints', SPRINTS);
+
+        expect(list(wrapper).props('selected')).toBeNull();
     });
 
-    it('keeps the selection in the URL', async () => {
+    it('keeps the open sprint in the URL and hands it to the list', async () => {
         const { wrapper, router } = await mountAt('/projects/kw/sprints?sprint=review', SPRINTS);
-        expect(wrapper.findComponent(PanelStub).props('sprintSlug')).toBe('review');
+        expect(list(wrapper).props('selected')).toBe('review');
 
-        wrapper.findComponent(ListStub).vm.$emit('select', 'proposed');
+        list(wrapper).vm.$emit('select', 'proposed');
         await flushPromises();
         expect(router.currentRoute.value.query).toEqual({ sprint: 'proposed' });
-        expect(wrapper.findComponent(PanelStub).props('sprintSlug')).toBe('proposed');
+        expect(list(wrapper).props('selected')).toBe('proposed');
     });
 
-    it('shows no panel without sprints', async () => {
-        const { wrapper } = await mountAt('/projects/kw/sprints', []);
-        expect(wrapper.findComponent(PanelStub).exists()).toBe(false);
+    it('folds the open sprint closed when the list asks for none', async () => {
+        const { wrapper, router } = await mountAt('/projects/kw/sprints?sprint=review', SPRINTS);
+
+        list(wrapper).vm.$emit('select', null);
+        await flushPromises();
+        expect(router.currentRoute.value.query).toEqual({});
+        expect(list(wrapper).props('selected')).toBeNull();
     });
 });

@@ -18,7 +18,11 @@ const SPRINTS = [
 
 async function mountList(props = {}, sprints = SPRINTS) {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints }) }));
-    const wrapper = mount(SprintList, { props: { slug: 'kw', selected: null, ...props } });
+    // The open sprint's body is SprintPanel; a stub shows which one is open.
+    const wrapper = mount(SprintList, {
+        props: { slug: 'kw', selected: null, ...props },
+        global: { stubs: { SprintPanel: { props: ['slug', 'sprintSlug'], template: '<div class="panel-stub">{{ sprintSlug }}</div>' } } },
+    });
     await flushPromises();
     return wrapper;
 }
@@ -46,13 +50,16 @@ describe('SprintList.vue', () => {
         expect(done).toContain('1 story');
     });
 
-    it('marks the selected sprint and emits a pick', async () => {
+    it('folds the open sprint out under its own row, and emits which to open', async () => {
         const wrapper = await mountList({ selected: 'members' });
 
-        expect(rows(wrapper)[1].attributes('aria-current')).toBe('true');
-        expect(rows(wrapper)[0].attributes('aria-current')).toBeUndefined();
+        expect(rows(wrapper).map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true', 'false', 'false']);
+        expect(wrapper.findAll('.panel-stub').map((p) => p.text())).toEqual(['members']);
+        expect(rows(wrapper)[1].element.closest('li').classList.contains('fold--open')).toBe(true);
+
         await rows(wrapper)[3].trigger('click');
-        expect(wrapper.emitted('select')).toEqual([['triage']]);
+        await rows(wrapper)[1].trigger('click');
+        expect(wrapper.emitted('select')).toEqual([['triage'], [null]]);
     });
 
     it('searches by name and drops empty groups', async () => {

@@ -4,39 +4,28 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import ProjectRequests from '../ProjectRequests.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 
-// Stand-ins for the list and the detail panel: they record what they are given
-// and let a test emit, so only ProjectRequests' URL and selection wiring is
-// under test. vi.mock is hoisted, so the stubs are built in vi.hoisted.
-const { listProps, detailProps, SubmissionListStub, SubmissionDetailStub } = vi.hoisted(() => {
+// A stand-in for the list: it records what it is given and lets a test emit,
+// so only ProjectRequests' URL and open-request wiring is under test (the list
+// folds the open request out itself). vi.mock is hoisted, so the stub is built
+// in vi.hoisted.
+const { listProps, SubmissionListStub } = vi.hoisted(() => {
     const { defineComponent, h } = require('vue');
     const listProps = [];
-    const detailProps = [];
     const SubmissionListStub = defineComponent({
         name: 'SubmissionList',
-        props: { slug: String, filters: Object, selectedId: Number },
+        props: { slug: String, filters: Object, selectedId: Number, linked: Object },
         emits: ['update:filters', 'update:page', 'select'],
         setup(props) {
             return () => {
-                listProps.push({ filters: props.filters, selectedId: props.selectedId });
+                listProps.push({ filters: props.filters, selectedId: props.selectedId, linked: props.linked });
                 return h('div');
             };
         },
     });
-    const SubmissionDetailStub = defineComponent({
-        name: 'SubmissionDetail',
-        props: { slug: String, submission: Object },
-        setup(props) {
-            return () => {
-                detailProps.push(props.submission);
-                return h('div');
-            };
-        },
-    });
-    return { listProps, detailProps, SubmissionListStub, SubmissionDetailStub };
+    return { listProps, SubmissionListStub };
 });
 
 vi.mock('../../components/SubmissionList.vue', () => ({ default: SubmissionListStub }));
-vi.mock('../../components/SubmissionDetail.vue', () => ({ default: SubmissionDetailStub }));
 
 async function mountAt(path, { items = [], one = null } = {}) {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: one }) }));
@@ -61,7 +50,6 @@ const list = (wrapper) => wrapper.findComponent(SubmissionListStub);
 describe('ProjectRequests.vue', () => {
     afterEach(() => {
         listProps.length = 0;
-        detailProps.length = 0;
         vi.restoreAllMocks();
     });
 
@@ -91,7 +79,14 @@ describe('ProjectRequests.vue', () => {
         expect(router.currentRoute.value.query).toEqual({ status: 'declined', page: '2' });
     });
 
-    it('keeps the selection in the URL and shows that request on the right', async () => {
+    it('is one centred list, with no side panel', async () => {
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/requests');
+
+        expect(wrapper.classes()).toContain('list-page');
+        expect(wrapper.find('.sticky').exists()).toBe(false);
+    });
+
+    it('keeps the open request in the URL and hands it to the list', async () => {
         const items = [{ id: 1, title: 'First' }, { id: 2, title: 'Second' }];
         const { wrapper, router } = await mountAt('/projects/kopplr-werkt/requests', { items });
 
@@ -100,23 +95,34 @@ describe('ProjectRequests.vue', () => {
 
         expect(router.currentRoute.value.query).toEqual({ request: '2' });
         expect(listProps.at(-1).selectedId).toBe(2);
-        expect(detailProps.at(-1)).toEqual({ id: 2, title: 'Second' });
     });
 
-    it('shows the first request when none is selected', async () => {
+    it('folds the open request closed when the list asks for none', async () => {
+        const items = [{ id: 2, title: 'Second' }];
+        const { wrapper, router } = await mountAt('/projects/kopplr-werkt/requests?request=2&type=bug', { items });
+
+        list(wrapper).vm.$emit('select', null);
+        await flushPromises();
+
+        expect(router.currentRoute.value.query).toEqual({ type: 'bug' });
+        expect(listProps.at(-1).selectedId).toBeNull();
+    });
+
+    it('opens nothing by default', async () => {
         await mountAt('/projects/kopplr-werkt/requests', { items: [{ id: 5, title: 'Top' }, { id: 6, title: 'Next' }] });
 
-        expect(detailProps.at(-1)).toEqual({ id: 5, title: 'Top' });
-        expect(listProps.at(-1).selectedId).toBe(5);
+        expect(listProps.at(-1).selectedId).toBeNull();
+        expect(listProps.at(-1).linked).toBeNull();
     });
 
-    it('fetches a deep-linked request that is not on the current page', async () => {
+    it('fetches a deep-linked request that is not on the current page and hands it to the list', async () => {
         await mountAt('/projects/kopplr-werkt/requests?request=42', {
             items: [{ id: 1, title: 'On the page' }],
             one: { id: 42, title: 'Linked' },
         });
 
         expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/kopplr-werkt/submissions/42');
-        expect(detailProps.at(-1)).toEqual({ id: 42, title: 'Linked' });
+        expect(listProps.at(-1).selectedId).toBe(42);
+        expect(listProps.at(-1).linked).toEqual({ id: 42, title: 'Linked' });
     });
 });

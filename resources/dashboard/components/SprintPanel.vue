@@ -1,13 +1,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { dateRange, daysLeft, shortDate } from '../dates.js';
-import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
+import { STARTED_STATUSES } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { storyPill } from '../storyStatus.js';
 import SprintCloseDialog from './SprintCloseDialog.vue';
 
-// The selected sprint on the Sprints page: what it is and what it needs from
-// you, changing with its status. Proposed shows the plan and Approve plan; a
+// The open sprint, folded out under its row on the Sprints page (which carries
+// the name and pill): what it is and what it needs from you, changing with its
+// status. Proposed shows the plan and Approve plan; a
 // started sprint its progress; one ready for review Sign off; a done one what it
 // delivered. The verbs match the sprint page.
 // "Open sprint" always leads to the full page with the board.
@@ -35,10 +36,6 @@ onMounted(async () => {
 });
 
 const status = computed(() => sprint.value?.status);
-const pill = computed(() => {
-    const label = sprintStatusLabel(status.value);
-    return label.charAt(0).toUpperCase() + label.slice(1);
-});
 const can = computed(() => sprint.value?.can ?? {});
 const stories = computed(() => sprint.value?.stories ?? []);
 const delivered = computed(() => stories.value.filter((s) => s.status === 'done'));
@@ -47,7 +44,7 @@ const packagesDone = computed(() => sprint.value?.work_packages_done_count ?? 0)
 const percent = computed(() => (packages.value ? Math.round((packagesDone.value / packages.value) * 100) : 0));
 const started = computed(() => STARTED_STATUSES.includes(status.value));
 
-// The line under the title: pill, dates, then what fits the status.
+// The facts line: dates, then what fits the status.
 const facts = computed(() => {
     const s = sprint.value;
     const when = dateRange(s.start_date, s.end_date);
@@ -76,12 +73,18 @@ async function approve() {
     }
 }
 
-// Sign off is closing: no choices, the dialog shows which stories go back to the backlog.
+// Sign off is closing: no choices. When a story would go back to the backlog
+// the dialog shows which; with every story accepted it closes at once.
 const closing = ref(false);
 const closeError = ref(null);
 
 function startSignOff() {
     closeError.value = null;
+    actionError.value = null;
+    if (stories.value.every((s) => s.status === 'done')) {
+        signOff();
+        return;
+    }
     closing.value = true;
 }
 
@@ -93,7 +96,12 @@ async function signOff() {
         closing.value = false;
         emit('changed', sprint.value);
     } catch {
-        closeError.value = 'Could not sign off the sprint. Please try again.';
+        const message = 'Could not sign off the sprint. Please try again.';
+        if (closing.value) {
+            closeError.value = message;
+        } else {
+            actionError.value = message;
+        }
     } finally {
         acting.value = false;
     }
@@ -101,12 +109,11 @@ async function signOff() {
 </script>
 
 <template>
-    <p v-if="loading" class="card row__meta">Loading sprint…</p>
-    <p v-else-if="error" class="card row__meta">Could not load this sprint.</p>
+    <p v-if="loading" class="row__meta">Loading sprint…</p>
+    <p v-else-if="error" class="row__meta">Could not load this sprint.</p>
 
-    <section v-else class="card sprint-panel" aria-label="Selected sprint">
-        <h2 class="page-bar__title">{{ sprint.name }}</h2>
-        <p class="row__meta"><span class="badge">{{ pill }}</span> · {{ facts }}</p>
+    <section v-else class="sprint-panel" aria-label="Open sprint">
+        <p class="row__meta">{{ facts }}</p>
         <p v-if="sprint.goal" class="prose">{{ sprint.goal }}</p>
 
         <div v-if="started" class="stat sprint-panel__progress">

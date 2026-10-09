@@ -76,8 +76,20 @@ watch(() => props.slug, load, { immediate: true });
         <!-- The viewer's own role on this project goes to the account menu, so
              read-only surfaces (settings, backlog) are self-explanatory. -->
         <AppHeader :role="!loading && !noAccess ? project?.role ?? null : null">
+            <!-- The switcher shows the project's name, so the page heading is
+                 for screen readers only; the menu sits in the header row. -->
             <template v-if="!loading && !noAccess && project">
-                <h1 class="app-header__title">{{ project.name }}</h1>
+                <h1 class="visually-hidden">{{ project.name }}</h1>
+                <nav class="tabs tabs--header" aria-label="Project">
+                    <router-link
+                        v-for="item in menu"
+                        :key="item.key"
+                        :to="linkTo(item)"
+                        class="tabs__tab"
+                        :class="{ 'tabs__tab--active': activeMenu === item.key }"
+                        :aria-current="activeMenu === item.key ? 'page' : null"
+                    >{{ item.label }}</router-link>
+                </nav>
             </template>
         </AppHeader>
 
@@ -89,17 +101,6 @@ watch(() => props.slug, load, { immediate: true });
         </div>
 
         <template v-else>
-            <nav class="tabs" aria-label="Project">
-                <router-link
-                    v-for="item in menu"
-                    :key="item.key"
-                    :to="linkTo(item)"
-                    class="tabs__tab"
-                    :class="{ 'tabs__tab--active': activeMenu === item.key }"
-                    :aria-current="activeMenu === item.key ? 'page' : null"
-                >{{ item.label }}</router-link>
-            </nav>
-
             <!-- Keyed by path so moving between two stories (or sprints) remounts
                  the page and loads the new record. -->
             <router-view :key="$route.path" />

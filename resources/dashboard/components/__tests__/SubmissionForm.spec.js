@@ -18,6 +18,10 @@ describe('SubmissionForm.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
+    it('labels the submit button Save, for a new request as for an edit', () => {
+        expect(mount(SubmissionForm, mountOpts()).find('button[type="submit"]').text()).toBe('Save');
+    });
+
     it('POSTs a new submission and emits saved + close', async () => {
         const created = { id: 7, type: 'bug', title: 'Broken', body: 'Details', status: 'new' };
         const fetchMock = vi.fn().mockResolvedValue({

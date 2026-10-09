@@ -12,11 +12,11 @@
 }
 
 .field__label {
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--border);
+  color: var(--muted);
 }
 
 .field__input,
@@ -24,7 +24,7 @@
   width: 100%;
   padding: 0.5rem 0.6rem;
   font: inherit;
-  font-family: var(--font-body);
+  font-family: var(--font);
   color: var(--ink);
   background: var(--surface-input);
   border: 1px solid var(--border);
@@ -75,10 +75,14 @@
   font-size: 0.8rem;
 }
 
-/* "Saved." confirmation shown after a form writes successfully. */
+/* "Saved." confirmation, shown beside the button that saved: first in
+   .form__actions (left of the buttons), last in an actions row. Same size as
+   .field__error. */
 .form__saved {
+  align-self: center;
+  margin-right: 0.75rem;
   color: var(--success);
-  font-size: 0.9rem;
+  font-size: 0.8rem;
 }
 
 /* A read-only value paired with an inline control on the same line — e.g. an
@@ -130,12 +134,13 @@
 }
 
 /* Square the corners where the pair meets, keeping the outer corners round.
-   :only-child guards the single-button rows, which stay fully rounded. */
-.form__actions .btn:not(:only-child):first-child {
+   :only-of-type guards the single-button rows, which stay fully rounded; the
+   -of-type selectors let a "Saved." line sit in the row without counting. */
+.form__actions .btn:not(:only-of-type):first-of-type {
   border-radius: var(--radius) 0 0 var(--radius);
 }
 
-.form__actions .btn:not(:only-child):last-child {
+.form__actions .btn:not(:only-of-type):last-of-type {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 

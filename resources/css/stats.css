@@ -19,7 +19,7 @@
 }
 
 .stat__value {
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 2rem;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;

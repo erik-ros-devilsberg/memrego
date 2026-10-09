@@ -28,3 +28,6 @@ Thumbs.db
 
 # Python bytecode (plugins/hub)
 __pycache__/
+
+# Local scratch: previews and trials that never go into git.
+/docs/ignore

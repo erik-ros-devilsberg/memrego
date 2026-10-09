@@ -57,7 +57,9 @@ describe('SprintPanel.vue', () => {
     it('a proposed sprint shows its goal, stories and plan, with Approve plan', async () => {
         const { wrapper, writes } = await mountPanel(sprint({ status: 'proposed' }));
 
-        expect(wrapper.get('h2').text()).toBe('Members and Quick Fixes');
+        // Folded out under its row, which already carries the name.
+        expect(wrapper.find('h2').exists()).toBe(false);
+        expect(wrapper.find('.card').exists()).toBe(false);
         expect(wrapper.text()).toContain('shaped by Erik');
         expect(wrapper.text()).toContain('Adding a member works.');
         expect(wrapper.text()).toContain('Stories · 2');
@@ -115,6 +117,17 @@ describe('SprintPanel.vue', () => {
         expect(writes[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/sprints/members/close', body: null });
         expect(wrapper.findComponent(SprintCloseDialog).exists()).toBe(false);
         expect(wrapper.emitted('changed')).toBeTruthy();
+    });
+
+    it('with every story accepted, Sign off closes at once, without the dialog', async () => {
+        const accepted = [{ id: 2, slug: 'modal', title: 'Request Modal Layout', status: 'done' }];
+        const { wrapper, writes } = await mountPanel(sprint({ status: 'review', stories: accepted }));
+
+        await button(wrapper, 'Sign off').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.findComponent(SprintCloseDialog).exists()).toBe(false);
+        expect(writes[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/sprints/members/close', body: null });
     });
 
     it('a done sprint is a record of what it delivered', async () => {

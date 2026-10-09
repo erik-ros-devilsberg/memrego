@@ -449,10 +449,11 @@ only metadata and hands the secret to the component for a single ephemeral revea
   `$route.params.slug ?? $route.path`. Moving to another project remounts, but the project layout stays
   mounted across its own pages.
 - **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
-  - It is a `1fr auto 1fr` grid. The left column holds, in order: the default slot (a page title in
-    `.app-header__title`), the `ProjectSwitcher`, and a `meta` slot. The logo sits dead centre and links to `/` (it
-    replaced the Overview link). The `AccountMenu` sits on the right. Under 40rem the logo takes its
-    own row on top and the title shrinks so a project name fits one line.
+  - **One calm row** (flex, wrapping), ruled underneath: the logo (32px, links to `/`), the
+    `ProjectSwitcher`, the default slot, and the `AccountMenu` pushed right. The default slot takes the
+    page's **visually hidden** `h1` (`.visually-hidden`, since the switcher already names the place) and,
+    in a project, the project menu (`.tabs.tabs--header`). Under 40rem the menu wraps onto its own row
+    and scrolls sideways within itself.
   - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
@@ -462,8 +463,10 @@ only metadata and hands the secret to the component for a single ephemeral revea
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
     gated on `user.is_admin`).
   - The logo is a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
-- **`ProjectSwitcher.vue`** — the "Change project" button: an icon-only, inline SVG of up/down chevrons,
-  with `aria-label`/`title`. It opens a menu, `aria-haspopup="menu"` with `aria-expanded`.
+- **`ProjectSwitcher.vue`** — the project selector: a button naming the current project (else
+  "Overview") beside up/down chevrons, in the menu's understated type (`.project-switcher__button`
+  shares `.tabs__tab`'s rule, weighted like the active item), `aria-label="Change project (current:
+  <name>)"`. It opens a menu, `aria-haspopup="menu"` with `aria-expanded`.
   - The panel is a `.card` on the opaque `--surface-solid` with `role="menu"`, listing "Overview" (to `/`)
     first, then the store's projects (name-sorted), as `menuitem` buttons. The current entry carries
     `aria-current="true"` (the Overview when off-project).
@@ -472,15 +475,13 @@ only metadata and hands the secret to the component for a single ephemeral revea
     and refocuses the button, and picking pushes `/projects/<slug>`.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
-- **Overview** — its "Projects" title sits in the header slot (where a project name goes). The header
-  carries `.app-header--ruled`, a bottom border, because there is no project menu to draw the dividing
-  line. Below it is a flat alphabetical card grid of the visible projects on the shared `.card`.
+- **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header is a flat
+  alphabetical card grid of the visible projects on the shared `.card`.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
-  the project name in the default slot and passes the viewer's `role` to it (for the account menu). There is no project
-  status indicator in the header. The header row shows on loading and no-access too, with empty slots. Below it is a `.tabs` menu of
-  `router-link`s:
-  Dashboard, Requests, Stories, Sprints, Roadmaps, Settings. Below it sits a `<router-view>` keyed by
-  path. Every child route names its menu item in `meta.menu`, which drives `tabs__tab--active` and
+  the project's hidden `h1` and the project menu in the default slot and passes the viewer's `role` to it
+  (for the account menu). The header row shows on loading and no-access too, with an empty slot. The
+  menu is a `.tabs` row of `router-link`s: Dashboard, Requests, Stories, Sprints, Roadmaps, Settings.
+  Below the header sits a `<router-view>` keyed by path. Every child route names its menu item in `meta.menu`, which drives `tabs__tab--active` and
   `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
   list's item.
   - The project loads once: from the store, else `fetchOne` on a cold deep-link.
@@ -490,7 +491,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
     no menu on every child route.
   - Child routes:
     - `''` → `ProjectDashboard` (below).
-    - `requests` → `ProjectRequests`: the list | detail page (below).
+    - `requests` → `ProjectRequests`: a fold-out list page (below).
     - `stories` → `ProjectStories`; `sprints` → `ProjectSprints` (below).
     - `roadmaps` → `ProjectRoadmaps`, a placeholder with no API call.
     - `settings` → `ProjectSettings`.
@@ -512,7 +513,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
   - **`ProjectSettings.vue`** is the Settings page: a `Project | Definition of Done | Authorisation | Agent
-    tokens` tab bar, "Saved." after a write, and a `router.replace` to `/projects/<new>/settings` on a slug
+    tokens` tab bar ("Saved." sits beside the Save button, in `ProjectForm` and `DefinitionOfDone`), and a `router.replace` to `/projects/<new>/settings` on a slug
     rename. `DefinitionOfDone.vue` edits the list (text rows with Remove, "Add item", Save; empty rows are
     dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
     read-only list.
@@ -526,20 +527,28 @@ only metadata and hands the secret to the component for a single ephemeral revea
   used) with a revoke icon (`can.revoke`) behind the shared `ConfirmDialog`; "New token"
   (`meta.can_create`) opens a modal (name required, description optional). After create the row shows the
   plaintext once, held in a component-local ephemeral map (never in store state).
-- **Stories page** (`ProjectStories` + `StoryList`) — the list on its own in the left half
-  (`.columns--half`). The URL query is the state (`status`, absent = `active`; `all` = no filter; `q`;
-  `page`). The list loads one page of 10 through the stories store's `loadPage`, which keeps the page in
+- **Fold-out list pages** (Requests, Stories, Sprints) — one centred column (`.list-page`, max 48rem)
+  with no side panel. A row is a button with `aria-expanded`; clicking it emits `select` with its id or
+  slug, and clicking the open row emits `select(null)` to fold it closed. The open item is the row's `li`
+  as `.fold.fold--open` with a `.fold__body` under the row, sharing a thin `--primary` stripe,
+  so they read as one block. The list renders the body itself (`SubmissionDetail`, `StorySummary`,
+  `SprintPanel`), which does not repeat the row's title or pill. The page keeps the open item in the URL
+  (`?request=`, `?story=`, `?sprint=`); nothing is open by default.
+- **Stories page** (`ProjectStories` + `StoryList` + `StorySummary`) — a fold-out list page. The URL
+  query is the state (`status`, absent = `active`; `all` = no filter; `q`; `page`; `story`, the open
+  one). The list loads one page of 10 through the stories store's `loadPage`, which keeps the page in
   `bucket.page`, apart from the full `items` list that pickers and other views read; a write replaces a
-  story in both. A row links to the story page: title, status pill, and slug, ▲ votes, comments and
-  requests on the meta line (zeros left out). Toolbar: status select (`STORY_STATUS_FILTERS`) and search
-  (300 ms debounce, or Enter / the search button). Pager as on Requests. "New story" is the last card
-  (`can_create`) and opens `StoryForm` (title, slug that follows the title, description, criteria; a new
+  story in both. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
+  line (zeros left out); open, `StorySummary` shows the description with Open story (the page) and Edit
+  (`StoryEditDialog`, `can.update`). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
+  debounce, or Enter / the search button) and a plain "New story" button at the far end
+  (`.page-bar__end`, `can_create`). Pager as on Requests. "New story" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
   story starts in the backlog); a created story opens its page.
 - **Story page** (`StoryPage`) — always fetches the story (only single-story responses carry `sprint`,
   `created_by_name` and `requests`). Two columns (`.columns--wide-first`): description as text, criteria as
   a list (`listItems` reads a markdown list), `StoryComments`; then facts (status pill, sprint link, votes,
   slug, created) with the actions, and the linked requests (each links to `requests?request=<id>`).
-  "« Stories" leads back. With `can.update`: the pen opens `StoryEditDialog` (title, description,
+  There is no back link: the Stories menu item sits right above. With `can.update`: the pen opens `StoryEditDialog` (title, description,
   criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
@@ -553,14 +562,13 @@ only metadata and hands the secret to the component for a single ephemeral revea
   the bottom. Adding or deleting a comment calls the stories store's `adjustCommentCount`, so the list count
   updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
   own direction) writes through the store; clicking the active direction withdraws.
-- **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — list | detail like Requests. The
+- **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — a fold-out list page. The
   list groups the store's sprints (Proposed / Running / Ready for review / Recent) with a name
   search; a row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
-  the status pill. The pick is kept in `?sprint=`; without it the running sprint (in progress, else review)
-  is shown, else the first. The sticky panel fetches the sprint and changes with its
-  status: proposed shows goal, stories and work packages planned with Approve plan; started shows a
-  progress bar (work packages) and days left, and the stories with status; ready for review adds Sign
-  off, which opens `SprintCloseDialog`; done shows what it delivered and who signed it off. Approve plan
+  the status pill. The open sprint is kept in `?sprint=`. Its `SprintPanel` fetches the sprint and changes
+  with its status: proposed shows goal, stories and work packages planned with Approve plan; started
+  shows a progress bar (work packages) and days left, and the stories with status; ready for review adds
+  Sign off (see the sprint page for the close flow); done shows what it delivered and who signed it off. Approve plan
   and Sign off follow the row's `can.approve` / `can.close`. Every panel has "Open sprint" to the full page.
 - **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
   statuses read as gates — proposed, **running**, **ready for review**, done, cancelled — and
@@ -589,28 +597,28 @@ only metadata and hands the secret to the component for a single ephemeral revea
     `AcceptStoryDialog`: the Definition of Done as checkboxes, Accept disabled until all are ticked
     (plain confirmation when the list is empty; ticks are not stored, and the server does not check
     them). The accepted story shows Done in place. Claiming and status moves have no UI yet.
-  - **Sign off** opens `SprintCloseDialog`: a confirmation listing the stories that go back to the
-    backlog (or "Every story is accepted."); it sends no body. A refused close keeps it open with the
-    error. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
+  - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
+    `SprintCloseDialog`, listing those stories; a refused close keeps it open with the error. With every
+    story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
+    sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
   `StoryPicker` and `DeclineDialog`, all on the submissions store.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
-    status filter), `type`, `q`, `page` and `request` (the selected id) from the query and writes them
+    status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and
     keeps the open request.
-  - **Layout.** `.columns--half`: the list in a card on the left, the selected request in a `.sticky` card
-    on the right. With no `request` in the URL the first row is shown. A deep-linked request that is not
-    on the current page is fetched on its own (`fetchOne`).
-  - **List.** A row (a button with `aria-current` when selected) shows the title, one pill saying status
+  - **Layout.** A fold-out list page (above). A deep-linked request that is not on the current page is
+    fetched on its own (`fetchOne`) and handed to the list as `linked`, which shows it open on top.
+  - **List.** A row shows the title, one pill saying status
     and type (`requestPill`: "New bug"), and the covering story and age (`timeAgo`) on the meta line.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
     type select and a search box (300 ms debounce, or at once with Enter or the search `IconButton`).
     It loads 10 per page; the foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden
-    where there is nowhere to go. "New request" is always the last card (when `can_create`) and opens
-    `SubmissionForm`; a filed request becomes the selection. On the project board (no `filters` prop)
+    where there is nowhere to go. A plain "New request" button ends the toolbar (`.page-bar__end`, when
+    `can_create`) and opens `SubmissionForm` (its submit says Save); a filed request opens. On the project board (no `filters` prop)
     the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
-  - **Detail.** Title with an edit `IconButton` (`can.update`, not on a done request), pill, "filed by
-    <name> · <date>", the body, and the decline reason on a declined request. A triager (`can.triage`)
+  - **Detail** (the fold body). "filed by <name> · <date>" with an edit `IconButton` (`can.update`, not
+    on a done request), the body, and the decline reason on a declined request. A triager (`can.triage`)
     gets Decline (opens `DeclineDialog`: optional reason, the requester sees it) or Reopen while no story
     is attached, and "Add to story" (opens `StoryPicker`); once attached the button reads "Story: <title>"
     (`.btn--label`). A done request shows "Shipped with <story>" and no actions; anyone else sees
@@ -631,19 +639,23 @@ self-contained.
 
 - **`base.css` is the only place raw values live**: brand palette + a semantic token layer (`--surface*`,
   `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--neutral`, `--danger/success/warning`,
-  `--radius*`, `--shadow-*`) plus `@font-face`, reset, typography and the link style (links take the
-  surrounding ink, never underlined). **Change one token → every consumer restyles.**
+  `--radius*`, `--shadow-*`, and `--font`) plus the one `@font-face`, reset, typography, the link style
+  (links take the surrounding ink, never underlined) and `.visually-hidden`. **One typeface: Inter**
+  (self-hosted variable woff2 in `public/fonts`, OFL licence beside it); headings differ by size and
+  weight only. **Change one token → every consumer restyles.**
 - Primitives, defined once and reused:
-  - `layout.css`: `.page-width`, `.page-bar(__title)` (a toolbar whose controls share one 2.1rem height),
-    `.columns` (three equal; `--half` for list | detail; `--wide-first` for text | facts; one column under
-    60rem), `.sticky`, `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`, `.prose(-list)`.
+  - `layout.css`: `.page-width`, `.page-bar(__title, __end)` (a toolbar whose controls share one 2.1rem
+    height; `__end` pushes a control to the far end), `.list-page` (a fold-out list page's centred
+    column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column
+    under 60rem), `.sticky`, `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`, `.prose(-list)`.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead. `.btn--icon` is a square icon button (use
     `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
     `AppIcon.vue`: edit, delete, remove, archive, search, previous, next). `.btn--label` carries a name on
     one line with an ellipsis.
-  - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (list | detail), `--add` (the
-    "new one" card closing a list), `.rows--plain` (borderless checklist), `button.row`,
+  - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (a picker's current choice),
+    `--add` (the label-only "new one" choice closing a picker's list), `.fold(--open)` / `.fold__body` (a
+    fold-out list item), `.rows--plain` (borderless checklist), `button.row`,
     `.row__body--clamp`, `.row__end` (a trailing pill with its icon actions). On a phone a row's trailing part wraps under its main part (`mobile.css`).
   - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
     danger colour in its outline, feature is plain ink.
@@ -653,22 +665,24 @@ self-contained.
   - `modals.css` (incl. `.modal__list`, a picker's list of choices), which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
     used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
     narrow screens.
-  - `forms.css`, incl. the shared `.form__saved` confirmation and `.form--readable` (a page form capped
+  - `forms.css`, incl. the shared `.form__saved` confirmation (beside the button that saved, first in
+    `.form__actions`, whose join rules use `-of-type` so it does not count as a button) and `.form--readable` (a page form capped
     to `--article-max`).
 
   View partials hold only view-specific layout.
 - **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
   No component re-declares a surface a primitive already provides.
-- Theme is light-first (the mockups' "re-plugged" palette): indigo-ink, petal-frost, cerulean,
-  rosy-copper, sea-green. The page is a faint petal-tinted off-white; panels (`.card`) keep the cerulean
-  tint; rows, modals **and inputs** are white, so an input on a panel reads as an input. The primary
-  button is indigo-ink (`--primary`): the loudest thing on a page is the brand colour. `--success`
-  (sea-green) is kept for outcomes only ("Saved."), never for a button. Plain/cancel
-  buttons are a deep petal-frost (`--neutral`) with ink text, hover is pink (`--surface-hover`), and
-  `--muted` is 0.72 ink so secondary text stays readable. Primary/danger buttons carry white text
-  (`--ink-inverse`). Lemon Milk / Open Sans fonts. `paused` keeps a functional amber; the palette
-  has no other warning colour. The logo is the square Memrego mark: the header uses
-  `/logo/memrego-logo-256x256.webp`, the login card the 756px one; it reads on both light and dark.
+- Theme is light and neutral. Palette: pitch-black, pale-oak, cerulean, rosy-copper, plus sea-green as
+  a functional outcome colour. Text is pitch-black (`--ink`); the page is near-white and panels
+  (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
+  input; lines are a light grey (`--border`), never heavy. **Go is warm, plain is neutral, danger is
+  cold:** primary buttons are rosy-copper (`--primary`), plain/cancel/decline buttons pale-oak
+  (`--neutral`) with ink text, danger (and the bug pill) cerulean (`--danger`). The open fold-out item
+  carries a thin rosy-copper stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
+  (sea-green) is kept for outcomes only ("Saved."), never for a button. `--muted` is 0.64 ink. Filled
+  buttons carry white text (`--ink-inverse`). `paused` keeps a functional amber. The logo is the
+  Memrego mark (a rosy-copper arrow on a white circle): the header uses
+  `/logo/memrego-logo-256x256.webp`, the login card the 756px one; the favicon is cropped to the circle.
 
 ## Testing conventions
 

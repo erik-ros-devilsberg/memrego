@@ -4,9 +4,9 @@ import { useRoute, useRouter } from 'vue-router';
 import StoryList from '../components/StoryList.vue';
 import { DEFAULT_STORY_STATUS } from '../storyStatus.js';
 
-// The Stories menu page: the list on its own, half the page wide. The filters
-// live in the URL query (status left out when it is the default, Active), so a
-// filtered page can be reloaded and shared. A row opens the story page.
+// The Stories menu page: one centred list whose open story folds out in place.
+// The filters and the open story live in the URL query (status left out when
+// it is the default, Active), so the view can be reloaded and shared.
 const props = defineProps({
     slug: { type: String, required: true },
 });
@@ -15,6 +15,8 @@ const route = useRoute();
 const router = useRouter();
 
 const text = (value) => (typeof value === 'string' ? value : '');
+
+const selected = computed(() => text(route.query.story) || null);
 
 const filters = computed(() => ({
     status: text(route.query.status) || DEFAULT_STORY_STATUS,
@@ -30,9 +32,14 @@ function writeQuery(next) {
     router.replace({ query });
 }
 
-// A filter change starts again on page 1.
+// A filter change starts again on page 1 and keeps the open story.
 function setFilters({ status, q }) {
-    writeQuery({ status, q });
+    writeQuery({ status, q, story: route.query.story });
+}
+
+// Open a story, or fold the open one closed (null).
+function select(storySlug) {
+    writeQuery({ ...route.query, story: storySlug ?? '' });
 }
 
 function setPage(page) {
@@ -45,13 +52,15 @@ function created(story) {
 </script>
 
 <template>
-    <div data-section="stories" class="columns columns--half">
+    <div data-section="stories" class="list-page">
         <section class="card">
             <StoryList
                 :slug="slug"
                 :filters="filters"
+                :selected="selected"
                 @update:filters="setFilters"
                 @update:page="setPage"
+                @select="select"
                 @created="created"
             />
         </section>

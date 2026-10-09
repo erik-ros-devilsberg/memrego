@@ -4,17 +4,26 @@ import { useStoriesStore } from '../stores/stories.js';
 import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from './IconButton.vue';
 import StoryForm from './StoryForm.vue';
+import StorySummary from './StorySummary.vue';
 
-// The Stories page's list: one filtered page from the API, a toolbar (status
-// and search), the pager, and "New story" as the last card. The page owns the
-// filters (in the URL); this component emits changes and a created story.
+// The Stories page's list: one filtered page from the API, a toolbar (status,
+// search and New story), and the pager. A row folds the
+// story out in place (StorySummary). The page owns the filters and the open
+// story (both in the URL); this component emits changes, which story to open
+// (null folds the open one closed) and a created story.
 const props = defineProps({
     slug: { type: String, required: true },
     // { status, q, page }
     filters: { type: Object, required: true },
+    // The open story's slug.
+    selected: { type: String, default: null },
 });
 
-const emit = defineEmits(['update:filters', 'update:page', 'created']);
+const emit = defineEmits(['update:filters', 'update:page', 'created', 'select']);
+
+function toggle(storySlug) {
+    emit('select', storySlug === props.selected ? null : storySlug);
+}
 
 const PER_PAGE = 10;
 
@@ -105,6 +114,8 @@ const showForm = ref(false);
                 @keydown.enter.prevent="setFilter('q', search)"
             />
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
+            <!-- Writing a story: a plain button at the top, right of the filters. -->
+            <button v-if="page.canCreate" type="button" class="btn page-bar__end" @click="showForm = true">New story</button>
         </div>
 
         <p v-if="page.loading" class="row__meta">Loading stories…</p>
@@ -116,23 +127,23 @@ const showForm = ref(false);
         <p v-else-if="page.items.length === 0 && !page.canCreate" class="row__meta">No user stories yet.</p>
 
         <ul v-if="!page.loading && !page.error" class="rows">
-            <li v-for="story in page.items" :key="story.id">
-                <router-link class="row row--stack row--link" :to="`/projects/${slug}/stories/${story.slug}`">
+            <li v-for="story in page.items" :key="story.id" :class="['fold', { 'fold--open': story.slug === selected }]">
+                <button
+                    type="button"
+                    class="row row--stack row--link"
+                    :aria-expanded="story.slug === selected ? 'true' : 'false'"
+                    data-story
+                    @click="toggle(story.slug)"
+                >
                     <span class="submission-row__head">
                         <span class="row__title">{{ story.title }}</span>
                         <span class="badge submission-row__type">{{ storyPill(story.status) }}</span>
                     </span>
                     <span class="row__meta">{{ meta(story) }}</span>
-                </router-link>
-            </li>
-            <!-- Writing a story is always the last card of the list. -->
-            <li v-if="page.canCreate">
-                <button type="button" class="row row--link row--add" @click="showForm = true">
-                    <span class="row__main">
-                        <span class="row__title">New story</span>
-                        <span class="row__meta">Write it here, or start one from a request</span>
-                    </span>
                 </button>
+                <div v-if="story.slug === selected" class="fold__body">
+                    <StorySummary :slug="slug" :story="story" />
+                </div>
             </li>
         </ul>
 

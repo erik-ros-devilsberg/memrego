@@ -7,7 +7,7 @@
 /* The "No access" heading. */
 .project-detail__heading {
   margin: 0;
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 1.75rem;
   letter-spacing: 0.01em;
 }
@@ -20,7 +20,7 @@
    Same eyebrow treatment as the sidebar nav heading. */
 .project-detail__section-title {
   margin: 0 0 1rem;
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;

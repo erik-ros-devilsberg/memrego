@@ -4,9 +4,11 @@ import { dateRange } from '../dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from './IconButton.vue';
+import SprintPanel from './SprintPanel.vue';
 
 // The Sprints page's list: the sprints grouped by status, with a search on the
-// name. A row picks the sprint shown on the right; the page keeps the pick in
+// name. A row folds the sprint out in place (SprintPanel); a click emits which
+// sprint to open, or null to fold the open one closed, and the page keeps it in
 // the URL. Approve and close fold back into the store, so a sprint moves
 // between groups here without a reload.
 const props = defineProps({
@@ -15,6 +17,10 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['select']);
+
+function toggle(sprintSlug) {
+    emit('select', sprintSlug === props.selected ? null : sprintSlug);
+}
 
 const sprintsStore = useSprintsStore();
 const bucket = sprintsStore.for(props.slug);
@@ -70,13 +76,13 @@ function meta(sprint) {
         <section v-for="group in groups" :key="group.key" class="sprint-group">
             <h3 class="sprint-group__title">{{ group.title }}</h3>
             <ul class="rows">
-                <li v-for="sprint in group.sprints" :key="sprint.slug">
+                <li v-for="sprint in group.sprints" :key="sprint.slug" :class="['fold', { 'fold--open': sprint.slug === selected }]">
                     <button
                         type="button"
-                        :class="['row', 'row--link', { 'row--selected': sprint.slug === selected }]"
-                        :aria-current="sprint.slug === selected ? 'true' : undefined"
+                        class="row row--link"
+                        :aria-expanded="sprint.slug === selected ? 'true' : 'false'"
                         data-sprint
-                        @click="emit('select', sprint.slug)"
+                        @click="toggle(sprint.slug)"
                     >
                         <span class="row__main">
                             <span class="row__title">{{ sprint.name }}</span>
@@ -84,6 +90,9 @@ function meta(sprint) {
                         </span>
                         <span class="badge">{{ pill(sprint.status) }}</span>
                     </button>
+                    <div v-if="sprint.slug === selected" class="fold__body">
+                        <SprintPanel :key="sprint.slug" :slug="slug" :sprint-slug="sprint.slug" />
+                    </div>
                 </li>
             </ul>
         </section>

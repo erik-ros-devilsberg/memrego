@@ -75,7 +75,7 @@ class BrandComponentsTest extends TestCase
         $css = $this->appCss();
 
         $this->assertMatchesRegularExpression('/\.btn--primary\s*\{\s*background:\s*var\(--primary\)/', $css);
-        $this->assertMatchesRegularExpression('/--primary:\s*var\(--indigo-ink\)/', $css);
+        $this->assertMatchesRegularExpression('/--primary:\s*var\(--rosy-copper\)/', $css);
     }
 
     public function test_badges_are_outlined_not_filled(): void

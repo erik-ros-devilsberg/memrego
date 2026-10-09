@@ -5,20 +5,28 @@ namespace Tests\Feature;
 use Tests\TestCase;
 
 /**
- * Guards the brand visual foundation: brand fonts and logo are present,
- * base.css carries the correct brand tokens, and no non-brand fallback
+ * Guards the brand visual foundation: the one typeface (Inter) and the logo
+ * are present, base.css carries the brand palette, and no non-brand fallback
  * hex literals linger in the hub stylesheets. These are file-content checks —
  * they need no database, only the repository on disk.
  */
 class BrandFoundationTest extends TestCase
 {
-    /** The five brand font files, per the Devilsberg brand guide. */
+    /** The one typeface, Inter (variable), with its OFL licence. */
     private const FONT_FILES = [
-        'LEMONMILK-Light.otf',
-        'LEMONMILK-Medium.otf',
-        'LEMONMILK-Bold.otf',
-        'OpenSans-VariableFont_wdth,wght.ttf',
-        'Streetag-Regular.ttf',
+        'InterVariable.woff2',
+        'Inter-LICENSE.txt',
+    ];
+
+    /** The typefaces the dashboard used before it settled on Inter alone. */
+    private const RETIRED_FONTS = ['Lemon Milk', 'Open Sans', 'Streetag', 'LEMONMILK', 'OpenSans'];
+
+    /** The brand palette: name => value. */
+    private const PALETTE = [
+        '--pitch-black' => '#14110f',
+        '--pale-oak' => '#d9c5b2',
+        '--cerulean' => '#397390',
+        '--rosy-copper' => '#db504a',
     ];
 
     /**
@@ -61,27 +69,35 @@ class BrandFoundationTest extends TestCase
             $css,
             '--sea-green must be the brand value #058C42.'
         );
-        $this->assertMatchesRegularExpression(
-            '/--font-body:[^;]*Open Sans/i',
-            $css,
-            '--font-body must resolve to Open Sans.'
-        );
-    }
-
-    public function test_base_css_declares_all_brand_font_faces(): void
-    {
-        $css = $this->baseCss();
-
-        // Lemon Milk at three weights.
-        foreach (['300', '500', '700'] as $weight) {
+        foreach (self::PALETTE as $name => $value) {
             $this->assertMatchesRegularExpression(
-                "/font-family:\s*'Lemon Milk';[^}]*font-weight:\s*{$weight}/s",
+                '/'.preg_quote($name, '/').':\s*'.preg_quote($value, '/').'\b/i',
                 $css,
-                "Missing Lemon Milk @font-face at weight {$weight}."
+                "{$name} must be the brand value {$value}."
             );
         }
-        $this->assertStringContainsString("'Open Sans'", $css, 'Missing Open Sans @font-face.');
-        $this->assertStringContainsString("'Streetag'", $css, 'Missing Streetag @font-face.');
+        foreach (['--indigo-ink', '--petal-frost'] as $retired) {
+            $this->assertStringNotContainsString($retired, $css, "The retired {$retired} must be gone.");
+        }
+        $this->assertMatchesRegularExpression('/--ink:\s*var\(--pitch-black\)/', $css, 'Text is pitch black.');
+        $this->assertMatchesRegularExpression('/--font:[^;]*Inter/i', $css, '--font must resolve to Inter.');
+    }
+
+    public function test_one_typeface_inter_and_nothing_else(): void
+    {
+        $this->assertMatchesRegularExpression(
+            "/@font-face\s*\{[^}]*font-family:\s*'Inter';[^}]*InterVariable\.woff2/s",
+            $this->baseCss(),
+            'Missing the Inter @font-face.'
+        );
+        $this->assertSame(1, substr_count($this->appCss(), '@font-face'), 'Inter is the only @font-face.');
+
+        foreach (self::RETIRED_FONTS as $font) {
+            $this->assertStringNotContainsString($font, $this->appCss(), "Retired typeface {$font} is still referenced.");
+        }
+        foreach (['LEMONMILK-Light.otf', 'OpenSans-VariableFont_wdth,wght.ttf', 'Streetag-Regular.ttf'] as $file) {
+            $this->assertFileDoesNotExist(public_path('fonts/'.$file));
+        }
     }
 
     public function test_stylesheets_carry_no_non_brand_hex_literals(): void

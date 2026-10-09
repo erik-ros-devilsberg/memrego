@@ -8,7 +8,7 @@
 
 .btn {
   display: inline-block;
-  font-family: var(--font-title);
+  font-family: var(--font);
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -65,7 +65,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   text-transform: none;
-  font-family: var(--font-body);
+  font-family: var(--font);
   font-weight: 600;
   letter-spacing: 0;
 }

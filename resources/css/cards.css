@@ -16,7 +16,7 @@
 .card__title {
   margin: 0;
   font-size: 1.75rem;
-  font-family: var(--font-title);
+  font-family: var(--font);
   color: var(--ink);
   /* Link-safe: when the title is a router-link (story cards) it must read as a
      heading, not a raw link. */

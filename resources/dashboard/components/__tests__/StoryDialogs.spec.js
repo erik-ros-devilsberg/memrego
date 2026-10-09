@@ -155,7 +155,10 @@ describe('StorySprintPicker', () => {
             ? { data: { id: 9, slug: 'new-sprint', name: 'New sprint', status: 'proposed' } }
             : { data: story({ status: 'shaping', sprint: { slug: body.sprint } }) }));
 
-        await wrapper.findAll('button').find((b) => b.text().includes('Plan a new sprint')).trigger('click');
+        const planNew = wrapper.findAll('button').find((b) => b.text().includes('Plan a new sprint'));
+        // A "new" button carries only its label.
+        expect(planNew.text()).toBe('Plan a new sprint');
+        await planNew.trigger('click');
         await wrapper.get('input[name="name"]').setValue('New sprint');
         await wrapper.get('textarea[name="goal"]').setValue('Ship it');
         await wrapper.get('input[name="start_date"]').setValue('2026-10-12');

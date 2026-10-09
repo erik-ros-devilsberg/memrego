@@ -95,10 +95,9 @@ describe('StoryPage.vue', () => {
         expect(link.text()).toContain('Promoted feature');
     });
 
-    it('leads back to the list', async () => {
+    it('has no back link: the Stories menu item sits right above it', async () => {
         const wrapper = await mountPage();
-        const back = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Stories'));
-        expect(back.props('to')).toBe('/projects/kw/stories');
+        expect(wrapper.findAllComponents(RouterLinkStub).some((l) => l.text().includes('Stories'))).toBe(false);
     });
 
     it('opens the edit modal from the pen, for an editor', async () => {

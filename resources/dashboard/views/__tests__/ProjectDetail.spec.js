@@ -86,6 +86,14 @@ describe('ProjectDetail.vue (project layout)', () => {
         ]);
     });
 
+    it('puts the project menu in the header row, with the name as a hidden heading', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/requests');
+
+        expect(wrapper.find('.app-header nav.tabs').exists()).toBe(true);
+        expect(wrapper.find('h1').classes()).toContain('visually-hidden');
+    });
+
     it.each([
         ['/projects/kopplr-werkt', 'Dashboard'],
         ['/projects/kopplr-werkt/requests', 'Requests'],

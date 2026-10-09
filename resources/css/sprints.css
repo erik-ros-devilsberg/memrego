@@ -43,7 +43,7 @@
 }
 
 .sprint-detail__heading {
-  font-family: var(--font-title);
+  font-family: var(--font);
   margin: 0;
 }
 
@@ -197,4 +197,4 @@
 
 /* Sprints page panel: the progress line sits apart from the goal and stories. */
 .sprint-panel__progress { margin: 1rem 0; }
-.sprint-panel .prose { margin: 0.75rem 0 1rem; }
+.sprint-panel .prose { margin: 0; }
