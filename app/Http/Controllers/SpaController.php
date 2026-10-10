@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Foundation\Vite;
+use Illuminate\Http\Response;
+
+/**
+ * The one entry for every UI route: an HTML page that loads the SPA, and
+ * nothing else. No Blade and no user data; the SPA asks the API who is signed
+ * in. The asset tags come from Laravel's Vite helper so the dev server (HMR)
+ * and the built manifest both work. `no-store` keeps the browser from showing a
+ * stored copy (back/forward, a restored tab) without asking the server.
+ */
+class SpaController extends Controller
+{
+    public function __invoke(Vite $vite): Response
+    {
+        $assets = $vite(['resources/css/app.css', 'resources/dashboard/app.js'])->toHtml();
+
+        $html = <<<HTML
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>Memrego</title>
+                {$assets}
+            </head>
+            <body>
+                <div id="app"></div>
+            </body>
+            </html>
+            HTML;
+
+        return response($html)->header('Cache-Control', 'no-store, private');
+    }
+}

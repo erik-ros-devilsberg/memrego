@@ -1,3 +1,8 @@
+/* ==========================================
+   Stories — two one-off widgets with no primitive: the vote control and the
+   story page's facts list.
+   ========================================== */
+
 /* Up/down vote control — one tinted pill surface: up arrow, up count, a slash,
    down count, down arrow. Arrows are muted glyph buttons that turn cerulean when
    the viewer's own vote is on that direction. Shared by the story list rows
@@ -48,12 +53,10 @@
   color: var(--primary);
 }
 
-.story-edit__form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
 
+
+/* A story's facts as label / value pairs (the story page's side column). Kept
+   here: the only facts list in the app. */
 .story-edit__readonly {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -68,7 +71,3 @@
 .story-edit__readonly dd {
   margin: 0;
 }
-
-/* Story page: the comment box sits a little apart from the conversation
-   above it. */
-.story-comments__form { margin-top: 0.75rem; }

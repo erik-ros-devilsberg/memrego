@@ -1,15 +1,8 @@
 /* ==========================================
-   Projects overview — the landing grid of project cards.
-   Cards themselves come from cards.css; this holds only the view layout.
+   Projects overview — the landing grid of project cards. Cards come from
+   cards.css. The grid stays here: three, two, then one column, a tier
+   `.columns` does not have.
    ========================================== */
-
-.projects-overview__status {
-  color: var(--muted);
-}
-
-.projects-overview__status--error {
-  color: var(--danger);
-}
 
 .projects-overview__grid {
   display: grid;

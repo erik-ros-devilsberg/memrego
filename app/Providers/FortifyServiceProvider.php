@@ -27,11 +27,7 @@ class FortifyServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Fortify::loginView(fn () => view('auth.login'));
-        Fortify::twoFactorChallengeView(fn () => view('auth.two-factor-challenge'));
-        Fortify::requestPasswordResetLinkView(fn () => view('auth.forgot-password'));
-        Fortify::resetPasswordView(fn (Request $request) => view('auth.reset-password', ['request' => $request]));
-
+        // Headless: the SPA renders every auth screen; Fortify answers JSON.
         // Wire the reset action; the app is otherwise minimal (login + 2FA only).
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
 

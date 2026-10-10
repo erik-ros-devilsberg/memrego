@@ -1,0 +1,48 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import App from '../App.vue';
+import { useAuthStore } from '../../modules/auth/stores/auth.js';
+
+// The shell is just the page frame: it loads the projects for every page's
+// header once someone is signed in. Who that is lives in the auth store.
+const mountGlobal = {
+    // The shell keys <router-view> on $route.params.slug, falling back to
+    // $route.path; provide both since these tests mount without a real router.
+    mocks: { $route: { path: '/', params: {} } },
+    stubs: { 'router-view': { template: '<div class="page-stub" />' } },
+};
+
+function mockProjects(data = []) {
+    return vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data }),
+    });
+}
+
+describe('App shell', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('loads the visible projects once for a signed-in user', async () => {
+        useAuthStore().user = { id: 1, name: 'Erik' };
+        global.fetch = mockProjects();
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects');
+    });
+
+    it('loads nothing while signed out, and the projects as soon as someone signs in', async () => {
+        const auth = useAuthStore();
+        global.fetch = mockProjects();
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        auth.user = { id: 1, name: 'Erik' };
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+});

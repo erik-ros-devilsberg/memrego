@@ -165,12 +165,76 @@
 /* The right-hand group stays right when the left one is hidden. */
 .form__actions--split .form__actions__right { margin-left: auto; }
 
-/* Independent actions stand apart; the joined (segmented) treatment is only
-   for a cancel / confirm pair. */
-.form__actions--apart,
-.form__actions--apart .form__actions__right { gap: 0.5rem; }
-.form__actions--apart .btn,
-.form__actions--apart .form__actions__right .btn { border-radius: var(--radius) !important; }
-
 /* A page form capped to a readable line length (Settings). */
 .form--readable { max-width: var(--article-max); }
+
+/* A choice between a few options in one line (a radio group, e.g. feature or
+   bug): a borderless fieldset of label + input pairs. */
+.field__choices {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.field__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* An input with its buttons on one line (add or edit a thing in place): the
+   input takes the room, the buttons wrap under it when narrow. */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+.inline-form > .field__input { flex: 1; min-width: 12rem; }
+
+/* A checklist: checkbox items in one bordered box (the Definition of Done
+   check, the stories picked for a sprint, a token's projects). */
+.checklist {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.checklist__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.checklist__text {
+  flex: 1;
+  min-width: 0;
+}
+.checklist__add {
+  align-self: flex-start;
+}
+
+/* A secret shown once (a new token, a 2FA key): the value on a lighter line,
+   wrapping so it never overflows, with its copy button beside it. */
+.secret {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-input);
+}
+.secret__value {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+  word-break: break-all;
+}

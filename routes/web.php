@@ -1,29 +1,18 @@
 <?php
 
-use App\Http\Controllers\TwoFactorSetupController;
-use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\SpaController;
 use Illuminate\Support\Facades\Route;
 
-// Root: authenticated users go to the dashboard, everyone else to login.
-// POC unblock (story 20): mandatory 2FA enrollment is no longer forced here —
-// story 19 will reintroduce an optional 2FA flow.
-Route::get('/', function () {
-    if (! Auth::check()) {
-        return redirect()->route('login');
-    }
+// The whole UI is the SPA. Fortify runs headless (its JSON endpoints); the
+// screens are SPA routes served by the one entry below. The auth routes are
+// named so Laravel's own redirects and the password-reset email resolve them.
+Route::get('/login', SpaController::class)->name('login');
+Route::get('/two-factor-challenge', SpaController::class)->name('two-factor.login');
+Route::get('/forgot-password', SpaController::class)->name('password.request');
+Route::get('/reset-password/{token}', SpaController::class)->name('password.reset');
 
-    return redirect()->route('dashboard');
-})->name('home');
+// The SPA used to live under /dashboard: old links move to the root.
+Route::get('/dashboard/{path?}', fn (?string $path = null) => redirect('/'.$path))->where('path', '.*');
 
-Route::middleware('auth')->group(function () {
-    Route::get('/two-factor/setup', [TwoFactorSetupController::class, 'show'])->name('two-factor.setup');
-    Route::post('/two-factor/setup', [TwoFactorSetupController::class, 'confirm'])->name('two-factor.setup.confirm');
-});
-
-// POC unblock (story 20): the EnsureTwoFactorConfirmed gate is removed from the
-// dashboard group so unenrolled users aren't locked out. The middleware class is
-// kept intact for story 19 to rewire behind an optional 2FA flow.
-Route::middleware('auth')->group(function () {
-    Route::view('/dashboard', 'dashboard')->name('dashboard');
-    Route::view('/dashboard/{any}', 'dashboard')->where('any', '.*')->name('dashboard.spa');
-});
+// Every other GET is an SPA route; the SPA's guard and the API decide access.
+Route::get('/{path?}', SpaController::class)->where('path', '^(?!api/|sanctum/|up$).*')->name('spa');

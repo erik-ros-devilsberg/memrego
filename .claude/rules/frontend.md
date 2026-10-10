@@ -2,15 +2,14 @@
 paths:
   - "resources/css/**"
   - "resources/dashboard/**"
-  - "resources/views/**"
 ---
 
 # Frontend conventions
 
-- **CSS is lean.** Built on the BEM CSS from `../devilsberg.com/src/css/`; adapt and extend it rather
-  than fork it. Reuse shared classes instead of minting one per component: every card or panel surface
-  uses the single `.card` class (no `.project-card` and the like). Add a modifier only for a real visual
-  variant, and prefer extending an existing rule over a new block.
+- **CSS uses the generic set only.** The baseline is the primitives listed in `docs/system.md`
+  ("CSS architecture"); read that section before any CSS work. Use the bare primitive; add a modifier or
+  element only for a real visual variant; never a class per component and never a rule that patches a
+  primitive from outside. A layout fix goes into the primitive. Ask the human before adding a new primitive.
 - **Destructive actions need confirmation.** Anything that revokes, removes or deletes goes through the
   shared `ConfirmDialog.vue` before it fires — never straight from the button, never the browser's
   native `confirm()`.

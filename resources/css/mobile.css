@@ -13,10 +13,6 @@
     grid-template-columns: 1fr;
   }
 
-  /* A row's trailing part (pill, control) wraps under its main part instead
-     of squeezing the title to one word a line. */
-  .row { flex-wrap: wrap; }
-
-  /* Request rows drop their status pill: it breaks the row on a phone. */
-  .submission-row__type { display: none; }
+  /* A stacked row's pill breaks the row on a phone: it drops. */
+  .row__head > .badge { display: none; }
 }

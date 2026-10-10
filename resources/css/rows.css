@@ -16,6 +16,7 @@
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem 1rem;
@@ -23,12 +24,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-solid);
-}
-
-/* Two-column grid variant (main content + trailing control). */
-.row--grid {
-  display: grid;
-  grid-template-columns: 1fr auto;
 }
 
 /* Vertical stack variant (submission bodies). */
@@ -135,6 +130,30 @@ button.row {
 }
 
 .row__title { font-weight: 600; }
+/* A title straight in the row takes the room, so trailing pills and buttons
+   line up at the end in every list. */
+.row > .row__title { flex: 1; min-width: 0; }
+/* A title that is a button (it opens the thing in place). */
+button.row__title {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.row__title:hover { text-decoration: underline; }
+/* The title line of a stacked row: the title wraps, its pill keeps to one line
+   at the far end (and hides on a phone, mobile.css). */
+.row__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.row__head > .badge { margin-left: auto; }
 
 /* A row's trailing group: a pill with its icon actions. */
 .row__end {
@@ -168,18 +187,6 @@ button.row {
   word-break: break-word;
 }
 
-/* A one-line preview of the body in a dense list. */
-.row__body--clamp {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.row__error {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--danger);
-}
+/* A thing that is ready for its next step (a story whose work is all done).
+   Last, so it also marks an open fold-out row. */
+.row.row--ready { box-shadow: inset 3px 0 0 var(--ink); }

@@ -5,9 +5,6 @@
    actions. No colour lives here.
    ========================================== */
 
-/* A readable page width, centred. */
-.page-width { max-width: 80rem; margin: 0 auto; }
-
 /* A page-level toolbar: title, filters or actions in one wrapping row. */
 .page-bar {
   display: flex;
@@ -24,7 +21,11 @@
 
 /* A toolbar control pushed to the far end of the row (New request, New story). */
 .page-bar__end { margin-left: auto; }
+/* A toolbar control that takes the room left in the row (a search box). */
+.page-bar__fill { flex: 1 1 10rem; }
 
+/* In a column with a gap, the gap spaces the toolbar. */
+.stack > .page-bar { margin-bottom: 0; }
 /* Controls in one toolbar row share one height (selects, inputs, buttons). */
 .page-bar > .field__select--compact,
 .page-bar > .field__input--compact,
@@ -50,9 +51,6 @@
   .columns--half,
   .columns--wide-first { grid-template-columns: 1fr; }
 }
-
-/* The detail column stays in view while the list beside it scrolls. */
-.sticky { position: sticky; top: 1rem; }
 
 /* A list page (Requests, Stories, Sprints): one list column, centred. */
 .list-page {
@@ -100,6 +98,29 @@
 }
 .list-foot .page-bar { margin: 0; }
 
+/* Things stacked in a column with one even gap: a page's sections, a side
+   column, a form's fields. `--tight` for closely related items. */
+.stack { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.stack--tight { gap: 0.5rem; }
+
+/* A section's label: a quiet uppercase eyebrow, not a competing headline. */
+.section-title {
+  margin: 0 0 1rem;
+  font-family: var(--font);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+/* In a column with a gap the gap spaces it: set apart from what is above,
+   close to what it heads. */
+.stack > .section-title,
+.fold__body > .section-title { margin: 0.75rem 0 -0.4rem; }
+.stack > .section-title:first-child,
+.fold__body > .section-title:first-child { margin-top: 0; }
+
 /* Long text in read mode (a story's description, a request body). */
 .prose { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.55; }
+/* The text a page leads with (a sprint's goal): larger, at a readable width. */
+.prose--lead { font-size: 1.1rem; max-width: var(--article-max); }
 .prose-list { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; line-height: 1.55; }

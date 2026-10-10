@@ -24,9 +24,10 @@ class BrandComponentsTest extends TestCase
         'card',
         'row',
         'modal',
-        'story-edit__form',
-        'sprint-detail__form',
-        'auth-card',
+        'stack',
+        'section-title',
+        'menu__item',
+        'inline-form',
     ];
 
     public function test_all_referenced_form_control_classes_are_defined(): void
@@ -48,10 +49,12 @@ class BrandComponentsTest extends TestCase
      * story only arranges them.
      */
     private const SHARED_PRIMITIVES = [
-        'page-width', 'page-bar', 'page-bar__title', 'columns', 'columns--half', 'columns--wide-first',
-        'sticky', 'title-row', 'panel-head', 'action-group', 'list-foot', 'prose', 'prose-list',
-        'row--link', 'row--selected', 'row--add', 'rows--plain', 'row__body--clamp',
-        'field__input--compact', 'form__actions--apart',
+        'page-bar', 'page-bar__title', 'page-bar__fill', 'columns', 'columns--half', 'columns--wide-first',
+        'title-row', 'panel-head', 'action-group', 'list-foot', 'prose', 'prose--lead', 'prose-list',
+        'stack', 'stack--tight', 'section-title',
+        'row--link', 'row--selected', 'row--add', 'row--ready', 'rows--plain', 'row__head',
+        'field__input--compact', 'field__choices', 'field__choice', 'inline-form', 'checklist', 'secret', 'secret__value',
+        'menu', 'menu__item', 'menu__item--add', 'progress--thin', 'progress--over',
         'btn--icon', 'btn--label',
         'stats', 'stat', 'stat--tile', 'stat--attention', 'progress', 'progress__fill',
         'account-menu', 'account-menu__panel',
@@ -97,7 +100,7 @@ class BrandComponentsTest extends TestCase
 
         preg_match('/@media \(max-width: 40rem\)\s*\{(.*)\}\s*$/s', $mobile, $m);
         $this->assertNotEmpty($m, 'No phone-width block in mobile.css.');
-        $this->assertMatchesRegularExpression('/\.submission-row__type\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
+        $this->assertMatchesRegularExpression('/\.row__head > \.badge\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
     }
 
     public function test_badges_are_outlined_not_filled(): void

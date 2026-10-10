@@ -4,106 +4,88 @@ namespace Tests\Feature\Auth;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Facades\Hash;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
+// Two-factor is optional and set up from the SPA through Fortify's JSON
+// endpoints: enable, show the QR code, secret and recovery codes, confirm.
 class TwoFactorSetupTest extends TestCase
 {
     use RefreshDatabase;
 
-    protected function setUp(): void
+    public function test_the_setup_screen_is_an_spa_route(): void
     {
-        parent::setUp();
         $this->withoutVite();
-    }
 
-    public function test_first_time_login_reaches_dashboard_without_two_factor(): void
-    {
-        // POC unblock (story 20): a first-time login is no longer forced through
-        // 2FA enrollment — the user reaches the dashboard while unconfirmed.
-        User::factory()->create([
-            'email' => 'erik@devilsberg.com',
-            'password' => Hash::make('correct-password'),
-        ]);
-
-        $this->post('/login', [
-            'email' => 'erik@devilsberg.com',
-            'password' => 'correct-password',
-        ]);
-
-        $this->assertAuthenticated();
-
-        $this->get('/dashboard')
-            ->assertStatus(200)
+        $this->actingAs(User::factory()->create())->get('/two-factor/setup')
+            ->assertOk()
             ->assertSee('id="app"', false);
     }
 
-    public function test_setup_page_renders_qr_data_and_recovery_codes(): void
+    public function test_the_old_form_post_is_gone(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        $response = $this->get('/two-factor/setup');
-
-        $response->assertStatus(200);
-        $response->assertSee('otpauth://totp/');
-        $response->assertSee('Recovery codes');
-
-        // Verify state was persisted on the user.
-        $user->refresh();
-        $this->assertNotNull($user->two_factor_secret);
-        $this->assertNotNull($user->two_factor_recovery_codes);
-        $this->assertNull($user->two_factor_confirmed_at);
+        $this->actingAs(User::factory()->create())->postJson('/two-factor/setup', ['code' => '123456'])
+            ->assertMethodNotAllowed();
     }
 
-    public function test_invalid_setup_code_is_rejected(): void
+    public function test_setup_needs_a_session(): void
     {
-        $user = User::factory()->create();
-        $this->actingAs($user);
-
-        // Prime the secret.
-        $this->get('/two-factor/setup');
-
-        $response = $this->from('/two-factor/setup')->post('/two-factor/setup', [
-            'code' => '000000',
-        ]);
-
-        $response->assertRedirect('/two-factor/setup');
-        $response->assertSessionHasErrors('code');
-        $user->refresh();
-        $this->assertNull($user->two_factor_confirmed_at);
+        $this->postJson(route('two-factor.enable'))->assertUnauthorized();
+        $this->getJson(route('two-factor.qr-code'))->assertUnauthorized();
     }
 
-    public function test_valid_setup_code_finalises_enrollment_and_redirects_to_dashboard(): void
+    public function test_enabling_creates_a_secret_and_recovery_codes_without_confirming(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['two_factor_confirmed_at' => null]);
         $this->actingAs($user);
 
-        // Prime the secret.
-        $this->get('/two-factor/setup');
-        $user->refresh();
+        $this->postJson(route('two-factor.enable'))->assertOk();
 
-        $secret = Crypt::decrypt($user->two_factor_secret);
-        $code = app(Google2FA::class)->getCurrentOtp($secret);
-
-        $response = $this->post('/two-factor/setup', ['code' => $code]);
-
-        $response->assertRedirect(route('dashboard'));
-        $user->refresh();
-        $this->assertNotNull($user->two_factor_confirmed_at);
+        $this->getJson(route('two-factor.qr-code'))->assertOk()->assertJsonStructure(['svg', 'url']);
+        $this->getJson(route('two-factor.secret-key'))->assertOk()->assertJsonStructure(['secretKey']);
+        $this->assertCount(8, $this->getJson(route('two-factor.recovery-codes'))->assertOk()->json());
+        $this->assertNull($user->fresh()->two_factor_confirmed_at);
     }
 
-    public function test_dashboard_is_reachable_once_two_factor_confirmed(): void
+    public function test_a_wrong_code_does_not_confirm(): void
     {
-        $user = User::factory()->create([
-            'two_factor_confirmed_at' => now(),
-        ]);
-        $this->actingAs($user);
+        $user = User::factory()->create(['two_factor_confirmed_at' => null]);
+        $this->actingAs($user)->postJson(route('two-factor.enable'));
 
-        $this->get('/dashboard')
-            ->assertStatus(200)
-            ->assertSee('id="app"', false);
+        $this->postJson(route('two-factor.confirm'), ['code' => '000000'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('code');
+
+        $this->assertNull($user->fresh()->two_factor_confirmed_at);
+    }
+
+    public function test_the_right_code_confirms_and_the_next_sign_in_asks_for_it(): void
+    {
+        $user = User::factory()->create(['email' => 'erik@devilsberg.com', 'two_factor_confirmed_at' => null]);
+        $this->actingAs($user)->postJson(route('two-factor.enable'));
+        $secret = $this->getJson(route('two-factor.secret-key'))->json('secretKey');
+
+        $this->postJson(route('two-factor.confirm'), ['code' => app(Google2FA::class)->getCurrentOtp($secret)])
+            ->assertOk();
+
+        $this->assertNotNull($user->fresh()->two_factor_confirmed_at);
+        $this->postJson(route('logout'));
+        $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'password'])
+            ->assertExactJson(['two_factor' => true]);
+    }
+
+    public function test_whoami_says_whether_two_factor_is_on(): void
+    {
+        $user = User::factory()->create(['two_factor_confirmed_at' => null]);
+
+        $this->actingAs($user)->getJson(route('api.whoami'))->assertJson(['two_factor' => false]);
+
+        $user->forceFill(['two_factor_secret' => encrypt('x'), 'two_factor_confirmed_at' => now()])->save();
+        $this->actingAs($user->fresh())->getJson(route('api.whoami'))->assertJson(['two_factor' => true]);
+    }
+
+    public function test_there_is_no_forced_enrollment_middleware(): void
+    {
+        $this->assertFileDoesNotExist(app_path('Http/Middleware/EnsureTwoFactorConfirmed.php'));
     }
 }

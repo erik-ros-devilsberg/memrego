@@ -13,131 +13,98 @@ use Laravel\Fortify\RecoveryCode;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
+// Password reset through Fortify's JSON endpoints; the screens are SPA routes.
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_forgot_password_page_renders(): void
+    private function resetBody(string $token, string $password = 'new-secure-password'): array
     {
-        $this->get('/forgot-password')
-            ->assertStatus(200)
-            ->assertSee('Forgot');
+        return [
+            'token' => $token,
+            'email' => 'erik@devilsberg.com',
+            'password' => $password,
+            'password_confirmation' => $password,
+        ];
     }
 
-    public function test_login_page_links_to_forgot_password(): void
+    public function test_the_reset_screens_are_spa_routes(): void
     {
-        $this->get('/login')
-            ->assertStatus(200)
-            ->assertSee('/forgot-password');
+        $this->withoutVite();
+
+        $this->get(route('password.request'))->assertOk()->assertSee('id="app"', false);
+        $this->get(route('password.reset', 'some-token').'?email=erik@devilsberg.com')->assertOk()->assertSee('id="app"', false);
     }
 
-    public function test_reset_password_page_renders_with_token(): void
-    {
-        $this->get('/reset-password/some-token?email=erik@devilsberg.com')
-            ->assertStatus(200);
-    }
-
-    public function test_requesting_a_link_for_a_valid_email_sends_the_notification(): void
+    public function test_requesting_a_link_sends_one_that_opens_the_spa_reset_screen(): void
     {
         Notification::fake();
-
         $user = User::factory()->create(['email' => 'erik@devilsberg.com']);
 
-        $this->post('/forgot-password', ['email' => 'erik@devilsberg.com'])
-            ->assertSessionHasNoErrors();
+        $this->postJson(route('password.email'), ['email' => 'erik@devilsberg.com'])
+            ->assertOk()
+            ->assertJsonStructure(['message']);
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user) {
+            $url = $notification->toMail($user)->actionUrl;
+
+            return str_contains($url, '/reset-password/'.$notification->token)
+                && str_contains($url, 'email='.urlencode('erik@devilsberg.com'));
+        });
     }
 
-    public function test_unknown_email_gets_the_same_response_and_sends_nothing(): void
+    public function test_an_unknown_email_gets_the_same_answer_and_nothing_is_sent(): void
     {
         Notification::fake();
+        User::factory()->create(['email' => 'erik@devilsberg.com']);
 
-        $this->from('/forgot-password')
-            ->post('/forgot-password', ['email' => 'nobody@devilsberg.com'])
-            ->assertSessionHasNoErrors();
+        $known = $this->postJson(route('password.email'), ['email' => 'erik@devilsberg.com'])->json();
+        Notification::fake();
+        $this->postJson(route('password.email'), ['email' => 'nobody@devilsberg.com'])
+            ->assertOk()
+            ->assertExactJson($known);
 
         Notification::assertNothingSent();
     }
 
-    public function test_valid_token_resets_the_password_and_user_can_authenticate(): void
+    public function test_a_valid_token_resets_the_password(): void
     {
-        $user = User::factory()->create([
-            'email' => 'erik@devilsberg.com',
-            'password' => Hash::make('old-password'),
-        ]);
+        $user = User::factory()->create(['email' => 'erik@devilsberg.com', 'password' => Hash::make('old-password')]);
 
-        $token = Password::createToken($user);
+        $this->postJson(route('password.update'), $this->resetBody(Password::createToken($user)))->assertOk();
 
-        $this->post('/reset-password', [
-            'token' => $token,
-            'email' => 'erik@devilsberg.com',
-            'password' => 'new-secure-password',
-            'password_confirmation' => 'new-secure-password',
-        ])->assertSessionHasNoErrors();
-
-        // The new password now authenticates.
-        $this->post('/login', [
-            'email' => 'erik@devilsberg.com',
-            'password' => 'new-secure-password',
-        ]);
-        $this->assertAuthenticated();
+        $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'new-secure-password'])
+            ->assertOk();
+        $this->assertAuthenticatedAs($user);
     }
 
-    public function test_invalid_token_is_rejected(): void
+    public function test_an_invalid_token_is_a_422_on_email(): void
     {
-        User::factory()->create([
-            'email' => 'erik@devilsberg.com',
-            'password' => Hash::make('old-password'),
-        ]);
+        User::factory()->create(['email' => 'erik@devilsberg.com', 'password' => Hash::make('old-password')]);
 
-        $this->from('/reset-password/bogus-token')
-            ->post('/reset-password', [
-                'token' => 'bogus-token',
-                'email' => 'erik@devilsberg.com',
-                'password' => 'new-secure-password',
-                'password_confirmation' => 'new-secure-password',
-            ])
-            ->assertSessionHasErrors('email');
+        $this->postJson(route('password.update'), $this->resetBody('bogus-token'))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
 
-        // Old password still works, new one does not.
-        $this->post('/login', [
-            'email' => 'erik@devilsberg.com',
-            'password' => 'new-secure-password',
-        ]);
+        $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'new-secure-password']);
         $this->assertGuest();
     }
 
-    public function test_reset_preserves_two_factor_challenge_on_next_login(): void
+    public function test_two_factor_survives_a_reset(): void
     {
-        $secret = app(Google2FA::class)->generateSecretKey();
-
         $user = User::factory()->create([
             'email' => 'erik@devilsberg.com',
             'password' => Hash::make('old-password'),
-            'two_factor_secret' => Crypt::encrypt($secret),
+            'two_factor_secret' => Crypt::encrypt(app(Google2FA::class)->generateSecretKey()),
             'two_factor_recovery_codes' => Crypt::encrypt(json_encode([RecoveryCode::generate()])),
             'two_factor_confirmed_at' => now(),
         ]);
 
-        $token = Password::createToken($user);
+        $this->postJson(route('password.update'), $this->resetBody(Password::createToken($user)))->assertOk();
 
-        $this->post('/reset-password', [
-            'token' => $token,
-            'email' => 'erik@devilsberg.com',
-            'password' => 'new-secure-password',
-            'password_confirmation' => 'new-secure-password',
-        ])->assertSessionHasNoErrors();
-
-        // 2FA material is untouched by the reset.
         $this->assertNotNull($user->fresh()->two_factor_secret);
-
-        // Next login with the new password still hits the 2FA challenge.
-        $this->post('/login', [
-            'email' => 'erik@devilsberg.com',
-            'password' => 'new-secure-password',
-        ])->assertRedirect('/two-factor-challenge');
-
+        $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'new-secure-password'])
+            ->assertExactJson(['two_factor' => true]);
         $this->assertGuest();
     }
 }

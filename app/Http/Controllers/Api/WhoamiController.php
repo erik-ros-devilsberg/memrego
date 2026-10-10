@@ -24,6 +24,8 @@ class WhoamiController extends Controller
             'email' => $user->email,
             'name' => $user->name,
             'is_admin' => (bool) $user->is_admin,
+            // Two-factor is optional; the SPA offers to set it up when off.
+            'two_factor' => $user->two_factor_confirmed_at !== null,
             'auth' => $isToken ? 'token' : 'session',
             'abilities' => $isToken ? ($token->abilities ?? []) : [],
             // An agent with this on reports its work done and stops; a human

@@ -31,15 +31,6 @@
   color: var(--muted);
 }
 
-.card__meta {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
 .card__description {
   margin: 0;
   font-size: 0.9rem;
@@ -49,14 +40,6 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-
-/* The left column of a list-item card — title stacked over its slug. */
-.card__lead {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
 }
 
 /* Whole-card link variant — the entire card is the click target. */

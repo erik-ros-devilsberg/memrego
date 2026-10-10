@@ -1,0 +1,163 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createRouter, createMemoryHistory } from 'vue-router';
+import { routes } from '../../../../shared/router.js';
+
+const PROJECT_URL = '/api/projects/kopplr-werkt';
+
+function project(overrides = {}) {
+    return {
+        id: 1,
+        slug: 'kopplr-werkt',
+        name: 'Kopplr Werkt',
+        description: 'A brand.',
+        status: 'active',
+        role: 'product-owner',
+        repo_url: 'https://example.com/repo',
+        config: [],
+        can: { update: true },
+        ...overrides,
+    };
+}
+
+function json(body, status = 200) {
+    return { ok: status < 400, status, json: async () => body };
+}
+
+// The layout loads the project; child pages load their own collections or
+// records. Answer the collections empty and single records with a stub so the
+// tests stay on the layout's own behaviour.
+function mockApi({ projectStatus = 200 } = {}) {
+    return vi.fn(async (url) => {
+        if (url === PROJECT_URL) {
+            return projectStatus === 200 ? json({ data: project() }) : json({}, projectStatus);
+        }
+        if (/\/(stories|submissions|sprints)$/.test(url)) {
+            return json({ data: [], meta: { can_create: false } });
+        }
+        if (url.endsWith('/stories/01-first')) {
+            return json({ data: { id: 1, slug: '01-first', title: 'First', status: 'backlog', can: {} } });
+        }
+        if (url.endsWith('/summary')) {
+            return json({ data: {
+                requests: { to_decide: 0, bugs: 0, features: 0, oldest_at: null, in_progress: 0, done_this_week: 0, can_triage: false },
+                backlog: 0,
+                sprints: { to_approve: 0, in_review: 0, can_decide: false },
+                running_sprint: null,
+            } });
+        }
+        if (url.endsWith('/sprints/s1')) {
+            return json({ data: { id: 1, slug: 's1', name: 'Sprint one', status: 'proposed', stories: [], acceptance_criteria: [], can: {} } });
+        }
+        return json({ data: [], meta: {} });
+    });
+}
+
+// Mount the real route table on a memory router, starting at `path`.
+async function mountAt(path) {
+    const router = createRouter({ history: createMemoryHistory(), routes });
+    router.push(path);
+    await router.isReady();
+    const wrapper = mount({ template: '<router-view />' }, { global: { plugins: [router] } });
+    await flushPromises();
+    return { wrapper, router };
+}
+
+function menuLinks(wrapper) {
+    return wrapper.findAll('nav.tabs a');
+}
+
+function activeLabels(wrapper) {
+    return menuLinks(wrapper)
+        .filter((a) => a.attributes('aria-current') === 'page')
+        .map((a) => a.text());
+}
+
+function projectFetches() {
+    return global.fetch.mock.calls.filter(([url]) => url === PROJECT_URL).length;
+}
+
+describe('ProjectDetail.vue (project layout)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('links every menu item to its own route under the project slug', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+
+        expect(menuLinks(wrapper).map((a) => [a.text(), a.attributes('href')])).toEqual([
+            ['Dashboard', '/projects/kopplr-werkt'],
+            ['Requests', '/projects/kopplr-werkt/requests'],
+            ['Stories', '/projects/kopplr-werkt/stories'],
+            ['Sprints', '/projects/kopplr-werkt/sprints'],
+            ['Roadmaps', '/projects/kopplr-werkt/roadmaps'],
+            ['Settings', '/projects/kopplr-werkt/settings'],
+        ]);
+    });
+
+    it('puts the project menu in the header row, with the name as a hidden heading', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/requests');
+
+        expect(wrapper.find('.app-header nav.tabs').exists()).toBe(true);
+        expect(wrapper.find('h1').classes()).toContain('visually-hidden');
+    });
+
+    it.each([
+        ['/projects/kopplr-werkt', 'Dashboard'],
+        ['/projects/kopplr-werkt/requests', 'Requests'],
+        ['/projects/kopplr-werkt/stories', 'Stories'],
+        ['/projects/kopplr-werkt/sprints', 'Sprints'],
+        ['/projects/kopplr-werkt/roadmaps', 'Roadmaps'],
+        ['/projects/kopplr-werkt/settings', 'Settings'],
+        ['/projects/kopplr-werkt/stories/01-first', 'Stories'],
+        ['/projects/kopplr-werkt/sprints/s1', 'Sprints'],
+    ])('marks exactly one menu item active on %s', async (path, label) => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt(path);
+
+        expect(activeLabels(wrapper)).toEqual([label]);
+    });
+
+    it('mounts the matching page for each menu route', async () => {
+        global.fetch = mockApi();
+        const { wrapper, router } = await mountAt('/projects/kopplr-werkt');
+
+        // The dashboard is its own page of numbers, not the lists.
+        const sections = () => wrapper.findAll('[data-section]').map((s) => s.attributes('data-section'));
+        expect(sections()).toEqual(['dashboard']);
+
+        // The single-list pages show only their own list.
+        await router.push('/projects/kopplr-werkt/requests');
+        await flushPromises();
+        expect(sections()).toEqual(['submissions']);
+
+        await router.push('/projects/kopplr-werkt/stories');
+        await flushPromises();
+        expect(sections()).toEqual(['stories']);
+
+        await router.push('/projects/kopplr-werkt/sprints');
+        await flushPromises();
+        expect(sections()).toEqual(['sprints']);
+    });
+
+    it('loads the project once while moving between menu pages', async () => {
+        global.fetch = mockApi();
+        const { router } = await mountAt('/projects/kopplr-werkt/requests');
+
+        for (const page of ['stories', 'sprints', 'roadmaps', 'settings', '']) {
+            await router.push(`/projects/kopplr-werkt/${page}`);
+            await flushPromises();
+        }
+
+        expect(projectFetches()).toBe(1);
+    });
+
+    it('shows no-access and no menu on a child route of a project it cannot see', async () => {
+        global.fetch = mockApi({ projectStatus: 404 });
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/stories');
+
+        expect(wrapper.text()).toContain("don't have access");
+        expect(wrapper.find('nav.tabs').exists()).toBe(false);
+        expect(wrapper.findAll('[data-section]')).toHaveLength(0);
+    });
+});

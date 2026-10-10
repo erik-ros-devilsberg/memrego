@@ -17,9 +17,10 @@ class PasswordResetLinkGenericResponse implements FailedPasswordResetLinkRequest
 {
     public function toResponse($request)
     {
-        // Identical to Fortify's success response: same flashed status string.
+        // Identical to Fortify's success response (same JSON shape and text), so
+        // the answer never tells whether the address has an account.
         return $request->wantsJson()
-            ? response()->json(['status' => trans(Password::RESET_LINK_SENT)])
+            ? response()->json(['message' => trans(Password::RESET_LINK_SENT)])
             : back()->with('status', trans(Password::RESET_LINK_SENT));
     }
 }

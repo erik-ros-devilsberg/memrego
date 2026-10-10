@@ -10,9 +10,14 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 - Latest-stable **Laravel** on **MariaDB**, repo root. No Tailwind, no Redis.
 - Tests run against the MariaDB `central_planning_test` database (`phpunit.xml`), not SQLite —
   so DB-level behaviour (foreign keys, `ON DELETE SET NULL`) is exercised as it ships.
-- One **Vue 3 SPA** (Vue Router, `createWebHistory('/dashboard')`) mounted under `/dashboard`,
-  built by Vite. No SSR. Public registration is disabled.
-- `GET /` and `/dashboard{/any}` serve Blade shells; everything else is client-side or API.
+- One **Vue 3 SPA** (Vue Router, `createWebHistory('/')`) is the **whole UI**, sign-in included,
+  built by Vite. No SSR, **no Blade** (`resources/views` is empty). Public registration is disabled.
+- `SpaController` serves one HTML entry for every UI GET (`/{path}` except `api/`, `sanctum/`, `up`):
+  the Vite asset tags (Laravel's `Vite` helper, so dev HMR and the built manifest both work), an empty
+  `#app`, **no user data**, and `Cache-Control: no-store` so the browser never shows a stored copy
+  (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
+  `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
+  resolve those names. Old `/dashboard/...` links redirect to `/...`.
 - The public marketing site is a separate repo — not coupled here.
 
 ## Human auth
@@ -20,15 +25,20 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 Built on **`laravel/fortify`** (no Inertia/Livewire/Jetstream). Email + password, with
 **optional** TOTP 2FA and self-service password reset.
 
-- `php artisan make:admin {email} {--password=} {--name=}` creates an admin; `/register` is 404.
+- **Headless Fortify** (`fortify.views` false): it registers only its POST/JSON endpoints; every
+  auth screen is an SPA route in `modules/auth`. JSON answers: login `{two_factor: bool}` (true =
+  challenge next, nobody signed in yet), challenge and logout 204, failures 422 on the field, throttled
+  429 (5/min per email+IP, and per pending login for the challenge).
+- `php artisan make:admin {email} {--password=} {--name=}` creates an admin; nothing accepts a sign-up.
 - `users` carries the Fortify 2FA columns plus an `is_admin` boolean (the global super-user flag).
-- **2FA is optional (POC).** Enrolment is not forced — the old `EnsureTwoFactorConfirmed` gate is
-  unregistered (kept intact for a future optional-2FA flow), and `/` sends any authenticated user
-  straight to the dashboard. `TwoFactorSetupController` renders QR + 8 recovery codes and verifies
-  the TOTP; the challenge and recovery-code single-use flow are Fortify's.
-- **Password reset**: `auth/forgot-password` + `auth/reset-password` Blade views on the shared
-  `auth.layout`. `PasswordResetLinkGenericResponse` flashes the same status for unknown addresses
-  (non-enumeration). A reset only rehashes the password — 2FA survives.
+- **2FA is optional**, never forced (no enrolment middleware). The SPA's `/two-factor/setup` uses
+  Fortify's endpoints (`confirmPassword` off): enable (fresh secret + 8 recovery codes, not yet in
+  force), QR SVG, secret, recovery codes, then confirm with a TOTP. `whoami` reports `two_factor`; the
+  account menu offers setup while it is off. The challenge and single-use recovery codes are Fortify's.
+- **Password reset**: Fortify's JSON endpoints behind the SPA's forgot/reset screens; the emailed link
+  is `/reset-password/{token}?email=`. `PasswordResetLinkGenericResponse` answers an unknown address
+  with **exactly** Fortify's success JSON (`{message}`), so the answer never tells whether an account
+  exists. A reset only rehashes the password — 2FA survives.
 - **Gotcha:** store the 2FA secret with `Crypt::encrypt` (serialised), not `encryptString` —
   Fortify reads it back with `decrypt()`, and a mismatch throws `unserialize()` at the challenge.
 
@@ -430,16 +440,35 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 
 ## Dashboard SPA
 
-`resources/dashboard/`. Data flows through one helper, `api.js`: `apiGet` plus `apiSend`/`apiPost`/
+`resources/dashboard/`, organised by feature. `app.js` (the entry) and `test-setup.js` are the only
+files at the root:
+
+- **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, roadmaps, project form and
+  switcher), `requests`, `stories` (incl. comments and votes), `sprints` (incl. work packages and the accept
+  flow), `settings` (members, tokens, Definition of Done). Each holds its `views/`, `components/` and
+  `stores/` as needed plus its own helpers (`storyStatus.js`, `sprintStatus.js`, `submissionStatus.js`);
+  tests sit in `__tests__/` beside the files they test. A module may import another module's store or
+  component (a sprint's stories, the story picker on a request).
+- **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
+  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`)
+  and helpers (`dates`, `text`, `fold`, `roles`, `polling`). Rule: something goes in `shared/` when no
+  single feature owns it; anything named after a feature lives in that feature's module.
+
+Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
 `apiPatch`/`apiDelete` (CSRF-primed writes). Non-2xx throws `ApiError(message, status, body)` so views
 render error states and inline 422s. Every data view follows: loading → (error+retry | empty | content).
-The Blade shell writes `window.__DASHBOARD_BOOT__` (`{user:{id,name,email,is_admin}}`) so the SPA reads
-the user without a whoami round-trip; a hidden form POSTs `/logout`.
+**Auth module (`modules/auth`).** The auth store asks `/api/whoami` once on boot (`checked`), signs in,
+answers the challenge, signs out, and drives reset and 2FA setup — all through `api.js`. The **guard**
+(`guard.js`, installed in `app.js`) awaits the boot before any screen: a signed-out visitor goes to
+`login?redirect=<asked path>`, a signed-in user is kept off the `meta.public` screens. `api.js`
+`onAuthLost` fires on any 401/419 after boot: the store forgets the user and the guard sends them to sign
+in from where they were. Logging out reloads on `/login` (`leave.js`) so no store keeps the last user's
+data. Components read the user from the auth store (`useAuthStore().user`), never from the page.
 
-**State layer — Pinia stores** (`resources/dashboard/stores/`, registered via `createPinia()` in
+**State layer — Pinia stores** (each module's `stores/`, registered via `createPinia()` in
 `app.js`). A store is the single source of truth for its entity so every consumer stays in sync with no
 refetch; `api.js` stays the transport and the resource's `can`/`meta` are preserved, never re-derived.
-The **projects store** (`stores/projects.js`) is the reference pattern the per-entity stores copy:
+The **projects store** (`modules/projects/stores/projects.js`) is the reference pattern the per-entity stores copy:
 setup-style `defineStore`, state = list + `loading`/`error`/`loaded`, a `load` that is cached (no refetch
 once loaded) and de-dupes concurrent calls into one request, and `create`/`update`/`fetchOne`/`find`/
 `upsert` that mutate state (dedup by id, name-sorted). Because the header's project switcher, Overview,
@@ -466,8 +495,8 @@ flags `loading` or `error`, keeps the old items on failure — so a list never f
 item (kept by slug/id) stays open, and a half-typed form keeps its text. The sprint page refreshes the
 sprint behind an open edit modal without re-hydrating the form.
 
-- **Shell (`App.vue`)** — no sidebar. The shell is only the frame: it `provide`s the boot `user`, loads
-  the projects store on mount (the store de-dupes with Overview's), and renders a `<router-view>` keyed by
+- **Shell (`App.vue`)** — no sidebar. The shell is only the frame: it loads the projects store once
+  someone is signed in (the store de-dupes with Overview's), and renders a `<router-view>` keyed by
   `$route.params.slug ?? $route.path`. Moving to another project remounts, but the project layout stays
   mounted across its own pages.
 - **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
@@ -479,7 +508,7 @@ sprint behind an open edit modal without re-hydrating the form.
   - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
-  and Log out (submits the hidden logout form). Escape closes and refocuses the button; an outside
+  "Set up two-factor" while 2FA is off, and Log out (auth store, then a reload on `/login`). Escape closes and refocuses the button; an outside
   `mousedown` closes it (listener only while open). It replaced the "name + Log out" pair and the role
   badge beside the project name.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
@@ -607,10 +636,10 @@ sprint behind an open edit modal without re-hydrating the form.
   `SPRINT_STEPS` is the page's four-step lifecycle (cancelled is off it). Approve plan moves a proposed
   sprint straight to running. The verbs are
   Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
-- **Sprint page** — `SprintDetail` (`views/`), built around what a sprint is. Top down: the header (name,
+- **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is. Top down: the header (name,
   status pill, date range, the actions, "Saved." in view); the **sprint goal** as a labelled card; the
   **timebox** (`dates.js` `timebox()`: the stepper, "Day X of Y · N days left" or "Starts in N days", and a
-  bar of time used; a started sprint past its end gets `.timebox--over` and "N days over"); for a done
+  bar of time used; a started sprint past its end gets `.progress--over`, danger text and "N days over"); for a done
   sprint the **Increment** card (Delivered | Back to the backlog by `stories[].outcome`, falling back to the
   story status for sprints closed before outcomes existed, and "Signed off by … on …"); then
   `.columns--wide-first` with the sprint backlog and a side column (Definition of Done, risks).
@@ -689,43 +718,52 @@ self-contained.
   (links take the surrounding ink, never underlined) and `.visually-hidden`. **One typeface: Inter**
   (self-hosted variable woff2 in `public/fonts`, OFL licence beside it); headings differ by size and
   weight only. **Change one token → every consumer restyles.**
-- Primitives, defined once and reused:
-  - `layout.css`: `.page-width`, `.page-bar(__title, __end)` (a toolbar whose controls share one 2.1rem
-    height; `__end` pushes a control to the far end), `.list-page` (a fold-out list page's centred
-    column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column
-    under 60rem), `.sticky`, `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`, `.prose(-list)`.
+- **The generic set** — every style the UI uses comes from these primitive files:
+  - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
+    `__end` pushes a control to the far end, `__fill` takes the room left), `.list-page` (a centred list
+    column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
+    60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
+    uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
+    `.prose(--lead)` / `.prose-list`. Inside a `.stack` or a `.fold__body` the gap spaces things: a
+    `.page-bar` drops its margin, a `.section-title` sits apart from what is above and close to what it heads.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead. `.btn--icon` is a square icon button (use
     `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
     `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, reopen). `.btn--label` carries a name on
     one line with an ellipsis.
-  - `rows.css`: `.row` plus `--link` (whole row clickable), `--selected` (a picker's current choice),
-    `--add` (the label-only "new one" choice closing a picker's list), `.fold(--open)` / `.fold__body` (a
-    fold-out list item), `.rows--plain` (borderless checklist), `button.row`,
-    `.row__body--clamp`, `.row__end` (a trailing pill with its icon actions). On a phone a row's trailing part wraps under its main part (`mobile.css`).
+  - `rows.css`: `.row` (wraps its trailing part under the main part when there is no room) plus `--link`
+    (whole row clickable), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
+    / `.fold__body`, `.rows--plain`, `button.row`, `.row__main/__title/__meta/__end/__head` (`__head`: a
+    stacked row's title line, its pill at the far end, hidden on a phone). A title straight in a row takes
+    the room, so trailing pills and buttons line up; `button.row__title` is a title that opens the thing.
   - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
     danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
     width (a sprint's story statuses) so they line up.
-  - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile` (white, border-colour top
-    edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline), `.progress--live` (a running sprint's bar: a soft sweep
-    across the fill, still under `prefers-reduced-motion`; on the sprint row, the sprint page and the panel).
-  - `cards.css`.
-  - `modals.css` (incl. `.modal__list`, a picker's list of choices), which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
-    used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
-    narrow screens.
-  - `forms.css`, incl. the shared `.form__saved` confirmation (beside the button that saved, first in
-    `.form__actions`, whose join rules use `-of-type` so it does not count as a button) and `.form--readable` (a page form capped
-    to `--article-max`).
-
-  View partials hold only view-specific layout.
-- **Convention:** use the bare primitive class by default; add a modifier only for a real visual variant.
-  No component re-declares a surface a primitive already provides.
+  - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile`, `.stat--attention`,
+    `.progress(__fill)` (width set inline) with `--live` (a soft sweep, still under
+    `prefers-reduced-motion`), `--thin` (inside a row), `--over` (past its end, danger fill).
+  - `cards.css`: `.card` (the one panel surface), `__title`, `__slug`, `__description`, `--link`.
+  - `modals.css`: `.modal(__…)`, `.modal__list`, `.tabs` / `.tabs__tab(--active)` (`--header`: the
+    project menu, its own row on a phone), `.menu` / `.menu__item(--add)` (a dropdown panel under its
+    button: the project switcher, the account menu).
+  - `forms.css`: `.field(__label/__input/__select/__error)`, `.field__choices/__choice` (a one-line radio
+    group), `.form__actions`, `.form__saved`, `.form--readable`, `.inline-form` (an input with its buttons
+    on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a value shown once, with its copy
+    button). Error text anywhere is `.field__error`; muted status text anywhere is `.row__meta`.
+- **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
+  `account-menu`, `project-switcher`), and one-off widgets with no primitive, each saying why in its file:
+  the lifecycle `stepper` (`sprints.css`), the `vote-control` and the story facts list (`stories.css`), the
+  overview's 3/2/1-column grid (`overview.css`, a tier `.columns` lacks). `mobile.css` holds the phone overrides.
+- **Convention:** use the bare primitive by default; a modifier or element only for a real visual
+  variant; never a class per component, and never a rule that patches a primitive from outside
+  (`.my-view .row__title`). A layout fix goes into the primitive. A genuinely new primitive is agreed
+  with the product owner first and documented here.
 - Theme is light and neutral. Palette: pitch-black, pale-oak, oak-brown (pale-oak's deep shade),
   cerulean, rosy-copper, plus sea-green as
   a functional outcome colour. Text is pitch-black (`--ink`); the page is near-white and panels
   (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
   input; lines are a light grey (`--border`), never heavy. **Go is brown, no is grey, danger is
-  cold:** primary buttons are an oak-brown fill (`--primary`); plain/cancel/decline buttons (and icon
+  rosy copper:** primary buttons are an oak-brown fill (`--primary`); plain/cancel/decline buttons (and icon
   buttons) are light grey (`--neutral`) with oak-brown text; danger (and the bug pill) rosy copper
   (`--danger`). Go is never orange, so go and danger never look alike. The open fold-out item carries a
   thin oak-brown stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
@@ -736,7 +774,7 @@ self-contained.
 
 ## Testing conventions
 
-- Feature tests rendering Blade call `$this->withoutVite()`. Vue logic is not exercised in PHPUnit —
+- Feature tests requesting the SPA entry call `$this->withoutVite()`. Vue logic is not exercised in PHPUnit —
   Vitest (`npm run test:vue`, jsdom, standalone `vitest.config.js`) covers it, asserting **logic only**,
   never CSS or static markup (jsdom applies no CSS; layout is human-reviewed in the browser).
 - Vitest specs locate elements by Vue-idiomatic handles (`emitted()`, `findComponent`, `role`, visible
