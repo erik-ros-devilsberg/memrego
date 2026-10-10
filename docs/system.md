@@ -456,6 +456,16 @@ different shapes — the summary has `stories_count`/`shaped_by_name`, the detai
 write drops the other's fields. The **agent-token** plaintext is returned once on create; the store keeps
 only metadata and hands the secret to the component for a single ephemeral reveal.
 
+**Live updates — polling, no extra infrastructure.** `polling.js` `usePolling(refresh)` calls `refresh`
+every 10 s while the component is mounted; a hidden tab skips ticks and refreshes once when it shows
+again, a tick is skipped while the previous one runs, and a failure is ignored. It runs on the sprint
+page (`SprintDetail`: sprint + work packages), the Sprints page (`SprintList`, plus the open
+`SprintPanel`) and the requests list (`SubmissionList`, same filters and page). Refreshes use the
+stores' **`load(…, { silent: true })`** (sprints, submissions, work packages): always refetches, never
+flags `loading` or `error`, keeps the old items on failure — so a list never flashes "Loading…", an open
+item (kept by slug/id) stays open, and a half-typed form keeps its text. The sprint page refreshes the
+sprint behind an open edit modal without re-hydrating the form.
+
 - **Shell (`App.vue`)** — no sidebar. The shell is only the frame: it `provide`s the boot `user`, loads
   the projects store on mount (the store de-dupes with Overview's), and renders a `<router-view>` keyed by
   `$route.params.slug ?? $route.path`. Moving to another project remounts, but the project layout stays
@@ -585,7 +595,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
   so the page does not jump. A "+" (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm`
   (name, goal, dates, optional backlog/shaping stories as checkboxes; slug from the name) and opens the
   proposed sprint. A row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with
-  the status pill. The open sprint is kept in `?sprint=`. Its `SprintPanel` fetches the sprint and changes
+  the status pill; a running sprint's row adds a thin moving progress line (`.progress--live`). The open sprint is kept in `?sprint=`. Its `SprintPanel` fetches the sprint and changes
   with its status: proposed shows goal, stories and work packages planned with Approve plan; started
   shows a progress bar (work packages) and days left, and the stories with a status pill
   (`.badge--fixed`, so the pills line up) and, with `can.close`, Accept (`StoryAccept`) on each ready
@@ -697,7 +707,8 @@ self-contained.
     danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
     width (a sprint's story statuses) so they line up.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile` (white, border-colour top
-    edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline).
+    edge), `.stat--attention` (the number that asks for action), `.progress(__fill)` (width set inline), `.progress--live` (a running sprint's bar: a soft sweep
+    across the fill, still under `prefers-reduced-motion`; on the sprint row, the sprint page and the panel).
   - `cards.css`.
   - `modals.css` (incl. `.modal__list`, a picker's list of choices), which also owns `.tabs` / `.tabs__tab(--active)`. That is the one tab-bar primitive,
     used by the project menu (links) and the Settings tabs (buttons); it scrolls sideways within itself on
@@ -715,8 +726,8 @@ self-contained.
   (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
   input; lines are a light grey (`--border`), never heavy. **Go is brown, no is grey, danger is
   cold:** primary buttons are an oak-brown fill (`--primary`); plain/cancel/decline buttons (and icon
-  buttons) are light grey (`--neutral`) with oak-brown text; danger (and the bug pill) cerulean
-  (`--danger`). No orange on buttons, so go and no never look alike. The open fold-out item carries a
+  buttons) are light grey (`--neutral`) with oak-brown text; danger (and the bug pill) rosy copper
+  (`--danger`). Go is never orange, so go and danger never look alike. The open fold-out item carries a
   thin oak-brown stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
   (sea-green) is kept for outcomes only ("Saved."), never for a button. `--muted` is 0.64 ink. Filled
   buttons carry white text (`--ink-inverse`). `paused` keeps a functional amber. The logo is the

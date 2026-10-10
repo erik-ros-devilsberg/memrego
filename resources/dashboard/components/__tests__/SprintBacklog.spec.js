@@ -257,3 +257,16 @@ describe('SprintBacklog.vue', () => {
         expect(wrapper.text()).toContain('No stories or work packages yet.');
     });
 });
+
+describe('SprintBacklog.vue work package header', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('heads the open story\'s work packages', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [] }) }));
+        const wrapper = mountBacklog();
+        await flushPromises();
+        await open(wrapper, 'Login');
+
+        expect(group(wrapper, 'Login').find('.fold__body h4').text()).toBe('Work packages');
+    });
+});

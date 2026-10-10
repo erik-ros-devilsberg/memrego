@@ -125,6 +125,12 @@
   border-radius: 0 var(--radius) var(--radius) 0;
 }
 
+/* A group left with one button (the others hidden for this viewer or status)
+   is a plain rounded button. */
+.segmented .btn:only-child {
+  border-radius: var(--radius);
+}
+
 /* Action row: buttons sit right, joined into one segmented control. */
 .form__actions {
   display: flex;

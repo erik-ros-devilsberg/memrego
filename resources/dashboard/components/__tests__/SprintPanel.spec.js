@@ -184,3 +184,45 @@ describe('SprintPanel.vue', () => {
         expect(button(wrapper, 'Sign off')).toBeUndefined();
     });
 });
+
+describe('SprintPanel.vue live updates', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('picks up new progress within ten seconds', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const { wrapper } = await mountPanel(sprint());
+        mockApi(sprint({ work_packages_done_count: 6 }));
+
+        vi.advanceTimersByTime(10000);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('6 of 7');
+    });
+});
+
+describe('SprintPanel.vue running indicator', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('moves the progress line while the sprint runs, not once it is in review', async () => {
+        const running = await mountPanel(sprint());
+        expect(running.wrapper.find('.progress--live').exists()).toBe(true);
+
+        const review = await mountPanel(sprint({ status: 'review' }));
+        expect(review.wrapper.find('.progress').exists()).toBe(true);
+        expect(review.wrapper.find('.progress--live').exists()).toBe(false);
+    });
+});
+
+describe('SprintPanel.vue stories', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('lists the stories as plain text: more about a story is on the sprint page', async () => {
+        const { wrapper } = await mountPanel(sprint());
+
+        expect(wrapper.text()).toContain('Adding a Member Sticks');
+        expect(wrapper.findAllComponents(RouterLinkStub).map((l) => l.text())).toEqual(['Open sprint']);
+    });
+});

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { dateRange, daysLeft, shortDate } from '../dates.js';
 import { STARTED_STATUSES } from '../sprintStatus.js';
+import { usePolling } from '../polling.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady, storyPill } from '../storyStatus.js';
@@ -39,6 +40,12 @@ onMounted(async () => {
     } finally {
         loading.value = false;
     }
+});
+
+// Live: the open sprint's progress and stories follow others' work.
+usePolling(async () => {
+    sprint.value = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
+    if (canAccept.value) await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
 });
 
 const status = computed(() => sprint.value?.status);
@@ -138,7 +145,7 @@ async function signOff() {
                 {{ packagesDone }} of {{ packages }} work packages done
             </span>
             <div
-                class="progress"
+                :class="['progress', { 'progress--live': status === 'in_progress' }]"
                 role="progressbar"
                 aria-label="Work packages done"
                 :aria-valuenow="percent"
@@ -153,7 +160,7 @@ async function signOff() {
             <h3 class="project-detail__section-title">Delivered</h3>
             <ul v-if="delivered.length" class="rows rows--plain">
                 <li v-for="story in delivered" :key="story.slug" class="row">
-                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                    <span class="row__title">{{ story.title }}</span>
                 </li>
             </ul>
             <p v-else class="row__meta">No stories were accepted.</p>
@@ -162,7 +169,7 @@ async function signOff() {
             <h3 class="project-detail__section-title">Stories · {{ stories.length }}</h3>
             <ul v-if="stories.length" class="rows rows--plain">
                 <li v-for="story in stories" :key="story.slug" class="row">
-                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                    <span class="row__title">{{ story.title }}</span>
                     <StoryAccept
                         v-if="acceptable(story)"
                         :slug="slug"

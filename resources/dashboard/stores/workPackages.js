@@ -22,27 +22,36 @@ export const useWorkPackagesStore = defineStore('workPackages', () => {
         return byKey.value[key];
     }
 
-    async function load(projectSlug, sprintSlug, { force = false } = {}) {
+    // `silent` is the live refresh (polling.js): it always refetches, never
+    // flags loading, and a failure keeps the items as they were.
+    async function load(projectSlug, sprintSlug, { force = false, silent = false } = {}) {
         const key = keyOf(projectSlug, sprintSlug);
         const bucket = forSprint(projectSlug, sprintSlug);
-        if (!force && bucket.loaded) {
+        if (!force && !silent && bucket.loaded) {
             return;
         }
         if (inflight[key]) {
             return inflight[key];
         }
-        bucket.loading = true;
-        bucket.error = false;
+        if (!silent) {
+            bucket.loading = true;
+            bucket.error = false;
+        }
         inflight[key] = (async () => {
             try {
                 const payload = await apiGet(base(projectSlug, sprintSlug));
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
                 bucket.canCreate = payload.meta?.can_create === true;
                 bucket.loaded = true;
+                bucket.error = false;
             } catch {
-                bucket.error = true;
+                if (!silent) {
+                    bucket.error = true;
+                }
             } finally {
-                bucket.loading = false;
+                if (!silent) {
+                    bucket.loading = false;
+                }
                 delete inflight[key];
             }
         })();

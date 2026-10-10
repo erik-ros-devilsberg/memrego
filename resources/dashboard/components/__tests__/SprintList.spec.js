@@ -109,3 +109,38 @@ describe('SprintList.vue', () => {
         expect(owner.findComponent({ name: 'SprintForm' }).exists()).toBe(false);
     });
 });
+
+describe('SprintList.vue live updates', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('moves a sprint to its new group within ten seconds and keeps the open one open', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const wrapper = await mountList({ selected: 'members' });
+        const moved = SPRINTS.map((s) => (s.slug === 'members' ? { ...s, status: 'review' } : s));
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: moved, meta: {} }) }));
+
+        vi.advanceTimersByTime(10000);
+        await flushPromises();
+
+        const review = wrapper.findAll('.sprint-group').find((g) => g.find('.sprint-group__title').text() === 'Ready for review');
+        expect(review.text()).toContain('Members and Quick Fixes');
+        expect(wrapper.find('.panel-stub').text()).toBe('members');
+    });
+});
+
+describe('SprintList.vue running indicator', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows a moving progress line on running sprint rows only', async () => {
+        const wrapper = await mountList();
+        const live = wrapper.findAll('[data-sprint] .progress--live');
+
+        expect(live).toHaveLength(1);
+        expect(live[0].attributes('aria-valuenow')).toBe(String(Math.round((2 / 7) * 100)));
+        const running = rows(wrapper).find((r) => r.text().includes('Members and Quick Fixes'));
+        expect(running.find('.progress--live').exists()).toBe(true);
+    });
+});

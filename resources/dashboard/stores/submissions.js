@@ -35,12 +35,14 @@ export const useSubmissionsStore = defineStore('submissions', () => {
     // (or none, as the project board does) refetches. In-flight loads are shared
     // per slug + query, and only the most recently requested query may write the
     // bucket, so a slow older response never overwrites a newer filter.
-    async function load(slug, { force = false, filters = {} } = {}) {
+    // `silent` is the live refresh (polling.js): it always refetches, never
+    // flags loading, and a failure keeps the items as they were.
+    async function load(slug, { force = false, silent = false, filters = {} } = {}) {
         const bucket = forSlug(slug);
         const query = new URLSearchParams(
             Object.entries(filters).filter(([, value]) => value),
         ).toString();
-        if (!force && bucket.loaded && bucket.query === query) {
+        if (!force && !silent && bucket.loaded && bucket.query === query) {
             return;
         }
         const key = `${slug}?${query}`;
@@ -48,8 +50,10 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         if (inflight[key]) {
             return inflight[key];
         }
-        bucket.loading = true;
-        bucket.error = false;
+        if (!silent) {
+            bucket.loading = true;
+            bucket.error = false;
+        }
         inflight[key] = (async () => {
             try {
                 const payload = await apiGet(`/api/projects/${slug}/submissions${query ? `?${query}` : ''}`);
@@ -66,12 +70,13 @@ export const useSubmissionsStore = defineStore('submissions', () => {
                     total: payload.meta.total,
                 };
                 bucket.loaded = true;
+                bucket.error = false;
             } catch {
-                if (bucket.requested === query) {
+                if (!silent && bucket.requested === query) {
                     bucket.error = true;
                 }
             } finally {
-                if (bucket.requested === query) {
+                if (!silent && bucket.requested === query) {
                     bucket.loading = false;
                 }
                 delete inflight[key];

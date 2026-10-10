@@ -117,3 +117,33 @@ describe('work packages store', () => {
         expect(bucket.items).toEqual([]);
     });
 });
+
+describe('work packages store silent refresh', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('refetches a loaded sprint without flagging loading', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
+        const store = useWorkPackagesStore();
+        await store.load('p', 's');
+
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage({ status: 'done' })] }) }));
+        const pending = store.load('p', 's', { silent: true });
+        expect(store.for('p', 's').loading).toBe(false);
+        await pending;
+
+        expect(store.for('p', 's').items[0].status).toBe('done');
+    });
+
+    it('keeps the items and shows no error when a silent refresh fails', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
+        const store = useWorkPackagesStore();
+        await store.load('p', 's');
+
+        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await store.load('p', 's', { silent: true });
+
+        expect(store.for('p', 's').items).toHaveLength(1);
+        expect(store.for('p', 's').error).toBe(false);
+    });
+});

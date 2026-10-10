@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { dateRange } from '../dates.js';
+import { usePolling } from '../polling.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from './IconButton.vue';
@@ -35,6 +36,8 @@ const sprintsStore = useSprintsStore();
 const bucket = sprintsStore.for(props.slug);
 
 onMounted(() => sprintsStore.load(props.slug));
+// Live: a sprint moves to its new group within about ten seconds.
+usePolling(() => sprintsStore.load(props.slug, { silent: true }));
 
 const search = ref('');
 
@@ -59,6 +62,11 @@ const pill = (status) => {
     const label = sprintStatusLabel(status);
     return label.charAt(0).toUpperCase() + label.slice(1);
 };
+
+// A running sprint's share of work packages done, as a percentage.
+const done = (sprint) => (sprint.work_packages_count
+    ? Math.round((sprint.work_packages_done_count / sprint.work_packages_count) * 100)
+    : 0);
 
 // A started sprint counts its work; one not started (or finished) its stories.
 function meta(sprint) {
@@ -105,6 +113,15 @@ function meta(sprint) {
                         <span class="row__main">
                             <span class="row__title">{{ sprint.name }}</span>
                             <span class="row__meta">{{ meta(sprint) }}</span>
+                            <span
+                                v-if="sprint.status === 'in_progress'"
+                                class="progress progress--live sprint-list__progress"
+                                role="progressbar"
+                                aria-label="Work packages done"
+                                :aria-valuenow="done(sprint)"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                            ><span class="progress__fill" :style="{ width: `${done(sprint)}%` }"></span></span>
                         </span>
                         <span class="badge">{{ pill(sprint.status) }}</span>
                     </button>

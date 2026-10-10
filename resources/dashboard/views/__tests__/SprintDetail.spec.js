@@ -460,3 +460,54 @@ describe('SprintDetail.vue', () => {
         expect(wrapper.text()).toContain('No access');
     });
 });
+
+describe('SprintDetail.vue live updates', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('picks up a change by someone else within ten seconds', async () => {
+        const wrapper = await mountPage(sprint());
+        global.fetch = mockApi({ show: sprint({ goal: 'A sharper goal' }) });
+
+        vi.advanceTimersByTime(10000);
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('A sharper goal');
+    });
+
+    it('keeps a half-typed edit while the sprint refreshes', async () => {
+        const wrapper = await mountPage(sprint());
+        await button(wrapper, 'Edit').trigger('click');
+        await wrapper.find('input[name="name"]').setValue('Half typ');
+        global.fetch = mockApi({ show: sprint({ name: 'Renamed elsewhere' }) });
+
+        vi.advanceTimersByTime(10000);
+        await flushPromises();
+
+        expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(true);
+        expect(wrapper.find('input[name="name"]').element.value).toBe('Half typ');
+    });
+});
+
+describe('SprintDetail.vue running indicator', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-07T12:00:00Z') }));
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('moves the timebox line only while the sprint runs', async () => {
+        const running = await mountPage(sprint({ status: 'in_progress' }));
+        expect(running.find('.progress--live').exists()).toBe(true);
+
+        const proposed = await mountPage(sprint({ status: 'proposed' }));
+        expect(proposed.find('.progress').exists()).toBe(true);
+        expect(proposed.find('.progress--live').exists()).toBe(false);
+    });
+});

@@ -238,3 +238,34 @@ describe('submissions store', () => {
         expect(store.for('kopplr-werkt').items[0].title).toBe('Fresh');
     });
 });
+
+describe('submissions store silent refresh', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('refetches the same query without flagging loading', async () => {
+        mockApi({ index: [submission()] });
+        const store = useSubmissionsStore();
+        await store.load('p', { filters: { status: 'new', page: 1 } });
+
+        mockApi({ index: [submission({ status: 'declined' })] });
+        const pending = store.load('p', { silent: true, filters: { status: 'new', page: 1 } });
+        expect(store.for('p').loading).toBe(false);
+        await pending;
+
+        expect(global.fetch.mock.calls[0][0]).toContain('status=new');
+        expect(store.for('p').items[0].status).toBe('declined');
+    });
+
+    it('keeps the items and shows no error when a silent refresh fails', async () => {
+        mockApi({ index: [submission()] });
+        const store = useSubmissionsStore();
+        await store.load('p');
+
+        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await store.load('p', { silent: true });
+
+        expect(store.for('p').items).toHaveLength(1);
+        expect(store.for('p').error).toBe(false);
+    });
+});

@@ -219,4 +219,14 @@ button.sprint-backlog__title:hover { text-decoration: underline; }
 
 /* Sprints page panel: the progress line sits apart from the goal and stories. */
 .sprint-panel__progress { margin: 1rem 0; }
+/* Its story titles take the room, so the fixed-width pills line up in one column
+   at the end even when a ready story carries Accept. */
+.sprint-panel .row__title { flex: 1; min-width: 0; }
 .sprint-panel .prose { margin: 0; }
+
+/* Sprints page: a running sprint's row carries a thin moving progress line. */
+.sprint-list__progress { display: block; height: 0.2rem; margin-top: 0.4rem; max-width: 12rem; }
+
+/* The open story's "Work packages" header: set apart from the criteria above,
+   close to the rows it heads (the fold body's 0.75rem gap is on both sides). */
+.sprint-backlog__packages-title { margin: 0.75rem 0 -0.4rem; }

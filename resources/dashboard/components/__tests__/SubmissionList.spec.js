@@ -292,3 +292,25 @@ describe('SubmissionList.vue', () => {
         });
     });
 });
+
+describe('SubmissionList.vue live updates', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('refreshes the same page within ten seconds and keeps the open request open', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        global.fetch = mockApi({ index: [submission()] });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 1 }));
+        await flushPromises();
+        global.fetch = mockApi({ index: [submission({ title: 'Login broken on Safari' })] });
+
+        vi.advanceTimersByTime(10000);
+        await flushPromises();
+
+        expect(indexUrls(global.fetch)[0]).toContain('status=active');
+        expect(wrapper.text()).toContain('Login broken on Safari');
+        expect(wrapper.find('.detail-stub').text()).toBe('1');
+    });
+});

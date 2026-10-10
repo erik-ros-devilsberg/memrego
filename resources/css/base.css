@@ -46,11 +46,11 @@
   --muted: rgba(20, 17, 15, 0.64);       /* secondary text that stays readable */
 
   /* Lines & accents: go is a deep brown, no is light grey with brown text,
-     danger is cold. No orange on buttons, so go and no never look alike. */
+     danger is rosy copper. Go is never orange, so go and danger never look alike. */
   --border: #d6d1cc;                     /* light grey lines, never heavy */
   --primary: var(--oak-brown);           /* go: primary buttons; also the plain button's text */
   --neutral: #eceae7;                    /* plain / cancel / decline button fill: light grey */
-  --danger: var(--cerulean);             /* danger is the cold option */
+  --danger: var(--rosy-copper);          /* danger: the orange-red, no longer the go colour */
   --success: var(--sea-green);           /* outcomes only: "Saved.", a met criterion */
   --warning: #f59e0b;
 

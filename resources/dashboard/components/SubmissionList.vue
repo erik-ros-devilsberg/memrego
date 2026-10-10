@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { timeAgo } from '../dates.js';
 import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../submissionStatus.js';
+import { usePolling } from '../polling.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import IconButton from './IconButton.vue';
 import SubmissionDetail from './SubmissionDetail.vue';
@@ -39,18 +40,21 @@ const current = computed(() => ({
 }));
 const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS || current.value.type || current.value.q);
 
-// `all` is the UI's word for "no status filter".
-function load() {
+// `all` is the UI's word for "no status filter". `silent` is the live refresh.
+function load({ silent = false } = {}) {
     if (!onPage.value) {
-        return submissionsStore.load(props.slug);
+        return submissionsStore.load(props.slug, { silent });
     }
     const { status, type, q } = current.value;
     return submissionsStore.load(props.slug, {
+        silent,
         filters: { status: status === 'all' ? '' : status, type, q, page: props.filters.page || 1, per_page: PER_PAGE },
     });
 }
 load();
-watch(() => props.filters, load, { deep: true });
+watch(() => props.filters, () => load(), { deep: true });
+// Live: others' requests and triage show within about ten seconds.
+usePolling(() => load({ silent: true }));
 
 function setFilter(key, value) {
     clearTimeout(searchTimer);

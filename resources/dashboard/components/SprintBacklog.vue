@@ -134,6 +134,7 @@ async function add(group) {
                 <ul v-if="group.story?.acceptance_criteria" class="prose-list sprint-backlog__criteria">
                     <li v-for="(item, index) in listItems(group.story.acceptance_criteria)" :key="index">{{ item }}</li>
                 </ul>
+                <h4 class="project-detail__section-title sprint-backlog__packages-title">Work packages</h4>
                 <ul v-if="group.packages.length" class="rows rows--plain">
                     <WorkPackageRow
                         v-for="wp in group.packages"

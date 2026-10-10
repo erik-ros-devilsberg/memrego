@@ -157,3 +157,34 @@ describe('sprints store', () => {
         expect(store.for('kw').sprints.map((s) => s.slug)).toContain('new');
     });
 });
+
+describe('sprints store silent refresh', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('refetches a loaded list without flagging loading', async () => {
+        mockApi({ index: [listSprint()] });
+        const store = useSprintsStore();
+        await store.load('p');
+
+        mockApi({ index: [listSprint({ status: 'in_progress' })] });
+        const pending = store.load('p', { silent: true });
+        expect(store.for('p').loading).toBe(false);
+        await pending;
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(store.for('p').sprints[0].status).toBe('in_progress');
+    });
+
+    it('keeps the list and shows no error when a silent refresh fails', async () => {
+        mockApi({ index: [listSprint()] });
+        const store = useSprintsStore();
+        await store.load('p');
+
+        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await store.load('p', { silent: true });
+
+        expect(store.for('p').sprints).toHaveLength(1);
+        expect(store.for('p').error).toBe(false);
+    });
+});

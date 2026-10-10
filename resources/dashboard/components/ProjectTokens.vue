@@ -162,7 +162,7 @@ async function revoke() {
             <p v-else class="row__meta">No agent tokens for this project yet.</p>
 
             <div v-if="bucket.canCreate" class="action-group">
-                <button type="button" class="btn btn--primary" @click="openCreate">New token</button>
+                <IconButton icon="add" label="New token" @click="openCreate" />
             </div>
         </template>
 

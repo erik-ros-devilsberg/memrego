@@ -55,3 +55,19 @@ a.stat--tile:hover { background: var(--surface-hover); }
   overflow: hidden;
 }
 .progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
+
+/* A running sprint's bar moves: a soft light sweeps across the fill, so work
+   in progress reads as alive. Still for anyone who asks for reduced motion. */
+.progress--live .progress__fill {
+  background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.35) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: progress-sweep 2.4s ease-in-out infinite;
+}
+@keyframes progress-sweep {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress--live .progress__fill { animation: none; background-image: none; }
+}

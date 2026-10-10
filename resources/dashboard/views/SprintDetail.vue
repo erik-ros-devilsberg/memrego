@@ -7,6 +7,7 @@ import { STARTED_STATUSES, SPRINT_STEPS, sprintStatusLabel, sprintStep } from '.
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady } from '../storyStatus.js';
+import { usePolling } from '../polling.js';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
@@ -23,7 +24,8 @@ const props = defineProps({
 const router = useRouter();
 const sprintsStore = useSprintsStore();
 // The sprint backlog loads the work packages; the sign-off dialog reads which stories are ready.
-const workPackages = useWorkPackagesStore().for(props.slug, props.sprintSlug);
+const workPackagesStore = useWorkPackagesStore();
+const workPackages = workPackagesStore.for(props.slug, props.sprintSlug);
 
 const sprint = ref(null);
 const loading = ref(true);
@@ -65,6 +67,18 @@ async function load() {
 }
 
 onMounted(load);
+
+// Live: others' changes show within about ten seconds. An open edit keeps its
+// half-typed fields; only the page behind it refreshes.
+usePolling(async () => {
+    const data = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
+    if (editing.value) {
+        sprint.value = data;
+    } else {
+        hydrate(data);
+    }
+    await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
+});
 
 const status = computed(() => sprint.value?.status);
 const can = computed(() => sprint.value?.can ?? {});
@@ -272,7 +286,7 @@ function onAccepted(accepted) {
                 <template v-if="timeboxText">
                     <span class="timebox__text">{{ timeboxText }}</span>
                     <div
-                        class="progress"
+                        :class="['progress', { 'progress--live': status === 'in_progress' }]"
                         role="progressbar"
                         aria-label="Timebox used"
                         :aria-valuenow="time.percent"

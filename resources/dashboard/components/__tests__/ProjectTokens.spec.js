@@ -35,7 +35,8 @@ function mockApi({ tokens = [], canCreate = true, write } = {}) {
     });
 }
 
-const openCreate = (wrapper) => wrapper.findAll('button').find((b) => b.text() === 'New token').trigger('click');
+const newToken = (wrapper) => wrapper.find('button[aria-label="New token"]');
+const openCreate = (wrapper) => newToken(wrapper).trigger('click');
 
 describe('ProjectTokens.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -85,7 +86,7 @@ describe('ProjectTokens.vue', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        expect(wrapper.findAll('button').some((b) => b.text() === 'New token')).toBe(false);
+        expect(newToken(wrapper).exists()).toBe(false);
     });
 
     it('does not POST when the name is empty (required)', async () => {
@@ -232,5 +233,17 @@ describe('ProjectTokens.vue', () => {
 
         await openCreate(wrapper);
         expect(wrapper.find('[role="dialog"][aria-label="New agent token"]').exists()).toBe(true);
+    });
+});
+
+describe('ProjectTokens.vue new button', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('is a plain + with no label text', async () => {
+        mockApi();
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+        expect(newToken(wrapper).exists()).toBe(true);
+        expect(newToken(wrapper).text()).toBe('');
     });
 });
