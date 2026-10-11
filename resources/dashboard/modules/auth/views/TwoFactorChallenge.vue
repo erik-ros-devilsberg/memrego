@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import AuthCard from '../components/AuthCard.vue';
 
 // The second step of signing in: the authenticator code, or one of the
 // single-use recovery codes when the device is lost.
@@ -39,7 +40,7 @@ async function submit() {
 </script>
 
 <template>
-    <div class="list-page">
+    <AuthCard>
         <form class="card" @submit.prevent="submit">
             <h1 class="card__title">Two-factor check</h1>
             <label v-if="!recovery" class="field">
@@ -52,9 +53,12 @@ async function submit() {
             </label>
             <p v-if="error" class="field__error" role="alert">{{ error }}</p>
             <div class="form__actions">
-                <button type="button" class="btn" @click="toggle">{{ recovery ? 'Use the authenticator code' : 'Use a recovery code' }}</button>
                 <button type="submit" class="btn btn--primary" :disabled="busy">Verify</button>
             </div>
+            <!-- Its own line, not joined to Verify: they are different actions. -->
+            <div>
+                <button type="button" class="btn" @click="toggle">{{ recovery ? 'Use the authenticator code' : 'Use a recovery code' }}</button>
+            </div>
         </form>
-    </div>
+    </AuthCard>
 </template>

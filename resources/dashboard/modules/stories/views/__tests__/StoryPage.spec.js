@@ -155,3 +155,101 @@ describe('StoryPage.vue', () => {
         expect(wrapper.findComponent(StoryComments).exists()).toBe(false);
     });
 });
+
+describe('StoryPage.vue work packages', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    const wp = (id, text, storySlug) => ({ id, text, status: 'open', story: storySlug ? { slug: storySlug, title: 'x' } : null, assignee: null, can: { update: true, delete: true } });
+
+    async function mountWith(data, posts = []) {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
+            if (url.endsWith('/work-packages') && method === 'GET') {
+                return { ok: true, status: 200, json: async () => ({ data: [wp(1, 'Build the form', '01-first'), wp(2, 'Other story work', '02-other')], meta: { can_create: true } }) };
+            }
+            if (url.endsWith('/work-packages')) {
+                const body = JSON.parse(opts.body);
+                posts.push(body);
+                return { ok: true, status: 201, json: async () => ({ data: wp(9, body.text, body.story) }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ data }) };
+        });
+        const wrapper = mount(StoryPage, { props: { slug: 'kw', storySlug: '01-first' }, global: { stubs: { RouterLink: RouterLinkStub } } });
+        await flushPromises();
+        return wrapper;
+    }
+
+    it('lists the story\'s own work packages in its sprint, and adds one to it', async () => {
+        const posts = [];
+        const wrapper = await mountWith(story({ status: 'in_sprint', sprint: { slug: 'w40', name: 'Week 40', status: 'in_progress' } }), posts);
+        const section = wrapper.get('[aria-label="Work packages"]');
+
+        expect(section.text()).toContain('Build the form');
+        expect(section.text()).not.toContain('Other story work');
+        await section.get('button[aria-label="Add a work package"]').trigger('click');
+        await section.get('input[name="new-work-package"]').setValue('Write the docs');
+        await section.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(posts).toEqual([{ text: 'Write the docs', story: '01-first' }]);
+        expect(wrapper.get('[aria-label="Work packages"]').text()).toContain('Write the docs');
+    });
+
+    it('shows no work packages for a story outside a proposed or running sprint', async () => {
+        expect((await mountWith(story())).find('[aria-label="Work packages"]').exists()).toBe(false);
+        expect((await mountWith(story({ sprint: { slug: 'old', name: 'Old', status: 'done' } }))).find('[aria-label="Work packages"]').exists()).toBe(false);
+    });
+});
+
+describe('StoryPage.vue linking requests', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    const open = { id: 7, title: 'Make the board calmer', type: 'feature', status: 'new', user_story: null, can: { triage: true } };
+
+    async function mountAs(role, puts = []) {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
+            if (url.includes('/submissions?')) return { ok: true, status: 200, json: async () => ({ data: [open], meta: {} }) };
+            if (method === 'PUT') {
+                puts.push({ url, body: JSON.parse(opts.body) });
+                return { ok: true, status: 200, json: async () => ({ data: { ...open, status: 'promoted', user_story: { id: 1 } } }) };
+            }
+            const linked = puts.length ? [{ id: 7, title: open.title, type: 'feature', status: 'promoted' }] : [];
+            return { ok: true, status: 200, json: async () => ({ data: story({ requests: linked }) }) };
+        });
+        const wrapper = mount(StoryPage, {
+            props: { slug: 'kw', storySlug: '01-first' },
+            global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role } } } },
+            attachTo: document.body,
+        });
+        await flushPromises();
+        return wrapper;
+    }
+
+    it('lets a product owner link an open request to the story', async () => {
+        const puts = [];
+        const wrapper = await mountAs('product-owner', puts);
+
+        await wrapper.get('button[aria-label="Link a request"]').trigger('click');
+        await flushPromises();
+        const choice = wrapper.findAll('[role="dialog"] button.row').find((b) => b.text().includes('Make the board calmer'));
+        await choice.trigger('click');
+        await flushPromises();
+
+        expect(puts).toEqual([{ url: '/api/projects/kw/submissions/7/story', body: { user_story_id: 1 } }]);
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+        expect(wrapper.get('[aria-label="Requests"]').text()).toContain('Make the board calmer');
+    });
+
+    it('shows the linked requests read-only to everyone else', async () => {
+        for (const role of ['developer', 'stakeholder']) {
+            const wrapper = await mountAs(role);
+            expect(wrapper.find('button[aria-label="Link a request"]').exists()).toBe(false);
+            wrapper.unmount();
+        }
+    });
+});

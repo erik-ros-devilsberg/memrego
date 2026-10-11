@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import AuthCard from '../components/AuthCard.vue';
 
 // The emailed link lands here: the token is in the path, the address in the
 // query. A reset only changes the password; two-factor stays as it was.
@@ -39,7 +40,7 @@ async function submit() {
 </script>
 
 <template>
-    <div class="list-page">
+    <AuthCard>
         <form class="card" @submit.prevent="submit">
             <h1 class="card__title">Choose a new password</h1>
             <label class="field">
@@ -59,5 +60,5 @@ async function submit() {
                 <button type="submit" class="btn btn--primary" :disabled="busy">Reset password</button>
             </div>
         </form>
-    </div>
+    </AuthCard>
 </template>

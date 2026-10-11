@@ -16,14 +16,6 @@ export const SPRINT_STATUS_LABELS = {
     cancelled: 'cancelled',
 };
 
-// The lifecycle as the sprint page's stepper shows it. Cancelled is off the path.
-export const SPRINT_STEPS = [
-    { status: 'proposed', label: 'Proposed' },
-    { status: 'in_progress', label: 'Running' },
-    { status: 'review', label: 'Ready for review' },
-    { status: 'done', label: 'Done' },
-];
-
 // Statuses whose timebox has started: the goal and dates are fixed (server-enforced).
 // Only approving the plan starts a sprint.
 export const STARTED_STATUSES = ['in_progress', 'review'];
@@ -38,9 +30,4 @@ export const SPRINT_GROUPS = [
 
 export function sprintStatusLabel(status) {
     return SPRINT_STATUS_LABELS[status] ?? status;
-}
-
-// The step a status sits on, or -1 for a cancelled sprint.
-export function sprintStep(status) {
-    return SPRINT_STEPS.findIndex((s) => s.status === status);
 }

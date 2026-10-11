@@ -1,21 +1,24 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, inject, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
-import { dateRange, shortDate, timebox } from '../../../shared/dates.js';
-import { STARTED_STATUSES, SPRINT_STEPS, sprintStatusLabel, sprintStep } from '../sprintStatus.js';
+import { dateRange, shortDate } from '../../../shared/dates.js';
+import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
+import { useProjectsStore } from '../../projects/stores/projects.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady } from '../../stories/storyStatus.js';
 import { usePolling } from '../../../shared/polling.js';
+import IconButton from '../../../shared/components/IconButton.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
 
 // The sprint page, built around what a sprint is: one goal, a fixed timebox,
 // the sprint backlog (the stories plus the work that delivers them), and once
-// done the increment it delivered. The fields are edited in a modal; the goal
-// and dates are fixed once the plan is approved (the API refuses a change).
+// done the increment it delivered. Each field (name, dates, goal, risks) is
+// edited in place, where it is shown, and saved on its own; the goal and dates
+// are fixed once the plan is approved (no edit control; the API refuses too).
 const props = defineProps({
     slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
@@ -37,14 +40,19 @@ const formError = ref(null);
 const actionError = ref(null);
 const submitting = ref(false);
 const saved = ref(false);
-const editing = ref(false);
+// The one field being edited in place, or null.
+const editingField = ref(null);
 const confirmingCancel = ref(false);
 const closing = ref(false);
 const closeError = ref(null);
 const acting = ref(false);
 
+// Take the server's sprint. A field being edited keeps its half-typed value.
 function hydrate(data) {
     sprint.value = data;
+    if (editingField.value) {
+        return;
+    }
     form.name = data.name ?? '';
     form.goal = data.goal ?? '';
     form.start_date = data.start_date ?? '';
@@ -72,11 +80,7 @@ onMounted(load);
 // half-typed fields; only the page behind it refreshes.
 usePolling(async () => {
     const data = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
-    if (editing.value) {
-        sprint.value = data;
-    } else {
-        hydrate(data);
-    }
+    hydrate(data);
     await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
 });
 
@@ -90,37 +94,13 @@ const pill = computed(() => {
     const label = sprintStatusLabel(status.value);
     return label.charAt(0).toUpperCase() + label.slice(1);
 });
-const step = computed(() => sprintStep(status.value));
 const dates = computed(() => dateRange(sprint.value?.start_date, sprint.value?.end_date));
-const time = computed(() => timebox(sprint.value?.start_date, sprint.value?.end_date));
-// Overdue only means something while the timebox runs.
-const over = computed(() => started.value && time.value?.over > 0);
-
-function days(count) {
-    return `${count} day${count === 1 ? '' : 's'}`;
-}
-
-const timeboxText = computed(() => {
-    const t = time.value;
-    if (!t || !['proposed', ...STARTED_STATUSES].includes(status.value)) {
-        return '';
-    }
-    if (t.before) {
-        return `Starts in ${days(t.before)}`;
-    }
-    if (over.value) {
-        return `Day ${t.total} of ${t.total} · ${days(t.over)} over`;
-    }
-    return `Day ${t.day} of ${t.total} · ${t.left ? `${days(t.left)} left` : 'last day'}`;
-});
-
 // The actions, by phase and by what the viewer may do. One primary per phase:
 // approving the plan while proposed, signing off once ready for review.
 const actions = computed(() => ({
     approve: status.value === 'proposed' && can.value.approve,
     signOff: started.value && can.value.close,
     sendBack: status.value === 'review' && can.value.update,
-    edit: can.value.update,
     cancel: ['proposed', 'in_progress'].includes(status.value) && can.value.cancel,
 }));
 
@@ -129,29 +109,30 @@ const actions = computed(() => ({
 const delivered = computed(() => (sprint.value?.stories ?? []).filter((s) => (s.outcome ?? (s.status === 'done' ? 'accepted' : 'returned')) === 'accepted'));
 const returned = computed(() => (sprint.value?.stories ?? []).filter((s) => !delivered.value.includes(s)));
 
-async function save() {
+// What each field sends: only itself. Dates go together; an empty date (an
+// old, undated sprint) is left out, the API refuses to clear one.
+const FIELD_BODIES = {
+    name: () => ({ name: form.name }),
+    goal: () => ({ goal: form.goal }),
+    dates: () => Object.fromEntries([['start_date', form.start_date], ['end_date', form.end_date]].filter(([, v]) => v)),
+    risks: () => ({ risks: form.risks }),
+};
+
+async function saveField() {
     submitting.value = true;
     saved.value = false;
     errors.value = {};
     formError.value = null;
     try {
-        const body = { name: form.name };
-        // A started sprint's goal and dates are fixed: leave them out. An empty
-        // date (an old, undated sprint) is left out too; the API refuses to clear one.
-        if (!started.value) {
-            body.goal = form.goal;
-            if (form.start_date) body.start_date = form.start_date;
-            if (form.end_date) body.end_date = form.end_date;
-        }
-        body.risks = form.risks;
-        hydrate(await sprintsStore.update(props.slug, props.sprintSlug, body));
+        const updated = await sprintsStore.update(props.slug, props.sprintSlug, FIELD_BODIES[editingField.value]());
+        editingField.value = null;
+        hydrate(updated);
         saved.value = true;
-        editing.value = false;
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
             errors.value = e.body.errors;
         } else {
-            formError.value = 'Could not save the sprint. Please try again.';
+            formError.value = 'Could not save. Please try again.';
         }
     } finally {
         submitting.value = false;
@@ -184,12 +165,57 @@ async function doCancel() {
     await act('cancel', () => sprintsStore.transition(props.slug, props.sprintSlug, 'cancel'));
 }
 
-function startEdit() {
+function startEdit(field) {
+    editingField.value = null;
     hydrate(sprint.value);
+    dodItems.value = [...(sprint.value.definition_of_done ?? [])];
     errors.value = {};
     formError.value = null;
     saved.value = false;
-    editing.value = true;
+    editingField.value = field;
+}
+
+function cancelEdit() {
+    editingField.value = null;
+    errors.value = {};
+    formError.value = null;
+}
+
+// Which fields may be edited now: none without the right; the goal and dates
+// only before the plan is approved.
+const editable = computed(() => ({
+    name: !!can.value.update,
+    dates: !!can.value.update && !started.value,
+    goal: !!can.value.update && !started.value,
+    risks: !!can.value.update,
+    dod: project?.value?.can?.update === true,
+}));
+
+// Once the sprint runs, the goal and dates are fixed: someone who could edit
+// them sees the edit icon disabled, with the reason as its label.
+const fixedOnceRunning = computed(() => !!can.value.update && started.value);
+const editLabel = (field) => (fixedOnceRunning.value ? `Edit ${field} (fixed once the sprint runs)` : `Edit ${field}`);
+
+// The Definition of Done belongs to the project (one list for every story):
+// whoever may update the project edits it here, in place.
+const project = inject('project', null);
+const projectsStore = useProjectsStore();
+const dodItems = ref([]);
+
+async function saveDod() {
+    submitting.value = true;
+    formError.value = null;
+    try {
+        const kept = dodItems.value.map((i) => i.trim()).filter(Boolean);
+        const updated = await projectsStore.saveDefinitionOfDone(project.value.slug, kept);
+        sprint.value = { ...sprint.value, definition_of_done: updated.definition_of_done ?? kept };
+        editingField.value = null;
+        saved.value = true;
+    } catch {
+        formError.value = 'Could not save the Definition of Done. Please try again.';
+    } finally {
+        submitting.value = false;
+    }
 }
 
 // Sign off is closing. When a story would go back to the backlog the dialog
@@ -245,10 +271,48 @@ function onAccepted(accepted) {
         <template v-else-if="sprint">
             <header class="stack stack--tight" data-header>
                 <div class="page-bar" data-title>
-                    <h1 class="card__title">{{ sprint.name }}</h1>
+                    <form v-if="editingField === 'name'" class="inline-form" @submit.prevent="saveField">
+                        <input v-model="form.name" class="field__input" name="name" aria-label="Name" required />
+                        <div class="segmented">
+                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                        </div>
+                        <p v-if="errors.name || formError" class="field__error" role="alert">{{ errors.name?.[0] ?? formError }}</p>
+                    </form>
+                    <template v-else>
+                        <h1 class="card__title">{{ sprint.name }}</h1>
+                        <IconButton v-if="editable.name" icon="edit" label="Edit name" @click="startEdit('name')" />
+                    </template>
                     <span class="badge">{{ pill }}</span>
-                    <span v-if="dates" class="row__meta">{{ dates }}</span>
+                    <span v-if="dates && editingField !== 'dates'" class="row__meta">{{ dates }}</span>
+                    <IconButton
+                        v-if="(editable.dates || fixedOnceRunning) && editingField !== 'dates'"
+                        icon="edit"
+                        :label="editLabel('dates')"
+                        :disabled="!editable.dates"
+                        @click="startEdit('dates')"
+                    />
                 </div>
+
+                <form v-if="editingField === 'dates'" class="stack stack--tight" @submit.prevent="saveField">
+                    <div class="columns columns--half">
+                        <label class="field">
+                            <span class="field__label">Start</span>
+                            <input v-model="form.start_date" class="field__input" type="date" name="start_date" />
+                            <span v-if="errors.start_date" class="field__error">{{ errors.start_date[0] }}</span>
+                        </label>
+                        <label class="field">
+                            <span class="field__label">End</span>
+                            <input v-model="form.end_date" class="field__input" type="date" name="end_date" />
+                            <span v-if="errors.end_date" class="field__error">{{ errors.end_date[0] }}</span>
+                        </label>
+                    </div>
+                    <p v-if="formError" class="field__error" role="alert">{{ formError }}</p>
+                    <div class="form__actions">
+                        <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                        <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                    </div>
+                </form>
 
                 <div class="page-bar" data-actions>
                     <button v-if="actions.approve" type="button" class="btn btn--primary" :disabled="acting" @click="approve">Approve plan</button>
@@ -260,7 +324,6 @@ function onAccepted(accepted) {
                         @click="startSignOff"
                     >Sign off</button>
                     <button v-if="actions.sendBack" type="button" class="btn" :disabled="acting" @click="sendBack">Send back</button>
-                    <button v-if="actions.edit" type="button" class="btn" @click="startEdit">Edit</button>
                     <button v-if="actions.cancel" type="button" class="btn" :disabled="acting" @click="confirmingCancel = true">Cancel sprint</button>
                     <p v-if="saved" class="form__saved" role="status">Saved.</p>
                 </div>
@@ -268,34 +331,71 @@ function onAccepted(accepted) {
                 <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
             </header>
 
-            <div class="card" data-goal>
-                <h2 class="section-title">Sprint goal</h2>
-                <p v-if="sprint.goal" class="prose prose--lead">{{ sprint.goal }}</p>
-                <p v-else class="row__meta">No goal set.</p>
-            </div>
-
-            <div class="stack stack--tight" data-timebox>
-                <ol class="stepper" aria-label="Sprint lifecycle">
-                    <li
-                        v-for="(s, index) in SPRINT_STEPS"
-                        :key="s.status"
-                        :class="['stepper__step', { 'stepper__step--past': step > index, 'stepper__step--current': step === index }]"
-                        :aria-current="step === index ? 'step' : undefined"
-                    >{{ s.label }}</li>
-                </ol>
-                <template v-if="timeboxText">
-                    <span :class="{ field__error: over }">{{ timeboxText }}</span>
-                    <div
-                        :class="['progress', { 'progress--live': status === 'in_progress', 'progress--over': over }]"
-                        role="progressbar"
-                        aria-label="Timebox used"
-                        :aria-valuenow="time.percent"
-                        aria-valuemin="0"
-                        aria-valuemax="100"
-                    >
-                        <div class="progress__fill" :style="{ width: `${time.percent}%` }"></div>
+            <!-- The sprint's goal, the Definition of Done and its risks, side by side; each edited in place. -->
+            <div class="columns" data-sprint-facts>
+                <section class="card" aria-label="Sprint goal" data-goal>
+                    <div class="title-row">
+                        <h2 class="section-title">Sprint goal</h2>
+                        <IconButton
+                            v-if="(editable.goal || fixedOnceRunning) && editingField !== 'goal'"
+                            icon="edit"
+                            :label="editLabel('goal')"
+                            :disabled="!editable.goal"
+                            @click="startEdit('goal')"
+                        />
                     </div>
-                </template>
+                    <form v-if="editingField === 'goal'" class="stack stack--tight" @submit.prevent="saveField">
+                        <textarea v-model="form.goal" class="field__input" name="goal" rows="3" aria-label="Sprint goal"></textarea>
+                        <p v-if="errors.goal || formError" class="field__error" role="alert">{{ errors.goal?.[0] ?? formError }}</p>
+                        <div class="form__actions">
+                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                        </div>
+                    </form>
+                    <p v-else-if="sprint.goal" class="prose prose--lead">{{ sprint.goal }}</p>
+                    <p v-else class="row__meta">No goal set.</p>
+                </section>
+                <section class="card" aria-label="Definition of Done">
+                    <div class="title-row">
+                        <h2 class="section-title">Definition of Done</h2>
+                        <IconButton v-if="editable.dod && editingField !== 'dod'" icon="edit" label="Edit Definition of Done" @click="startEdit('dod')" />
+                    </div>
+                    <form v-if="editingField === 'dod'" class="stack stack--tight" @submit.prevent="saveDod">
+                        <p class="row__meta">Applies to every story in this project.</p>
+                        <div class="checklist">
+                            <div v-for="(item, index) in dodItems" :key="index" class="checklist__item">
+                                <input v-model="dodItems[index]" class="field__input field__input--compact checklist__text" name="dod-item" :aria-label="`Item ${index + 1}`" />
+                                <IconButton icon="remove" :label="`Remove item ${index + 1}`" @click="dodItems.splice(index, 1)" />
+                            </div>
+                            <button type="button" class="btn checklist__add" @click="dodItems.push('')">Add item</button>
+                        </div>
+                        <p v-if="formError" class="field__error" role="alert">{{ formError }}</p>
+                        <div class="form__actions">
+                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                        </div>
+                    </form>
+                    <ul v-else-if="sprint.definition_of_done?.length" class="rows rows--plain">
+                        <li v-for="(item, index) in sprint.definition_of_done" :key="index" class="row">{{ item }}</li>
+                    </ul>
+                    <p v-else class="row__meta">No Definition of Done yet.</p>
+                </section>
+                <section class="card" aria-label="Risks">
+                    <div class="title-row">
+                        <h2 class="section-title">Risks &amp; open questions</h2>
+                        <IconButton v-if="editable.risks && editingField !== 'risks'" icon="edit" label="Edit risks" @click="startEdit('risks')" />
+                    </div>
+                    <form v-if="editingField === 'risks'" class="stack stack--tight" @submit.prevent="saveField">
+                        <textarea v-model="form.risks" class="field__input" name="risks" rows="3" aria-label="Risks and open questions"></textarea>
+                        <p v-if="errors.risks || formError" class="field__error" role="alert">{{ errors.risks?.[0] ?? formError }}</p>
+                        <div class="form__actions">
+                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
+                        </div>
+                    </form>
+                    <p v-else-if="sprint.risks" class="prose">{{ sprint.risks }}</p>
+                    <p v-else class="row__meta">None noted.</p>
+                </section>
             </div>
 
             <section v-if="status === 'done'" class="card" aria-label="Increment">
@@ -325,80 +425,16 @@ function onAccepted(accepted) {
                 </div>
             </section>
 
-            <div class="columns columns--wide-first">
-                <SprintBacklog
-                    :slug="slug"
-                    :sprint-slug="sprintSlug"
-                    :stories="sprint.stories ?? []"
-                    :can-accept="started && !!can.close"
-                    :definition-of-done="sprint.definition_of_done ?? []"
-                    :planning="sprint.status === 'proposed'"
-                    @accepted="onAccepted"
-                />
+            <SprintBacklog
+                :slug="slug"
+                :sprint-slug="sprintSlug"
+                :stories="sprint.stories ?? []"
+                :can-accept="started && !!can.close"
+                :definition-of-done="sprint.definition_of_done ?? []"
+                :planning="sprint.status === 'proposed'"
+                @accepted="onAccepted"
+            />
 
-                <div class="stack">
-                    <section class="card" aria-label="Definition of Done">
-                        <h2 class="section-title">Definition of Done</h2>
-                        <ul v-if="sprint.definition_of_done?.length" class="rows rows--plain">
-                            <li v-for="(item, index) in sprint.definition_of_done" :key="index" class="row">{{ item }}</li>
-                        </ul>
-                        <p v-else class="row__meta">No Definition of Done yet.</p>
-                    </section>
-                    <section class="card" aria-label="Risks">
-                        <h2 class="section-title">Risks &amp; open questions</h2>
-                        <p v-if="sprint.risks" class="prose">{{ sprint.risks }}</p>
-                        <p v-else class="row__meta">None noted.</p>
-                    </section>
-                </div>
-            </div>
-
-            <div v-if="editing" class="modal-overlay" @click.self="editing = false">
-                <div class="modal" role="dialog" aria-modal="true" aria-label="Edit sprint">
-                    <button type="button" class="modal__close" aria-label="Close" @click="editing = false">&times;</button>
-                    <h3 class="modal__heading">Edit sprint</h3>
-                    <form class="form stack stack--tight" @submit.prevent="save">
-                        <p v-if="formError" class="field__error">{{ formError }}</p>
-
-                        <label class="field">
-                            <span class="field__label">Name</span>
-                            <input class="field__input" name="name" v-model="form.name" required />
-                            <span v-if="errors.name" class="field__error">{{ errors.name[0] }}</span>
-                        </label>
-
-                        <p v-if="started" class="row__meta">The goal and the dates are fixed once the plan is approved. To change them, cancel the sprint.</p>
-
-                        <label class="field">
-                            <span class="field__label">Goal</span>
-                            <textarea class="field__input" name="goal" v-model="form.goal" rows="4" :disabled="started"></textarea>
-                            <span v-if="errors.goal" class="field__error">{{ errors.goal[0] }}</span>
-                        </label>
-
-                        <div class="columns columns--half">
-                            <label class="field">
-                                <span class="field__label">Start</span>
-                                <input class="field__input" type="date" name="start_date" v-model="form.start_date" :disabled="started" />
-                                <span v-if="errors.start_date" class="field__error">{{ errors.start_date[0] }}</span>
-                            </label>
-                            <label class="field">
-                                <span class="field__label">End</span>
-                                <input class="field__input" type="date" name="end_date" v-model="form.end_date" :disabled="started" />
-                                <span v-if="errors.end_date" class="field__error">{{ errors.end_date[0] }}</span>
-                            </label>
-                        </div>
-
-                        <label class="field">
-                            <span class="field__label">Risks &amp; open questions</span>
-                            <textarea class="field__input" name="risks" v-model="form.risks" rows="3"></textarea>
-                            <span v-if="errors.risks" class="field__error">{{ errors.risks[0] }}</span>
-                        </label>
-
-                        <div class="form__actions">
-                            <button type="button" class="btn" @click="editing = false">Cancel</button>
-                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
 
             <ConfirmDialog
                 v-if="confirmingCancel"

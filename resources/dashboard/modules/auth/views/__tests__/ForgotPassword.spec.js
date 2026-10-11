@@ -38,3 +38,9 @@ describe('ForgotPassword.vue', () => {
         expect(link.props('to')).toEqual({ name: 'login' });
     });
 });
+
+describe('ForgotPassword.vue card', () => {
+    it('sits in the shared auth card', () => {
+        expect(mount(ForgotPassword, { global: { stubs: { RouterLink: true } } }).findComponent({ name: 'AuthCard' }).exists()).toBe(true);
+    });
+});

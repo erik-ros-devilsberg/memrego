@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import AuthCard from '../components/AuthCard.vue';
 
 // Ask for a reset link. The answer is the same whether or not the address has
 // an account, so the screen never tells who is registered.
@@ -29,7 +30,7 @@ async function submit() {
 </script>
 
 <template>
-    <div class="list-page">
+    <AuthCard>
         <form class="card" @submit.prevent="submit">
             <h1 class="card__title">Forgot password</h1>
             <label class="field">
@@ -43,5 +44,5 @@ async function submit() {
             </div>
             <router-link :to="{ name: 'login' }">Back to sign in</router-link>
         </form>
-    </div>
+    </AuthCard>
 </template>

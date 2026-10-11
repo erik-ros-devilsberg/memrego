@@ -61,3 +61,14 @@ export function isReady(story, workPackages) {
     if (story.status !== 'in_sprint') return false;
     return workPackages.filter((w) => w.story?.slug === story.slug).every((w) => w.status === 'done');
 }
+
+// What a story's pill says inside a sprint: how far its work is. "In sprint"
+// would tell nothing there. Done once accepted; Ready when every one of its
+// work packages is done; otherwise the count.
+export function storyProgress(story, workPackages) {
+    if (story.status === 'done') return storyPill('done');
+    const own = workPackages.filter((w) => w.story?.slug === story.slug);
+    if (own.length === 0) return 'No work packages';
+    const done = own.filter((w) => w.status === 'done').length;
+    return done === own.length && story.status === 'in_sprint' ? 'Ready' : `${done} of ${own.length} done`;
+}

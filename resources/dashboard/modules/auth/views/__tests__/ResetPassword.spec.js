@@ -50,3 +50,9 @@ describe('ResetPassword.vue', () => {
         expect(push).not.toHaveBeenCalled();
     });
 });
+
+describe('ResetPassword.vue card', () => {
+    it('sits in the shared auth card', () => {
+        expect(mount(ResetPassword, { global: { stubs: { RouterLink: true } } }).findComponent({ name: 'AuthCard' }).exists()).toBe(true);
+    });
+});

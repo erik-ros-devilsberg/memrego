@@ -57,6 +57,10 @@
   max-width: 48rem;
   margin-inline: auto;
 }
+/* The narrow variant (the auth screens): one small card, set down from the
+   top, with the logo centred above it. */
+.list-page--narrow { max-width: 26rem; padding-top: 8vh; }
+.list-page--narrow > img { display: block; margin: 0 auto 1.25rem; }
 
 /* A card title with its edit icon: the title takes the room and wraps, the
    icon stays top right. */

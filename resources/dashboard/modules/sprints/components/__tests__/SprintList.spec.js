@@ -32,80 +32,88 @@ async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
 
 const rows = (wrapper) => wrapper.findAll('[data-sprint]');
 
+const tabs = (wrapper) => wrapper.findAll('[role="tab"]');
+const tab = (wrapper, title) => tabs(wrapper).find((t) => t.text().startsWith(title));
+const activeTab = (wrapper) => tabs(wrapper).find((t) => t.attributes('aria-selected') === 'true');
+
 describe('SprintList.vue', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('groups the sprints in display order', async () => {
+    it('shows one tab per state with its count, Running first open', async () => {
         const wrapper = await mountList();
 
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Recent']);
+        expect(tabs(wrapper).map((t) => t.text())).toEqual(['Proposed 1', 'Running 1', 'Ready for review 1', 'Recent 1']);
+        expect(activeTab(wrapper).text()).toBe('Running 1');
+        expect(rows(wrapper).map((r) => r.text())).toHaveLength(1);
+        expect(rows(wrapper)[0].text()).toContain('Members and Quick Fixes');
+    });
+
+    it('switches tabs without asking the server', async () => {
+        const wrapper = await mountList();
+        const calls = global.fetch.mock.calls.length;
+
+        await tab(wrapper, 'Recent').trigger('click');
+
+        expect(rows(wrapper)[0].text()).toContain('Request Triage');
+        expect(global.fetch.mock.calls.length).toBe(calls);
     });
 
     it('shows dates, a short count and the status pill on a row', async () => {
         const wrapper = await mountList();
-        const [proposed, running, review, done] = rows(wrapper).map((r) => r.text());
+        const text = async (title) => { await tab(wrapper, title).trigger('click'); return rows(wrapper)[0].text(); };
 
-        expect(proposed).toContain('2 stories');
-        expect(proposed).toContain('Proposed');
-        expect(running).toContain('2 of 7 done');
-        expect(running).toContain('Running');
-        expect(review).toContain('9 of 9 done');
-        expect(done).toContain('1 story');
+        expect(await text('Proposed')).toContain('2 stories');
+        expect(await text('Running')).toContain('2 of 7 done');
+        expect(await text('Ready for review')).toContain('9 of 9 done');
+        expect(await text('Recent')).toContain('1 story');
     });
 
-    it('folds the open sprint out under its own row, and emits which to open', async () => {
-        const wrapper = await mountList({ selected: 'members' });
+    it('opens on the tab of the sprint in the URL, folded out', async () => {
+        const wrapper = await mountList({ selected: 'triage' });
 
-        expect(rows(wrapper).map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true', 'false', 'false']);
-        expect(wrapper.findAll('.panel-stub').map((p) => p.text())).toEqual(['members']);
-        expect(rows(wrapper)[1].element.closest('li').classList.contains('fold--open')).toBe(true);
-
-        await rows(wrapper)[3].trigger('click');
-        await rows(wrapper)[1].trigger('click');
-        expect(wrapper.emitted('select')).toEqual([['triage'], [null]]);
+        expect(activeTab(wrapper).text()).toBe('Recent 1');
+        expect(wrapper.find('.panel-stub').text()).toBe('triage');
+        expect(rows(wrapper)[0].element.closest('li').classList.contains('fold--open')).toBe(true);
     });
 
-    it('folds the open sprint closed on a click on its body', async () => {
+    it('folds a sprint out and closed, and emits which to open', async () => {
         const wrapper = await mountList({ selected: 'members' });
 
         await wrapper.find('.panel-stub').trigger('click');
-        expect(wrapper.emitted('select')).toEqual([[null]]);
+        await rows(wrapper)[0].trigger('click');
+        expect(wrapper.emitted('select')).toEqual([[null], [null]]);
     });
 
-    it('searches by name and drops empty groups', async () => {
+    it('searches every tab: the counts follow and the open tab filters', async () => {
         const wrapper = await mountList();
 
         await wrapper.get('input[aria-label="Search sprints"]').setValue('weekly');
-        expect(rows(wrapper).map((r) => r.text())).toHaveLength(1);
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Ready for review']);
-    });
 
-    it('says when nothing matches', async () => {
-        const wrapper = await mountList();
-        await wrapper.get('input[aria-label="Search sprints"]').setValue('zzz');
+        expect(tabs(wrapper).map((t) => t.text())).toEqual(['Proposed 0', 'Running 0', 'Ready for review 1', 'Recent 0']);
         expect(wrapper.text()).toContain('No sprints match.');
+        await tab(wrapper, 'Ready for review').trigger('click');
+        expect(rows(wrapper)[0].text()).toContain('Weekly Sprints');
     });
 
-    it('keeps every group header, with a quiet placeholder when it is empty', async () => {
+    it('says so quietly when a tab is empty', async () => {
         const wrapper = await mountList({ slug: 'other' }, [SPRINTS[1]]);
 
-        expect(wrapper.findAll('h3').map((h) => h.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Recent']);
-        const review = wrapper.findAll('[data-sprint-group]').find((g) => g.find('h3').text() === 'Ready for review');
-        expect(review.find('[data-empty]').text()).toBe('None right now.');
+        await tab(wrapper, 'Ready for review').trigger('click');
+        expect(wrapper.find('[data-empty]').text()).toBe('None right now.');
     });
 
-    it('plans a new sprint from the + at the top, for someone who may', async () => {
+    it('plans a new sprint from the + at the top, for someone who may, and shows it', async () => {
         const viewer = await mountList({ slug: 'a' }, SPRINTS, false);
         expect(viewer.find('[aria-label="Plan a new sprint"]').exists()).toBe(false);
 
         const owner = await mountList({ slug: 'b' }, SPRINTS, true);
         await owner.get('[aria-label="Plan a new sprint"]').trigger('click');
         const form = owner.findComponent({ name: 'SprintForm' });
-        expect(form.exists()).toBe(true);
-
-        form.vm.$emit('created', { slug: 'next' });
+        form.vm.$emit('created', { slug: 'next', status: 'proposed' });
         await flushPromises();
+
         expect(owner.emitted('select')).toEqual([['next']]);
+        expect(activeTab(owner).text()).toMatch(/^Proposed/);
         expect(owner.findComponent({ name: 'SprintForm' }).exists()).toBe(false);
     });
 });
@@ -116,7 +124,7 @@ describe('SprintList.vue live updates', () => {
         vi.restoreAllMocks();
     });
 
-    it('moves a sprint to its new group within ten seconds and keeps the open one open', async () => {
+    it('moves a sprint to its new tab within ten seconds and follows the open one', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         const wrapper = await mountList({ selected: 'members' });
         const moved = SPRINTS.map((s) => (s.slug === 'members' ? { ...s, status: 'review' } : s));
@@ -125,8 +133,8 @@ describe('SprintList.vue live updates', () => {
         vi.advanceTimersByTime(10000);
         await flushPromises();
 
-        const review = wrapper.findAll('[data-sprint-group]').find((g) => g.find('.section-title').text() === 'Ready for review');
-        expect(review.text()).toContain('Members and Quick Fixes');
+        expect(tab(wrapper, 'Ready for review').text()).toBe('Ready for review 2');
+        expect(activeTab(wrapper).text()).toBe('Ready for review 2');
         expect(wrapper.find('.panel-stub').text()).toBe('members');
     });
 });
@@ -140,7 +148,7 @@ describe('SprintList.vue running indicator', () => {
 
         expect(live).toHaveLength(1);
         expect(live[0].attributes('aria-valuenow')).toBe(String(Math.round((2 / 7) * 100)));
-        const running = rows(wrapper).find((r) => r.text().includes('Members and Quick Fixes'));
-        expect(running.find('.progress--live').exists()).toBe(true);
+        await tab(wrapper, 'Proposed').trigger('click');
+        expect(wrapper.find('[data-sprint] .progress--live').exists()).toBe(false);
     });
 });

@@ -56,3 +56,9 @@ describe('TwoFactorChallenge.vue', () => {
         expect(push).not.toHaveBeenCalled();
     });
 });
+
+describe('TwoFactorChallenge.vue card', () => {
+    it('sits in the shared auth card', () => {
+        expect(mount(TwoFactorChallenge, { global: { stubs: { RouterLink: true } } }).findComponent({ name: 'AuthCard' }).exists()).toBe(true);
+    });
+});

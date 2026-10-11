@@ -57,28 +57,3 @@ export function daysLeft(end, now = new Date()) {
     const count = Math.abs(days);
     return `${count} day${count === 1 ? '' : 's'} ${days > 0 ? 'left' : 'over'}`;
 }
-
-// Where today falls in a sprint's timebox, both ends included. `day` is the
-// day of the sprint (0 before it starts, capped at `total`), `before` the days
-// until it starts, `left` the days after today, `over` the days past its end,
-// and `percent` how much of the timebox has gone. Null without both dates.
-export function timebox(start, end, now = new Date()) {
-    if (!start || !end) {
-        return null;
-    }
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const total = Math.round((localDay(end) - localDay(start)) / DAY) + 1;
-    const offset = Math.round((today - localDay(start)) / DAY);
-    if (offset < 0) {
-        return { day: 0, total, left: total, before: -offset, over: 0, percent: 0 };
-    }
-    const day = Math.min(offset + 1, total);
-    return {
-        day,
-        total,
-        left: Math.max(0, total - offset - 1),
-        before: 0,
-        over: Math.max(0, offset + 1 - total),
-        percent: Math.round((day / total) * 100),
-    };
-}

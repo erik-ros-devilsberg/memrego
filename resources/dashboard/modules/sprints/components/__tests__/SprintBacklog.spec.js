@@ -141,7 +141,7 @@ describe('SprintBacklog.vue', () => {
             expect(last.classList.contains('badge')).toBe(true);
             expect(last.classList.contains('badge--fixed')).toBe(true);
         }
-        expect(group(wrapper, 'Login').find('.badge--fixed').text()).toBe('1 of 1 done');
+        expect(group(wrapper, 'Login').find('.badge--fixed').text()).toBe('Ready');
     });
 
     it('offers no Accept to a viewer who may not accept, nor on a story already done', async () => {
@@ -153,7 +153,10 @@ describe('SprintBacklog.vue', () => {
         const done = mountBacklog({ stories: [{ ...login, status: 'done' }] });
         await flushPromises();
         expect(button(group(done, 'Login'), 'Accept')).toBeUndefined();
-        expect(group(done, 'Login').text()).toContain('Done');
+        // For someone who may accept, the button stays and says Accepted (disabled), instead of a Done pill.
+        const accepted = button(group(done, 'Login'), 'Accepted');
+        expect(accepted.attributes('disabled')).toBeDefined();
+        expect(group(done, 'Login').find('.badge').exists()).toBe(false);
     });
 
     it('accepts through the Definition of Done check and reports the accepted story', async () => {
@@ -268,5 +271,37 @@ describe('SprintBacklog.vue work package header', () => {
         await open(wrapper, 'Login');
 
         expect(group(wrapper, 'Login').find('.fold__body h4').text()).toBe('Work packages');
+    });
+});
+
+describe('SprintBacklog.vue add from the top', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('adds a work package without opening a story, linked to a chosen story or loose', async () => {
+        const onPatch = vi.fn(async (url, body) => ({
+            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, text: body.text, story: body.story ? { slug: body.story, title: 'Signup' } : null }) }),
+        }));
+        global.fetch = mockApi({ canCreate: true, onPatch });
+        const wrapper = mountBacklog();
+        await flushPromises();
+
+        await wrapper.get('[data-backlog] > .title-row button[aria-label="Add a work package"]').trigger('click');
+        await wrapper.get('input[name="new-work-package"]').setValue('Wire the API');
+        expect(wrapper.findAll('select[name="story"] option').map((o) => o.text())).toEqual(['Not linked to a story', 'Login', 'Signup']);
+        await wrapper.get('select[name="story"]').setValue('42-signup');
+        await wrapper.get('form[data-add-top]').trigger('submit');
+        await flushPromises();
+
+        expect(onPatch).toHaveBeenCalledWith(expect.stringMatching(/\/work-packages$/), { text: 'Wire the API', story: '42-signup' });
+        expect(wrapper.find('form[data-add-top]').exists()).toBe(false);
+    });
+
+    it('offers no add for someone who may not create', async () => {
+        global.fetch = mockApi({ canCreate: false });
+        const wrapper = mountBacklog();
+        await flushPromises();
+
+        expect(wrapper.find('[data-backlog] > .title-row button[aria-label="Add a work package"]').exists()).toBe(false);
     });
 });

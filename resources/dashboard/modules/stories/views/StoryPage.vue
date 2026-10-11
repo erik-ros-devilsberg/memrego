@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import StoryWorkPackages from '../../sprints/components/StoryWorkPackages.vue';
+import RequestPicker from '../../requests/components/RequestPicker.vue';
+import { computed, inject, onMounted, ref } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
@@ -39,6 +41,18 @@ onMounted(async () => {
     }
 });
 
+// Only a product owner (or an admin) links requests to a story; the API
+// refuses anyone else. The role comes from the project layout.
+const project = inject('project', null);
+const canLink = computed(() => ['product-owner', 'admin'].includes(project?.value?.role));
+const linking = ref(false);
+
+// A link changes the story's requests: fetch the story again.
+async function linked() {
+    linking.value = false;
+    story.value = await storiesStore.fetchOne(props.slug, props.storySlug);
+}
+
 // A vote answers with the plain story shape; keep the page's details.
 function take(fresh) {
     story.value = { ...story.value, ...fresh };
@@ -72,6 +86,9 @@ async function restore() {
         restoring.value = false;
     }
 }
+
+// A story in a proposed or running sprint shows its work packages here.
+const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.value?.sprint?.status) ? story.value.sprint.slug : null));
 </script>
 
 <template>
@@ -103,6 +120,7 @@ async function restore() {
                         </ul>
                         <p v-else class="row__meta">No criteria yet.</p>
                     </section>
+                    <StoryWorkPackages v-if="workSprint" :slug="slug" :sprint-slug="workSprint" :story-slug="storySlug" />
                     <StoryComments :slug="slug" :story-slug="storySlug" />
                 </div>
 
@@ -136,8 +154,11 @@ async function restore() {
                         </div>
                     </section>
 
-                    <section class="card">
-                        <h3 class="section-title">Requests · {{ story.requests?.length ?? 0 }}</h3>
+                    <section class="card" aria-label="Requests">
+                        <div class="title-row">
+                            <h3 class="section-title">Requests · {{ story.requests?.length ?? 0 }}</h3>
+                            <IconButton v-if="canLink" icon="link" label="Link a request" @click="linking = true" />
+                        </div>
                         <ul v-if="story.requests?.length" class="rows">
                             <li v-for="request in story.requests" :key="request.id">
                                 <router-link
@@ -150,6 +171,7 @@ async function restore() {
                             </li>
                         </ul>
                         <p v-else class="row__meta">No requests point at this story.</p>
+                        <RequestPicker v-if="linking" :slug="slug" :story-id="story.id" @linked="linked" @close="linking = false" />
                     </section>
                 </aside>
             </div>

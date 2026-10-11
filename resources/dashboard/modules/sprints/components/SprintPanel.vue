@@ -5,7 +5,7 @@ import { STARTED_STATUSES } from '../sprintStatus.js';
 import { usePolling } from '../../../shared/polling.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
-import { isReady, storyPill } from '../../stories/storyStatus.js';
+import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import SprintCloseDialog from './SprintCloseDialog.vue';
 import StoryAccept from './StoryAccept.vue';
 
@@ -34,7 +34,7 @@ const error = ref(false);
 onMounted(async () => {
     try {
         sprint.value = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
-        if (canAccept.value) await workPackagesStore.load(props.slug, props.sprintSlug);
+        if (started.value) await workPackagesStore.load(props.slug, props.sprintSlug);
     } catch {
         error.value = true;
     } finally {
@@ -45,7 +45,7 @@ onMounted(async () => {
 // Live: the open sprint's progress and stories follow others' work.
 usePolling(async () => {
     sprint.value = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
-    if (canAccept.value) await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
+    if (started.value) await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
 });
 
 const status = computed(() => sprint.value?.status);
@@ -58,6 +58,8 @@ const percent = computed(() => (packages.value ? Math.round((packagesDone.value 
 const started = computed(() => STARTED_STATUSES.includes(status.value));
 const canAccept = computed(() => started.value && can.value.close === true);
 const acceptable = (story) => canAccept.value && isReady(story, workPackages.items);
+// An accepted story keeps its button, reading Accepted, in place of its pill.
+const accepted = (story) => canAccept.value && story.status === 'done';
 const readySlugs = computed(() => stories.value.filter(acceptable).map((story) => story.slug));
 
 // An accepted story shows Done in place; Sign off then no longer sends it back.
@@ -171,13 +173,13 @@ async function signOff() {
                 <li v-for="story in stories" :key="story.slug" class="row">
                     <span class="row__title">{{ story.title }}</span>
                     <StoryAccept
-                        v-if="acceptable(story)"
+                        v-if="acceptable(story) || accepted(story)"
                         :slug="slug"
                         :story="story"
                         :definition-of-done="sprint.definition_of_done ?? []"
                         @accepted="onAccepted"
                     />
-                    <span v-if="status !== 'proposed'" class="badge badge--fixed">{{ storyPill(story.status) }}</span>
+                    <span v-if="status !== 'proposed' && !accepted(story)" class="badge badge--fixed">{{ storyProgress(story, workPackages.items) }}</span>
                 </li>
             </ul>
             <p v-if="status === 'proposed'" class="row__meta">

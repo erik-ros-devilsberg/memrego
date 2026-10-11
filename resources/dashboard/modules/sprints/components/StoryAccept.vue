@@ -41,7 +41,9 @@ async function accept() {
 </script>
 
 <template>
-    <button type="button" class="btn btn--primary" @click="start">Accept</button>
+    <!-- Once accepted it stays where it was, saying so. -->
+    <button v-if="story.status === 'done'" type="button" class="btn" disabled>Accepted</button>
+    <button v-else type="button" class="btn btn--primary" @click="start">Accept</button>
     <AcceptStoryDialog
         v-if="checking"
         :story="story"

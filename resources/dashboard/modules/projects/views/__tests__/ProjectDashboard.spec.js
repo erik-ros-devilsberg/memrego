@@ -92,7 +92,10 @@ describe('ProjectDashboard', () => {
         expect(panel.text()).not.toContain('Criteria');
         expect(panel.text()).toContain('2 / 2');
         expect(panel.text()).toContain('Adding a Member Sticks');
-        expect(panel.text()).toContain('Accepted');
+        // The stories carry no status pill: they are in this sprint by definition.
+        expect(panel.text()).not.toContain('Accepted');
+        expect(panel.text()).not.toMatch(/in sprint/i);
+        expect(panel.findAll('[aria-label="Running sprint"] li .badge, [aria-label="Running sprint"] li .row__status')).toHaveLength(0);
         const open = panel.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Open sprint');
         expect(open.props('to')).toBe('/projects/memrego/sprints/members');
     });

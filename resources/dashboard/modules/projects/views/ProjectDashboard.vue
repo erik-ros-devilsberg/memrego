@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { apiGet } from '../../../shared/api.js';
 import { dateRange, daysLeft, timeAgo } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
-import { STATUS_LABELS } from '../../stories/storyStatus.js';
 
 // The project's Dashboard page: the numbers first, as tiles that each link to
 // where you act, then the running sprint as a panel. The numbers are counted by
@@ -152,8 +151,6 @@ const sprintWhen = computed(() =>
                 <ul v-if="sprint.stories.length" class="rows">
                     <li v-for="story in sprint.stories" :key="story.slug" class="row">
                         <router-link class="row__title" :to="`${base}/stories/${story.slug}`">{{ story.title }}</router-link>
-                        <span v-if="story.status === 'done'" class="badge">Accepted</span>
-                        <span v-else class="row__status">{{ STATUS_LABELS[story.status] ?? story.status }}</span>
                     </li>
                 </ul>
             </section>

@@ -15,4 +15,8 @@ Route::get('/reset-password/{token}', SpaController::class)->name('password.rese
 Route::get('/dashboard/{path?}', fn (?string $path = null) => redirect('/'.$path))->where('path', '.*');
 
 // Every other GET is an SPA route; the SPA's guard and the API decide access.
-Route::get('/{path?}', SpaController::class)->where('path', '^(?!api/|sanctum/|up$).*')->name('spa');
+// A path with a file extension is a static file the web server should have
+// served (favicon, fonts, build assets): it 404s instead of getting the page.
+Route::get('/{path?}', SpaController::class)
+    ->where('path', '^(?!api/|sanctum/|up$)(?!.*\.[A-Za-z0-9]+$).*')
+    ->name('spa');

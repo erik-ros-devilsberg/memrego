@@ -84,4 +84,22 @@ class SpaShellTest extends TestCase
         $this->assertSame([], glob(resource_path('views/**/*.blade.php')) ?: []);
         $this->assertSame([], glob(resource_path('views/*.blade.php')) ?: []);
     }
+
+    public function test_the_entry_links_the_favicon(): void
+    {
+        $this->get('/')->assertSee('<link rel="icon" href="/favicon.ico"', false);
+    }
+
+    public static function assetPaths(): array
+    {
+        return [['/favicon.ico'], ['/robots.txt'], ['/logo/missing.webp'], ['/build/missing.js'], ['/fonts/missing.woff2']];
+    }
+
+    // A static file the web server did not serve is a 404, never the SPA page
+    // (an icon answered with HTML shows no icon).
+    #[DataProvider('assetPaths')]
+    public function test_asset_paths_are_never_the_shell(string $path): void
+    {
+        $this->get($path)->assertNotFound();
+    }
 }

@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { closesFold } from '../../../shared/fold.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
-import { isReady, storyPill } from '../../stories/storyStatus.js';
+import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryAccept from './StoryAccept.vue';
@@ -54,6 +54,8 @@ const groups = computed(() => {
 const totals = computed(() => progress(bucket.items));
 
 const acceptable = (group) => props.canAccept && !!group.story && isReady(group.story, bucket.items);
+// An accepted story keeps its button, reading Accepted, in place of its pill.
+const accepted = (group) => props.canAccept && group.story?.status === 'done';
 
 // One story open at a time; the loose group has no story and is always open.
 const openSlug = ref(null);
@@ -72,8 +74,12 @@ const adding = ref(null);
 const draft = ref('');
 const addError = ref(null);
 
+// The story picked in the add-from-the-top form ('' = not linked).
+const topStory = ref('');
+
 function startAdd(group) {
     draft.value = '';
+    topStory.value = '';
     addError.value = null;
     adding.value = group.key;
 }
@@ -91,9 +97,32 @@ async function add(group) {
 
 <template>
     <section class="card" aria-label="Sprint backlog" data-backlog>
-        <h2 class="section-title">
-            Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
-        </h2>
+        <div class="title-row">
+            <h2 class="section-title">
+                Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
+            </h2>
+            <IconButton v-if="bucket.canCreate && adding !== 'top'" icon="add" label="Add a work package" @click="startAdd({ key: 'top' })" />
+        </div>
+        <!-- Add from the top, without opening a story: linked to one or loose. -->
+        <form v-if="adding === 'top'" class="inline-form" data-add-top @submit.prevent="add({ story: topStory ? { slug: topStory } : null })">
+            <input
+                v-model="draft"
+                class="field__input field__input--compact"
+                name="new-work-package"
+                placeholder="What needs doing"
+                aria-label="New work package"
+                required
+            />
+            <select v-model="topStory" class="field__select field__select--compact" name="story" aria-label="Story">
+                <option value="">Not linked to a story</option>
+                <option v-for="story in stories" :key="story.slug" :value="story.slug">{{ story.title }}</option>
+            </select>
+            <div class="segmented">
+                <button type="button" class="btn" @click="adding = null">Cancel</button>
+                <button type="submit" class="btn btn--primary" :disabled="!draft.trim()">Add</button>
+            </div>
+            <p v-if="addError" class="field__error" role="alert">{{ addError }}</p>
+        </form>
 
         <p v-if="bucket.loading" class="row__meta">Loading work packages…</p>
         <p v-else-if="bucket.error" class="field__error">Could not load work packages.</p>
@@ -115,16 +144,17 @@ async function add(group) {
                 >{{ group.title }}</button>
                 <span v-else class="row__title">{{ group.title }}</span>
                 <StoryAccept
-                    v-if="acceptable(group)"
+                    v-if="acceptable(group) || accepted(group)"
                     :slug="slug"
                     :story="group.story"
                     :definition-of-done="definitionOfDone"
                     @accepted="emit('accepted', $event)"
                 />
                 <!-- The status is always last and the same width, so the pills line up. -->
-                <span v-if="group.story?.status === 'done'" class="badge badge--fixed">{{ storyPill('done') }}</span>
-                <span v-else-if="group.total" class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
-                <span v-else class="badge badge--fixed">No work packages</span>
+                <template v-if="group.story">
+                    <span v-if="!accepted(group)" class="badge badge--fixed">{{ storyProgress(group.story, bucket.items) }}</span>
+                </template>
+                <span v-else class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
             </header>
 
             <div v-if="isOpen(group)" class="fold__body" @click="closeOnBody(group, $event)">

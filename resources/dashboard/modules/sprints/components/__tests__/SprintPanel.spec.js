@@ -90,12 +90,15 @@ describe('SprintPanel.vue', () => {
         expect(wrapper.text()).not.toContain('criteria');
         expect(wrapper.text()).toContain('2 days left');
         expect(wrapper.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('29');
-        expect(wrapper.text()).toContain('In sprint');
-        expect(wrapper.text()).toContain('Done');
-        // Every story status is a same-width pill, so the pills line up.
+        expect(wrapper.text()).toContain('No work packages');
+        expect(wrapper.text()).toContain('Accepted');
+        // Every story not yet accepted shows a same-width pill, so the pills line up;
+        // an accepted one shows its disabled Accepted button instead.
         const rows = wrapper.findAll('.rows .row');
         expect(rows.length).toBeGreaterThan(0);
-        for (const row of rows) expect(row.find('.badge.badge--fixed').exists()).toBe(true);
+        for (const row of rows) {
+            expect(row.find('.badge.badge--fixed').exists() || button(row, 'Accepted') !== undefined).toBe(true);
+        }
         expect(button(wrapper, 'Approve plan')).toBeUndefined();
         expect(button(wrapper, 'Sign off')).toBeUndefined();
     });
@@ -112,7 +115,7 @@ describe('SprintPanel.vue', () => {
         await flushPromises();
         const after = wrapper.findAll('.rows .row').find((r) => r.text().includes('Adding a Member Sticks'));
         expect(button(after, 'Accept')).toBeUndefined();
-        expect(after.find('.badge').text()).toBe('Done');
+        expect(button(after, 'Accepted').attributes('disabled')).toBeDefined();
     });
 
     it('offers no Accept on a story with open work, nor to a viewer who may not close', async () => {
@@ -224,5 +227,21 @@ describe('SprintPanel.vue stories', () => {
 
         expect(wrapper.text()).toContain('Adding a Member Sticks');
         expect(wrapper.findAllComponents(RouterLinkStub).map((l) => l.text())).toEqual(['Open sprint']);
+    });
+});
+
+describe('SprintPanel.vue story pills', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows each story\'s progress, not "In sprint"', async () => {
+        const { wrapper } = await mountPanel(sprint({ can: { update: true, approve: false, close: false, cancel: false } }), [
+            { id: 1, status: 'done', story: { slug: 'add-member' } },
+            { id: 2, status: 'open', story: { slug: 'add-member' } },
+        ]);
+        const pills = wrapper.findAll('.badge').map((b) => b.text());
+
+        expect(pills).toContain('1 of 2 done');
+        expect(pills).toContain('Done');
+        expect(pills).not.toContain('In sprint');
     });
 });

@@ -57,8 +57,6 @@ a.stat--tile:hover { background: var(--surface-hover); }
 .progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
 /* A thin bar inside a row (a running sprint's work done). */
 .progress--thin { display: block; height: 0.2rem; max-width: 12rem; }
-/* Past its end (a sprint over its timebox). */
-.progress--over .progress__fill { background: var(--danger); }
 
 /* A running sprint's bar moves: a soft light sweeps across the fill, so work
    in progress reads as alive. Still for anyone who asks for reduced motion. */

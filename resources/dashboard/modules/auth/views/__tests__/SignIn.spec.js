@@ -85,3 +85,9 @@ describe('SignIn.vue after a reset', () => {
         expect(mountSignIn().find('[role="status"]').text()).toBe('Your password is changed. Sign in with the new one.');
     });
 });
+
+describe('SignIn.vue card', () => {
+    it('sits in the shared auth card', () => {
+        expect(mount(SignIn, { global: { stubs: { RouterLink: true } } }).findComponent({ name: 'AuthCard' }).exists()).toBe(true);
+    });
+});

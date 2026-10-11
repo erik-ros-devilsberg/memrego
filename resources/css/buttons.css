@@ -32,6 +32,11 @@
    it darkens slightly instead. */
 .btn:not(.btn--primary, .btn--danger):hover { filter: brightness(0.95); }
 
+/* A disabled button (busy, or not allowed now) reads as unavailable and does
+   not react to hover. */
+.btn:disabled,
+.btn:disabled:hover { opacity: 0.45; filter: none; cursor: not-allowed; }
+
 /* Filled intents carry light text. */
 .btn--primary,
 .btn--danger { color: var(--ink-inverse); }

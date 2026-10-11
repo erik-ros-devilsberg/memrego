@@ -25,6 +25,8 @@ class SpaController extends Controller
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>Memrego</title>
+                <link rel="icon" href="/favicon.ico" sizes="any">
+                <link rel="apple-touch-icon" href="/logo/memrego-logo-756x756.png">
                 {$assets}
             </head>
             <body>

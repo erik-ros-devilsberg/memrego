@@ -54,7 +54,7 @@ class BrandComponentsTest extends TestCase
         'stack', 'stack--tight', 'section-title',
         'row--link', 'row--selected', 'row--add', 'row--ready', 'rows--plain', 'row__head',
         'field__input--compact', 'field__choices', 'field__choice', 'inline-form', 'checklist', 'secret', 'secret__value',
-        'menu', 'menu__item', 'menu__item--add', 'progress--thin', 'progress--over',
+        'menu', 'menu__item', 'menu__item--add', 'progress--thin',
         'btn--icon', 'btn--label',
         'stats', 'stat', 'stat--tile', 'stat--attention', 'progress', 'progress__fill',
         'account-menu', 'account-menu__panel',

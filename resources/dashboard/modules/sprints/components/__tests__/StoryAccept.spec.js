@@ -44,3 +44,45 @@ describe('StoryAccept.vue', () => {
         expect(wrapper.emitted('accepted')).toBeUndefined();
     });
 });
+
+describe('StoryAccept.vue without a Definition of Done', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    it('still asks before it accepts', async () => {
+        const wrapper = mountAccept(() => ({ ok: true, status: 200, json: async () => ({ data: { ...story, status: 'done' } }) }), { definitionOfDone: [] });
+
+        await button(wrapper, 'Accept').trigger('click');
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(wrapper.find('[role="dialog"]').text()).toContain('Accept Login as done?');
+        await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
+        await flushPromises();
+        expect(wrapper.emitted('accepted')).toHaveLength(1);
+    });
+});
+
+describe('StoryAccept.vue once accepted', () => {
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    it('reads Accepted and cannot be clicked again', async () => {
+        const wrapper = mountAccept(() => ({}), { story: { ...story, status: 'done' } });
+        const b = wrapper.get('button');
+
+        expect(b.text()).toBe('Accepted');
+        expect(b.attributes('disabled')).toBeDefined();
+        await b.trigger('click');
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    });
+
+    it('turns into Accepted after accepting', async () => {
+        const wrapper = mountAccept(() => ({ ok: true, status: 200, json: async () => ({ data: { ...story, status: 'done' } }) }), { definitionOfDone: [] });
+
+        await button(wrapper, 'Accept').trigger('click');
+        await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
+        await flushPromises();
+        await wrapper.setProps({ story: wrapper.emitted('accepted')[0][0] });
+
+        expect(wrapper.get('button').text()).toBe('Accepted');
+    });
+});

@@ -63,3 +63,9 @@ describe('TwoFactorSetup.vue', () => {
         expect(wrapper.find('[role="status"]').text()).toContain('Two-factor is on');
     });
 });
+
+describe('TwoFactorSetup.vue card', () => {
+    it('sits in the shared auth card', () => {
+        expect(mount(TwoFactorSetup, { global: { stubs: { RouterLink: true } } }).findComponent({ name: 'AuthCard' }).exists()).toBe(true);
+    });
+});

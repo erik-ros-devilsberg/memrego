@@ -86,43 +86,9 @@ describe('SprintDetail.vue', () => {
             expect(goal.text()).toContain('Ship the thing');
         });
 
-        it('shows the timebox: day of the sprint and days left', async () => {
-            const wrapper = await mountPage(sprint({ status: 'in_progress' }));
-
-            const timebox = wrapper.find('[data-timebox]');
-            expect(timebox.text()).toContain('Day 3 of 5');
-            expect(timebox.text()).toContain('2 days left');
-            expect(timebox.find('[role="progressbar"]').attributes('aria-valuenow')).toBe('60');
-            expect(timebox.find('[role="progressbar"]').classes()).not.toContain('progress--over');
-        });
-
-        it('flags a running sprint past its end date', async () => {
-            const wrapper = await mountPage(sprint({ status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' }));
-
-            const timebox = wrapper.find('[data-timebox]');
-            expect(timebox.find('[role="progressbar"]').classes()).toContain('progress--over');
-            expect(timebox.text()).toContain('5 days over');
-        });
-
-        it('says when a planned sprint starts', async () => {
-            const wrapper = await mountPage(sprint({ start_date: '2026-10-12', end_date: '2026-10-16' }));
-
-            expect(wrapper.find('[data-timebox]').text()).toContain('Starts in 5 days');
-        });
-
-        it('marks the current step of the lifecycle', async () => {
-            const wrapper = await mountPage(sprint({ status: 'review' }));
-
-            const steps = wrapper.findAll('.stepper__step');
-            expect(steps.map((s) => s.text())).toEqual(['Proposed', 'Running', 'Ready for review', 'Done']);
-            expect(steps[2].attributes('aria-current')).toBe('step');
-            expect(steps[1].classes()).toContain('stepper__step--past');
-        });
-
-        it('says a cancelled sprint is off the lifecycle', async () => {
+        it('says a cancelled sprint is cancelled', async () => {
             const wrapper = await mountPage(sprint({ status: 'cancelled' }));
 
-            expect(wrapper.find('[aria-current="step"]').exists()).toBe(false);
             expect(wrapper.find('[data-title] .badge').text()).toBe('Cancelled');
         });
     });
@@ -175,7 +141,7 @@ describe('SprintDetail.vue', () => {
             await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
             await flushPromises();
 
-            expect(wrapper.find('[data-story-group] .badge').text()).toBe('Done');
+            expect(button(wrapper.find('[data-story-group]'), 'Accepted').attributes('disabled')).toBeDefined();
         });
 
         it('offers no Accept on a proposed sprint or to a developer', async () => {
@@ -203,15 +169,15 @@ describe('SprintDetail.vue', () => {
         });
 
         it('offers each action only in its phase', async () => {
-            expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Edit', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Edit', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back', 'Edit']);
-            expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual(['Edit']);
+            expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Cancel sprint']);
+            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Cancel sprint']);
+            expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back']);
+            expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual([]);
         });
 
         it('follows the viewer\'s rights', async () => {
-            expect(labels(await mountPage(sprint({ status: 'proposed', can: DEVELOPER })))).toEqual(['Edit', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'review', can: DEVELOPER })))).toEqual(['Send back', 'Edit']);
+            expect(labels(await mountPage(sprint({ status: 'proposed', can: DEVELOPER })))).toEqual(['Cancel sprint']);
+            expect(labels(await mountPage(sprint({ status: 'review', can: DEVELOPER })))).toEqual(['Send back']);
             expect(labels(await mountPage(sprint({ status: 'proposed', can: STAKEHOLDER })))).toEqual([]);
         });
 
@@ -249,68 +215,98 @@ describe('SprintDetail.vue', () => {
         });
     });
 
-    describe('edit', () => {
-        it('edits name, goal, dates and risks of a proposed sprint, without criteria', async () => {
+    describe('edit in place', () => {
+        const editButtons = (wrapper) => wrapper.findAll('button[aria-label^="Edit "]').map((b) => b.attributes('aria-label'));
+        const edit = (wrapper, field) => wrapper.get(`button[aria-label="Edit ${field}"]`).trigger('click');
+
+        it('gives each field its own edit control, and no edit modal', async () => {
+            const wrapper = await mountPage(sprint());
+
+            expect(editButtons(wrapper)).toEqual(['Edit name', 'Edit dates', 'Edit goal', 'Edit risks']);
+            expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(false);
+        });
+
+        it('shows the goal and dates edit disabled once the sprint runs, saying why, and none without the right', async () => {
+            const running = await mountPage(sprint({ status: 'in_progress' }));
+            const fixed = 'fixed once the sprint runs';
+
+            expect(editButtons(running)).toEqual(['Edit name', `Edit dates (${fixed})`, `Edit goal (${fixed})`, 'Edit risks']);
+            for (const field of ['dates', 'goal']) {
+                const b = running.get(`button[aria-label="Edit ${field} (${fixed})"]`);
+                expect(b.attributes('disabled')).toBeDefined();
+                expect(b.attributes('title')).toBe(`Edit ${field} (${fixed})`);
+                await b.trigger('click');
+            }
+            expect(running.find('textarea[name="goal"]').exists()).toBe(false);
+            expect(running.find('input[name="end_date"]').exists()).toBe(false);
+            expect(running.get('button[aria-label="Edit name"]').attributes('disabled')).toBeUndefined();
+            expect(editButtons(await mountPage(sprint({ can: STAKEHOLDER })))).toEqual([]);
+        });
+
+        it('edits the goal where it is shown and saves only the goal', async () => {
             const onPatch = vi.fn(async (url, body) => ok(sprint(body)));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await button(wrapper, 'Edit').trigger('click');
-            expect(wrapper.find('.checklist').exists()).toBe(false);
-            await wrapper.find('textarea[name="goal"]').setValue('A sharper goal');
-            await wrapper.find('input[name="end_date"]').setValue('2026-10-10');
-            await wrapper.find('form').trigger('submit');
+            await edit(wrapper, 'goal');
+            await wrapper.get('[data-goal] textarea[name="goal"]').setValue('A sharper goal');
+            await wrapper.get('[data-goal] form').trigger('submit');
             await flushPromises();
 
-            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', {
-                name: 'First sprint', goal: 'A sharper goal', risks: 'Time is short',
-                start_date: '2026-10-05', end_date: '2026-10-10',
-            });
-            expect(wrapper.find('[data-goal]').text()).toContain('A sharper goal');
-            expect(wrapper.find('[data-actions] [role="status"]').text()).toBe('Saved.');
+            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { goal: 'A sharper goal' });
+            expect(wrapper.find('[data-goal] textarea').exists()).toBe(false);
+            expect(wrapper.get('[data-goal]').text()).toContain('A sharper goal');
+            expect(wrapper.get('[data-actions] [role="status"]').text()).toBe('Saved.');
         });
 
-        it('locks the goal and dates of a started sprint and leaves them out of the save', async () => {
+        it('edits both dates together', async () => {
+            const onPatch = vi.fn(async (url, body) => ok(sprint(body)));
+            const wrapper = await mountPage(sprint(), { onPatch });
+
+            await edit(wrapper, 'dates');
+            await wrapper.get('input[name="end_date"]').setValue('2026-10-10');
+            await wrapper.get('input[name="end_date"]').element.form.dispatchEvent(new Event('submit'));
+            await flushPromises();
+
+            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { start_date: '2026-10-05', end_date: '2026-10-10' });
+        });
+
+        it('edits the risks of a running sprint', async () => {
             const onPatch = vi.fn(async (url, body) => ok(sprint({ status: 'in_progress', ...body })));
             const wrapper = await mountPage(sprint({ status: 'in_progress' }), { onPatch });
 
-            await button(wrapper, 'Edit').trigger('click');
-            expect(wrapper.find('textarea[name="goal"]').attributes('disabled')).toBeDefined();
-            expect(wrapper.find('input[name="start_date"]').attributes('disabled')).toBeDefined();
-            expect(wrapper.find('input[name="end_date"]').attributes('disabled')).toBeDefined();
-            expect(wrapper.text()).toContain('fixed once the plan is approved');
-
-            await wrapper.find('textarea[name="risks"]').setValue('More risk');
-            await wrapper.find('form').trigger('submit');
+            await edit(wrapper, 'risks');
+            await wrapper.get('textarea[name="risks"]').setValue('More risk');
+            await wrapper.get('textarea[name="risks"]').element.form.dispatchEvent(new Event('submit'));
             await flushPromises();
 
-            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', {
-                name: 'First sprint', risks: 'More risk',
-            });
+            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { risks: 'More risk' });
         });
 
-        it('leaves the dates out of the save while an old sprint has none', async () => {
-            const onPatch = vi.fn(async (url, body) => ok(sprint({ start_date: null, end_date: null, ...body })));
-            const wrapper = await mountPage(sprint({ start_date: null, end_date: null }), { onPatch });
+        it('cancels without saving', async () => {
+            const onPatch = vi.fn();
+            const wrapper = await mountPage(sprint(), { onPatch });
 
-            await button(wrapper, 'Edit').trigger('click');
-            await wrapper.find('form').trigger('submit');
-            await flushPromises();
+            await edit(wrapper, 'name');
+            await wrapper.get('input[name="name"]').setValue('Other');
+            await button(wrapper.get('[data-title]'), 'Cancel').trigger('click');
 
-            expect(onPatch.mock.calls[0][1]).not.toHaveProperty('start_date');
-            expect(onPatch.mock.calls[0][1]).not.toHaveProperty('end_date');
+            expect(onPatch).not.toHaveBeenCalled();
+            expect(wrapper.get('[data-title] h1').text()).toBe('First sprint');
         });
 
-        it('shows inline validation errors on a 422', async () => {
+        it('shows a validation error under the field being edited', async () => {
             const onPatch = vi.fn(async () => ({
                 ok: false, status: 422, json: async () => ({ message: 'Invalid', errors: { name: ['The name field is required.'] } }),
             }));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await button(wrapper, 'Edit').trigger('click');
-            await wrapper.find('form').trigger('submit');
+            await edit(wrapper, 'name');
+            await wrapper.get('input[name="name"]').setValue('');
+            await wrapper.get('[data-title] form').trigger('submit');
             await flushPromises();
 
-            expect(wrapper.find('[role="dialog"]').text()).toContain('The name field is required.');
+            expect(wrapper.get('[data-title] .field__error').text()).toBe('The name field is required.');
+            expect(wrapper.find('input[name="name"]').exists()).toBe(true);
         });
     });
 
@@ -440,10 +436,7 @@ describe('SprintDetail.vue', () => {
             expect(wrapper.find('[aria-label="Delivered"]').text()).toContain('Signup');
         });
 
-        it('has no timebox countdown and no increment while running', async () => {
-            const done = await mountPage(sprint({ status: 'done' }));
-            expect(done.find('[data-timebox]').text()).not.toContain('left');
-
+        it('has no increment while running', async () => {
             const running = await mountPage(sprint({ status: 'in_progress' }));
             expect(running.find('[aria-label="Increment"]').exists()).toBe(false);
         });
@@ -483,31 +476,85 @@ describe('SprintDetail.vue live updates', () => {
 
     it('keeps a half-typed edit while the sprint refreshes', async () => {
         const wrapper = await mountPage(sprint());
-        await button(wrapper, 'Edit').trigger('click');
+        await wrapper.get('button[aria-label="Edit name"]').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Half typ');
         global.fetch = mockApi({ show: sprint({ name: 'Renamed elsewhere' }) });
 
         vi.advanceTimersByTime(10000);
         await flushPromises();
 
-        expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(true);
         expect(wrapper.find('input[name="name"]').element.value).toBe('Half typ');
     });
 });
 
-describe('SprintDetail.vue running indicator', () => {
-    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-10-07T12:00:00Z') }));
-    afterEach(() => {
-        vi.useRealTimers();
-        vi.restoreAllMocks();
+describe('SprintDetail.vue stage', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the stage once, in the pill: no stepper, day count or time bar', async () => {
+        const wrapper = await mountPage(sprint({ status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' }));
+
+        expect(wrapper.find('[data-title] .badge').text()).toBe('Running');
+        expect(wrapper.find('[aria-label="Sprint lifecycle"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toMatch(/Day \d+ of|days? over|days? left|Starts in/);
+        expect(wrapper.find('[aria-label="Timebox used"]').exists()).toBe(false);
+    });
+});
+
+describe('SprintDetail.vue goal, Definition of Done and risks', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function mountWithProject(projectCan, puts = []) {
+        const base = mockApi({ show: sprint() });
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if ((opts.method ?? 'GET') === 'PUT' && url.endsWith('/definition-of-done')) {
+                const body = JSON.parse(opts.body);
+                puts.push(body);
+                return { ok: true, status: 200, json: async () => ({ data: { id: 5, slug: 'kopplr-werkt', definition_of_done: body.items } }) };
+            }
+            return base(url, opts);
+        });
+        const wrapper = mount(SprintDetail, {
+            props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' },
+            global: { stubs: routerLinkStub, provide: { project: { value: { slug: 'kopplr-werkt', can: projectCan } } } },
+        });
+        await flushPromises();
+        return wrapper;
+    }
+
+    it('sits as three columns between the header and the sprint backlog', async () => {
+        const wrapper = await mountPage(sprint());
+        const row = wrapper.get('[data-sprint-facts]');
+
+        expect(row.classes()).toContain('columns');
+        expect(row.findAll(':scope > .card').map((c) => c.attributes('aria-label'))).toEqual(['Sprint goal', 'Definition of Done', 'Risks']);
+        const html = wrapper.html();
+        expect(html.indexOf('data-sprint-facts')).toBeLessThan(html.indexOf('data-backlog'));
     });
 
-    it('moves the timebox line only while the sprint runs', async () => {
-        const running = await mountPage(sprint({ status: 'in_progress' }));
-        expect(running.find('.progress--live').exists()).toBe(true);
+    it('lets whoever may update the project edit the Definition of Done in place', async () => {
+        const puts = [];
+        const wrapper = await mountWithProject({ update: true }, puts);
+        const dod = () => wrapper.get('[aria-label="Definition of Done"]');
 
-        const proposed = await mountPage(sprint({ status: 'proposed' }));
-        expect(proposed.find('.progress').exists()).toBe(true);
-        expect(proposed.find('.progress--live').exists()).toBe(false);
+        await dod().get('button[aria-label="Edit Definition of Done"]').trigger('click');
+        expect(dod().text()).toContain('every story in this project');
+        const inputs = dod().findAll('input[name="dod-item"]');
+        expect(inputs.map((i) => i.element.value)).toEqual(['Tests pass', 'Docs updated']);
+        await inputs[1].setValue('Docs current');
+        await dod().findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+        await dod().findAll('input[name="dod-item"]')[2].setValue('Reviewed');
+        await dod().get('form').trigger('submit');
+        await flushPromises();
+
+        expect(puts).toEqual([{ items: ['Tests pass', 'Docs current', 'Reviewed'] }]);
+        expect(dod().findAll('li').map((li) => li.text())).toEqual(['Tests pass', 'Docs current', 'Reviewed']);
+        expect(dod().find('form').exists()).toBe(false);
+    });
+
+    it('offers no Definition of Done edit to someone who may not update the project', async () => {
+        const wrapper = await mountWithProject({ update: false });
+
+        expect(wrapper.find('button[aria-label="Edit Definition of Done"]').exists()).toBe(false);
     });
 });

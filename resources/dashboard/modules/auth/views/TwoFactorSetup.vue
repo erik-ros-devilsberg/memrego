@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import AuthCard from '../components/AuthCard.vue';
 
 // Turn on two-factor: scan the QR code (or type the secret) into an
 // authenticator app, keep the recovery codes, and confirm with a code. The
@@ -41,7 +42,7 @@ async function confirm() {
 </script>
 
 <template>
-    <div class="list-page">
+    <AuthCard>
         <section class="card" aria-label="Two-factor setup">
             <h1 class="card__title">Two-factor</h1>
             <p v-if="auth.user?.two_factor" class="form__saved" role="status">Two-factor is on. Signing in now asks for a code from your app.</p>
@@ -67,5 +68,5 @@ async function confirm() {
                 </form>
             </template>
         </section>
-    </div>
+    </AuthCard>
 </template>

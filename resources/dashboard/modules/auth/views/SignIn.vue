@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
+import AuthCard from '../components/AuthCard.vue';
 
 // Sign in. Fortify answers whether the two-factor challenge comes next; either
 // way the page the visitor asked for (`?redirect=`) travels along.
@@ -41,7 +42,7 @@ async function submit() {
 </script>
 
 <template>
-    <div class="list-page">
+    <AuthCard>
         <form class="card" @submit.prevent="submit">
             <h1 class="card__title">Sign in</h1>
             <p v-if="route.query.reset" class="form__saved" role="status">Your password is changed. Sign in with the new one.</p>
@@ -59,5 +60,5 @@ async function submit() {
             </div>
             <router-link :to="{ name: 'forgot-password' }">Forgot password?</router-link>
         </form>
-    </div>
+    </AuthCard>
 </template>
