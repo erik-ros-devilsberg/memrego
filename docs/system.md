@@ -11,7 +11,9 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 - Tests run against the MariaDB `central_planning_test` database (`phpunit.xml`), not SQLite —
   so DB-level behaviour (foreign keys, `ON DELETE SET NULL`) is exercised as it ships.
 - One **Vue 3 SPA** (Vue Router, `createWebHistory('/')`) is the **whole UI**, sign-in included,
-  built by Vite. No SSR, **no Blade** (`resources/views` is empty). Public registration is disabled.
+  built by Vite. No SSR, **no Blade**: there is no `resources/views`, and `config/view.php` sets
+  `paths` to `[]` so `artisan optimize` (view:cache) does not fail on deploy. Public registration
+  is disabled.
 - `SpaController` serves one HTML entry for every UI GET (`/{path}` except `api/`, `sanctum/`, `up`,
   and any path ending in a file extension: a static file the web server did not serve 404s instead of
   getting the page, since an icon answered with HTML shows no icon): the Vite asset tags (Laravel's `Vite`
