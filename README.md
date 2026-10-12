@@ -56,9 +56,10 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
 7. Serve:
 
    ```sh
-   php artisan serve
-   npm run dev
+   composer dev
    ```
+
+   Runs the server, queue, logs and Vite in one terminal, split into sections (`php artisan dev`).
 
    Open <http://127.0.0.1:8000> — you'll be redirected to `/login`.
 
