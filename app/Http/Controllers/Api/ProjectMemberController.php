@@ -11,9 +11,11 @@ use App\Models\ProjectRole;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Notifications\ProjectInvitation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -65,6 +67,10 @@ class ProjectMemberController extends Controller
         }
 
         $project->users()->attach($user->id, ['role' => $request->input('role')]);
+
+        // Tell them. Someone without a password yet gets a link to set one.
+        $token = $user->password === null ? Password::broker()->createToken($user) : null;
+        $user->notify(new ProjectInvitation($project, $request->input('role'), $request->user(), $token));
 
         return (new MemberResource($this->member($project, $user->id)))
             ->response()

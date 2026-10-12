@@ -1,0 +1,213 @@
+// npm run shots — sign in as the UI-check account (UiCheckSeeder), open every
+// main screen of the demo project at phone (390px) and desktop (1280px) width,
+// save a full-page screenshot of each, and fail when anything overflows
+// (overflow.js). Drives headless Chromium over the DevTools protocol with
+// Node's built-in WebSocket: nothing to install.
+//
+// Settings (environment first, then .env): SHOTS_CHROMIUM (the browser),
+// SHOTS_BASE_URL (default APP_URL), UI_CHECK_EMAIL, UI_CHECK_PASSWORD,
+// SHOTS_DIR (default storage/shots, gitignored).
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { findOverflow } from './overflow.js';
+
+const WIDTHS = { phone: [390, 844], desktop: [1280, 900] };
+const PROJECT = 'ui-check-demo';
+
+function settings() {
+    const file = existsSync('.env') ? readFileSync('.env', 'utf8') : '';
+    const fromFile = Object.fromEntries(file.split('\n')
+        .map((l) => l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/))
+        .filter(Boolean)
+        .map(([, k, v]) => [k, v.replace(/^["']|["']$/g, '')]));
+    const get = (k, d) => process.env[k] || fromFile[k] || d;
+    const chromium = get('SHOTS_CHROMIUM', 'chromium');
+    return {
+        chromium,
+        // A snap browser can only use folders under ~/snap/<name>/.
+        profile: chromium.includes('/snap/') ? join(homedir(), 'snap', 'chromium', 'common', 'memrego-shots-profile') : join(tmpdir(), 'memrego-shots-profile'),
+        baseUrl: get('SHOTS_BASE_URL', get('APP_URL', 'http://localhost:8050')).replace(/\/$/, ''),
+        email: get('UI_CHECK_EMAIL', 'ui-check@memrego.local'),
+        password: get('UI_CHECK_PASSWORD'),
+        dir: get('SHOTS_DIR', 'storage/shots'),
+    };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function launch(cfg) {
+    rmSync(cfg.profile, { recursive: true, force: true });
+    mkdirSync(cfg.profile, { recursive: true });
+    const browser = spawn(cfg.chromium, [
+        '--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars',
+        '--remote-debugging-port=0', `--user-data-dir=${cfg.profile}`, 'about:blank',
+    ], { stdio: 'ignore' });
+    const portFile = join(cfg.profile, 'DevToolsActivePort');
+    for (let i = 0; i < 100 && !existsSync(portFile); i++) await sleep(100);
+    if (!existsSync(portFile)) throw new Error(`Chromium did not start (${cfg.chromium}). Set SHOTS_CHROMIUM.`);
+    const [port, path] = readFileSync(portFile, 'utf8').trim().split('\n');
+    return { browser, wsUrl: `ws://127.0.0.1:${port}${path}` };
+}
+
+// A minimal DevTools protocol client over one browser WebSocket (flat sessions).
+function connect(wsUrl) {
+    const ws = new WebSocket(wsUrl);
+    let id = 0;
+    const pending = new Map();
+    const listeners = [];
+    ws.onmessage = ({ data }) => {
+        const msg = JSON.parse(data);
+        if (msg.id && pending.has(msg.id)) {
+            const { resolve, reject } = pending.get(msg.id);
+            pending.delete(msg.id);
+            msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result);
+        } else {
+            listeners.forEach((fn) => fn(msg));
+        }
+    };
+    const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+        const n = ++id;
+        pending.set(n, { resolve, reject });
+        ws.send(JSON.stringify({ id: n, method, params, sessionId }));
+    });
+    const once = (method, sessionId) => new Promise((resolve) => {
+        const fn = (msg) => {
+            if (msg.method === method && msg.sessionId === sessionId) {
+                listeners.splice(listeners.indexOf(fn), 1);
+                resolve(msg.params);
+            }
+        };
+        listeners.push(fn);
+    });
+    return new Promise((resolve) => { ws.onopen = () => resolve({ send, once, close: () => ws.close() }); });
+}
+
+async function main() {
+    const cfg = settings();
+    if (!cfg.password) throw new Error('Set UI_CHECK_PASSWORD (and run UiCheckSeeder) first.');
+    mkdirSync(cfg.dir, { recursive: true });
+
+    const { browser, wsUrl } = await launch(cfg);
+    let cdp;
+    try {
+        cdp = await connect(wsUrl);
+        await run(cfg, cdp);
+    } finally {
+        cdp?.close();
+        browser.kill();
+    }
+}
+
+async function run(cfg, cdp) {
+    const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
+    const page = (method, params) => cdp.send(method, params, sessionId);
+    await page('Page.enable');
+    await page('Runtime.enable');
+
+    const evaluate = async (expression) => {
+        const { result, exceptionDetails } = await page('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+        if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+        return result.value;
+    };
+    const goto = async (path) => {
+        const loaded = cdp.once('Page.loadEventFired', sessionId);
+        await page('Page.navigate', { url: cfg.baseUrl + path });
+        await loaded;
+        await sleep(1500); // the SPA fetches and renders after load
+    };
+    const size = (w, h) => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+
+    const findings = [];
+    const shoot = async (screen, name, [w, h]) => {
+        const problems = await evaluate(`(${findOverflow.toString()})(document, window, ${w})`);
+        problems.forEach((p) => findings.push({ screen, width: w, ...p }));
+        const { contentSize } = await page('Page.getLayoutMetrics');
+        await size(w, Math.max(h, Math.ceil(contentSize.height)));
+        const { data } = await page('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(cfg.dir, `${screen}-${name}.png`), Buffer.from(data, 'base64'));
+        await size(w, h);
+    };
+
+    // The sign-in screen, signed out.
+    for (const [name, dims] of Object.entries(WIDTHS)) {
+        await size(...dims);
+        await goto('/login');
+        await shoot('sign-in', name, dims);
+    }
+
+    // Sign in through the SPA's own form.
+    await size(...WIDTHS.desktop);
+    await goto('/login');
+    await evaluate(`(() => {
+        const set = (name, value) => { const el = document.querySelector('input[name="' + name + '"]'); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); };
+        set('email', ${JSON.stringify(cfg.email)}); set('password', ${JSON.stringify(cfg.password)});
+        document.querySelector('form').requestSubmit();
+    })()`);
+    await sleep(2500);
+    if ((await evaluate('location.pathname')) === '/login') throw new Error('Sign-in failed: check UI_CHECK_EMAIL / UI_CHECK_PASSWORD and the seeder.');
+
+    // What to open: discovered from the API, so it follows the seeded data.
+    const api = (path) => evaluate(`fetch(${JSON.stringify(path)}, { headers: { Accept: 'application/json' } }).then((r) => r.json())`);
+    const base = `/projects/${PROJECT}`;
+    // A stakeholder reads no sprints (403): the sprint screens are still opened,
+    // to show they send the viewer back to the project dashboard.
+    const sprints = (await api(`/api/${base.slice(1)}/sprints`)).data ?? [];
+    const running = sprints.find((s) => s.status === 'in_progress') ?? { slug: 'not-visible' };
+    const stories = (await api(`/api/${base.slice(1)}/stories`)).data ?? [];
+    const story = stories.find((s) => s.status === 'in_sprint') ?? stories[0] ?? { slug: 'none' };
+    const requests = (await api(`/api/${base.slice(1)}/submissions`)).data ?? [];
+    const click = (selector) => `document.querySelector(${JSON.stringify(selector)})?.click()`;
+
+    const screens = [
+        ['overview', '/'],
+        ['project-dashboard', base],
+        ['requests', `${base}/requests`],
+        ['request-open', `${base}/requests${requests[0] ? `?request=${requests[0].id}` : ''}`],
+        ['request-new', `${base}/requests`, click('button[aria-label="New request"]')],
+        ['requests-select', `${base}/requests`, click('button[aria-label="Select requests to delete"]') + `; document.querySelectorAll('[data-request] input[type="checkbox"]')[1]?.click()`],
+        ['stories', `${base}/stories`],
+        ['story-page', `${base}/stories/${story.slug}`],
+        ['sprints', `${base}/sprints`],
+        ['sprint-open', `${base}/sprints?sprint=${running.slug}`],
+        ['sprint-page', `${base}/sprints/${running.slug}`],
+        ['sprint-backlog-details', `${base}/sprints/${running.slug}`, `[...document.querySelectorAll('[data-story-group] [role="tab"]')].find((b) => b.textContent.trim() === 'Details')?.click()`],
+        ['settings', `${base}/settings`],
+        ['settings-dod', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Definition'))?.click()`],
+        ['settings-members', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Authorisation'))?.click()`],
+        ['settings-tokens', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('tokens'))?.click()`],
+        ['account-menu', base, click('button[aria-label="Account"]')],
+        ['project-switcher', base, click('.project-switcher__button')],
+        ['two-factor-setup', '/two-factor/setup'],
+    ];
+
+    for (const [name, dims] of Object.entries(WIDTHS)) {
+        await size(...dims);
+        for (const [screen, path, action] of screens) {
+            await goto(path);
+            if (action) {
+                await evaluate(action);
+                await sleep(700);
+            }
+            await shoot(screen, name, dims);
+        }
+    }
+
+    writeFileSync(join(cfg.dir, 'findings.json'), JSON.stringify(findings, null, 2));
+
+    console.log(`${(screens.length + 1) * 2} screenshots in ${cfg.dir}`);
+    if (findings.length) {
+        console.log(`\n${findings.length} overflow problem(s):`);
+        findings.forEach((f) => console.log(`  ${f.screen} @${f.width}px  ${f.element}${f.container ? ` in ${f.container}` : ''}: ${f.problem}`));
+        process.exitCode = 1;
+    } else {
+        console.log('No overflow.');
+    }
+}
+
+main().catch((e) => {
+    console.error(e.message);
+    process.exitCode = 2;
+});

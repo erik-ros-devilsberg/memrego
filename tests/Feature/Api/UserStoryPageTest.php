@@ -184,4 +184,12 @@ class UserStoryPageTest extends TestCase
 
         $this->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => null])->assertUnauthorized();
     }
+
+    public function test_show_says_whether_the_viewer_may_accept_the_story(): void
+    {
+        $story = $this->story();
+
+        $this->show($story)->assertOk()->assertJsonPath('data.can.accept', true);
+        $this->show($story, $this->member('developer'))->assertOk()->assertJsonPath('data.can.accept', false);
+    }
 }

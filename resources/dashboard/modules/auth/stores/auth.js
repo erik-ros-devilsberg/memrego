@@ -31,8 +31,9 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     // Fortify answers `{ two_factor }`: true means the challenge comes next and
-    // nobody is signed in yet.
-    async function signIn(email, password, remember = false) {
+    // nobody is signed in yet. Always remembered: you stay signed in until you
+    // sign out (the remember cookie outlives the session).
+    async function signIn(email, password, remember = true) {
         const payload = await apiPost('/login', { email, password, remember });
         if (payload?.two_factor) {
             return { twoFactor: true };

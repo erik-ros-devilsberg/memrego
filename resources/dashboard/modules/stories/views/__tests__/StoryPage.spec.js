@@ -92,7 +92,8 @@ describe('StoryPage.vue', () => {
         const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Page is hard to read'));
 
         expect(link.props('to')).toEqual({ path: '/projects/kw/requests', query: { request: 4 } });
-        expect(link.text()).toContain('Promoted feature');
+        expect(link.text()).toContain('Promoted');
+        expect(link.text()).not.toContain('feature');
     });
 
     it('has no back link: the Stories menu item sits right above it', async () => {
@@ -253,3 +254,83 @@ describe('StoryPage.vue linking requests', () => {
         }
     });
 });
+
+describe('StoryPage.vue actions', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('puts its actions top left under the title, and keeps the facts card to facts', async () => {
+        const wrapper = await mountPage();
+        const actions = wrapper.get('[data-actions]');
+
+        expect(actions.findAll('button').map((b) => b.text())).toEqual(['Add to sprint', 'Archive']);
+        expect(facts(wrapper).findAll('button').map((b) => b.text()).filter((t) => ['Add to sprint', 'Archive', 'Restore'].includes(t))).toEqual([]);
+        const html = wrapper.html();
+        expect(html.indexOf('data-actions')).toBeLessThan(html.indexOf('Story facts'));
+    });
+});
+
+describe('StoryPage.vue accept', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    const wp = (status) => ({ id: 1, text: 'Build it', status, story: { slug: '01-first', title: 'x' }, assignee: null, can: {} });
+
+    async function mountFor(data, wpStatus, accepts = []) {
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
+            if (url.endsWith('/work-packages')) return { ok: true, status: 200, json: async () => ({ data: [wp(wpStatus)], meta: { can_create: false } }) };
+            if (method === 'PATCH' && url.endsWith('/accept')) {
+                accepts.push(url);
+                return { ok: true, status: 200, json: async () => ({ data: { ...data, status: 'done' } }) };
+            }
+            return { ok: true, status: 200, json: async () => ({ data }) };
+        });
+        const wrapper = mount(StoryPage, {
+            props: { slug: 'kw', storySlug: '01-first' },
+            global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role: 'product-owner', definition_of_done: [] } } } },
+            attachTo: document.body,
+        });
+        await flushPromises();
+        return wrapper;
+    }
+
+    const running = (over = {}) => story({ status: 'in_sprint', sprint: { slug: 'w40', name: 'Week 40', status: 'in_progress' }, can: { update: true, delete: true, accept: true }, ...over });
+    const acceptButton = (wrapper) => (wrapper.find('[data-actions]').exists() ? wrapper.get('[data-actions]').findAll('button').find((b) => b.text() === 'Accept') : undefined);
+
+    it('offers Accept on a ready story to a product owner, confirms, then reads Accepted', async () => {
+        const accepts = [];
+        const wrapper = await mountFor(running(), 'done', accepts);
+
+        await acceptButton(wrapper).trigger('click');
+        await wrapper.get('[role="dialog"]').findAll('button').find((b) => b.text() === 'Accept').trigger('click');
+        await flushPromises();
+
+        expect(accepts).toEqual(['/api/projects/kw/stories/01-first/accept']);
+        const accepted = wrapper.get('[data-actions]').findAll('button').find((b) => b.text() === 'Accepted');
+        expect(accepted.attributes('disabled')).toBeDefined();
+    });
+
+    it('offers no Accept while work is open, nor to someone who may not accept', async () => {
+        expect(acceptButton(await mountFor(running(), 'open'))).toBeUndefined();
+        expect(acceptButton(await mountFor(running({ can: { update: false, delete: false, accept: false } }), 'done'))).toBeUndefined();
+    });
+});
+
+describe('StoryPage.vue for a viewer who sees no sprints', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('leaves the sprint out of the facts', async () => {
+        mockApi(story({ status: 'in_sprint', sprint: null }));
+        const wrapper = mount(StoryPage, {
+            props: { slug: 'kw', storySlug: '01-first' },
+            global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role: 'stakeholder', can: { view_sprints: false } } } } },
+        });
+        await flushPromises();
+
+        expect(facts(wrapper).text()).not.toContain('Sprint');
+        expect(facts(wrapper).text()).not.toContain('Not planned');
+    });
+});
+

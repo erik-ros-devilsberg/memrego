@@ -9,6 +9,7 @@ use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
 use App\Http\Resources\UserStoryResource;
 use App\Models\Project;
+use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -200,7 +201,8 @@ class UserStoryController extends Controller
 
         return [
             'created_by_name' => $story->creator?->name,
-            'sprint' => $sprint === null ? null : $sprint->only(['slug', 'name', 'status']),
+            // A stakeholder sees no sprint (SprintPolicy::viewSprints).
+            'sprint' => $sprint === null || ! $user->can('viewSprints', [Sprint::class, $story->project]) ? null : $sprint->only(['slug', 'name', 'status']),
             'requests' => $story->submissions()
                 ->when(! $seesAll, fn ($query) => $query->where('user_id', $user->id))
                 ->latest()

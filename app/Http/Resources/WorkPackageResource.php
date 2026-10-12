@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -45,7 +46,8 @@ class WorkPackageResource extends JsonResource
                 'change_status' => (bool) $user?->can('changeStatus', $this->resource),
                 'claim' => $user !== null && $this->assignee_id === null
                     && $user->can('assign', [$this->resource, $user]),
-                'release' => $user !== null && $this->assignee_id !== null
+                // A done work package stays with whoever did it: releasing would reopen it.
+                'release' => $user !== null && $this->assignee_id !== null && $this->status !== WorkPackageStatus::DONE
                     && $user->can('assign', [$this->resource, null]),
             ],
         ];

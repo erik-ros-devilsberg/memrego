@@ -5,7 +5,8 @@
     "scripts": {
         "build": "vite build",
         "dev": "vite",
-        "test:vue": "vitest run"
+        "test:vue": "vitest run",
+        "shots": "node scripts/shots/run.mjs"
     },
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.7",

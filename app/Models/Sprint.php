@@ -44,11 +44,12 @@ class Sprint extends Model
     }
 
     /**
-     * The sprint's work packages, in their position order.
+     * The sprint's work packages. Unordered: callers that list them order by position
+     * themselves, so grouped aggregates stay valid under ONLY_FULL_GROUP_BY.
      */
     public function workPackages(): HasMany
     {
-        return $this->hasMany(WorkPackage::class)->orderBy('position');
+        return $this->hasMany(WorkPackage::class);
     }
 
     public function shapedBy(): BelongsTo

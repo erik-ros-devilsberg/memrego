@@ -111,7 +111,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             title="Change project"
             @click="toggle"
         >
-            {{ currentName }}
+            <span class="project-switcher__name">{{ currentName }}</span>
             <!-- Up/down chevrons: the usual "switch between options" mark. -->
             <svg
                 class="project-switcher__icon"

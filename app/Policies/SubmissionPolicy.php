@@ -75,4 +75,13 @@ class SubmissionPolicy
     {
         return $user->roleOn($submission->project) === 'product-owner';
     }
+
+    /**
+     * Clearing requests in bulk from the dashboard (a batch is done): the
+     * product owner's call, like a single delete. Admins bypass via `before()`.
+     */
+    public function deleteMany(User $user, Project $project): bool
+    {
+        return $user->roleOn($project) === 'product-owner';
+    }
 }

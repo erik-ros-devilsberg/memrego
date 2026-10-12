@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Project;
+use App\Models\Sprint;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -41,6 +42,9 @@ class ProjectResource extends JsonResource
             'role' => $role,
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
+                // What the dashboard shows: a stakeholder sees no sprints and no roadmaps.
+                'view_sprints' => (bool) $user?->can('viewSprints', [Sprint::class, $this->resource]),
+                'view_roadmaps' => (bool) $user && ($user->is_admin || $role !== 'stakeholder'),
             ],
         ];
     }

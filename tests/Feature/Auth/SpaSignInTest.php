@@ -138,4 +138,26 @@ class SpaSignInTest extends TestCase
     {
         $this->getJson(route('api.whoami'))->assertUnauthorized();
     }
+
+    public function test_a_remembered_sign_in_survives_a_lost_session_for_at_least_30_days(): void
+    {
+        $user = $this->user();
+        $response = $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'correct-password', 'remember' => true]);
+        $name = auth()->guard('web')->getRecallerName();
+        $cookie = $response->getCookie($name);
+
+        $this->assertNotNull($cookie);
+        $this->assertGreaterThanOrEqual(now()->addDays(30)->getTimestamp(), $cookie->getExpiresTime());
+
+        // A new visit: the session is gone, only the remember cookie is left.
+        auth()->forgetGuards();
+        $this->flushSession();
+        // As the browser does it: the page loads first, then the SPA asks who is signed in.
+        $this->withoutVite();
+        $this->withCookie($name, $cookie->getValue())->get('/')->assertOk();
+        $this->withHeader('Referer', 'http://'.config('sanctum.stateful')[0].'/')
+            ->getJson(route('api.whoami'))
+            ->assertOk()
+            ->assertJsonPath('id', $user->id);
+    }
 }

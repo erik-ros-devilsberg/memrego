@@ -35,6 +35,11 @@ Built on **`laravel/fortify`** (no Inertia/Livewire/Jetstream). Email + password
   429 (5/min per email+IP, and per pending login for the challenge).
 - `php artisan make:admin {email} {--password=} {--name=}` creates an admin; nothing accepts a sign-up.
 - `users` carries the Fortify 2FA columns plus an `is_admin` boolean (the global super-user flag).
+- **You stay signed in until you sign out.** The SPA always signs in with `remember` (Laravel's
+  remember-me cookie, about 400 days); the session itself still ends after `SESSION_LIFETIME` idle
+  minutes. `SpaController` asks the web guard for its user on every page load, which logs a remembered
+  visitor back in from the cookie; without that the SPA's first API call after an expired session would
+  get 401, because the API request alone does not restore the session.
 - **2FA is optional**, never forced (no enrolment middleware). The SPA's `/two-factor/setup` uses
   Fortify's endpoints (`confirmPassword` off): enable (fresh secret + 8 recovery codes, not yet in
   force), QR SVG, secret, recovery codes, then confirm with a TOTP. `whoami` reports `two_factor`; the
@@ -122,7 +127,8 @@ user_id, role)` unique on `(project_id, user_id)`.
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
   adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
 - `developer` — executes: view stories/sprints and **update** a sprint; no create/delete/approve, no backlog authoring.
-- `stakeholder` — their projects only; read stories, no sprint writes, submits requests.
+- `stakeholder` — their projects only; read stories, submits requests; reads no sprint or work package
+  (`SprintPolicy::viewSprints`): they follow progress through request and story status.
 - `is_admin` (global) bypasses all per-project checks. What you *do* is the pivot role; *how you log in*
   is the auth mechanism.
 
@@ -348,7 +354,9 @@ Two surfaces, strictly separated by auth mechanism.
   page (`per_page` 1–100, default 20) and `meta.{current_page,last_page,per_page,total}`; without it the
   full list comes back as before, so agents and the hub CLI are unaffected.
   Human payloads carry `filed_by:{id,name}` (never the email; the filer is eager-loaded with the story).
-  `PATCH` edits content only.
+  `PATCH` edits content only. `POST …/submissions/delete` `{ids}` deletes several at once (product owner or
+  admin, `deleteMany`; every id on the project, or 422 for the whole batch; 204); the index meta says
+  `can_delete`.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
   `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
@@ -359,7 +367,11 @@ Two surfaces, strictly separated by auth mechanism.
   `MemberResource` (per-member `can:{update,remove}`) plus `meta:{can_manage, assignable_roles}`; `store`
   attaches a user, `PATCH` changes role, `DELETE` (204) removes — each enforcing the membership policies and
   the last-owner 422. `store` invites **by email**: it finds-or-creates the user (a new invitee gets a
-  passwordless account and sets a password via forgot-password — no invitation email is sent), then attaches.
+  passwordless account), attaches, and sends a queued **`ProjectInvitation`** mail naming the project, the
+  role and who added them: someone without a password gets "Set your password" (a password-reset token, so
+  it expires; the link is the SPA's `/reset-password/{token}?email=`), anyone else "Open the project". A
+  refused re-add and a role change send nothing. Mail goes through `MAIL_*` (dev: Mailpit on 1025, its UI on
+  8025) on the queue `composer dev` runs.
 - `/api/projects/{project:slug}/tokens` — the project's agent tokens (not under `scopeBindings()`: `{token}`
   binds by id, the controller verifies its `project:<slug>` scope → 404 otherwise). `index` returns
   `TokenResource` rows (owner block, `human_sends_to_review`, `can:{revoke,configure}`) scoped to the
@@ -545,6 +557,12 @@ sprint behind a field being edited in place without touching its half-typed valu
     a slug lookup would briefly find nothing, show "No access" and unmount the form mid-save.
   - Child pages get the project via `provide('project')`. A non-visible project shows "No access" with
     no menu on every child route.
+  - **What each role sees** follows the project's `can` block, never role strings in the SPA: Sprints
+    needs `can.view_sprints`, Roadmaps `can.view_roadmaps`. Product owners, developers and admins see
+    every item; a **stakeholder** sees Dashboard, Requests, Stories and Settings (read-only), and no
+    sprint anywhere: no sprint tile or running-sprint panel (their summary has neither), no Sprint fact
+    on a story. A hidden page opened by URL is replaced by the project dashboard before it mounts, so it
+    never fetches what the API refuses (`SprintPolicy::viewSprints`, 403 for stakeholders, agent API too).
   - Child routes:
     - `''` → `ProjectDashboard` (below).
     - `requests` → `ProjectRequests`: a fold-out list page (below).
@@ -590,7 +608,9 @@ sprint behind a field being edited in place without touching its half-typed valu
   with no side panel. A row is a button with `aria-expanded`; clicking it emits `select` with its id or
   slug, and clicking the open row emits `select(null)` to fold it closed. So does a click on the open
   body itself (`fold.js` `closesFold`): not on a button, link, field or label in it, not inside a dialog
-  opened from it (dialogs render inside the body), and not when the click ended a text selection. The open item is the row's `li`
+  opened from it (dialogs render inside the body), and not when the click ended a text selection. It reads the
+  click's path as it was at dispatch (`composedPath()`), because a control's own handler may already have
+  re-rendered it away (the edit pen swaps the row for a form). The open item is the row's `li`
   as `.fold.fold--open` with a `.fold__body` under the row, sharing a thin `--primary` stripe,
   so they read as one block. The list renders the body itself (`SubmissionDetail`, `StorySummary`,
   `SprintPanel`), which does not repeat the row's title or pill. The page keeps the open item in the URL
@@ -611,7 +631,9 @@ sprint behind a field being edited in place without touching its half-typed valu
   slug, created) with the actions, and the linked requests (each links to `requests?request=<id>`).
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
-  submissions store's `attachStory`); everyone else sees the list read-only. A story in a proposed or
+  submissions store's `attachStory`); everyone else sees the list read-only. With `can.accept` (the
+  story resource carries it) a story in a running or review sprint shows Accept in its toolbar once all its
+  work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted. A story in a proposed or
   running sprint shows its **work packages** (`StoryWorkPackages`, from the sprint's work-package bucket,
   filtered to the story): the same `WorkPackageRow`s as the sprint page, and "+" adds one linked to it.
   There is no back link: the Stories menu item sits right above. With `can.update`: the pen opens `StoryEditDialog` (title, description,
@@ -659,29 +681,35 @@ sprint behind a field being edited in place without touching its half-typed valu
   sprint the **Increment** card (Delivered | Back to the backlog by `stories[].outcome`, falling back to the
   story status for sprints closed before outcomes existed, and "Signed off by … on …"); then the sprint
   backlog at full width.
-  - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
+  - **Actions** sit top left under the title on every detail page (the story page too: Add to / Change
+    sprint, Archive, Restore in a toolbar under its title; its facts card keeps only facts), and follow
+    phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
     (started, `can.close`, primary only in review); Send back (review, `can.update`);
     Cancel sprint (proposed/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
     none. Every write goes through the sprints store, so the list follows without a reload.
-  - **Edit in place**: name, dates (start and end together), goal and risks each carry their own edit
-    icon (`can.update`) and are edited where they are shown, with Cancel and Save beside the field and a
-    422 under it; each save sends only that field. Once the sprint runs the goal and dates show their edit
-    icon disabled, labelled "(fixed once the sprint runs)" (the API locks them); an empty date is left out, since the API refuses to clear one. "Saved."
+  - **Edit in place**: the header has **one pen for the name and both dates** (the header reads name,
+    date range, status pill, pen); the goal and the risks each carry their own pen (`can.update`). Each is
+    edited where it is shown, with Cancel and Save and a 422 under the field; a save sends only what may
+    change (once the sprint runs the header form shows the dates disabled and saves only the name). Once the sprint runs the goal's pen
+    shows disabled, labelled "(fixed once the sprint runs)" (the API locks goal and dates); an empty date is left out, since the API refuses to clear one. "Saved."
     shows in the actions row. The **Definition of Done** is the project's (one list for every story), so
     its edit icon follows the provided project's `can.update`; it is edited in place as a checklist of
     inputs (remove, Add item) and saved through the projects store's `saveDefinitionOfDone`.
-  - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): each of
-    the sprint's stories as a fold-out item (one open at a time, closed on a body click like the lists).
-    The head is a row: the title (a button with `aria-expanded`; it never navigates), Accept when ready,
-    and a same-width progress pill (`storyProgress`, `.badge--fixed`) last, so the pills line up. A "+"
-    at the top of the backlog adds a work package without opening a story, linked to a chosen story or
-    loose. Open, it shows the description, the criteria (`listItems`), its work packages, and one
-    group with "+" (add a work package, `meta.can_create`; an inline input) and Open story (the story
-    page). Work packages with no story (or a story no longer in the sprint) form "Not linked to a story",
-    always open. Each work package is a **`WorkPackageRow`**: text and "status · assignee", then by its
-    `can`: Start (needs an assignee) / Done / Reopen, Claim (the signed-in user, `inject('user')`) /
-    Release, edit in place, delete through `ConfirmDialog`; on a proposed sprint (`planning`) a link icon
-    reveals the story select to move it. A stakeholder sees the rows read-only.
+  - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): a centred
+    list column (`.list-page`, so a row's left and right stay connected). Every story of the sprint is
+    shown at once. The head is a row with nothing to edit: the title, Accept when ready, and a same-width
+    progress pill (`storyProgress`, `.badge--fixed`) last. The body is two tabs (`.tabs`, in a
+    `.title-row` with the "+" beside them): **Details** (first: the description and criteria read-only,
+    plus Open story; the sprint links to the same story records, so a story is edited only on its own
+    page) and **Work packages** (selected at first, with its count; "+" adds one, `meta.can_create`, an
+    inline input).
+    A "+" at the top of the backlog adds a work package linked to a chosen story or loose. Work packages
+    with no story (or a story no longer in the sprint) form "Not linked to a story". Each work package is a
+    **`WorkPackageRow`**: text and "status · assignee", then two joined groups (`.row__end`): the words
+    (Start / Done / Reopen, Claim / Release; a done work package offers no Release, `can.release` is false,
+    since releasing would reopen it) and the icons (edit in place, delete through `ConfirmDialog`; on a
+    proposed sprint (`planning`) a link icon reveals the story select to move it); on a phone each group
+    wraps whole.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the one Accept flow used on the sprint page, the Sprints fold-out and the sign-off
@@ -702,14 +730,20 @@ sprint behind a field being edited in place without touching its half-typed valu
     keeps the open request.
   - **Layout.** A fold-out list page (above). A deep-linked request that is not on the current page is
     fetched on its own (`fetchOne`) and handed to the list as `linked`, which shows it open on top.
-  - **List.** A row shows the title, one pill saying status
-    and type (`requestPill`: "New bug"), and the covering story and age (`timeAgo`) on the meta line;
+  - **Loaded once.** The list fetches all of the project's requests once (`GET …/submissions`, no
+    filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
+    body) and paging (10 a page) happen in the browser, so changing them never calls the server.
+  - **List.** A row shows the title, one pill with its status (`requestPill`: "New"; a bug shows by the
+    pill's danger outline), and the covering story and age (`timeAgo`) on the meta line;
     the open request's row drops the age (its detail shows the date). At phone width the pill is hidden
     (`mobile.css`): it broke the row.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
     type select and a search box (300 ms debounce, or at once with Enter or the search `IconButton`).
-    It loads 10 per page; the foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden
-    where there is nowhere to go. A "+" icon button (`add`, labelled "New request") ends the toolbar (`.page-bar__end`, when
+    The foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden where there is nowhere to
+    go. **Bulk delete** (`meta.can_delete`: product owner or admin, `SubmissionPolicy::deleteMany`): a
+    delete icon ("Select requests to delete") turns the rows into checkboxes with Cancel and "Delete N";
+    `ConfirmDialog` first, then `POST …/submissions/delete {ids}` (every id must be on the project, or
+    422 for the whole batch) and the store's `removeMany` drops them. A "+" icon button (`add`, labelled "New request") ends the toolbar (`.page-bar__end`, when
     `can_create`) and opens `SubmissionForm` (its submit says Save); a filed request opens. On the project board (no `filters` prop)
     the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
   - **Detail** (the fold body). "filed by <name> · <date>", the body, and the decline reason on a
@@ -771,6 +805,19 @@ self-contained.
     group), `.form__actions`, `.form__saved`, `.form--readable`, `.inline-form` (an input with its buttons
     on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a value shown once, with its copy
     button). Error text anywhere is `.field__error`; muted status text anywhere is `.row__meta`.
+- **Fits on a phone (360px up), by the primitives:** a row's title takes the room but wraps its trailing
+  part under it (`flex: 1 1 12rem`); joined buttons (`.segmented`) and a row's trailing groups
+  (`.row__end`) wrap as whole groups; a split actions row (`.form__actions--split`) puts its left part
+  above the buttons; a modal never outgrows its overlay; a toolbar's `__fill` control may shrink so its
+  button stays beside it; a label button is at most the width of its card; every tab bar fades at the
+  right edge when it scrolls sideways, and the project menu keeps its active item in view. In the header
+  logo, project name (ellipsis) and account share the first row; the menu takes the second.
+- **What a row mark means** (nothing else may tint or stripe a row): the thin oak-brown stripe is the
+  **open** fold-out item (`.fold--open`); the ink stripe is a story **ready to accept** (`.row--ready`);
+  ink border plus stripe is a picker's **selected** choice (`.row--selected`); the oak whisper is the
+  **hover** on a clickable row, only on devices that hover. One filled primary per screen area: a
+  per-row action (Accept) is plain. A request's pill says its status only; a bug shows by the pill's
+  danger outline. On a phone a list page's rows sit on the page, not inside a panel.
 - **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
   `account-menu`, `project-switcher`), and one-off widgets with no primitive, each saying why in its file:
   the `vote-control` and the story facts list (`stories.css`), the
@@ -794,6 +841,20 @@ self-contained.
   `/logo/memrego-logo-256x256.webp`, the login card the 756px one; the favicon is cropped to the circle.
 
 ## Testing conventions
+
+- **Look at UI changes before calling them done: `npm run shots`.** Vitest in jsdom applies no CSS, so
+  layout is checked in a real browser. `UiCheckSeeder` (run on purpose:
+  `php artisan db:seed --class=UiCheckSeeder`, not in the default seed; needs `UI_CHECK_PASSWORD`) makes a
+  UI-check admin, a demo developer and the `ui-check-demo` project with stress content (long titles and
+  names, 28 requests, 18 stories, a sprint in every status, work packages, comments); a rerun resets only
+  that project. `scripts/shots/run.mjs` starts headless Chromium (`SHOTS_CHROMIUM`; a snap Chromium gets
+  its profile under `~/snap/chromium/common/`), drives it over the DevTools protocol with Node's built-in
+  WebSocket, signs in through the SPA's form, and saves a full-page PNG of every main screen (lists,
+  open items, the sprint page, settings tabs, the new-request modal, the menus, 2FA setup) at 390px and
+  1280px into `SHOTS_DIR` (default `storage/shots`, gitignored). Each screen also runs
+  `scripts/shots/overflow.js`: the page scrolling sideways, or a button, pill, field, title or image
+  sticking out of its card, modal, row, menu or the viewport (not inside a sideways scroller on purpose).
+  Findings go to `findings.json` and the console; any finding exits 1.
 
 - Feature tests requesting the SPA entry call `$this->withoutVite()`. Vue logic is not exercised in PHPUnit —
   Vitest (`npm run test:vue`, jsdom, standalone `vitest.config.js`) covers it, asserting **logic only**,
@@ -830,7 +891,6 @@ self-contained.
 - The Roadmaps menu page is a placeholder until that feature is built.
 - Adding stories to a proposed sprint through its `stories` list leaves them in the backlog, while the
   plan endpoint sets them to `shaping`; the two paths disagree.
-- `02-stakeholder-view`: stakeholders still see the dashboard's sprint panel and the Sprints page.
 - The project board mode of `SubmissionList` (no `filters` prop, unpaged, rows link to the requests page)
   has no caller since the dashboard became numbers; `StoryPicker` still loads the full story list.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.

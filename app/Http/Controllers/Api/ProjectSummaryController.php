@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\SubmissionStatus;
 use App\Models\SubmissionType;
@@ -31,18 +32,20 @@ class ProjectSummaryController extends Controller
         }
 
         $owns = $this->ownsProject($user, $project);
+        $seesSprints = $user->can('viewSprints', [Sprint::class, $project]);
 
         return response()->json(['data' => [
             'requests' => $this->requests($user, $project, $owns),
             'backlog' => $project->stories()
                 ->whereIn('status', [UserStoryStatus::BACKLOG, UserStoryStatus::SHAPING])
                 ->count(),
-            'sprints' => [
+            // A stakeholder gets no sprint data (SprintPolicy::viewSprints).
+            ...($seesSprints ? ['sprints' => [
                 'to_approve' => $project->sprints()->where('status', SprintStatus::PROPOSED)->count(),
                 'in_review' => $project->sprints()->where('status', SprintStatus::REVIEW)->count(),
                 'can_decide' => $owns,
-            ],
-            'running_sprint' => $this->runningSprint($project),
+            ]] : []),
+            'running_sprint' => $seesSprints ? $this->runningSprint($project) : null,
         ]]);
     }
 

@@ -33,7 +33,8 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const base = computed(() => `/projects/${props.slug}`);
 
 // A tile asks for attention only when there is something to do and the viewer
-// is the one who decides it.
+// is the one who decides it. A stakeholder's summary has no `sprints` (and no
+// running sprint), so they get no sprint tile or panel.
 const tiles = computed(() => {
     const { requests, backlog, sprints } = summary.value;
     const decideMeta = [plural(requests.bugs, 'bug'), plural(requests.features, 'feature')];
@@ -62,14 +63,14 @@ const tiles = computed(() => {
             to: `${base.value}/stories?status=backlog`,
             attention: false,
         },
-        {
+        sprints && {
             label: 'Sprints waiting for you',
             value: sprints.to_approve + sprints.in_review,
             meta: `${sprints.to_approve} to approve · ${sprints.in_review} in review`,
             to: `${base.value}/sprints`,
             attention: sprints.can_decide && sprints.to_approve + sprints.in_review > 0,
         },
-    ];
+    ].filter(Boolean);
 });
 
 const sprint = computed(() => summary.value?.running_sprint ?? null);

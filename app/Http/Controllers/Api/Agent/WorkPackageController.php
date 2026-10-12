@@ -31,6 +31,7 @@ class WorkPackageController extends Controller
     public function projectIndex(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
 
         $statuses = $this->statusFilter($request);
 
@@ -53,6 +54,7 @@ class WorkPackageController extends Controller
     public function index(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json([
             'data' => $this->workPackagesFor($project, $sprint)->map(fn (WorkPackage $workPackage) => $this->present($workPackage))->values(),

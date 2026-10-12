@@ -22,8 +22,9 @@ application. When the human asks for a shortcut (reopening a sprint in review, s
 finished sprint), say what Scrum prescribes before doing anything.
 
 1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
-   `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. Create stories without
-   asking, and link the request a story answers.
+   `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. **New work is always a
+   request**, never a story. A story is made only from existing requests, when shaping (one story may
+   bundle several), and every request it answers is attached to it.
 2. **Shape** stories into a hub sprint (`proposed`) with work packages, then **stop**: the human
    approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and

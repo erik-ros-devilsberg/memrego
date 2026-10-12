@@ -16,6 +16,11 @@ class SpaController extends Controller
 {
     public function __invoke(Vite $vite): Response
     {
+        // Restore a remembered sign-in: asking the web guard for its user logs
+        // the visitor back in from the remember cookie when the session has
+        // expired, so the SPA's first API call finds a session again.
+        auth()->guard('web')->user();
+
         $assets = $vite(['resources/css/app.css', 'resources/dashboard/app.js'])->toHtml();
 
         $html = <<<HTML

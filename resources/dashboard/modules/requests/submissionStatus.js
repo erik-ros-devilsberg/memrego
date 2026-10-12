@@ -14,7 +14,9 @@ export const REQUEST_STATUS_FILTERS = [
 
 export const DEFAULT_REQUEST_STATUS = 'active';
 
+// A request's pill says one short thing: its status. A bug is still told
+// apart by the pill's danger-coloured outline (`.badge--bug`).
 export function requestPill(submission) {
     const status = submission.status ?? '';
-    return `${status.charAt(0).toUpperCase()}${status.slice(1)} ${submission.type ?? ''}`.trim();
+    return `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
 }

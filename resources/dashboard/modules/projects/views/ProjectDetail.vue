@@ -1,6 +1,6 @@
 <script setup>
-import { computed, provide, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, nextTick, provide, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 
@@ -12,6 +12,7 @@ const props = defineProps({
 });
 
 const route = useRoute();
+const router = useRouter();
 const projectsStore = useProjectsStore();
 
 const loading = ref(true);
@@ -27,17 +28,39 @@ const project = computed(() => projectsStore.projects.find((p) => p.id === proje
 provide('project', project);
 
 // The project menu, in display order. `path` is relative to the project; each
-// route names its menu item in `meta.menu`, which marks the item active.
+// route names its menu item in `meta.menu`, which marks the item active. An
+// item with `can` shows only when the project's `can` block (from the API)
+// allows it: a stakeholder sees no Sprints and no Roadmaps.
 const menu = [
     { key: 'dashboard', label: 'Dashboard', path: '' },
     { key: 'requests', label: 'Requests', path: 'requests' },
     { key: 'stories', label: 'Stories', path: 'stories' },
-    { key: 'sprints', label: 'Sprints', path: 'sprints' },
-    { key: 'roadmaps', label: 'Roadmaps', path: 'roadmaps' },
+    { key: 'sprints', label: 'Sprints', path: 'sprints', can: 'view_sprints' },
+    { key: 'roadmaps', label: 'Roadmaps', path: 'roadmaps', can: 'view_roadmaps' },
     { key: 'settings', label: 'Settings', path: 'settings' },
 ];
 
+const shown = (item) => !item.can || project.value?.can?.[item.can] === true;
+const visibleMenu = computed(() => menu.filter(shown));
+
 const activeMenu = computed(() => route.meta.menu);
+
+// A hidden page opened by URL goes to the project dashboard instead, before
+// the page mounts (so it never fetches what the API would refuse).
+const pageHidden = computed(() => {
+    const item = menu.find((m) => m.key === activeMenu.value);
+    return !!project.value && !!item && !shown(item);
+});
+watch(pageHidden, (hidden) => {
+    if (hidden) router.replace(`/projects/${props.slug}`);
+}, { immediate: true });
+
+// On a phone the menu scrolls sideways: keep the active item in view.
+const menuNav = ref(null);
+watch([activeMenu, menuNav], async () => {
+    await nextTick();
+    menuNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}, { immediate: true });
 
 function linkTo(item) {
     return item.path ? `/projects/${props.slug}/${item.path}` : `/projects/${props.slug}`;
@@ -80,9 +103,9 @@ watch(() => props.slug, load, { immediate: true });
                  for screen readers only; the menu sits in the header row. -->
             <template v-if="!loading && !noAccess && project">
                 <h1 class="visually-hidden">{{ project.name }}</h1>
-                <nav class="tabs tabs--header" aria-label="Project">
+                <nav ref="menuNav" class="tabs tabs--header" aria-label="Project">
                     <router-link
-                        v-for="item in menu"
+                        v-for="item in visibleMenu"
                         :key="item.key"
                         :to="linkTo(item)"
                         class="tabs__tab"
@@ -100,7 +123,7 @@ watch(() => props.slug, load, { immediate: true });
             <p class="row__meta">You don't have access to this project, or it doesn't exist.</p>
         </div>
 
-        <template v-else>
+        <template v-else-if="!pageHidden">
             <!-- Keyed by path so moving between two stories (or sprints) remounts
                  the page and loads the new record. -->
             <router-view :key="$route.path" />

@@ -93,6 +93,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         // Triage: the status follows the covering story.
         Route::put('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'attachStory']);
         Route::delete('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'detachStory']);
+        Route::post('/projects/{project:slug}/submissions/delete', [SubmissionController::class, 'destroyMany'])->name('api.projects.submissions.destroy-many');
         Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
         Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);
 

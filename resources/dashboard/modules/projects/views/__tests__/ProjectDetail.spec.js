@@ -15,7 +15,7 @@ function project(overrides = {}) {
         role: 'product-owner',
         repo_url: 'https://example.com/repo',
         config: [],
-        can: { update: true },
+        can: { update: true, view_sprints: true, view_roadmaps: true },
         ...overrides,
     };
 }
@@ -27,10 +27,10 @@ function json(body, status = 200) {
 // The layout loads the project; child pages load their own collections or
 // records. Answer the collections empty and single records with a stub so the
 // tests stay on the layout's own behaviour.
-function mockApi({ projectStatus = 200 } = {}) {
+function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
     return vi.fn(async (url) => {
         if (url === PROJECT_URL) {
-            return projectStatus === 200 ? json({ data: project() }) : json({}, projectStatus);
+            return projectStatus === 200 ? json({ data: project(projectOverrides) }) : json({}, projectStatus);
         }
         if (/\/(stories|submissions|sprints)$/.test(url)) {
             return json({ data: [], meta: { can_create: false } });
@@ -159,5 +159,56 @@ describe('ProjectDetail.vue (project layout)', () => {
         expect(wrapper.text()).toContain("don't have access");
         expect(wrapper.find('nav.tabs').exists()).toBe(false);
         expect(wrapper.findAll('[data-section]')).toHaveLength(0);
+    });
+});
+
+describe('ProjectDetail.vue menu on a narrow screen', () => {
+    afterEach(() => { vi.restoreAllMocks(); delete Element.prototype.scrollIntoView; });
+
+    it('scrolls the active menu item into view, also after moving to another page', async () => {
+        const scrolled = [];
+        Element.prototype.scrollIntoView = function () { scrolled.push(this.textContent.trim()); };
+        global.fetch = mockApi();
+
+        const { router } = await mountAt('/projects/kopplr-werkt/settings');
+        expect(scrolled.at(-1)).toBe('Settings');
+
+        await router.push('/projects/kopplr-werkt/sprints');
+        await flushPromises();
+        expect(scrolled.at(-1)).toBe('Sprints');
+    });
+});
+
+// The menu follows what the API says the viewer may see (`can`), not role names.
+describe('ProjectDetail.vue for a stakeholder', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const stakeholder = { role: 'stakeholder', can: { update: false, view_sprints: false, view_roadmaps: false } };
+
+    it('leaves Sprints and Roadmaps out of the menu', async () => {
+        global.fetch = mockApi({ projectOverrides: stakeholder });
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+
+        expect(menuLinks(wrapper).map((a) => a.text())).toEqual(['Dashboard', 'Requests', 'Stories', 'Settings']);
+    });
+
+    it.each([
+        '/projects/kopplr-werkt/sprints',
+        '/projects/kopplr-werkt/sprints/s1',
+        '/projects/kopplr-werkt/roadmaps',
+    ])('sends %s to the project dashboard without loading it', async (path) => {
+        global.fetch = mockApi({ projectOverrides: stakeholder });
+        const { wrapper, router } = await mountAt(path);
+
+        expect(router.currentRoute.value.fullPath).toBe('/projects/kopplr-werkt');
+        expect(wrapper.findAll('[data-section]').map((s) => s.attributes('data-section'))).toEqual(['dashboard']);
+        expect(global.fetch.mock.calls.some(([url]) => url.includes('/sprints'))).toBe(false);
+    });
+
+    it('keeps Roadmaps for a viewer who may see them but not sprints', async () => {
+        global.fetch = mockApi({ projectOverrides: { can: { update: false, view_sprints: false, view_roadmaps: true } } });
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+
+        expect(menuLinks(wrapper).map((a) => a.text())).toEqual(['Dashboard', 'Requests', 'Stories', 'Roadmaps', 'Settings']);
     });
 });

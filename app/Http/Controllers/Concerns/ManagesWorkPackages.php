@@ -32,6 +32,7 @@ trait ManagesWorkPackages
         $sprint->setRelation('project', $project);
 
         return $sprint->workPackages()
+            ->orderBy('position')
             ->with(['assignee', 'story'])
             ->get()
             ->each(fn (WorkPackage $workPackage) => $workPackage->setRelation('sprint', $sprint));

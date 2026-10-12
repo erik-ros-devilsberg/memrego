@@ -219,27 +219,39 @@ describe('SprintDetail.vue', () => {
         const editButtons = (wrapper) => wrapper.findAll('button[aria-label^="Edit "]').map((b) => b.attributes('aria-label'));
         const edit = (wrapper, field) => wrapper.get(`button[aria-label="Edit ${field}"]`).trigger('click');
 
-        it('gives each field its own edit control, and no edit modal', async () => {
+        it('gives the header one pen for name and dates, and the goal and risks their own; no edit modal', async () => {
             const wrapper = await mountPage(sprint());
 
-            expect(editButtons(wrapper)).toEqual(['Edit name', 'Edit dates', 'Edit goal', 'Edit risks']);
+            expect(editButtons(wrapper)).toEqual(['Edit name and dates', 'Edit goal', 'Edit risks']);
             expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(false);
         });
 
-        it('shows the goal and dates edit disabled once the sprint runs, saying why, and none without the right', async () => {
-            const running = await mountPage(sprint({ status: 'in_progress' }));
+        it('shows the dates before the status pill', async () => {
+            const wrapper = await mountPage(sprint());
+            const title = wrapper.get('[data-title]').html();
+
+            expect(title.indexOf('5 Oct')).toBeLessThan(title.indexOf('class="badge"'));
+        });
+
+        it('once the sprint runs: the goal pen disabled, saying why; the header pen saves only the name', async () => {
+            const onPatch = vi.fn(async (url, body) => ok(sprint({ status: 'in_progress', ...body })));
+            const running = await mountPage(sprint({ status: 'in_progress' }), { onPatch });
             const fixed = 'fixed once the sprint runs';
 
-            expect(editButtons(running)).toEqual(['Edit name', `Edit dates (${fixed})`, `Edit goal (${fixed})`, 'Edit risks']);
-            for (const field of ['dates', 'goal']) {
-                const b = running.get(`button[aria-label="Edit ${field} (${fixed})"]`);
-                expect(b.attributes('disabled')).toBeDefined();
-                expect(b.attributes('title')).toBe(`Edit ${field} (${fixed})`);
-                await b.trigger('click');
-            }
+            expect(editButtons(running)).toEqual(['Edit name and dates', `Edit goal (${fixed})`, 'Edit risks']);
+            const goal = running.get(`button[aria-label="Edit goal (${fixed})"]`);
+            expect(goal.attributes('disabled')).toBeDefined();
+            await goal.trigger('click');
             expect(running.find('textarea[name="goal"]').exists()).toBe(false);
-            expect(running.find('input[name="end_date"]').exists()).toBe(false);
-            expect(running.get('button[aria-label="Edit name"]').attributes('disabled')).toBeUndefined();
+
+            await edit(running, 'name and dates');
+            expect(running.get('input[name="start_date"]').attributes('disabled')).toBeDefined();
+            expect(running.get('input[name="end_date"]').attributes('disabled')).toBeDefined();
+            await running.get('input[name="name"]').setValue('Renamed');
+            await running.get('[data-header] form').trigger('submit');
+            await flushPromises();
+
+            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { name: 'Renamed' });
             expect(editButtons(await mountPage(sprint({ can: STAKEHOLDER })))).toEqual([]);
         });
 
@@ -258,16 +270,18 @@ describe('SprintDetail.vue', () => {
             expect(wrapper.get('[data-actions] [role="status"]').text()).toBe('Saved.');
         });
 
-        it('edits both dates together', async () => {
+        it('edits the name and both dates together', async () => {
             const onPatch = vi.fn(async (url, body) => ok(sprint(body)));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'dates');
+            await edit(wrapper, 'name and dates');
+            await wrapper.get('input[name="name"]').setValue('Sharper sprint');
             await wrapper.get('input[name="end_date"]').setValue('2026-10-10');
-            await wrapper.get('input[name="end_date"]').element.form.dispatchEvent(new Event('submit'));
+            await wrapper.get('[data-header] form').trigger('submit');
             await flushPromises();
 
-            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { start_date: '2026-10-05', end_date: '2026-10-10' });
+            expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { name: 'Sharper sprint', start_date: '2026-10-05', end_date: '2026-10-10' });
+            expect(wrapper.find('[data-header] form').exists()).toBe(false);
         });
 
         it('edits the risks of a running sprint', async () => {
@@ -286,9 +300,9 @@ describe('SprintDetail.vue', () => {
             const onPatch = vi.fn();
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'name');
+            await edit(wrapper, 'name and dates');
             await wrapper.get('input[name="name"]').setValue('Other');
-            await button(wrapper.get('[data-title]'), 'Cancel').trigger('click');
+            await button(wrapper.get('[data-header]'), 'Cancel').trigger('click');
 
             expect(onPatch).not.toHaveBeenCalled();
             expect(wrapper.get('[data-title] h1').text()).toBe('First sprint');
@@ -300,12 +314,12 @@ describe('SprintDetail.vue', () => {
             }));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'name');
+            await edit(wrapper, 'name and dates');
             await wrapper.get('input[name="name"]').setValue('');
-            await wrapper.get('[data-title] form').trigger('submit');
+            await wrapper.get('[data-header] form').trigger('submit');
             await flushPromises();
 
-            expect(wrapper.get('[data-title] .field__error').text()).toBe('The name field is required.');
+            expect(wrapper.get('[data-header] .field__error').text()).toBe('The name field is required.');
             expect(wrapper.find('input[name="name"]').exists()).toBe(true);
         });
     });
@@ -476,7 +490,7 @@ describe('SprintDetail.vue live updates', () => {
 
     it('keeps a half-typed edit while the sprint refreshes', async () => {
         const wrapper = await mountPage(sprint());
-        await wrapper.get('button[aria-label="Edit name"]').trigger('click');
+        await wrapper.get('button[aria-label="Edit name and dates"]').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Half typ');
         global.fetch = mockApi({ show: sprint({ name: 'Renamed elsewhere' }) });
 

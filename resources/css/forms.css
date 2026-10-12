@@ -106,6 +106,7 @@
    stay legible. */
 .segmented {
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
 }
 
@@ -155,6 +156,9 @@
    delete on the left stays a standalone rounded button. */
 .form__actions--split {
   justify-content: space-between;
+  /* With too little room (a phone) the left part goes above the buttons. */
+  flex-wrap: wrap;
+  gap: 0.75rem;
 }
 
 .form__actions__right {

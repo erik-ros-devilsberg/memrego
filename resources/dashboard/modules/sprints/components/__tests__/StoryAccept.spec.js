@@ -18,7 +18,7 @@ describe('StoryAccept.vue', () => {
         const wrapper = mountAccept(() => ({ ok: true, status: 200, json: async () => ({ data: { ...story, status: 'done' } }) }));
 
         const accept = button(wrapper, 'Accept');
-        expect(accept.classes()).toContain('btn--primary');
+        expect(accept.classes()).not.toContain('btn--primary');
         await accept.trigger('click');
         const dialog = wrapper.find('[role="dialog"]');
         expect(dialog.text()).toContain('Tests pass');
@@ -84,5 +84,14 @@ describe('StoryAccept.vue once accepted', () => {
         await wrapper.setProps({ story: wrapper.emitted('accepted')[0][0] });
 
         expect(wrapper.get('button').text()).toBe('Accepted');
+    });
+});
+
+describe('StoryAccept.vue emphasis', () => {
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
+
+    it('is a plain button: it repeats on every ready row, so it is not the area\'s one primary', () => {
+        const wrapper = mountAccept(() => ({}));
+        expect(button(wrapper, 'Accept').classes()).not.toContain('btn--primary');
     });
 });

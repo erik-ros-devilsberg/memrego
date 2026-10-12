@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
+use App\Http\Requests\DestroySubmissionsRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
@@ -14,10 +15,25 @@ use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class SubmissionController extends Controller
 {
     use PagesOnRequest, TriagesSubmissions;
+
+    /**
+     * Delete several requests of the project at once (POST, ids in the body).
+     * All must belong to the project; a foreign id refuses the whole batch.
+     */
+    public function destroyMany(DestroySubmissionsRequest $request, Project $project): Response
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('deleteMany', [Submission::class, $project]);
+
+        $project->submissions()->whereIn('id', $request->validated('ids'))->delete();
+
+        return response()->noContent();
+    }
 
     public function index(Request $request, Project $project): JsonResponse
     {
@@ -45,6 +61,7 @@ class SubmissionController extends Controller
             'data' => $submissions->map(fn (Submission $s) => $this->present($request, $s)),
             'meta' => [
                 'can_create' => $user->can('create', [Submission::class, $project]),
+                'can_delete' => $user->can('deleteMany', [Submission::class, $project]),
                 ...$paging,
             ],
         ]);

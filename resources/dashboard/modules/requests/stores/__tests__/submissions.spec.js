@@ -269,3 +269,32 @@ describe('submissions store silent refresh', () => {
         expect(store.for('p').error).toBe(false);
     });
 });
+
+describe('submissions store bulk delete', () => {
+    beforeEach(() => { setActivePinia(createPinia()); document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('deletes several requests in one call and drops them from the list', async () => {
+        const writes = [];
+        mockApi({ index: [submission({ id: 1 }), submission({ id: 2 }), submission({ id: 3 })], write: (w) => writes.push(w) });
+        const store = useSubmissionsStore();
+        await store.load('p');
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('csrf')) return { ok: true, status: 204, json: async () => null };
+            writes.push({ url, method: opts.method, body: JSON.parse(opts.body) });
+            return { ok: true, status: 204, json: async () => null };
+        });
+
+        await store.removeMany('p', [1, 3]);
+
+        expect(writes.at(-1)).toEqual({ url: '/api/projects/p/submissions/delete', method: 'POST', body: { ids: [1, 3] } });
+        expect(store.for('p').items.map((s) => s.id)).toEqual([2]);
+    });
+
+    it('keeps the can_delete meta', async () => {
+        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [], meta: { can_create: true, can_delete: true } }) }));
+        const store = useSubmissionsStore();
+        await store.load('p');
+        expect(store.for('p').canDelete).toBe(true);
+    });
+});

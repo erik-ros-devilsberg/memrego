@@ -1,11 +1,13 @@
 <script setup>
 import StoryWorkPackages from '../../sprints/components/StoryWorkPackages.vue';
 import RequestPicker from '../../requests/components/RequestPicker.vue';
-import { computed, inject, onMounted, ref } from 'vue';
+import StoryAccept from '../../sprints/components/StoryAccept.vue';
+import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
-import { storyPill } from '../storyStatus.js';
+import { storyPill, isReady } from '../storyStatus.js';
 import { requestPill } from '../../requests/submissionStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -45,7 +47,24 @@ onMounted(async () => {
 // refuses anyone else. The role comes from the project layout.
 const project = inject('project', null);
 const canLink = computed(() => ['product-owner', 'admin'].includes(project?.value?.role));
+// A stakeholder sees no sprint (the API sends none): no Sprint fact either.
+const seesSprints = computed(() => project?.value?.can?.view_sprints !== false);
 const linking = ref(false);
+
+// A product owner accepts a ready story here too, as on the sprint page: in a
+// running or review sprint, once all its work packages are done. Once
+// accepted the button stays, reading Accepted.
+const workPackagesStore = useWorkPackagesStore();
+const acceptSprint = computed(() => (['in_progress', 'review'].includes(story.value?.sprint?.status) ? story.value.sprint.slug : null));
+watch(acceptSprint, (slug) => { if (slug) workPackagesStore.load(props.slug, slug); }, { immediate: true });
+const showAccept = computed(() => {
+    if (!story.value?.can?.accept || !acceptSprint.value) return false;
+    if (story.value.status === 'done') return true;
+    return isReady(story.value, workPackagesStore.for(props.slug, acceptSprint.value).items);
+});
+function onAccepted(accepted) {
+    story.value = { ...story.value, status: accepted.status };
+}
 
 // A link changes the story's requests: fetch the story again.
 async function linked() {
@@ -101,10 +120,28 @@ const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.va
         </div>
 
         <template v-else-if="story">
-            <div class="page-bar">
-                <h2 class="page-bar__title">{{ story.title }}</h2>
-                <IconButton v-if="canEdit" icon="edit" label="Edit story" @click="modal = 'edit'" />
-            </div>
+            <!-- The title, then the story's actions top left, as on the sprint page. -->
+            <header class="stack stack--tight">
+                <div class="page-bar">
+                    <h2 class="page-bar__title">{{ story.title }}</h2>
+                    <IconButton v-if="canEdit" icon="edit" label="Edit story" @click="modal = 'edit'" />
+                </div>
+                <div v-if="showAccept || plannable || canArchive || (archived && canEdit)" class="page-bar" data-actions>
+                    <StoryAccept
+                        v-if="showAccept"
+                        :slug="slug"
+                        :story="story"
+                        :definition-of-done="project?.value?.definition_of_done ?? []"
+                        @accepted="onAccepted"
+                    />
+                    <button v-if="plannable" type="button" class="btn" @click="modal = 'sprint'">
+                        {{ story.sprint ? 'Change sprint' : 'Add to sprint' }}
+                    </button>
+                    <button v-if="canArchive && !archived" type="button" class="btn" @click="modal = 'archive'">Archive</button>
+                    <button v-if="archived && canEdit" type="button" class="btn" :disabled="restoring" @click="restore">Restore</button>
+                </div>
+                <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
+            </header>
 
             <div class="columns columns--wide-first">
                 <div class="stack">
@@ -129,12 +166,14 @@ const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.va
                         <dl class="story-edit__readonly">
                             <dt>Status</dt>
                             <dd><span class="badge">{{ storyPill(story.status) }}</span></dd>
-                            <dt>Sprint</dt>
-                            <dd>
-                                <router-link v-if="story.sprint" :to="`/projects/${slug}/sprints/${story.sprint.slug}`">{{ story.sprint.name }}</router-link>
-                                <template v-else>Not planned</template>
-                                <span v-if="story.sprint" class="row__meta"> · {{ sprintStatusLabel(story.sprint.status) }}</span>
-                            </dd>
+                            <template v-if="seesSprints">
+                                <dt>Sprint</dt>
+                                <dd>
+                                    <router-link v-if="story.sprint" :to="`/projects/${slug}/sprints/${story.sprint.slug}`">{{ story.sprint.name }}</router-link>
+                                    <template v-else>Not planned</template>
+                                    <span v-if="story.sprint" class="row__meta"> · {{ sprintStatusLabel(story.sprint.status) }}</span>
+                                </dd>
+                            </template>
                             <dt>Votes</dt>
                             <dd><VoteControl :slug="slug" :story="story" @updated="take" /></dd>
                             <dt>Slug</dt>
@@ -142,16 +181,6 @@ const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.va
                             <dt>Created</dt>
                             <dd>{{ created }}</dd>
                         </dl>
-                        <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
-                        <div v-if="plannable || canArchive" class="action-group">
-                            <div class="segmented">
-                                <button v-if="canArchive && !archived" type="button" class="btn" @click="modal = 'archive'">Archive</button>
-                                <button v-if="archived && canEdit" type="button" class="btn" :disabled="restoring" @click="restore">Restore</button>
-                                <button v-if="plannable" type="button" class="btn" @click="modal = 'sprint'">
-                                    {{ story.sprint ? 'Change sprint' : 'Add to sprint' }}
-                                </button>
-                            </div>
-                        </div>
                     </section>
 
                     <section class="card" aria-label="Requests">

@@ -24,6 +24,7 @@ class SprintController extends Controller
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
 
         $sprints = $this->withSummary($project->sprints())
             ->orderBy('slug')
@@ -42,6 +43,7 @@ class SprintController extends Controller
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json(['data' => $this->detail($request, $project, $sprint)]);
     }

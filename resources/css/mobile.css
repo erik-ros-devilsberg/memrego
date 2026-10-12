@@ -13,6 +13,9 @@
     grid-template-columns: 1fr;
   }
 
+  /* No nested surfaces: a list page's rows sit on the page, not in a panel. */
+  .list-page > .card { padding: 0; background: none; }
+
   /* A stacked row's pill breaks the row on a phone: it drops. */
   .row__head > .badge { display: none; }
 }

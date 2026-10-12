@@ -53,7 +53,7 @@ describe('auth store', () => {
         expect(result).toEqual({ twoFactor: false });
         expect(auth.user.id).toBe(1);
         expect(JSON.parse(global.fetch.mock.calls.find(([u]) => u === '/login')[1].body))
-            .toEqual({ email: 'erik@devilsberg.com', password: 'secret', remember: false });
+            .toEqual({ email: 'erik@devilsberg.com', password: 'secret', remember: true });
     });
 
     it('asks for the challenge without signing in yet', async () => {

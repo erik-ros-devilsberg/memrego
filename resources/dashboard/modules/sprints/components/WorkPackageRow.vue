@@ -110,10 +110,14 @@ async function remove() {
                 <span data-text>{{ wp.text }}</span>
                 <span class="row__meta">{{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? 'Unassigned' }}</span>
             </span>
-            <div class="segmented">
+            <!-- Two joined groups, the words and the icons: on a phone each wraps whole. -->
+            <div class="row__end">
+            <div v-if="next || (can.claim && user) || can.release" class="segmented">
                 <button v-if="next" type="button" class="btn" :disabled="busy" @click="update({ status: next.status })">{{ next.label }}</button>
                 <button v-if="can.claim && user" type="button" class="btn" :disabled="busy" @click="assign(user.id)">Claim</button>
                 <button v-if="can.release" type="button" class="btn" :disabled="busy" @click="assign(null)">Release</button>
+            </div>
+            <div class="segmented">
                 <template v-if="planning && can.update">
                     <select
                         v-if="moving"
@@ -130,6 +134,7 @@ async function remove() {
                 </template>
                 <IconButton v-if="can.update" icon="edit" :label="`Edit ${wp.text}`" @click="startEdit" />
                 <IconButton v-if="can.delete" icon="delete" :label="`Delete ${wp.text}`" @click="deleting = true" />
+            </div>
             </div>
         </template>
         <p v-if="error" class="field__error" role="alert">{{ error }}</p>

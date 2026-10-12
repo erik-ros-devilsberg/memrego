@@ -240,7 +240,7 @@ class WorkPackageControllerTest extends TestCase
         $this->assertDatabaseCount('work_packages', 0);
     }
 
-    public function test_stakeholder_agent_reads_but_cannot_write(): void
+    public function test_stakeholder_agent_neither_reads_nor_writes(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
@@ -248,7 +248,7 @@ class WorkPackageControllerTest extends TestCase
         $workPackage = $this->workPackage($sprint);
         $token = $this->tokenFor($stakeholder, $project);
 
-        $this->asAgent($token)->getJson($this->base($project, $sprint).'/work-packages')->assertOk()->assertJsonCount(1, 'data');
+        $this->asAgent($token)->getJson($this->base($project, $sprint).'/work-packages')->assertForbidden();
         $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['text' => 'x'])->assertForbidden();
         $this->asAgent($token)->putJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}/assignee", ['user_id' => $stakeholder->id])->assertForbidden();
     }
@@ -329,6 +329,6 @@ class WorkPackageControllerTest extends TestCase
         $project->users()->updateExistingPivot($dev->id, ['role' => 'stakeholder']);
 
         $this->asAgent($token)->patchJson($url, ['status' => 'done'])->assertForbidden();
-        $this->asAgent($token)->getJson($this->base($project).'/work-packages')->assertOk();
+        $this->asAgent($token)->getJson($this->base($project).'/work-packages')->assertForbidden();
     }
 }

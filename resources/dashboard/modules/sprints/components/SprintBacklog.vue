@@ -1,6 +1,5 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { closesFold } from '../../../shared/fold.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import { listItems } from '../../../shared/text.js';
@@ -8,13 +7,15 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import StoryAccept from './StoryAccept.vue';
 import WorkPackageRow from './WorkPackageRow.vue';
 
-// The sprint backlog: each story of the sprint with its progress, folding open
-// in place (description, criteria and the work packages that deliver it), so
-// working the sprint never leaves the page. Work packages without a story get
-// their own group, always open. A story whose work packages are all done is
-// ready: the product owner accepts it here, through the Definition of Done
-// check. Each work package is a WorkPackageRow (edit, claim, status, delete as
-// its `can` allows); a developer or product owner adds one to the open story.
+// The sprint backlog: each story of the sprint with its progress and, right
+// under it, the work packages that deliver it, so the sprint is worked without
+// opening anything. Each story has two tabs: its details, the description and
+// criteria read-only (a story is edited on its own page), and its work packages
+// (selected at first, ending in an add row).
+// Work packages without a story get their own group. A story whose work
+// packages are all done is ready: the product owner accepts it here, through
+// the Definition of Done check. Each work package is a WorkPackageRow (edit,
+// claim, status, delete as its `can` allows).
 const props = defineProps({
     slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
@@ -57,16 +58,13 @@ const acceptable = (group) => props.canAccept && !!group.story && isReady(group.
 // An accepted story keeps its button, reading Accepted, in place of its pill.
 const accepted = (group) => props.canAccept && group.story?.status === 'done';
 
-// One story open at a time; the loose group has no story and is always open.
-const openSlug = ref(null);
-const isOpen = (group) => !group.story || group.story.slug === openSlug.value;
-
-function toggle(group) {
-    openSlug.value = openSlug.value === group.story.slug ? null : group.story.slug;
-}
-
-function closeOnBody(group, event) {
-    if (group.story && closesFold(event)) openSlug.value = null;
+// Which stories show their Details tab instead of their work packages.
+const shown = ref(new Set());
+const showsDetails = (group) => shown.value.has(group.key);
+function showTab(group, details) {
+    const next = new Set(shown.value);
+    details ? next.add(group.key) : next.delete(group.key);
+    shown.value = next;
 }
 
 // Adding a work package to a group (a story, or none for the loose group).
@@ -96,7 +94,7 @@ async function add(group) {
 </script>
 
 <template>
-    <section class="card" aria-label="Sprint backlog" data-backlog>
+    <section class="card list-page" aria-label="Sprint backlog" data-backlog>
         <div class="title-row">
             <h2 class="section-title">
                 Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
@@ -131,18 +129,12 @@ async function add(group) {
         <article
             v-for="group in groups"
             :key="group.key"
-            :class="['fold', { 'fold--open': isOpen(group) }]"
+            class="fold fold--open"
             data-story-group
         >
+            <!-- The head is the story and where it stands: nothing to edit here. -->
             <header :class="['row', { 'row--ready': acceptable(group) }]" data-story-head>
-                <button
-                    v-if="group.story"
-                    type="button"
-                    class="row__title"
-                    :aria-expanded="isOpen(group) ? 'true' : 'false'"
-                    @click="toggle(group)"
-                >{{ group.title }}</button>
-                <span v-else class="row__title">{{ group.title }}</span>
+                <span class="row__title">{{ group.title }}</span>
                 <StoryAccept
                     v-if="acceptable(group) || accepted(group)"
                     :slug="slug"
@@ -157,49 +149,79 @@ async function add(group) {
                 <span v-else class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
             </header>
 
-            <div v-if="isOpen(group)" class="fold__body" @click="closeOnBody(group, $event)">
-                <p v-if="group.story?.description" class="prose">{{ group.story.description }}</p>
-                <ul v-if="group.story?.acceptance_criteria" class="prose-list" data-criteria>
-                    <li v-for="(item, index) in listItems(group.story.acceptance_criteria)" :key="index">{{ item }}</li>
-                </ul>
-                <h4 class="section-title">Work packages</h4>
-                <ul v-if="group.packages.length" class="rows rows--plain">
-                    <WorkPackageRow
-                        v-for="wp in group.packages"
-                        :key="wp.id"
-                        :slug="slug"
-                        :sprint-slug="sprintSlug"
-                        :work-package="wp"
-                        :stories="stories"
-                        :planning="planning"
-                    />
-                </ul>
-                <p v-else class="row__meta">No work packages yet.</p>
-                <form v-if="adding === group.key" class="inline-form" data-add @submit.prevent="add(group)">
-                    <input
-                        v-model="draft"
-                        class="field__input field__input--compact"
-                        name="new-work-package"
-                        placeholder="What needs doing"
-                        aria-label="New work package"
-                        required
-                    />
-                    <div class="segmented">
-                        <button type="button" class="btn" @click="adding = null">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="!draft.trim()">Add</button>
+            <div class="fold__body">
+                <!-- Two tabs: the story's details, then its work packages (selected at
+                     first, where the sprint is worked). -->
+                <nav class="tabs" role="tablist" :aria-label="`${group.title}: work packages or details`">
+                    <button
+                        v-if="group.story"
+                        type="button"
+                        role="tab"
+                        :class="['tabs__tab', { 'tabs__tab--active': showsDetails(group) }]"
+                        :aria-selected="showsDetails(group) ? 'true' : 'false'"
+                        @click="showTab(group, true)"
+                    >Details</button>
+                    <button
+                        type="button"
+                        role="tab"
+                        :class="['tabs__tab', { 'tabs__tab--active': !showsDetails(group) }]"
+                        :aria-selected="showsDetails(group) ? 'false' : 'true'"
+                        @click="showTab(group, false)"
+                    >Work packages {{ group.packages.length }}</button>
+                </nav>
+
+                <!-- Description and criteria, read-only: the story is edited on its own page. -->
+                <div v-if="group.story && showsDetails(group)" class="stack stack--tight" role="tabpanel">
+                    <h4 class="section-title">Description</h4>
+                    <p v-if="group.story.description" class="prose">{{ group.story.description }}</p>
+                    <p v-else class="row__meta">No description yet.</p>
+
+                    <h4 class="section-title">Acceptance criteria</h4>
+                    <ul v-if="group.story.acceptance_criteria" class="prose-list" data-criteria>
+                        <li v-for="(item, index) in listItems(group.story.acceptance_criteria)" :key="index">{{ item }}</li>
+                    </ul>
+                    <p v-else class="row__meta">No criteria yet.</p>
+
+                    <div class="action-group">
+                        <router-link class="btn" :to="`/projects/${slug}/stories/${group.story.slug}`">Open story</router-link>
                     </div>
-                    <p v-if="addError" class="field__error" role="alert">{{ addError }}</p>
-                </form>
-                <div v-if="adding !== group.key && (bucket.canCreate || group.story)" class="action-group">
-                    <div class="segmented">
-                        <IconButton
-                            v-if="bucket.canCreate"
-                            icon="add"
-                            :label="`Add a work package to ${group.title}`"
-                            @click="startAdd(group)"
+                </div>
+
+                <!-- The work packages, ending in an add row that turns into the input. -->
+                <div v-else role="tabpanel">
+                    <ul v-if="group.packages.length || bucket.canCreate" class="rows rows--plain">
+                        <WorkPackageRow
+                            v-for="wp in group.packages"
+                            :key="wp.id"
+                            :slug="slug"
+                            :sprint-slug="sprintSlug"
+                            :work-package="wp"
+                            :stories="stories"
+                            :planning="planning"
                         />
-                        <router-link v-if="group.story" class="btn" :to="`/projects/${slug}/stories/${group.story.slug}`">Open story</router-link>
-                    </div>
+                        <li v-if="bucket.canCreate">
+                            <form v-if="adding === group.key" class="inline-form" data-add @submit.prevent="add(group)">
+                                <input
+                                    v-model="draft"
+                                    class="field__input field__input--compact"
+                                    name="new-work-package"
+                                    placeholder="What needs doing"
+                                    aria-label="New work package"
+                                    required
+                                />
+                                <div class="segmented">
+                                    <button type="button" class="btn" @click="adding = null">Cancel</button>
+                                    <button type="submit" class="btn btn--primary" :disabled="!draft.trim()">Add</button>
+                                </div>
+                                <p v-if="addError" class="field__error" role="alert">{{ addError }}</p>
+                            </form>
+                            <!-- A quiet placeholder for the next work package, not a call to action. -->
+                            <button v-else type="button" class="row row--link" data-add-row @click="startAdd(group)">
+                                <span class="row__meta">Add a work package</span>
+                            </button>
+                        </li>
+                    </ul>
+                    <p v-else class="row__meta">No work packages yet.</p>
                 </div>
             </div>
         </article>

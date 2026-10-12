@@ -42,6 +42,8 @@ class UserStoryResource extends JsonResource
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 'delete' => (bool) $user?->can('delete', $this->resource),
+                // Accepting against the Definition of Done (the story page offers it).
+                'accept' => (bool) $user?->can('accept', $this->resource),
             ],
         ];
     }

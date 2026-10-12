@@ -40,3 +40,31 @@ describe('fold', () => {
         expect(closesFold(click(el.querySelector('.modal-overlay'), el))).toBe(false);
     });
 });
+
+describe('fold, when a control re-renders during its own click', () => {
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    it('stays open although the clicked button is gone by the time the body hears the click', () => {
+        const el = body('<div class="row"><button type="button">Edit</button></div>');
+        const button = el.querySelector('button');
+        let closes = null;
+        // The button's handler swaps the row (as Vue does when editing starts)...
+        button.addEventListener('click', () => { el.querySelector('.row').innerHTML = '<input />'; });
+        // ...and the body decides afterwards, as the fold's own listener does.
+        el.addEventListener('click', (event) => { closes = closesFold(event); });
+
+        button.click();
+
+        expect(closes).toBe(false);
+    });
+
+    it('still closes on a click on the bare body', () => {
+        const el = body('<p class="prose">Text</p>');
+        let closes = null;
+        el.addEventListener('click', (event) => { closes = closesFold(event); });
+
+        el.querySelector('p').click();
+
+        expect(closes).toBe(true);
+    });
+});

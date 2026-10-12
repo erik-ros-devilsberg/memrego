@@ -18,6 +18,7 @@
 .modal {
   position: relative; /* anchors the top-right close button */
   width: min(40rem, 100%);
+  min-width: 0; /* never outgrow the overlay, whatever sits inside */
   padding: 1.25rem 1.5rem;
   border-radius: var(--radius);
   /* Always opaque: the backdrop is translucent, so a tinted surface here would
@@ -115,6 +116,9 @@
   min-width: 0;
 }
 @media (max-width: 40rem) {
+  /* Any tab bar that scrolls sideways fades at the right edge to show it. */
+  .tabs { mask-image: linear-gradient(to right, #000 85%, transparent); }
+  /* The project menu takes its own row under logo, name and account. */
   .tabs--header { order: 1; flex-basis: 100%; }
 }
 

@@ -112,9 +112,12 @@ const returned = computed(() => (sprint.value?.stories ?? []).filter((s) => !del
 // What each field sends: only itself. Dates go together; an empty date (an
 // old, undated sprint) is left out, the API refuses to clear one.
 const FIELD_BODIES = {
-    name: () => ({ name: form.name }),
+    // The header's one pen: the name, plus the dates while the sprint has not started.
+    header: () => ({
+        name: form.name,
+        ...(started.value ? {} : Object.fromEntries([['start_date', form.start_date], ['end_date', form.end_date]].filter(([, v]) => v))),
+    }),
     goal: () => ({ goal: form.goal }),
-    dates: () => Object.fromEntries([['start_date', form.start_date], ['end_date', form.end_date]].filter(([, v]) => v)),
     risks: () => ({ risks: form.risks }),
 };
 
@@ -184,8 +187,7 @@ function cancelEdit() {
 // Which fields may be edited now: none without the right; the goal and dates
 // only before the plan is approved.
 const editable = computed(() => ({
-    name: !!can.value.update,
-    dates: !!can.value.update && !started.value,
+    header: !!can.value.update,
     goal: !!can.value.update && !started.value,
     risks: !!can.value.update,
     dod: project?.value?.can?.update === true,
@@ -271,42 +273,32 @@ function onAccepted(accepted) {
         <template v-else-if="sprint">
             <header class="stack stack--tight" data-header>
                 <div class="page-bar" data-title>
-                    <form v-if="editingField === 'name'" class="inline-form" @submit.prevent="saveField">
-                        <input v-model="form.name" class="field__input" name="name" aria-label="Name" required />
-                        <div class="segmented">
-                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
-                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
-                        </div>
-                        <p v-if="errors.name || formError" class="field__error" role="alert">{{ errors.name?.[0] ?? formError }}</p>
-                    </form>
-                    <template v-else>
-                        <h1 class="card__title">{{ sprint.name }}</h1>
-                        <IconButton v-if="editable.name" icon="edit" label="Edit name" @click="startEdit('name')" />
-                    </template>
+                    <h1 class="card__title">{{ sprint.name }}</h1>
+                    <span v-if="dates" class="row__meta">{{ dates }}</span>
                     <span class="badge">{{ pill }}</span>
-                    <span v-if="dates && editingField !== 'dates'" class="row__meta">{{ dates }}</span>
-                    <IconButton
-                        v-if="(editable.dates || fixedOnceRunning) && editingField !== 'dates'"
-                        icon="edit"
-                        :label="editLabel('dates')"
-                        :disabled="!editable.dates"
-                        @click="startEdit('dates')"
-                    />
+                    <IconButton v-if="editable.header && editingField !== 'header'" icon="edit" label="Edit name and dates" @click="startEdit('header')" />
                 </div>
 
-                <form v-if="editingField === 'dates'" class="stack stack--tight" @submit.prevent="saveField">
+                <!-- One pen for the name and the dates; the dates are fixed once the sprint runs. -->
+                <form v-if="editingField === 'header'" class="stack stack--tight" @submit.prevent="saveField">
+                    <label class="field">
+                        <span class="field__label">Name</span>
+                        <input v-model="form.name" class="field__input" name="name" required />
+                        <span v-if="errors.name" class="field__error">{{ errors.name[0] }}</span>
+                    </label>
                     <div class="columns columns--half">
                         <label class="field">
                             <span class="field__label">Start</span>
-                            <input v-model="form.start_date" class="field__input" type="date" name="start_date" />
+                            <input v-model="form.start_date" class="field__input" type="date" name="start_date" :disabled="started" />
                             <span v-if="errors.start_date" class="field__error">{{ errors.start_date[0] }}</span>
                         </label>
                         <label class="field">
                             <span class="field__label">End</span>
-                            <input v-model="form.end_date" class="field__input" type="date" name="end_date" />
+                            <input v-model="form.end_date" class="field__input" type="date" name="end_date" :disabled="started" />
                             <span v-if="errors.end_date" class="field__error">{{ errors.end_date[0] }}</span>
                         </label>
                     </div>
+                    <p v-if="started" class="row__meta">The dates are fixed once the sprint runs.</p>
                     <p v-if="formError" class="field__error" role="alert">{{ formError }}</p>
                     <div class="form__actions">
                         <button type="button" class="btn" @click="cancelEdit">Cancel</button>

@@ -5,6 +5,7 @@ import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../
 import { usePolling } from '../../../shared/polling.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
 import { closesFold } from '../../../shared/fold.js';
@@ -40,19 +41,24 @@ const current = computed(() => ({
 }));
 const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS || current.value.type || current.value.q);
 
-// `all` is the UI's word for "no status filter". `silent` is the live refresh.
+// All of the project's requests load once; status, type, search and paging
+// happen here in the browser, so changing them never asks the server.
+// `silent` is the live refresh.
 function load({ silent = false } = {}) {
-    if (!onPage.value) {
-        return submissionsStore.load(props.slug, { silent });
-    }
-    const { status, type, q } = current.value;
-    return submissionsStore.load(props.slug, {
-        silent,
-        filters: { status: status === 'all' ? '' : status, type, q, page: props.filters.page || 1, per_page: PER_PAGE },
-    });
+    return submissionsStore.load(props.slug, { silent });
 }
 load();
-watch(() => props.filters, () => load(), { deep: true });
+
+// `all` is the UI's word for "no status filter"; `active` is new and promoted
+// (as the API's filter reads it). Search looks in the title and the body.
+const ACTIVE = ['new', 'promoted'];
+const filtered = computed(() => {
+    const { status, type, q } = current.value;
+    const needle = q.trim().toLowerCase();
+    return bucket.items.filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
+        && (!type || s.type === type)
+        && (!needle || `${s.title} ${s.body ?? ''}`.toLowerCase().includes(needle)));
+});
 // Live: others' requests and triage show within about ten seconds.
 usePolling(() => load({ silent: true }));
 
@@ -78,7 +84,18 @@ function onSearch(value) {
 onUnmounted(() => clearTimeout(searchTimer));
 
 // "1–10 of 23"; Previous / Next only where there is somewhere to go.
-const paging = computed(() => bucket.paging);
+const paging = computed(() => {
+    if (!onPage.value) return null;
+    const total = filtered.value.length;
+    const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
+    const currentPage = Math.min(Math.max(1, Number(props.filters.page) || 1), lastPage);
+    return { currentPage, lastPage, perPage: PER_PAGE, total };
+});
+const pageItems = computed(() => {
+    if (!onPage.value) return bucket.items;
+    const start = (paging.value.currentPage - 1) * PER_PAGE;
+    return filtered.value.slice(start, start + PER_PAGE);
+});
 const range = computed(() => {
     const p = paging.value;
     if (!p || p.total === 0) {
@@ -96,14 +113,47 @@ function meta(s) {
 
 const showForm = ref(false);
 
+// Bulk delete (a product owner clearing a batch): pick rows, then confirm.
+const selecting = ref(false);
+const chosen = ref(new Set());
+const confirmingDelete = ref(false);
+const deleteError = ref(null);
+
+function startSelecting() {
+    chosen.value = new Set();
+    deleteError.value = null;
+    selecting.value = true;
+}
+
+function stopSelecting() {
+    selecting.value = false;
+    chosen.value = new Set();
+}
+
+function choose(id, on) {
+    const next = new Set(chosen.value);
+    on ? next.add(id) : next.delete(id);
+    chosen.value = next;
+}
+
+async function deleteChosen() {
+    confirmingDelete.value = false;
+    try {
+        await submissionsStore.removeMany(props.slug, [...chosen.value]);
+        stopSelecting();
+    } catch {
+        deleteError.value = 'Could not delete the requests. Please try again.';
+    }
+}
+
 function filed(submission) {
     emit('select', submission.id);
 }
 
 // The page's requests, with a deep-linked open one on top when it is not among them.
 const shown = computed(() => {
-    const extra = props.linked && !bucket.items.some((s) => s.id === props.linked.id) ? [props.linked] : [];
-    return [...extra, ...bucket.items];
+    const extra = props.linked && !pageItems.value.some((s) => s.id === props.linked.id) ? [props.linked] : [];
+    return [...extra, ...pageItems.value];
 });
 
 function toggle(id) {
@@ -151,13 +201,14 @@ function closeOnBody(event) {
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
             <!-- Filing a request: a + at the top, right of the filters. -->
             <IconButton v-if="bucket.canCreate" icon="add" label="New request" class="page-bar__end" @click="showForm = true" />
+            <IconButton v-if="bucket.canDelete && !selecting" icon="delete" label="Select requests to delete" @click="startSelecting" />
         </div>
 
         <p v-if="bucket.loading" class="row__meta">Loading requests…</p>
         <p v-else-if="bucket.error" class="field__error">
             Could not load requests.
         </p>
-        <p v-else-if="bucket.items.length === 0 && onPage && narrowed" class="row__meta">
+        <p v-else-if="filtered.length === 0 && onPage && narrowed" class="row__meta">
             No requests match.
             <button type="button" class="btn" @click="resetFilters">Reset filters</button>
         </p>
@@ -165,10 +216,32 @@ function closeOnBody(event) {
             No requests yet.
         </p>
 
+        <div v-if="selecting" class="page-bar">
+            <button type="button" class="btn" @click="stopSelecting">Cancel</button>
+            <button type="button" class="btn btn--danger" :disabled="!chosen.size" @click="confirmingDelete = true">Delete {{ chosen.size }}</button>
+        </div>
+        <ConfirmDialog
+            v-if="confirmingDelete"
+            title="Delete requests"
+            :message="`Delete ${chosen.size} request${chosen.size === 1 ? '' : 's'}? This cannot be undone.`"
+            confirm-label="Delete"
+            @confirm="deleteChosen"
+            @cancel="confirmingDelete = false"
+        />
+        <p v-if="deleteError" class="field__error" role="alert">{{ deleteError }}</p>
+
         <ul v-if="!bucket.loading && !bucket.error" class="rows">
-            <li v-for="s in shown" :key="s.id" :class="['fold', { 'fold--open': onPage && s.id === selectedId }]">
+            <li v-for="s in shown" :key="s.id" :class="['fold', { 'fold--open': onPage && !selecting && s.id === selectedId }]">
+                <!-- Selecting for bulk delete: each row is a checkbox instead. -->
+                <label v-if="selecting" class="row row--stack" data-request>
+                    <span class="row__head">
+                        <input type="checkbox" :checked="chosen.has(s.id)" :aria-label="`Select ${s.title}`" @change="choose(s.id, $event.target.checked)" />
+                        <span class="row__title">{{ s.title }}</span>
+                    </span>
+                    <span class="row__meta">{{ meta(s) }}</span>
+                </label>
                 <button
-                    v-if="onPage"
+                    v-else-if="onPage"
                     type="button"
                     class="row row--stack row--link"
                     :aria-expanded="s.id === selectedId ? 'true' : 'false'"
@@ -193,7 +266,7 @@ function closeOnBody(event) {
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </router-link>
-                <div v-if="onPage && s.id === selectedId" class="fold__body" @click="closeOnBody">
+                <div v-if="onPage && !selecting && s.id === selectedId" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />
                 </div>
             </li>

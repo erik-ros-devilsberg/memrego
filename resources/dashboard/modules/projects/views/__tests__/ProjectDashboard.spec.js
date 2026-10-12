@@ -122,3 +122,19 @@ describe('ProjectDashboard', () => {
         expect(wrapper.findAll('[data-stat]')).toHaveLength(4);
     });
 });
+
+// A stakeholder's summary carries no sprint data (no `sprints`, no running sprint).
+describe('ProjectDashboard for a stakeholder', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows the request and backlog tiles and no sprint tile or panel', async () => {
+        const { sprints, ...rest } = summary();
+        const wrapper = await mountWith({ ...rest, running_sprint: null });
+
+        expect(wrapper.findAll('[data-stat]').map((t) => t.find('.stat__label').text())).toEqual([
+            'Requests to decide', 'Requests in progress', 'Backlog',
+        ]);
+        expect(wrapper.find('[aria-label="Running sprint"]').exists()).toBe(false);
+    });
+});
+

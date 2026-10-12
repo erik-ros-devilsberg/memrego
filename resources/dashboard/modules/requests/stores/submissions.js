@@ -23,7 +23,7 @@ export const useSubmissionsStore = defineStore('submissions', () => {
     function forSlug(slug) {
         if (!bySlug.value[slug]) {
             bySlug.value[slug] = {
-                items: [], loading: false, error: false, loaded: false, canCreate: false, paging: null, query: '', requested: '',
+                items: [], loading: false, error: false, loaded: false, canCreate: false, canDelete: false, paging: null, query: '', requested: '',
             };
         }
         return bySlug.value[slug];
@@ -63,6 +63,7 @@ export const useSubmissionsStore = defineStore('submissions', () => {
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
                 bucket.query = query;
                 bucket.canCreate = payload.meta?.can_create ?? false;
+                bucket.canDelete = payload.meta?.can_delete === true;
                 bucket.paging = payload.meta?.total === undefined ? null : {
                     currentPage: payload.meta.current_page,
                     lastPage: payload.meta.last_page,
@@ -131,5 +132,12 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         return replace(slug, (await apiPost(`${base(slug, id)}/reopen`)).data);
     }
 
-    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen };
+    // Delete several requests in one call (a product owner clearing a batch).
+    async function removeMany(slug, ids) {
+        await apiPost(`/api/projects/${slug}/submissions/delete`, { ids });
+        const bucket = forSlug(slug);
+        bucket.items = bucket.items.filter((s) => !ids.includes(s.id));
+    }
+
+    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen, removeMany };
 });

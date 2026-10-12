@@ -86,6 +86,12 @@
 /* Anchors the panel directly under the switcher button. */
 .project-switcher {
   position: relative;
+  min-width: 0; /* a long project name shrinks instead of widening the header */
+}
+
+/* On a phone logo, project name and account share the first row. */
+@media (max-width: 40rem) {
+  .project-switcher { flex: 1 1 0%; }
 }
 
 /* The current project's name and the up/down chevrons; type from .tabs__tab.
@@ -94,7 +100,15 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+  max-width: 100%;
   font-weight: 500;
+}
+
+/* The current project's name ends in an ellipsis when it does not fit. */
+.project-switcher__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .project-switcher__icon {

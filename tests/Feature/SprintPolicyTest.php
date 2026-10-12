@@ -42,13 +42,13 @@ class SprintPolicyTest extends TestCase
         $this->assertTrue($user->can('approve', $sprint));
     }
 
-    public function test_stakeholder_is_read_only_and_cannot_approve(): void
+    public function test_stakeholder_cannot_see_or_approve_a_sprint(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $user = $this->member('stakeholder', $project);
 
-        $this->assertTrue($user->can('view', $sprint));
+        $this->assertFalse($user->can('view', $sprint));
         $this->assertFalse($user->can('update', $sprint));
         $this->assertFalse($user->can('approve', $sprint));
     }

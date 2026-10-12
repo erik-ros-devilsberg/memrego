@@ -40,7 +40,11 @@
   text-decoration: none;
   transition: background 0.15s ease;
 }
-.row--link:hover { background: var(--surface-hover); }
+/* The hover tint only where a pointer really hovers: on a touchscreen a tap
+   would leave it behind, looking like a mark with a meaning. */
+@media (hover: hover) {
+  .row--link:hover { background: var(--surface-hover); }
+}
 
 /* A row rendered as a <button> (pick lists) looks like any row. */
 button.row {
@@ -131,8 +135,9 @@ button.row {
 
 .row__title { font-weight: 600; }
 /* A title straight in the row takes the room, so trailing pills and buttons
-   line up at the end in every list. */
-.row > .row__title { flex: 1; min-width: 0; }
+   line up at the end in every list; with too little room (a phone) the
+   trailing part wraps under the title instead of squeezing it. */
+.row > .row__title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 /* A title that is a button (it opens the thing in place). */
 button.row__title {
   padding: 0;
@@ -158,6 +163,7 @@ button.row__title:hover { text-decoration: underline; }
 /* A row's trailing group: a pill with its icon actions. */
 .row__end {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
 }

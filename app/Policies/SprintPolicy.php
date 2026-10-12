@@ -34,7 +34,18 @@ class SprintPolicy
 
     public function view(User $user, Sprint $sprint): bool
     {
-        return $user->roleOn($sprint->project) !== null;
+        return $this->viewSprints($user, $sprint->project);
+    }
+
+    /**
+     * Sprints and their work packages are the team's: product owners and
+     * developers see them; a stakeholder follows the outcome through request and
+     * story status only, so the API gives them no sprint anywhere. Admins
+     * bypass via `before()`.
+     */
+    public function viewSprints(User $user, Project $project): bool
+    {
+        return in_array($user->roleOn($project), ['product-owner', 'developer'], true);
     }
 
     public function create(User $user, Project $project): bool

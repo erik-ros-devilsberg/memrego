@@ -24,6 +24,7 @@ class WorkPackageController extends Controller
     public function index(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json([
             'data' => WorkPackageResource::collection($this->workPackagesFor($project, $sprint))->resolve($request),

@@ -21,8 +21,9 @@
 
 /* A toolbar control pushed to the far end of the row (New request, New story). */
 .page-bar__end { margin-left: auto; }
-/* A toolbar control that takes the room left in the row (a search box). */
-.page-bar__fill { flex: 1 1 10rem; }
+/* A toolbar control that takes the room left in the row (a search box); it may
+   shrink, so the button beside it stays on its line. */
+.page-bar__fill { flex: 1 1 10rem; min-width: 0; }
 
 /* In a column with a gap, the gap spaces the toolbar. */
 .stack > .page-bar { margin-bottom: 0; }

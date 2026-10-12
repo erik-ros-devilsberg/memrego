@@ -65,7 +65,7 @@
 /* Label — a button that carries a name (the attached story) keeps to one
    line and cuts off with an ellipsis; the full name goes in its title. */
 .btn--label {
-  max-width: 20rem;
+  max-width: min(20rem, 100%);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

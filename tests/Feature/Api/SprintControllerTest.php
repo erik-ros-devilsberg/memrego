@@ -75,7 +75,7 @@ class SprintControllerTest extends TestCase
     {
         $project = Project::factory()->create();
 
-        foreach (['product-owner' => true, 'developer' => false, 'stakeholder' => false] as $role => $canCreate) {
+        foreach (['product-owner' => true, 'developer' => false] as $role => $canCreate) {
             $this->actingAs($this->member($role, $project))->getJson("/api/projects/{$project->slug}/sprints")
                 ->assertOk()
                 ->assertJsonPath('meta.can_create', $canCreate);
@@ -615,7 +615,7 @@ class SprintControllerTest extends TestCase
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}";
 
-        foreach (['product-owner' => true, 'developer' => true, 'stakeholder' => false] as $role => $may) {
+        foreach (['product-owner' => true, 'developer' => true] as $role => $may) {
             $this->actingAs($this->member($role, $project))->getJson($url)
                 ->assertOk()->assertJsonPath('data.can.cancel', $may);
             $this->actingAs($this->member($role, $project))->getJson("/api/projects/{$project->slug}/sprints")
