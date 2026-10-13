@@ -3,32 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mockup: Login</title>
+<title>Mockup: Sign in</title>
 <link rel="stylesheet" href="../resources/css/app.css">
 <link rel="stylesheet" href="mockups.css">
-<link rel="stylesheet" href="replug.css" id="replug">
 </head>
-<body>
-<div class="auth-layout">
-    <div class="auth-card">
-        <img class="auth-card__logo" src="../public/logo/memrego-logo-756x756.webp" alt="Memrego">
-        <h1 class="auth-card__heading">Log in</h1>
-        <p class="auth-card__lead">Sign in to plan and approve your team's work.</p>
-        <form class="auth-form" onsubmit="location.href='index.html'; return false;">
-            <label class="field">
-                <span class="field__label">Email</span>
-                <input class="field__input" type="email" value="erik.ros@devilsberg.com">
-            </label>
-            <label class="field">
-                <span class="field__label">Password</span>
-                <input class="field__input" type="password" value="password">
-            </label>
-            <div class="form__actions">
-                <button type="submit" class="btn btn--primary">Log in</button>
-            </div>
-        </form>
-    </div>
-</div>
+<body data-page="login" data-project="none" data-no-header>
+<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="list-page list-page--narrow"><img src="../public/logo/memrego-logo-756x756.webp" alt="Memrego" width="96" height="96"><form class="card"><h1 class="card__title">Sign in</h1><label class="field"><span class="field__label">Email</span><input class="field__input" type="email" name="email" autocomplete="username" required="" autofocus="" value=""></label><label class="field"><span class="field__label">Password</span><input class="field__input" type="password" name="password" autocomplete="current-password" required=""></label><div class="form__actions"><button type="submit" class="btn btn--primary">Sign in</button></div><a href="login.html" class="">Forgot password?</a></form></div></main></div>
 <script src="mockups.js"></script>
 </body>
 </html>

@@ -6,88 +6,9 @@
 <title>Mockup: Stories</title>
 <link rel="stylesheet" href="../resources/css/app.css">
 <link rel="stylesheet" href="mockups.css">
-<link rel="stylesheet" href="replug.css" id="replug">
 </head>
-<body data-tab="stories">
-<div class="dashboard-shell"><main class="dashboard-shell__main"><div class="page-width">
-    <div id="app-header"></div>
-
-    <p class="mock-note">The list on its own, half the page wide; a row opens the story page. Same toolbar, "New story" card and pager as Requests.</p>
-
-    <div class="columns columns--half">
-        <section class="card">
-            <div class="page-bar">
-                <select class="field__select field__select--compact" aria-label="Filter by status">
-                    <option>Active</option><option>Backlog</option><option>Shaping</option><option>In sprint</option><option>Done</option><option>Archived</option><option>All statuses</option>
-                </select>
-                <input class="field__input field__input--compact submission-filters__search" type="search" placeholder="Search stories">
-                <button type="button" class="btn btn--icon" data-icon="search" aria-label="Search" title="Search"></button>
-            </div>
-
-            <ul class="rows">
-                <li class="row row--stack row--link" data-href="story.html">
-                    <div class="submission-row__head">
-                        <span class="row__title">Story Page in Three Columns</span>
-                        <span class="badge submission-row__type">Backlog</span>
-                    </div>
-                    <span class="row__meta">59-story-page-three-columns · &#9650; 1 · 2 comments · 2 requests</span>
-                </li>
-                <li class="row row--stack row--link" data-href="story.html">
-                    <div class="submission-row__head">
-                        <span class="row__title">Adding a Member Sticks</span>
-                        <span class="badge submission-row__type">In sprint</span>
-                    </div>
-                    <span class="row__meta">64-adding-a-member-sticks · &#9650; 2 · 1 request</span>
-                </li>
-                <li class="row row--stack row--link" data-href="story.html">
-                    <div class="submission-row__head">
-                        <span class="row__title">Manage Members Through the Agent API</span>
-                        <span class="badge submission-row__type">In sprint</span>
-                    </div>
-                    <span class="row__meta">65-members-via-agent-api · 3 comments · 1 request</span>
-                </li>
-                <li class="row row--stack row--link" data-href="story.html">
-                    <div class="submission-row__head">
-                        <span class="row__title">Sprint Board</span>
-                        <span class="badge submission-row__type">Backlog</span>
-                    </div>
-                    <span class="row__meta">55-sprint-board · 3 requests</span>
-                </li>
-                <li class="row row--stack row--link" data-href="story.html">
-                    <div class="submission-row__head">
-                        <span class="row__title">Optional Two-Factor Authentication (TOTP + Email)</span>
-                        <span class="badge submission-row__type">Backlog</span>
-                    </div>
-                    <span class="row__meta">19-optional-two-factor-authentication</span>
-                </li>
-                <li><button type="button" class="row row--link row--add" data-open="new-story"><span class="row__main"><span class="row__title">New story</span><span class="row__meta">Write it here, or start one from a request</span></span></button></li>
-            </ul>
-
-            <div class="list-foot">
-                <span class="row__meta">1–5 of 18</span>
-                <div class="page-bar" style="margin:0">
-                    <button type="button" class="btn btn--icon" data-icon="previous" aria-label="Previous page" title="Previous page" hidden></button>
-                    <button type="button" class="btn btn--icon" data-icon="next" aria-label="Next page" title="Next page"></button>
-                </div>
-            </div>
-        </section>
-
-    </div>
-
-    <div class="modal-overlay" id="new-story" hidden>
-        <div class="modal" role="dialog" aria-label="New story">
-            <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
-            <h3 class="modal__heading">New story</h3>
-            <label class="field"><span class="field__label">Title</span><input class="field__input"></label>
-            <label class="field"><span class="field__label">Description</span><textarea class="field__input" rows="5"></textarea></label>
-            <label class="field"><span class="field__label">Acceptance criteria</span><textarea class="field__input" rows="5" placeholder="- One testable criterion per line"></textarea></label>
-            <div class="form__actions">
-                <button type="button" class="btn" data-close>Cancel</button>
-                <button type="button" class="btn btn--primary" data-close>Create</button>
-            </div>
-        </div>
-    </div>
-</div></main></div>
+<body data-page="stories" data-tab="stories" data-project-name="UI check: a demo project with a deliberately long name">
+<div class="dashboard-shell"><main class="dashboard-shell__main"><section class="project-detail"><div id="app-header"></div><div data-section="stories" class="list-page"><section class="card"><div class="story-list"><div class="page-bar"><select class="field__select field__select--compact" aria-label="Filter by status" value="active"><option value="active" selected="">Active</option><option value="backlog">Backlog</option><option value="shaping">Shaping</option><option value="in_sprint">In sprint</option><option value="done">Done</option><option value="archived">Archived</option><option value="all">All statuses</option></select><input class="field__input field__input--compact page-bar__fill" type="search" placeholder="Search stories" aria-label="Search stories" value=""><button type="button" class="btn btn--icon" aria-label="Search" title="Search"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button><button type="button" class="btn btn--icon page-bar__end" aria-label="New story" title="New story"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button></div><ul class="rows"><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">A short one</span><span class="badge">Backlog</span></span><span class="row__meta">01-a-short-one · 1 comment</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Sign in with a long email address and keeps going well past the width of a phone so that wrapping, ellipsis and overflow all get exercised</span><span class="badge">In sprint</span></span><span class="row__meta">02-sign-in-with-a-long-email-address-and-ke · 1 comment</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Requests list filters by status, type and search text and keeps going well past the width of a phone so that wrapping, ellipsis and overflow all get exercised</span><span class="badge">In sprint</span></span><span class="row__meta">03-requests-list-filters-by-status-type-and · 1 comment · 1 request</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Sprint page shows the goal, the Definition of Done and the risks side by side</span><span class="badge">In sprint</span></span><span class="row__meta">04-sprint-page-shows-the-goal-the-definitio · 1 comment</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Work packages can be claimed, released and moved between stories during planning</span><span class="badge">In sprint</span></span><span class="row__meta">05-work-packages-can-be-claimed-released-an · 1 request</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Stakeholders vote on the backlog</span><span class="badge">In sprint</span></span><span class="row__meta">07-stakeholders-vote-on-the-backlog · 1 request</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Comments on a story read oldest first with edit and delete</span><span class="badge">Backlog</span></span><span class="row__meta">08-comments-on-a-story-read-oldest-first-wi</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">The overview shows every project the viewer may see and keeps going well past the width of a phone so that wrapping, ellipsis and overflow all get exercised</span><span class="badge">In sprint</span></span><span class="row__meta">09-the-overview-shows-every-project-the-vie · 1 request</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Archived stories can be found and restored</span><span class="badge">In sprint</span></span><span class="row__meta">10-archived-stories-can-be-found-and-restor</span></button></li><li class="fold"><button type="button" class="row row--stack row--link" aria-expanded="false" data-story=""><span class="row__head"><span class="row__title">Two-factor sign-in with an authenticator app and recovery codes</span><span class="badge">Backlog</span></span><span class="row__meta">13-two-factor-sign-in-with-an-authenticator · 1 request</span></button></li></ul><div class="list-foot"><span class="row__meta">1–10 of 15</span><div class="page-bar"><button type="button" class="btn btn--icon" aria-label="Next page" title="Next page"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l4 4-4 4M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg></button></div></div></div></section></div></section></main></div>
 <script src="mockups.js"></script>
 </body>
 </html>

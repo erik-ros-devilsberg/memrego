@@ -1,70 +1,19 @@
 /* ==========================================
-   Mockup support. The pages load the real resources/css/app.css; this file
-   only (1) re-points the fonts so they load outside Laravel, (2) adds the
-   few layout pieces the proposed pages need that the system does not have
-   yet (marked PROPOSED), and (3) styles the mockup's own colour switch.
+   Mockups: the real stylesheet (resources/css/app.css) plus this file.
+   This file holds only the mockup controls and the proposals not built yet;
+   once a proposal is built it moves to resources/css and leaves here.
    ========================================== */
 
-@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Light.otf') format('opentype'); font-weight: 300; }
-@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Medium.otf') format('opentype'); font-weight: 500; }
-@font-face { font-family: 'Lemon Milk'; src: url('../public/fonts/LEMONMILK-Bold.otf') format('opentype'); font-weight: 700; }
-@font-face { font-family: 'Open Sans'; src: url('../public/fonts/OpenSans-VariableFont_wdth,wght.ttf') format('truetype'); font-weight: 100 900; }
-
-body { background: var(--page); color: var(--ink); font-family: var(--font-body); }
-
-/* PROPOSED: a whole row is the click target (story 58), same idea as .card--link. */
-.row--link {
-  cursor: pointer;
-  color: inherit;
-  text-decoration: none;
-  transition: background 0.15s ease;
-}
-.row--link:hover { background: var(--surface-hover); }
-
-/* PROPOSED: one-line body preview in a dense list. */
-.row__body--clamp {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+/* base.css loads Inter from /fonts/ (the app's public root); the mockups
+   are opened from the repo, so point at public/ instead. */
+@font-face {
+  font-family: 'Inter';
+  src: url('../public/fonts/InterVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
 }
 
-/* PROPOSED: a page-level toolbar (actions top left, story 55). */
-.page-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  margin-bottom: 1rem;
-}
-.page-bar__title {
-  margin: 0;
-  font-family: var(--font-title);
-  font-size: 1.25rem;
-}
-
-/* PROPOSED: the story page in three columns (story 59), the sprint board
-   in three (story 55). One grid, reused. */
-.columns {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem;
-  align-items: start;
-}
-.columns--wide-first { grid-template-columns: 2fr 1fr; }
-@media (max-width: 60rem) {
-  .columns, .columns--wide-first { grid-template-columns: 1fr; }
-}
-
-/* PROPOSED: readable page width (story 60). */
-.page-width { max-width: 80rem; margin: 0 auto; }
-
-/* PROPOSED: read-mode text block for long story fields. */
-.prose { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.55; }
-.prose-list { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; line-height: 1.55; }
-
-/* ---------- mockup chrome (not a proposal) ---------- */
+/* ---------- mockup controls (not a proposal) ---------- */
 .mock-switch {
   position: fixed;
   right: 1rem;
@@ -99,242 +48,193 @@ body { background: var(--page); color: var(--ink); font-family: var(--font-body)
 }
 [hidden] { display: none !important; }
 
-/* PROPOSED for base.css: the system has no link style, so every <a> renders
-   browser blue and underlined. Links take the surrounding ink and are never
-   underlined (hover included); a link reads as one by weight or by its surface. */
-a, a:hover, a.card__title:hover { color: inherit; text-decoration: none; }
+/* --- Live events (proposal for story 49) ----------------------------------
+   New for resources/css: the .event-feed block and .badge--count. Everything
+   else is existing primitives (.btn--icon, .account-menu__button, .menu). */
 
-/* PROPOSED: a borderless list (read-only checklists) that keeps the .rows rhythm. */
-.rows--plain .row {
-  border: none;
-  background: transparent;
-  padding: 0.15rem 0;
-  justify-content: flex-start;
-}
-
-/* PROPOSED for app.css: the project name fits one line on a phone. */
+/* Change to .app-header__user: it holds the feed beside the account button
+   and takes the leftover width, so the two wrap together. On a phone it
+   stays as small as its buttons, leaving the room to the project name. */
+.app-header__user { flex: 1 1 0%; justify-content: flex-end; }
 @media (max-width: 40rem) {
-  .app-header__title { font-size: 1.2rem; }
+  .app-header__user { flex: none; }
 }
 
-/* PROPOSED for rows.css: the main part takes the room, the trailing part
-   wraps under it on a phone instead of squeezing the title to one word a line. */
-.row__main { flex: 1 1 12rem; }
-@media (max-width: 40rem) {
-  .row { flex-wrap: wrap; }
-}
-
-/* PROPOSED: stat tiles (dashboard). A headline number, its label, and one
-   muted line of context. Text stays in ink tokens; no colour carries meaning. */
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 1rem;
-}
-.stat {
+/* The feed takes the user area's leftover width; a container, so it can tell
+   whether the one-line view fits instead of guessing from the viewport. */
+.event-feed {
+  flex: 1 1 0%;
+  min-width: 2.25rem;
   display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  color: inherit;
+  justify-content: flex-end;
+  container-type: inline-size;
 }
-.stat__value {
-  font-family: var(--font-title);
-  font-size: 2rem;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.stat__label {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.stat__meta { font-size: 0.8rem; color: var(--muted); }
-
-/* PROPOSED: progress bar (sprint progress). Track in --surface (it sits in a
-   white stat tile), fill in ink. */
-.progress {
-  height: 0.4rem;
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  overflow: hidden;
-}
-.progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
-
-/* PROPOSED: account menu replaces "name + Log out" (and carries the role). Same
-   panel treatment as the project switcher. */
-.account-menu { position: relative; }
-.account-menu__button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  padding: 0;
-  border-radius: var(--radius-pill);
-}
-.account-menu__panel { right: 0; left: auto; }
-.account-menu__who { padding: 0.45rem 0.6rem; }
-.account-menu__name { font-weight: 600; }
-
-/* PROPOSED: two equal columns (list | detail). */
-.columns--half { grid-template-columns: 1fr 1fr; }
-@media (max-width: 60rem) { .columns--half { grid-template-columns: 1fr; } }
-
-/* PROPOSED for forms.css: a compact input that matches .field__select--compact,
-   so a filter row is one height. */
-.field__input--compact {
-  width: auto;
-  font-size: 0.85rem;
-  padding: 0.25rem 0.4rem;
-}
-
-/* PROPOSED: the selected row in a list/detail layout. */
-.row--selected { border-color: var(--ink); box-shadow: inset 3px 0 0 var(--ink); }
-
-/* PROPOSED: the detail column stays in view while the list scrolls. */
-.sticky { position: sticky; top: 1rem; }
-
-/* PROPOSED: list footer (count + load more). */
-.list-foot {
+.event-feed__line {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 32rem;
+  padding-left: 0.5rem;
+  border-radius: var(--radius-sm);
 }
-
-/* PROPOSED: controls in one toolbar row share one height (selects, inputs, buttons). */
-.page-bar > .field__select--compact,
-.page-bar > .field__input--compact,
-.page-bar > .btn {
-  height: 2.1rem;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-}
-
-/* PROPOSED: a stat tile is a white surface with a brand-colour top edge, so a
-   row of them reads as separate things on the pink page. --attention marks the
-   one number that asks for action. */
-.stat--tile {
-  padding: 1rem;
-  border-radius: var(--radius);
-  background: var(--surface-solid);
-  border-top: 3px solid var(--border);
-  box-shadow: var(--shadow-card);
-}
-a.stat--tile:hover { background: var(--surface-hover); }
-.stat--attention { border-top-color: var(--danger); }
-.stat--attention .stat__value { color: var(--danger); }
-
-/* PROPOSED: a panel header separated from its body by a hairline. */
-.panel-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding-bottom: 0.75rem;
-  margin-bottom: 1rem;
-  border-bottom: 1px solid var(--border);
-}
-.panel-head__end { margin-left: auto; }
-
-/* PROPOSED: a row rendered as a <button> (pick lists) looks like any row. */
-button.row {
-  width: 100%;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-
-/* PROPOSED for forms.css: the right-hand group stays right when the left one is hidden. */
-.form__actions--split .form__actions__right { margin-left: auto; }
-
-/* PROPOSED: a button that carries a name (the attached story) keeps one line
-   and cuts off with an ellipsis; the full name is in its title tooltip. */
-.btn--label {
-  max-width: 20rem;
+.event-feed__text {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  text-transform: none;
-  font-family: var(--font-body);
-  font-weight: 600;
-  letter-spacing: 0;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 0.85rem;
+  text-decoration: none;
 }
-
-/* PROPOSED: the "add a new one" card at the end of a list: filled in the
-   button colour (filled = clickable) with an ink plus at the far end (where a
-   row's pill sits), so it stands apart from the white items above it while its
-   title lines up with theirs. */
-.row--add {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  border: 1px solid transparent; /* same box as a row, so the text lines up */
-  background: var(--neutral);
-}
-.row--add:hover { background: var(--neutral); filter: brightness(0.96); }
-.row--add .row__title { color: var(--ink); }
-.row--add::after {
-  content: "+";
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.event-feed__text:hover { text-decoration: underline; }
+.event-feed__time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.event-feed__position { flex: none; font-family: var(--font); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+/* Newer/older: the project switcher's up/down chevrons, one 16px icon, unfilled,
+   cut in two so each chevron is its own button (top newer, bottom older). The
+   chevrons meet in the middle; the hit area runs outward from there. */
+.event-feed__steps {
   flex: none;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--ink-inverse);
-  font-size: 1.3rem;
-  line-height: 1;
+  display: inline-flex;
+  flex-direction: column;
+  height: 2.1rem;
+}
+.event-feed__step {
+  flex: 1 1 50%;
+  display: flex;
+  justify-content: center;
+  padding: 0 0.35rem;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.event-feed__step[data-feed="newer"] { align-items: flex-end; }
+.event-feed__step[data-feed="older"] { align-items: flex-start; }
+.event-feed__step svg { display: block; }
+.event-feed__step:disabled { opacity: 0.3; cursor: default; }
+/* The header anchors the bell's list: right-aligned under the header on a
+   wide screen, the header's full width on a phone, so it never runs off the
+   left edge wherever the bell sits in the row. */
+.app-header { position: relative; }
+.event-feed__compact { display: none; }
+.event-feed__compact .event-feed__panel { left: auto; right: 0; width: 22rem; }
+@media (max-width: 40rem) {
+  .event-feed__compact .event-feed__panel { left: 0; width: auto; }
+}
+/* The list reads like the menu tabs: small and light, the time muted. */
+.event-feed__item { font-size: 0.85rem; font-weight: 300; line-height: 1.4; }
+.event-feed__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-top: 0.2rem;
+  padding-top: 0.2rem;
+  border-top: 1px solid var(--border);
 }
 
-/* PROPOSED for badges.css: filled shapes are buttons, so a pill (which is
-   never clickable) is outlined text with no fill. It reads on rows and panels
-   alike and can never be mistaken for a button. */
-.badge {
-  background: transparent;
-  border: 1px solid var(--muted);
+/* Not enough room for the line: only the bell. */
+@container (max-width: 14rem) {
+  .event-feed > .event-feed__line { display: none; }
+  .event-feed__compact { display: block; }
+}
+
+/* One flash sequence when an event arrives (three pulses), then still. */
+@keyframes event-flash {
+  16%, 50%, 83% { background-color: var(--pale-oak); }
+}
+.event-feed--flash { animation: event-flash 1.2s ease-in-out 1; }
+@media (prefers-reduced-motion: reduce) {
+  .event-feed--flash { animation: none; background-color: var(--surface-hover); }
+}
+
+/* PROPOSED: panels (cards) read as panels: the surface lift goes from 3.5% to
+   6.5% ink, so the goal, Definition of Done, risks and list wrappers stand apart
+   from the page. One token: every card follows. */
+:root { --surface: rgba(20, 17, 15, 0.065); }
+/* A plain button standing on a panel is white, like the rows and inputs there
+   (white on a panel = interactive). Inside a white row or fold body it keeps
+   its grey, or it would vanish into the white. */
+.card .btn:not(.btn--primary, .btn--danger) {
+  background: var(--surface-solid);
+  box-shadow: inset 0 0 0 1px var(--border); /* the rows' and inputs' line, without changing the size */
+}
+.card :is(.row, .fold__body) .btn:not(.btn--primary, .btn--danger) { background: var(--neutral); box-shadow: none; }
+
+/* PROPOSED: a changed item not opened yet is filled with a tint of the flash
+   colour, its border the full flash colour, a shade darker (no badge, no flash).
+   Deeper than the row hover (--surface-hover), so the two never look alike. */
+.row--changed {
+  background: color-mix(in srgb, var(--pale-oak) 40%, var(--surface-solid));
+  border-color: var(--pale-oak);
+}
+
+/* PROPOSED: a running sprint's progress lives only in its row head: the thin bar,
+   brown instead of ink. The fill is a span there, so it needs a block to show. */
+.progress--thin .progress__fill { display: block; background-color: var(--oak-brown); }
+/* The track shows how far it has to go: a see-through tint of the same brown,
+   so it reads on a white row, a hovered one and a changed one alike. */
+.progress--thin { background: color-mix(in srgb, var(--oak-brown) 20%, transparent); }
+/* It runs the full width of the row, padding to padding, under the title and the
+   pill alike, so its end is the end of the sprint. */
+.progress--thin { max-width: none; width: 100%; }
+.row > .progress--thin { flex: 1 0 100%; }
+
+/* PROPOSED: a sprint card shows its goal on a line of its own, under the title
+   and the pill; the whole card opens the sprint page (no fold, no story list). */
+.row > .prose { flex: 1 0 100%; }
+
+/* PROPOSED: titles in a plain list (a sprint's stories) are list items, not
+   headings: regular weight, a touch smaller than the prose they sit under. */
+.rows--plain .row__title { font-weight: 400; font-size: 0.9rem; }
+
+/* PROPOSED: a section title one level deeper (a fold body's section, as in an
+   opened sprint) gets the same rhythm as in a stack: room above, close to its list. */
+.fold__body > section > .section-title { margin: 0.75rem 0 -0.4rem; }
+.fold__body > section > .section-title:first-child { margin-top: 0; }
+
+/* PROPOSED: the sprint backlog's story titles are list items, not headings:
+   regular weight; the head is the click target that opens the story. */
+[data-story-head] > .row__title { font-weight: 400; }
+[data-story-head] { cursor: pointer; }
+
+/* PROPOSED: the sprint's facts (goal, risks) read in one voice: the goal drops
+   .prose--lead (markup). The Definition of Done is not on the sprint page: it is
+   the project's, edited in Settings and checked in the Accept dialog. */
+
+/* PROPOSED: the sprint page keeps to the backlog's column (header, facts and
+   backlog all .list-page). In a flex stack the auto margins would shrink a
+   .list-page to its content, so it takes the full width up to its max. */
+.list-page { width: 100%; }
+/* The sprint page's tab bar: the tabs on the left, Sign off and Cancel on the
+   right, one line under them across the column. */
+[data-sprint-bar] { justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--border); }
+[data-sprint-bar] > .tabs { margin: 0 0 -1px; border-bottom: none; }
+[data-sprint-bar] > .action-group { gap: 0.5rem; margin: 0 0 0.4rem; }
+/* On a phone the buttons go first, the tabs sit on the line under them. */
+@media (max-width: 40rem) {
+  [data-sprint-bar] > .action-group { order: -1; }
+}
+
+/* PROPOSED (new primitive): a breadcrumb line above a detail page's title: where
+   you are and the way back. Small and muted; the links take the ink. */
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.8rem;
   color: var(--muted);
 }
+.breadcrumb a { color: var(--ink); }
+.breadcrumb [aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 
-/* PROPOSED for forms.css: independent actions stand apart. The joined
-   (segmented) group is only for a cancel / confirm pair. */
-.form__actions--apart,
-.form__actions--apart .form__actions__right { gap: 0.5rem; }
-.form__actions--apart .btn,
-.form__actions--apart .form__actions__right .btn { border-radius: var(--radius) !important; }
-
-/* PROPOSED for buttons.css: an icon button for common actions (edit, delete,
-   remove, archive). Square, same height as a text button; the label lives in
-   aria-label and the title tooltip. */
-.btn--icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.1rem;
-  height: 2.1rem;
-  padding: 0;
+/* A count inside a tab: the outlined pill, tight beside the label. */
+.badge--count {
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  border-color: var(--ink);
 }
-.btn--icon svg { width: 1rem; height: 1rem; }
-
-/* PROPOSED for forms.css: the actions on a thing sit in one centred group. */
-.action-group {
-  display: flex;
-  justify-content: center;
-  margin-top: 0.75rem;
-}
-.action-group .btn { height: 2.1rem; display: inline-flex; align-items: center; }
-
-/* PROPOSED: a card title with its edit icon; the title takes the room and
-   wraps, the icon stays top right. */
-.title-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-.title-row > :first-child { flex: 1; min-width: 0; }
-.action-group .btn--label { display: inline-block; line-height: 2.1rem; padding-top: 0; padding-bottom: 0; }

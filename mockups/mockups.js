@@ -1,42 +1,86 @@
-// Mockup behaviour: shared header + project menu, the colour switch, modals,
-// tabs and clickable rows. No backend; nothing is saved.
+// Mockup behaviour. Each page is the SPA's rendered markup for one screen or
+// state; this script adds the shared header (with the live-events proposal),
+// the mockup controls, and clicks that move between states. Nothing is saved.
 (function () {
     const body = document.body;
+
+    // --- Live events: session-only, kept in sessionStorage so they survive moving
+    // between mockup pages (the SPA keeps them in memory for the session) ---
+    // [tab, the changed item's row title, text]. The title is how the mockup finds
+    // the item's row on the list page; a work package change marks its sprint.
+    const SPRINT = 'Running sprint: calm and complete';
+    const SAMPLE_EVENTS = [
+        ['sprints', SPRINT, `Sprint "${SPRINT}" moved to review`],
+        ['requests', 'Request 3', 'New request: Request 3'],
+        ['stories', 'Stakeholders vote on the backlog', 'Story "Stakeholders vote on the backlog" moved to in sprint'],
+        ['sprints', SPRINT, 'Work package "Work package 1.1" done'],
+        ['requests', 'Request 6', 'Request 6 accepted into the backlog'],
+        ['stories', 'A short one', 'New story "A short one"'],
+        ['requests', 'Request 9', 'New request: Request 9'],
+    ];
+    const LIST = { requests: 'requests.html', stories: 'stories.html', sprints: 'sprints.html' };
+    const store = {
+        get(key, fallback) {
+            try { return JSON.parse(sessionStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+        },
+        set(key, value) {
+            try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+        },
+    };
+    let events = store.get('mock-events', null);
+    // Changed items not opened yet, as "tab|title". Each has a border on its row
+    // until it is opened; a tab's pill counts its own and clears at 0.
+    let changed = store.get('mock-changed', null);
+    if (!events || !changed) {
+        // Seed a short session so the line, the pills and the borders have something to show.
+        const now = Date.now();
+        events = [SAMPLE_EVENTS[1], SAMPLE_EVENTS[3], SAMPLE_EVENTS[0]].map(([tab, item, text], i) =>
+            ({ tab, item, href: LIST[tab], text, at: now - (3 - i) * 240000 }));
+        changed = [...new Set(events.map((e) => `${e.tab}|${e.item}`))];
+    }
+    store.set('mock-events', events);
+    store.set('mock-changed', changed);
+    const rowKey = (row) => {
+        const kind = row.matches('[data-request]') ? 'requests' : row.matches('[data-story]') ? 'stories' : 'sprints';
+        return `${kind}|${row.querySelector('.row__title')?.textContent.trim()}`;
+    };
+    const ROWS = '[data-request], [data-story], [data-sprint]';
 
     // --- Shared header (same markup as AppHeader.vue + ProjectDetail.vue) ---
     const header = document.getElementById('app-header');
     if (header) {
         const project = body.dataset.project !== 'none';
+        const projectName = body.dataset.projectName || 'Central Planning';
         header.outerHTML = `
-            <header class="app-header${project ? '' : ' app-header--ruled'}">
-                <div class="app-header__start">
-                    <h1 class="app-header__title">${project ? 'Central Planning' : 'Projects'}</h1>
-                    <div class="project-switcher">
-                        <button type="button" class="btn" aria-label="Change project">
-                            <svg class="project-switcher__icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 1.5l3 3M3 7.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
-                        </button>
-                    </div>
-                </div>
+            <header class="app-header">
                 <a href="index.html" class="app-header__home" aria-label="Overview">
-                    <img class="app-header__logo" src="../public/logo/memrego-logo-256x256.webp" alt="Memrego" height="40">
+                    <img class="app-header__logo" src="../public/logo/memrego-logo-256x256.webp" alt="Memrego" height="32">
                 </a>
+                <div class="project-switcher">
+                    <button type="button" class="tabs__tab project-switcher__button" aria-label="Change project (current: ${project ? projectName : 'Overview'})">
+                        <span class="project-switcher__name">${project ? projectName : 'Overview'}</span>
+                        <svg class="project-switcher__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5-5 5 5"/><path d="M7 15l5 5 5-5"/></svg>
+                    </button>
+                </div>
+                <h1 class="visually-hidden">${project ? projectName : 'Projects'}</h1>
+                ${project ? menu(body.dataset.tab) : ''}
                 <div class="app-header__user">
+                    ${feed()}
                     <div class="account-menu">
                         <button type="button" class="btn account-menu__button" aria-label="Account" data-toggle="account-panel">
                             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="6" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 16c1-3.2 3.5-4.8 6.5-4.8s5.5 1.6 6.5 4.8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
                         </button>
-                        <div class="card project-switcher__panel account-menu__panel" id="account-panel" hidden>
+                        <div class="card menu account-menu__panel" id="account-panel" hidden>
                             <div class="account-menu__who">
                                 <div class="account-menu__name">erik.ros</div>
                                 <div class="row__meta">erik.ros@devilsberg.com</div>
                                 ${project ? '<div class="row__meta">Product owner on this project</div>' : ''}
                             </div>
-                            <a class="project-switcher__item project-switcher__item--add" href="login.html">Log out</a>
+                            <a class="menu__item menu__item--add" href="login.html">Log out</a>
                         </div>
                     </div>
                 </div>
-            </header>
-            ${project ? menu(body.dataset.tab) : ''}`;
+            </header>`;
     }
 
     function menu(active) {
@@ -48,39 +92,129 @@
             ['roadmaps', 'Roadmaps', 'roadmaps.html'],
             ['settings', 'Settings', 'settings.html'],
         ];
-        return `<nav class="tabs" aria-label="Project">${items.map(([key, label, href]) =>
-            `<a class="tabs__tab${key === active ? ' tabs__tab--active' : ''}" href="${href}">${label}</a>`).join('')}</nav>`;
+        return `<nav class="tabs tabs--header" aria-label="Project">${items.map(([key, label, href]) =>
+            `<a class="tabs__tab${key === active ? ' tabs__tab--active' : ''}" href="${href}" data-tab-key="${key}">${label}<span class="badge badge--count" data-count="${key}" hidden></span></a>`).join('')}</nav>`;
     }
 
-    // --- Icons: [data-icon="edit|delete|archive"] gets its glyph ---
-    const ICONS = {
-        edit: '<path d="M11.5 2.5l2 2L6 12H4v-2z M10 4l2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
-        delete: '<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
-        next: '<path d="M4 4l4 4-4 4M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-        previous: '<path d="M12 4L8 8l4 4M7.5 4L3.5 8l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
-        search: '<circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
-        archive: '<path d="M2.5 3h11v3h-11zM3.5 6v7h9V6M6.5 8.5h3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>',
-    };
-    document.querySelectorAll('[data-icon]').forEach((el) => {
-        el.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${ICONS[el.dataset.icon]}</svg>`;
+    // The event feed: one line (latest event, up/down through earlier ones) when
+    // the header has room for it, else only the bell, which flashes once when an
+    // event arrives and opens a list of the latest five.
+    // Newer/older: the project switcher's chevrons, cut in two.
+    function steps(target, newerOff = false, olderOff = false) {
+        const half = (dir, box, d, off) => `<button type="button" class="event-feed__step" data-feed="${dir}" data-feed-target="${target}" aria-label="${dir === 'newer' ? 'Newer' : 'Older'} events" title="${dir === 'newer' ? 'Newer' : 'Older'}"${off ? ' disabled' : ''}><svg viewBox="${box}" width="16" height="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
+        return `<span class="event-feed__steps">${half('newer', '0 0 24 12', 'M7 9l5-5 5 5', newerOff)}${half('older', '0 12 24 12', 'M7 15l5 5 5-5', olderOff)}</span>`;
+    }
+
+    function feed() {
+        const line = (id) => `
+            <div class="event-feed__line" ${id ? `id="${id}"` : ''}>
+                <a class="event-feed__text" href="#"><span class="event-feed__time"></span> <span class="event-feed__label"></span></a>
+                <span class="event-feed__position row__meta"></span>
+                ${steps('line')}
+            </div>`;
+        return `
+            <div class="event-feed">
+                ${line()}
+                <div class="event-feed__compact">
+                    <button type="button" class="btn account-menu__button event-feed__bell" aria-label="Events" data-toggle="event-panel">
+                        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.2 1.5H3.3zM7.3 15.5a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                    </button>
+                    <div class="card menu account-menu__panel event-feed__panel" id="event-panel" role="menu" aria-label="Latest events" hidden></div>
+                </div>
+            </div>`;
+    }
+
+    // Which event the line shows, and where the bell's list starts: 0 is the newest.
+    let position = 0;
+    let listStart = 0;
+    function renderFeed() {
+        const newestFirst = [...events].reverse();
+        const event = newestFirst[position];
+        document.querySelectorAll('.event-feed__line').forEach((line) => {
+            line.querySelector('.event-feed__text').href = event ? event.href : '#';
+            line.querySelector('.event-feed__text').title = event ? event.text : '';
+            line.querySelector('.event-feed__time').textContent = event
+                ? new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            line.querySelector('.event-feed__label').textContent = event ? event.text : 'No events yet';
+            line.querySelector('.event-feed__position').textContent = event ? `${position + 1}/${events.length}` : '';
+            line.querySelector('[data-feed="newer"]').disabled = position === 0;
+            line.querySelector('[data-feed="older"]').disabled = position >= events.length - 1;
+        });
+        const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const text = (value) => value.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+        const panel = document.getElementById('event-panel');
+        if (panel) {
+            const page = newestFirst.slice(listStart, listStart + 5);
+            const items = page.length
+                ? page.map((e) => `<a class="menu__item event-feed__item" role="menuitem" href="${e.href}"><span class="event-feed__time">${time(e.at)}</span> ${text(e.text)}</a>`).join('')
+                : '<p class="menu__item event-feed__item row__meta">No events yet</p>';
+            const more = newestFirst.length > 5 ? `
+                <div class="event-feed__foot">
+                    <span class="event-feed__position row__meta">${listStart + 1}–${listStart + page.length} of ${newestFirst.length}</span>
+                    ${steps('list', listStart === 0, listStart + 5 >= newestFirst.length)}
+                </div>` : '';
+            panel.innerHTML = items + more;
+        }
+        document.querySelectorAll('[data-count]').forEach((pill) => {
+            const n = changed.filter((key) => key.startsWith(`${pill.dataset.count}|`)).length;
+            pill.textContent = n;
+            pill.hidden = n === 0;
+        });
+        document.querySelectorAll(ROWS).forEach((row) => {
+            row.classList.toggle('row--changed', changed.includes(rowKey(row)));
+        });
+    }
+
+    // Opening a changed item takes its border away and lowers its tab's pill by one.
+    document.addEventListener('click', (e) => {
+        const row = e.target.closest(ROWS);
+        if (!row || !changed.includes(rowKey(row))) return;
+        changed = changed.filter((key) => key !== rowKey(row));
+        store.set('mock-changed', changed);
+        renderFeed();
     });
 
-    // --- Colour switch: current tokens vs re-plugged ---
-    const replug = document.getElementById('replug');
-    let mode = 'current';
-    try { mode = localStorage.getItem('mock-colours') || 'current'; } catch { /* private mode */ }
-    const switcher = document.createElement('div');
-    switcher.className = 'mock-switch';
-    switcher.innerHTML = 'Colours <button data-mode="current">Current</button><button data-mode="replug">Re-plugged</button>';
-    body.appendChild(switcher);
-    function applyMode(m) {
-        mode = m;
-        if (replug) replug.disabled = m !== 'replug';
-        switcher.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-        try { localStorage.setItem('mock-colours', m); } catch { /* ignore */ }
+    // One flash sequence on arrival, then still: restarting the class replays it.
+    function flash() {
+        document.querySelectorAll('.event-feed__line, .event-feed__bell').forEach((el) => {
+            el.classList.remove('event-feed--flash');
+            void el.offsetWidth;
+            el.classList.add('event-feed--flash');
+        });
     }
-    switcher.addEventListener('click', (e) => { if (e.target.dataset.mode) applyMode(e.target.dataset.mode); });
-    applyMode(mode);
+
+    function arrive() {
+        const [tab, item, text] = SAMPLE_EVENTS[events.length % SAMPLE_EVENTS.length];
+        events.push({ tab, item, href: LIST[tab], text, at: Date.now() });
+        // Counted until opened, also on the tab you are on: the border shows which.
+        if (!changed.includes(`${tab}|${item}`)) changed.push(`${tab}|${item}`);
+        store.set('mock-events', events);
+        store.set('mock-changed', changed);
+        position = 0;
+        listStart = 0;
+        renderFeed();
+        flash();
+    }
+
+    document.addEventListener('click', (e) => {
+        const step = e.target.closest('[data-feed]');
+        if (!step) return;
+        const older = step.dataset.feed === 'older';
+        if (step.dataset.feedTarget === 'list') {
+            listStart = Math.max(0, Math.min(listStart + (older ? 5 : -5), events.length - 1));
+        } else {
+            position = Math.max(0, Math.min(position + (older ? 1 : -1), events.length - 1));
+        }
+        renderFeed();
+    });
+    renderFeed();
+
+    // --- Mockup controls ---
+    const controls = document.createElement('div');
+    controls.className = 'mock-switch';
+    controls.innerHTML = '<button data-simulate>Simulate event</button>';
+    body.appendChild(controls);
+    controls.querySelector('[data-simulate]').addEventListener('click', arrive);
 
     // --- Dropdown panels: [data-toggle="id"] shows/hides #id; a click elsewhere hides it ---
     document.addEventListener('click', (e) => {
@@ -94,95 +228,96 @@
         }
     });
 
-    // --- Modals: [data-open="id"] shows #id, [data-close] or Escape or backdrop hides ---
-    document.addEventListener('click', (e) => {
-        const opener = e.target.closest('[data-open]');
-        if (opener) {
-            e.preventDefault();
-            e.stopPropagation();
-            // A button that both closes its modal and opens another hands over.
-            if (opener.hasAttribute('data-close')) opener.closest('.modal-overlay').hidden = true;
-            document.getElementById(opener.dataset.open).hidden = false;
-            return;
-        }
-        if (e.target.closest('[data-close]') || e.target.classList.contains('modal-overlay')) {
-            const overlay = e.target.closest('.modal-overlay');
-            if (overlay) overlay.hidden = true;
-            return;
-        }
-        // Whole-row links, unless the click was on a control inside the row.
-        const row = e.target.closest('[data-href]');
-        if (row && !e.target.closest('button, a, select, input, textarea, label')) {
-            location.href = row.dataset.href;
-        }
-    });
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') document.querySelectorAll('.modal-overlay').forEach((m) => { m.hidden = true; });
-    });
-
-    // --- List/detail: [data-show="id"] selects its row and shows #id among [data-detail] panels ---
-    document.querySelectorAll('[data-show]').forEach((row) => {
-        row.addEventListener('click', () => {
-            document.querySelectorAll('[data-show]').forEach((r) => r.classList.toggle('row--selected', r === row));
-            document.querySelectorAll('[data-detail]').forEach((d) => { d.hidden = d.id !== row.dataset.show; });
-        });
-    });
-
-    // --- Story picker: remember which "Add to story" button opened it, and write the
-    //     picked story back onto that button ("" detaches). ---
-    let storyButton = null;
-    document.addEventListener('click', (e) => {
-        const opener = e.target.closest('[data-story-button]');
-        if (opener) {
-            storyButton = opener;
-            // "Remove from story" only makes sense when a story is attached.
-            const t = opener.textContent.trim();
-            document.querySelectorAll('[data-pick=""], [data-pick-sprint=""]').forEach((r) => {
-                r.hidden = t === 'Add to story' || t === 'Add to sprint';
+    // --- PROPOSED: the sprint page has two tabs: Details (goal, Definition of
+    // Done and risks, one under the other) and Sprint backlog. The chosen tab is
+    // remembered for the session; a story's details live in the backlog tab. ---
+    const sprintTabs = [...document.querySelectorAll('[data-sprint-tab]')];
+    if (sprintTabs.length) {
+        const panels = { details: '[data-sprint-facts]', backlog: '[data-backlog]' };
+        const pick = (key) => {
+            sprintTabs.forEach((t) => {
+                const on = t.dataset.sprintTab === key;
+                t.classList.toggle('tabs__tab--active', on);
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                document.querySelector(panels[t.dataset.sprintTab]).hidden = !on;
             });
-        }
-        // One picker pattern, two uses: data-pick (a story) and data-pick-sprint (a sprint).
-        const pick = e.target.closest('[data-pick], [data-pick-sprint]');
-        if (pick && storyButton) {
-            const sprint = pick.hasAttribute('data-pick-sprint');
-            const name = sprint ? pick.dataset.pickSprint : pick.dataset.pick;
-            const label = sprint ? 'Sprint' : 'Story';
-            storyButton.textContent = name ? `${label}: ${name}` : `Add to ${label.toLowerCase()}`;
-            storyButton.title = name ? `${label}: ${name}` : '';
-            storyButton.classList.toggle('btn--label', !!name);
-            const overlay = pick.closest('.modal-overlay');
-            if (overlay) overlay.hidden = true;
-        }
-    }, true);
-
-    // Deep link: #id selects that item in a list/detail page.
-    if (location.hash) {
-        const row = document.querySelector(`[data-show="${location.hash.slice(1)}"]`);
-        if (row) row.click();
+            store.set('mock-sprint-tab', key);
+        };
+        pick(body.dataset.page === 'sprint-details' ? 'backlog' : store.get('mock-sprint-tab', 'details'));
+        document.addEventListener('click', (e) => {
+            const t = e.target.closest('[data-sprint-tab]');
+            if (t) pick(t.dataset.sprintTab);
+        });
     }
 
-    // --- Tabs inside a page: [data-tab-target="id"] shows #id among its siblings ---
-    document.querySelectorAll('[data-tab-target]').forEach((tab) => {
-        tab.addEventListener('click', () => {
-            const group = tab.closest('.tabs');
-            group.querySelectorAll('[data-tab-target]').forEach((t) => {
-                const on = t === tab;
-                t.classList.toggle('tabs__tab--active', on);
-                document.getElementById(t.dataset.tabTarget).hidden = !on;
+    // --- PROPOSED: the sprint backlog shows only the story titles. Clicking one
+    // opens its body and closes the one open before; clicking it again closes it.
+    // The open one is remembered for the session, so Details and back keep it. ---
+    const groups = [...document.querySelectorAll('[data-story-group]')];
+    if (groups.length) {
+        const fallback = body.dataset.page === 'sprint-details' ? 0 : -1;
+        const show = (index) => {
+            groups.forEach((group, i) => {
+                group.classList.toggle('fold--open', i === index);
+                const panel = group.querySelector('.fold__body');
+                if (panel) panel.hidden = i !== index;
             });
-        });
-    });
-
-    // --- Close-sprint modal: the confirm enables once every select has a choice ---
-    document.querySelectorAll('[data-decide]').forEach((dialog) => {
-        const selects = dialog.querySelectorAll('select');
-        const confirm = dialog.querySelector('[data-decide-confirm]');
-        const update = () => {
-            const left = [...selects].filter((s) => !s.value).length;
-            confirm.disabled = left > 0;
-            confirm.textContent = left > 0 ? `${left} left to decide` : 'Close sprint';
+            store.set('mock-open-story', index);
         };
-        selects.forEach((s) => s.addEventListener('change', update));
-        update();
+        show(store.get('mock-open-story', fallback));
+        document.addEventListener('click', (e) => {
+            const head = e.target.closest('[data-story-head]');
+            if (!head) return;
+            const index = groups.indexOf(head.closest('[data-story-group]'));
+            show(groups[index].classList.contains('fold--open') ? -1 : index);
+        });
+    }
+
+    // --- Clicks between states. Each page is the SPA's own markup for one state
+    // (captured from the running app); a control that changes state in the SPA
+    // goes to the page holding that state. [selector, page], first match wins. ---
+    const tab = (text, page) => [`[role="tab"]`, page, (el) => el.textContent.includes(text)];
+    const GO = {
+        requests: [
+            ['[data-request]', 'request.html'],
+            ['button[aria-label="New request"]', 'request-new.html'],
+            ['button[aria-label="Select requests to delete"]', 'requests-select.html'],
+        ],
+        request: [
+            ['[data-request][aria-expanded="true"]', 'requests.html'],
+            ['[data-request]', 'request.html'],
+            ['button[aria-label="New request"]', 'request-new.html'],
+            ['button[aria-label="Select requests to delete"]', 'requests-select.html'],
+        ],
+        'request-new': [['.modal__close', 'requests.html'], ['.modal [type="button"]', 'requests.html']],
+        'requests-select': [['.page-bar button, .page-bar__end', 'requests.html']],
+        sprints: [['[data-sprint]', 'sprint.html']],
+        'sprints-open': [['.fold', 'sprint.html']],
+        sprint: [['[data-story-group] [role="tab"]', 'sprint-details.html', (el) => el.textContent.includes('Details')]],
+        'sprint-details': [['[data-story-group] [role="tab"]', 'sprint.html', (el) => !el.textContent.includes('Details')]],
+        settings: [],
+    };
+    const SETTINGS = [
+        tab('Definition', 'settings-dod.html'),
+        tab('Authorisation', 'settings-members.html'),
+        tab('tokens', 'settings-tokens.html'),
+        tab('', 'settings.html'),
+    ];
+    const rules = body.dataset.page?.startsWith('settings') ? SETTINGS : GO[body.dataset.page] ?? [];
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('.app-header, .mock-switch')) return;
+        for (const [selector, page, test] of rules) {
+            const el = e.target.closest(selector);
+            if (el && (!test || test(el))) {
+                e.preventDefault();
+                location.href = page;
+                return;
+            }
+        }
+    });
+    // Forms never submit in a mockup.
+    document.addEventListener('submit', (e) => e.preventDefault());
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.querySelector('.modal-overlay') && body.dataset.back) location.href = body.dataset.back;
     });
 })();
