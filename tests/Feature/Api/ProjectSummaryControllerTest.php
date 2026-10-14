@@ -162,6 +162,28 @@ class ProjectSummaryControllerTest extends TestCase
             ->assertJsonPath('data.running_sprint.stories.0.status', UserStoryStatus::DONE);
     }
 
+    public function test_running_sprint_stories_carry_their_work_package_counts(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('product-owner', $project);
+
+        $sprint = Sprint::factory()->for($project)->create(['status' => SprintStatus::IN_PROGRESS]);
+        $busy = UserStory::factory()->for($project)->create(['status' => UserStoryStatus::IN_SPRINT, 'title' => 'A busy one']);
+        $idle = UserStory::factory()->for($project)->create(['status' => UserStoryStatus::IN_SPRINT, 'title' => 'B idle one']);
+        $sprint->stories()->attach([$busy->id, $idle->id]);
+
+        WorkPackage::factory()->for($sprint)->create(['user_story_id' => $busy->id, 'status' => WorkPackageStatus::DONE]);
+        WorkPackage::factory()->for($sprint)->create(['user_story_id' => $busy->id, 'status' => WorkPackageStatus::IN_PROGRESS, 'assignee_id' => $owner->id]);
+        WorkPackage::factory()->for($sprint)->create(['user_story_id' => $busy->id]);
+        // Loose work counts for the sprint, never for a story.
+        WorkPackage::factory()->for($sprint)->create(['status' => WorkPackageStatus::DONE]);
+
+        $this->actingAs($owner)->getJson($this->url($project))
+            ->assertOk()
+            ->assertJsonPath('data.running_sprint.stories.0.work_packages', ['total' => 3, 'done' => 1, 'in_progress' => 1])
+            ->assertJsonPath('data.running_sprint.stories.1.work_packages', ['total' => 0, 'done' => 0, 'in_progress' => 0]);
+    }
+
     public function test_running_sprint_prefers_in_progress_over_review(): void
     {
         $project = Project::factory()->create();

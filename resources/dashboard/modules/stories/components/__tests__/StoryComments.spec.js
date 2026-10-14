@@ -51,7 +51,8 @@ describe('StoryComments.vue', () => {
         expect(items[0].text()).toContain('Ada');
         expect(items[0].text()).toContain('Older');
         expect(items[1].text()).toContain('Bo');
-        expect(wrapper.get('h3').text()).toBe('Comments · 2');
+        // The count is on the story page's Comments tab, not repeated here.
+        expect(wrapper.find('h3').exists()).toBe(false);
     });
 
     it('puts the comment box after the comments', async () => {

@@ -102,6 +102,17 @@ class ProjectSummaryController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
+        // Each story's own work packages, counted in one query; loose work counts
+        // for the sprint only.
+        $perStory = $sprint->workPackages()->toBase()
+            ->whereNotNull('user_story_id')
+            ->selectRaw('user_story_id, count(*) as total')
+            ->selectRaw('sum(status = ?) as done', [WorkPackageStatus::DONE])
+            ->selectRaw('sum(status = ?) as in_progress', [WorkPackageStatus::IN_PROGRESS])
+            ->groupBy('user_story_id')
+            ->get()
+            ->keyBy('user_story_id');
+
         return [
             'slug' => $sprint->slug,
             'name' => $sprint->name,
@@ -119,6 +130,11 @@ class ProjectSummaryController extends Controller
                 'slug' => $story->slug,
                 'title' => $story->title,
                 'status' => $story->status,
+                'work_packages' => [
+                    'total' => (int) ($perStory[$story->id]->total ?? 0),
+                    'done' => (int) ($perStory[$story->id]->done ?? 0),
+                    'in_progress' => (int) ($perStory[$story->id]->in_progress ?? 0),
+                ],
             ])->values(),
         ];
     }

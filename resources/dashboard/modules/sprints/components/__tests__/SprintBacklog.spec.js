@@ -46,7 +46,9 @@ function mountBacklog(props = {}) {
     });
 }
 
-const group = (wrapper, title) => wrapper.findAll('[data-story-group]').find((g) => g.find('.row__title').text() === title);
+const group = (wrapper, title) => wrapper.findAll('[data-story-group]').find((g) => g.find('[data-story-head] .row__main').text() === title);
+const head = (wrapper, title) => group(wrapper, title).get('[data-story-head]');
+const isOpen = (wrapper, title) => group(wrapper, title).classes('fold--open') && group(wrapper, title).get('.fold__body').isVisible();
 const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 const addRow = (scope) => scope.find('[data-add-row]');
 const tab = (scope, label) => scope.findAll('[role="tab"]').find((t) => t.text().startsWith(label));
@@ -80,7 +82,7 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         const loginGroup = () => group(wrapper, 'Login');
-        expect(loginGroup().find('.row__title').element.tagName).not.toBe('BUTTON');
+        expect(loginGroup().find('[data-story-head] .row__main').element.tagName).not.toBe('BUTTON');
         expect(loginGroup().findAll('[role="tab"]').map((t) => t.text())).toEqual(['Details', 'Work packages 1']);
         expect(tab(loginGroup(), 'Work packages').attributes('aria-selected')).toBe('true');
         expect(loginGroup().text()).toContain('Form');
@@ -302,6 +304,68 @@ describe('SprintBacklog.vue story text is read-only', () => {
         expect(group(wrapper, 'Login').find('button[aria-label^="Edit"]').exists()).toBe(false);
         expect(group(wrapper, 'Login').find('textarea').exists()).toBe(false);
         expect(group(wrapper, 'Login').find('a[href="/projects/kopplr-werkt/stories/41-login"]').exists()).toBe(true);
+    });
+});
+
+describe('SprintBacklog.vue folds', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    async function backlog() {
+        global.fetch = mockApi({ index: [workPackage({ id: 1, status: 'done', story: login })] });
+        const wrapper = mountBacklog();
+        await flushPromises();
+        return wrapper;
+    }
+
+    it('shows only the story titles at first: every story is folded', async () => {
+        const wrapper = await backlog();
+
+        expect(isOpen(wrapper, 'Login')).toBe(false);
+        expect(isOpen(wrapper, 'Signup')).toBe(false);
+    });
+
+    it('opens a story from its head and closes the one open before', async () => {
+        const wrapper = await backlog();
+
+        await head(wrapper, 'Login').trigger('click');
+        expect(isOpen(wrapper, 'Login')).toBe(true);
+        expect(head(wrapper, 'Login').attributes('aria-expanded')).toBe('true');
+
+        await head(wrapper, 'Signup').trigger('click');
+        expect(isOpen(wrapper, 'Signup')).toBe(true);
+        expect(isOpen(wrapper, 'Login')).toBe(false);
+    });
+
+    it('closes an open story when its head is clicked again', async () => {
+        const wrapper = await backlog();
+
+        await head(wrapper, 'Login').trigger('click');
+        await head(wrapper, 'Login').trigger('click');
+
+        expect(isOpen(wrapper, 'Login')).toBe(false);
+    });
+
+    it('opens from the keyboard too', async () => {
+        const wrapper = await backlog();
+
+        await head(wrapper, 'Login').trigger('keydown', { key: 'Enter' });
+
+        expect(isOpen(wrapper, 'Login')).toBe(true);
+    });
+
+    it('does not fold when Accept in the head is clicked', async () => {
+        const wrapper = await backlog();
+
+        await button(head(wrapper, 'Login'), 'Accept').trigger('click');
+
+        expect(isOpen(wrapper, 'Login')).toBe(false);
+    });
+
+    it('makes the whole head the click target, with the title at body weight', async () => {
+        const wrapper = await backlog();
+
+        expect(head(wrapper, 'Login').classes()).toContain('row--link');
+        expect(head(wrapper, 'Login').find('.row__title').exists()).toBe(false);
     });
 });
 

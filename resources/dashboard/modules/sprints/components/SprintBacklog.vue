@@ -7,9 +7,9 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import StoryAccept from './StoryAccept.vue';
 import WorkPackageRow from './WorkPackageRow.vue';
 
-// The sprint backlog: each story of the sprint with its progress and, right
-// under it, the work packages that deliver it, so the sprint is worked without
-// opening anything. Each story has two tabs: its details, the description and
+// The sprint backlog: each story of the sprint with its progress, folded to
+// its title; opening one (its head) shows the work packages that deliver it
+// and closes the one open before. Each story has two tabs: its details, the description and
 // criteria read-only (a story is edited on its own page), and its work packages
 // (selected at first, ending in an add row).
 // Work packages without a story get their own group. A story whose work
@@ -57,6 +57,16 @@ const totals = computed(() => progress(bucket.items));
 const acceptable = (group) => props.canAccept && !!group.story && isReady(group.story, bucket.items);
 // An accepted story keeps its button, reading Accepted, in place of its pill.
 const accepted = (group) => props.canAccept && group.story?.status === 'done';
+
+// The one story open at a time (its key), or null: all folded at first.
+const openKey = ref(null);
+const isOpen = (group) => openKey.value === group.key;
+// The head opens and closes its story; Accept (or any other control) inside it
+// does its own thing.
+function toggle(group, event) {
+    if (event.target.closest('button, a, input, select, textarea') && event.target !== event.currentTarget) return;
+    openKey.value = isOpen(group) ? null : group.key;
+}
 
 // Which stories show their Details tab instead of their work packages.
 const shown = ref(new Set());
@@ -129,12 +139,20 @@ async function add(group) {
         <article
             v-for="group in groups"
             :key="group.key"
-            class="fold fold--open"
+            :class="['fold', { 'fold--open': isOpen(group) }]"
             data-story-group
         >
-            <!-- The head is the story and where it stands: nothing to edit here. -->
-            <header :class="['row', { 'row--ready': acceptable(group) }]" data-story-head>
-                <span class="row__title">{{ group.title }}</span>
+            <!-- The head is the story and where it stands, and opens it: nothing to edit here. -->
+            <header
+                :class="['row', 'row--link', { 'row--ready': acceptable(group) }]"
+                tabindex="0"
+                :aria-expanded="isOpen(group) ? 'true' : 'false'"
+                data-story-head
+                @click="toggle(group, $event)"
+                @keydown.enter.self.prevent="toggle(group, $event)"
+                @keydown.space.self.prevent="toggle(group, $event)"
+            >
+                <span class="row__main">{{ group.title }}</span>
                 <StoryAccept
                     v-if="acceptable(group) || accepted(group)"
                     :slug="slug"
@@ -149,7 +167,7 @@ async function add(group) {
                 <span v-else class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
             </header>
 
-            <div class="fold__body">
+            <div v-show="isOpen(group)" class="fold__body">
                 <!-- Two tabs: the story's details, then its work packages (selected at
                      first, where the sprint is worked). -->
                 <nav class="tabs" role="tablist" :aria-label="`${group.title}: work packages or details`">

@@ -42,6 +42,14 @@
   overflow: hidden;
 }
 
+/* Text to read (a sprint's goal and risks, a story's description and
+   criteria): a white box with the rows' hairline, on a grey card, as a list's
+   rows are. Never a white card on its own on the page. */
+.card--paper {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+}
+
 /* Whole-card link variant — the entire card is the click target. */
 .card--link {
   color: inherit;

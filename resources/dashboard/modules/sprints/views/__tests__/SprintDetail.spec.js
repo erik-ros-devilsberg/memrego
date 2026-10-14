@@ -86,26 +86,68 @@ describe('SprintDetail.vue', () => {
             expect(goal.text()).toContain('Ship the thing');
         });
 
-        it('says a cancelled sprint is cancelled', async () => {
+        it('says a cancelled sprint is cancelled, on the quiet line under the title', async () => {
             const wrapper = await mountPage(sprint({ status: 'cancelled' }));
 
-            expect(wrapper.find('[data-title] .badge').text()).toBe('Cancelled');
+            expect(wrapper.get('[data-sprint-when]').text()).toContain('Cancelled');
+            expect(wrapper.find('[data-title] .badge').exists()).toBe(false);
+        });
+
+        it('starts with a breadcrumb back to the sprints', async () => {
+            const wrapper = await mountPage(sprint());
+            const crumb = wrapper.get('nav.breadcrumb');
+
+            expect(crumb.get('a').attributes('href')).toBe('/projects/kopplr-werkt/sprints');
+            expect(crumb.get('[aria-current="page"]').text()).toBe('First sprint');
+        });
+
+        it('keeps the title bar to the name and its edit button', async () => {
+            const wrapper = await mountPage(sprint());
+            const bar = wrapper.get('[data-title]');
+
+            expect(bar.classes()).toContain('page-bar--title');
+            expect(bar.findAll(':scope > *').map((el) => el.element.tagName)).toEqual(['H1', 'BUTTON']);
+            expect(bar.get('button').classes()).toContain('page-bar__end');
         });
     });
 
-    describe('side panels', () => {
-        it('shows the Definition of Done and the risks', async () => {
+    describe('tabs', () => {
+        const tabs = (wrapper) => wrapper.findAll('[data-sprint-bar] [role="tab"]');
+
+        it('opens on the Sprint backlog tab, with Details second', async () => {
             const wrapper = await mountPage(sprint());
 
-            const dod = wrapper.find('[aria-label="Definition of Done"]');
-            expect(dod.findAll('li').map((li) => li.text())).toEqual(['Tests pass', 'Docs updated']);
-            expect(wrapper.find('[aria-label="Risks"]').text()).toContain('Time is short');
+            expect(tabs(wrapper).map((t) => t.text())).toEqual(['Sprint backlog', 'Details']);
+            expect(tabs(wrapper)[0].attributes('aria-selected')).toBe('true');
+            expect(wrapper.get('[data-backlog-tab]').isVisible()).toBe(true);
+            expect(wrapper.get('[data-sprint-facts]').isVisible()).toBe(false);
         });
 
-        it('says so when the project has no Definition of Done yet', async () => {
-            const wrapper = await mountPage(sprint({ definition_of_done: [] }));
+        it('shows the goal and risks under Details', async () => {
+            const wrapper = await mountPage(sprint());
 
-            expect(wrapper.find('[aria-label="Definition of Done"]').text()).toContain('No Definition of Done yet.');
+            await tabs(wrapper)[1].trigger('click');
+
+            expect(tabs(wrapper)[1].attributes('aria-selected')).toBe('true');
+            expect(wrapper.get('[data-sprint-facts]').isVisible()).toBe(true);
+            expect(wrapper.get('[data-backlog-tab]').isVisible()).toBe(false);
+        });
+
+        it('keeps the sprint\'s actions in the tab bar, beside the tabs', async () => {
+            const wrapper = await mountPage(sprint());
+
+            expect(wrapper.get('[data-sprint-bar]').classes()).toContain('page-bar--tabs');
+            expect(wrapper.find('[data-sprint-bar] [data-actions]').exists()).toBe(true);
+        });
+    });
+
+    describe('details', () => {
+        it('shows the risks, and no Definition of Done: that is edited in Settings', async () => {
+            const wrapper = await mountPage(sprint());
+
+            expect(wrapper.find('[aria-label="Risks"]').text()).toContain('Time is short');
+            expect(wrapper.find('[aria-label="Definition of Done"]').exists()).toBe(false);
+            expect(wrapper.find('button[aria-label="Edit Definition of Done"]').exists()).toBe(false);
         });
     });
 
@@ -116,8 +158,8 @@ describe('SprintDetail.vue', () => {
             });
 
             const story = wrapper.find('[data-story-group]');
-            expect(story.find('.row__title').text()).toBe('Login flow');
-            await story.find('.row__title').trigger('click');
+            expect(story.find('[data-story-head]').text()).toContain('Login flow');
+            await story.find('[data-story-head]').trigger('click');
             expect(wrapper.find('[data-story-group]').text()).toContain('Build the form');
         });
 
@@ -189,7 +231,7 @@ describe('SprintDetail.vue', () => {
             await flushPromises();
 
             expect(onApprove).toHaveBeenCalled();
-            expect(wrapper.find('[data-title] .badge').text()).toBe('Running');
+            expect(wrapper.get('[data-sprint-when]').text()).toMatch(/· Running$/);
         });
 
         it('cancels only after confirmation', async () => {
@@ -226,11 +268,11 @@ describe('SprintDetail.vue', () => {
             expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(false);
         });
 
-        it('shows the dates before the status pill', async () => {
+        it('shows the dates, then the status, on the quiet line under the title', async () => {
             const wrapper = await mountPage(sprint());
-            const title = wrapper.get('[data-title]').html();
+            const line = wrapper.get('[data-sprint-when]').text();
 
-            expect(title.indexOf('5 Oct')).toBeLessThan(title.indexOf('class="badge"'));
+            expect(line).toMatch(/^5 Oct.*9 Oct · Proposed$/);
         });
 
         it('once the sprint runs: the goal pen disabled, saying why; the header pen saves only the name', async () => {
@@ -405,7 +447,7 @@ describe('SprintDetail.vue', () => {
             await button(wrapper, 'Sign off').trigger('click');
             await flushPromises();
 
-            expect(wrapper.find('[data-header] [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
+            expect(wrapper.find('[data-sprint-bar] + [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
             expect(pushMock).not.toHaveBeenCalled();
         });
 
@@ -507,68 +549,24 @@ describe('SprintDetail.vue stage', () => {
     it('shows the stage once, in the pill: no stepper, day count or time bar', async () => {
         const wrapper = await mountPage(sprint({ status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' }));
 
-        expect(wrapper.find('[data-title] .badge').text()).toBe('Running');
+        expect(wrapper.get('[data-sprint-when]').text()).toMatch(/· Running$/);
         expect(wrapper.find('[aria-label="Sprint lifecycle"]').exists()).toBe(false);
         expect(wrapper.text()).not.toMatch(/Day \d+ of|days? over|days? left|Starts in/);
         expect(wrapper.find('[aria-label="Timebox used"]').exists()).toBe(false);
     });
 });
 
-describe('SprintDetail.vue goal, Definition of Done and risks', () => {
-    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+describe('SprintDetail.vue goal and risks', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    async function mountWithProject(projectCan, puts = []) {
-        const base = mockApi({ show: sprint() });
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            if ((opts.method ?? 'GET') === 'PUT' && url.endsWith('/definition-of-done')) {
-                const body = JSON.parse(opts.body);
-                puts.push(body);
-                return { ok: true, status: 200, json: async () => ({ data: { id: 5, slug: 'kopplr-werkt', definition_of_done: body.items } }) };
-            }
-            return base(url, opts);
-        });
-        const wrapper = mount(SprintDetail, {
-            props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' },
-            global: { stubs: routerLinkStub, provide: { project: { value: { slug: 'kopplr-werkt', can: projectCan } } } },
-        });
-        await flushPromises();
-        return wrapper;
-    }
-
-    it('sits as three columns between the header and the sprint backlog', async () => {
+    it('sit on the Details tab as one grey card holding two white boxes', async () => {
         const wrapper = await mountPage(sprint());
-        const row = wrapper.get('[data-sprint-facts]');
+        const facts = wrapper.get('[data-sprint-facts]');
 
-        expect(row.classes()).toContain('columns');
-        expect(row.findAll(':scope > .card').map((c) => c.attributes('aria-label'))).toEqual(['Sprint goal', 'Definition of Done', 'Risks']);
-        const html = wrapper.html();
-        expect(html.indexOf('data-sprint-facts')).toBeLessThan(html.indexOf('data-backlog'));
-    });
-
-    it('lets whoever may update the project edit the Definition of Done in place', async () => {
-        const puts = [];
-        const wrapper = await mountWithProject({ update: true }, puts);
-        const dod = () => wrapper.get('[aria-label="Definition of Done"]');
-
-        await dod().get('button[aria-label="Edit Definition of Done"]').trigger('click');
-        expect(dod().text()).toContain('every story in this project');
-        const inputs = dod().findAll('input[name="dod-item"]');
-        expect(inputs.map((i) => i.element.value)).toEqual(['Tests pass', 'Docs updated']);
-        await inputs[1].setValue('Docs current');
-        await dod().findAll('button').find((b) => b.text() === 'Add item').trigger('click');
-        await dod().findAll('input[name="dod-item"]')[2].setValue('Reviewed');
-        await dod().get('form').trigger('submit');
-        await flushPromises();
-
-        expect(puts).toEqual([{ items: ['Tests pass', 'Docs current', 'Reviewed'] }]);
-        expect(dod().findAll('li').map((li) => li.text())).toEqual(['Tests pass', 'Docs current', 'Reviewed']);
-        expect(dod().find('form').exists()).toBe(false);
-    });
-
-    it('offers no Definition of Done edit to someone who may not update the project', async () => {
-        const wrapper = await mountWithProject({ update: false });
-
-        expect(wrapper.find('button[aria-label="Edit Definition of Done"]').exists()).toBe(false);
+        expect(facts.classes()).toContain('card');
+        expect(facts.findAll(':scope > .card').map((c) => [c.attributes('aria-label'), c.classes('card--paper')])).toEqual([
+            ['Sprint goal', true],
+            ['Risks', true],
+        ]);
     });
 });

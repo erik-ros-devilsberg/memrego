@@ -75,6 +75,25 @@ const tiles = computed(() => {
 
 const sprint = computed(() => summary.value?.running_sprint ?? null);
 
+// A story in the running sprint says where it stands: accepted, ready for the
+// product owner (all its work packages done), or how far its work is. What
+// needs the viewer comes first and what is finished last; the rest keep the
+// API's title order.
+function standing(story) {
+    const { total, done, in_progress: inProgress } = story.work_packages;
+    if (story.status === 'done') return { rank: 2, ready: false, standing: 'Accepted' };
+    if (total === 0) return { rank: 1, ready: false, standing: 'No work packages' };
+    if (done === total) return { rank: 0, ready: true, standing: 'Ready for acceptance' };
+    const count = `${done} of ${total} work packages done`;
+    return { rank: 1, ready: false, standing: inProgress > 0 ? `${count} · ${inProgress} in progress` : count };
+}
+
+const stories = computed(() =>
+    (sprint.value?.stories ?? [])
+        .map((story) => ({ ...story, ...standing(story) }))
+        .sort((a, b) => a.rank - b.rank),
+);
+
 const percent = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
 const progress = computed(() => {
@@ -94,7 +113,7 @@ const progress = computed(() => {
             part: s.stories_accepted,
             total: storiesTotal,
             noun: 'stories accepted',
-            meta: `${storiesTotal - s.stories_accepted} waiting for acceptance`,
+            meta: `${stories.value.filter((story) => story.ready).length} ready for acceptance`,
         },
     ];
 });
@@ -142,18 +161,27 @@ const sprintWhen = computed(() =>
                     <div v-for="p in progress" :key="p.label" class="stat stat--tile">
                         <span class="stat__label">{{ p.label }}</span>
                         <span class="stat__value">{{ p.part }} / {{ p.total }}</span>
-                        <div class="progress" role="img" :aria-label="`${p.part} of ${p.total} ${p.noun}`">
+                        <div class="progress progress--thin" role="img" :aria-label="`${p.part} of ${p.total} ${p.noun}`">
                             <div class="progress__fill" :style="{ width: `${percent(p.part, p.total)}%` }"></div>
                         </div>
                         <span class="stat__meta">{{ p.meta }}</span>
                     </div>
                 </div>
 
-                <ul v-if="sprint.stories.length" class="rows">
-                    <li v-for="story in sprint.stories" :key="story.slug" class="row">
-                        <router-link class="row__title" :to="`${base}/stories/${story.slug}`">{{ story.title }}</router-link>
-                    </li>
-                </ul>
+                <template v-if="stories.length">
+                    <h3 class="section-title">Stories in this sprint</h3>
+                    <ul class="rows" data-sprint-stories>
+                        <li v-for="story in stories" :key="story.slug">
+                            <router-link
+                                :class="['row', 'row--stack', 'row--link', { 'row--ready': story.ready }]"
+                                :to="`${base}/stories/${story.slug}`"
+                            >
+                                <span class="row__head"><span class="row__clamp">{{ story.title }}</span></span>
+                                <span class="row__meta">{{ story.standing }}</span>
+                            </router-link>
+                        </li>
+                    </ul>
+                </template>
             </section>
         </template>
     </div>

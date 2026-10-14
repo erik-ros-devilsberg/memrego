@@ -6,8 +6,8 @@ import { shortDate } from '../../../shared/dates.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
-// The comments panel on the story page: the comments oldest first, then the
-// add box. Each comment's `can` block decides whether this viewer gets the
+// The comments panel on the story page's Comments tab (the tab shows the
+// count): the comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
 // inline Edit (author only) and Delete (author, product-owner, admin) controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
@@ -106,8 +106,6 @@ async function confirmDelete() {
 
 <template>
     <section class="card">
-        <h3 class="section-title">Comments · {{ bucket.items.length }}</h3>
-
         <p v-if="deleteError" class="field__error">{{ deleteError }}</p>
 
         <!-- "Loading" until the first load settles, so the empty state never

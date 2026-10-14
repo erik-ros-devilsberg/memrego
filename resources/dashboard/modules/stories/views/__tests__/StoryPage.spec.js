@@ -49,7 +49,12 @@ async function mountPage(data = story()) {
     return wrapper;
 }
 
-const facts = (wrapper) => wrapper.get('[aria-label="Story facts"]');
+// The quiet line under the title: status, sprint and the votes.
+const facts = (wrapper) => wrapper.get('[data-story-when]');
+const tabs = (wrapper) => wrapper.findAll('[data-story-bar] [role="tab"]');
+const tab = (wrapper, label) => tabs(wrapper).find((t) => t.text().startsWith(label));
+// A tab panel is shown with v-show: hidden ones carry display: none.
+const shown = (wrapper, key) => !(wrapper.get(`[data-story-panel="${key}"]`).attributes('style') ?? '').includes('display: none');
 
 describe('StoryPage.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -63,23 +68,47 @@ describe('StoryPage.vue', () => {
     it('reads the description as text and the criteria as a list, with no preview boxes', async () => {
         const wrapper = await mountPage();
 
-        expect(wrapper.get('h2').text()).toBe('First story');
+        expect(wrapper.get('h1').text()).toBe('First story');
         expect(wrapper.text()).toContain('Why we want it.');
         expect(wrapper.findAll('[aria-label="Acceptance criteria"] li').map((li) => li.text())).toEqual(['one', 'two']);
         // The only text box on the page is the comment box.
         expect(wrapper.findAll('textarea').map((t) => t.attributes('aria-label'))).toEqual(['Add a comment']);
     });
 
-    it('lists the facts on the side', async () => {
-        const wrapper = await mountPage(story({ sprint: { slug: 'next', name: 'Next sprint', status: 'proposed' } }));
-        const side = facts(wrapper);
+    it('says under the title where the story stands, with the votes at the far end', async () => {
+        const wrapper = await mountPage(story({ status: 'in_sprint', sprint: { slug: 'next', name: 'Next sprint', status: 'proposed' } }));
+        const line = facts(wrapper);
 
-        expect(side.text()).toContain('Backlog');
-        expect(side.text()).toContain('Next sprint');
-        expect(side.text()).toContain('01-first');
-        expect(side.text()).toContain('by Erik');
-        const sprintLink = side.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Next sprint');
+        expect(line.text()).toContain('In sprint');
+        expect(line.text()).toContain('Next sprint');
+        const sprintLink = line.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Next sprint');
         expect(sprintLink.props('to')).toBe('/projects/kw/sprints/next');
+        expect(line.get('.vote-control').classes()).toContain('page-bar__end');
+    });
+
+    it('ends the Story tab with the slug and who created it', async () => {
+        const wrapper = await mountPage();
+        const line = wrapper.get('[data-story-facts]');
+
+        expect(line.text()).toContain('01-first');
+        expect(line.text()).toContain('by Erik');
+    });
+
+    it('starts with a breadcrumb back to the stories', async () => {
+        const wrapper = await mountPage();
+        const crumb = wrapper.get('nav.breadcrumb');
+
+        expect(crumb.getComponent(RouterLinkStub).props('to')).toBe('/projects/kw/stories');
+        expect(crumb.get('[aria-current="page"]').text()).toBe('First story');
+    });
+
+    it('keeps the title bar to the title and its pen', async () => {
+        const wrapper = await mountPage();
+        const bar = wrapper.get('[data-title]');
+
+        expect(bar.classes()).toContain('page-bar--title');
+        expect(bar.get('button').attributes('aria-label')).toBe('Edit story');
+        expect(bar.get('button').classes()).toContain('page-bar__end');
     });
 
     it('says when the story is not planned', async () => {
@@ -96,10 +125,6 @@ describe('StoryPage.vue', () => {
         expect(link.text()).not.toContain('feature');
     });
 
-    it('has no back link: the Stories menu item sits right above it', async () => {
-        const wrapper = await mountPage();
-        expect(wrapper.findAllComponents(RouterLinkStub).some((l) => l.text().includes('Stories'))).toBe(false);
-    });
 
     it('opens the edit modal from the pen, for an editor', async () => {
         const wrapper = await mountPage();
@@ -157,50 +182,51 @@ describe('StoryPage.vue', () => {
     });
 });
 
-describe('StoryPage.vue work packages', () => {
+describe('StoryPage.vue tabs', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    const wp = (id, text, storySlug) => ({ id, text, status: 'open', story: storySlug ? { slug: storySlug, title: 'x' } : null, assignee: null, can: { update: true, delete: true } });
+    it('opens on the Story tab, then Comments and Requests with their counts', async () => {
+        const wrapper = await mountPage();
 
-    async function mountWith(data, posts = []) {
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            const method = opts.method ?? 'GET';
-            if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
-            if (url.endsWith('/work-packages') && method === 'GET') {
-                return { ok: true, status: 200, json: async () => ({ data: [wp(1, 'Build the form', '01-first'), wp(2, 'Other story work', '02-other')], meta: { can_create: true } }) };
-            }
-            if (url.endsWith('/work-packages')) {
-                const body = JSON.parse(opts.body);
-                posts.push(body);
-                return { ok: true, status: 201, json: async () => ({ data: wp(9, body.text, body.story) }) };
-            }
-            return { ok: true, status: 200, json: async () => ({ data }) };
-        });
-        const wrapper = mount(StoryPage, { props: { slug: 'kw', storySlug: '01-first' }, global: { stubs: { RouterLink: RouterLinkStub } } });
-        await flushPromises();
-        return wrapper;
-    }
-
-    it('lists the story\'s own work packages in its sprint, and adds one to it', async () => {
-        const posts = [];
-        const wrapper = await mountWith(story({ status: 'in_sprint', sprint: { slug: 'w40', name: 'Week 40', status: 'in_progress' } }), posts);
-        const section = wrapper.get('[aria-label="Work packages"]');
-
-        expect(section.text()).toContain('Build the form');
-        expect(section.text()).not.toContain('Other story work');
-        await section.get('button[aria-label="Add a work package"]').trigger('click');
-        await section.get('input[name="new-work-package"]').setValue('Write the docs');
-        await section.get('form').trigger('submit');
-        await flushPromises();
-
-        expect(posts).toEqual([{ text: 'Write the docs', story: '01-first' }]);
-        expect(wrapper.get('[aria-label="Work packages"]').text()).toContain('Write the docs');
+        // Each count is a pill beside its label.
+        expect(tabs(wrapper).map((t) => [t.element.firstChild.textContent.trim(), t.find('.badge--count').exists() ? t.get('.badge--count').text() : null]))
+            .toEqual([['Story', null], ['Comments', '0'], ['Requests', '1']]);
+        expect(tab(wrapper, 'Story').attributes('aria-selected')).toBe('true');
+        expect(shown(wrapper, 'story')).toBe(true);
+        expect(shown(wrapper, 'comments')).toBe(false);
+        expect(shown(wrapper, 'requests')).toBe(false);
     });
 
-    it('shows no work packages for a story outside a proposed or running sprint', async () => {
-        expect((await mountWith(story())).find('[aria-label="Work packages"]').exists()).toBe(false);
-        expect((await mountWith(story({ sprint: { slug: 'old', name: 'Old', status: 'done' } }))).find('[aria-label="Work packages"]').exists()).toBe(false);
+    it('shows one tab at a time', async () => {
+        const wrapper = await mountPage();
+
+        await tab(wrapper, 'Comments').trigger('click');
+        expect(shown(wrapper, 'comments')).toBe(true);
+        expect(shown(wrapper, 'story')).toBe(false);
+
+        await tab(wrapper, 'Requests').trigger('click');
+        expect(shown(wrapper, 'requests')).toBe(true);
+        expect(shown(wrapper, 'comments')).toBe(false);
+    });
+
+    it('holds the description and criteria as white boxes on one grey card', async () => {
+        const wrapper = await mountPage();
+        const panel = wrapper.get('[data-story-panel="story"]');
+
+        expect(panel.classes()).toContain('card');
+        expect(panel.findAll(':scope > .card').map((c) => [c.attributes('aria-label'), c.classes('card--paper')])).toEqual([
+            ['Description', true],
+            ['Acceptance criteria', true],
+        ]);
+    });
+
+    it('shows no work packages, also for a story in a running sprint: they belong to the sprint', async () => {
+        const wrapper = await mountPage(story({ status: 'in_sprint', sprint: { slug: 'w40', name: 'Week 40', status: 'in_progress' } }));
+
+        expect(wrapper.find('[aria-label="Work packages"]').exists()).toBe(false);
+        expect(wrapper.find('button[aria-label="Add a work package"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Work packages');
     });
 });
 
@@ -259,14 +285,12 @@ describe('StoryPage.vue actions', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('puts its actions top left under the title, and keeps the facts card to facts', async () => {
+    it('puts its actions in the tab bar, beside the tabs', async () => {
         const wrapper = await mountPage();
-        const actions = wrapper.get('[data-actions]');
 
-        expect(actions.findAll('button').map((b) => b.text())).toEqual(['Add to sprint', 'Archive']);
-        expect(facts(wrapper).findAll('button').map((b) => b.text()).filter((t) => ['Add to sprint', 'Archive', 'Restore'].includes(t))).toEqual([]);
-        const html = wrapper.html();
-        expect(html.indexOf('data-actions')).toBeLessThan(html.indexOf('Story facts'));
+        expect(wrapper.get('[data-story-bar]').classes()).toContain('page-bar--tabs');
+        expect(wrapper.get('[data-story-bar] [data-actions]').findAll('button').map((b) => b.text())).toEqual(['Add to sprint', 'Archive']);
+        expect(wrapper.find('[aria-label="Story facts"]').exists()).toBe(false);
     });
 });
 
@@ -321,7 +345,7 @@ describe('StoryPage.vue accept', () => {
 describe('StoryPage.vue for a viewer who sees no sprints', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it('leaves the sprint out of the facts', async () => {
+    it('leaves the sprint out of the line under the title', async () => {
         mockApi(story({ status: 'in_sprint', sprint: null }));
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },

@@ -323,7 +323,8 @@ Two surfaces, strictly separated by auth mechanism.
   `in_progress` = promoted; `done_this_week`; `can_triage`), counted within the viewer's visibility like the
   submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
   `can_decide` = product owner or admin); `running_sprint` (in progress, else review; null
-  when none) with work-package counts by status, stories accepted and its stories.
+  when none) with work-package counts by status, stories accepted and its stories, each with its own
+  work-package counts (`total`, `done`, `in_progress`; loose work counts for the sprint only).
   There is no done-at stamp on a request: "done this week" reads a done request's `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
@@ -577,8 +578,12 @@ sprint behind a field being edited in place without touching its half-typed valu
   white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
   `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
   is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
-  `.card` panel (not a link): name, status, dates and days left, "Open sprint", two progress tiles (work
-  packages done, stories accepted) and its stories. No running sprint, no panel.
+  `.card` panel (not a link): name, status, dates and days left, "Open sprint", two progress tiles with
+  thin bars (work packages done; stories accepted, "n ready for acceptance") and "Stories in this sprint":
+  each story a `.row--link` to its page, its title at body weight and cut at two lines (`.row__clamp`),
+  and a line saying where it stands: "Ready for acceptance" (all its work packages done; `.row--ready`,
+  listed first), "x of y work packages done · n in progress", "No work packages", or "Accepted" (last).
+  No running sprint, no panel.
 - **`ProjectForm.vue`** — the project form, shared by both callers, capped to `--article-max`
   (`.form--readable`). Null `project` = create (free slug that auto-follows the name, Cancel emits
   `cancel`). A project = edit (slug read-only behind an edit icon, no Cancel). It edits all fields; `config`
@@ -626,17 +631,23 @@ sprint behind a field being edited in place without touching its half-typed valu
   (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
   story starts in the backlog); a created story opens its page.
 - **Story page** (`StoryPage`) — always fetches the story (only single-story responses carry `sprint`,
-  `created_by_name` and `requests`). Two columns (`.columns--wide-first`): description as text, criteria as
-  a list (`listItems` reads a markdown list), `StoryComments`; then facts (status pill, sprint link, votes,
-  slug, created) with the actions, and the linked requests (each links to `requests?request=<id>`).
+  `created_by_name` and `requests`). Laid out as the sprint page, in the 48rem column: a breadcrumb
+  (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
+  the sprint link ("Not planned" when none; left out for a viewer who sees no sprints) and the votes at
+  the far end; then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
+  n** (counts as `.badge--count`; comments counted from the comments store, so a new one counts at once)
+  and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
+  **Story**: one grey card with the description (text) and the criteria (`listItems` reads a markdown
+  list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
+  `StoryComments` (its own grey card; the tab carries the count). **Requests** lists the linked requests
+  (each links to `requests?request=<id>`). The tabs are `v-show` panels.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
   submissions store's `attachStory`); everyone else sees the list read-only. With `can.accept` (the
   story resource carries it) a story in a running or review sprint shows Accept in its toolbar once all its
-  work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted. A story in a proposed or
-  running sprint shows its **work packages** (`StoryWorkPackages`, from the sprint's work-package bucket,
-  filtered to the story): the same `WorkPackageRow`s as the sprint page, and "+" adds one linked to it.
-  There is no back link: the Stories menu item sits right above. With `can.update`: the pen opens `StoryEditDialog` (title, description,
+  work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted (it loads
+  the sprint's work packages only to know that). **No work packages on the story page**: they belong to
+  the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
   criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
@@ -674,16 +685,19 @@ sprint behind a field being edited in place without touching its half-typed valu
   the status pill is the one place the stage shows. Approve plan moves a proposed
   sprint straight to running. The verbs are
   Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
-- **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is. Top down: the header (name,
-  status pill, date range, the actions, "Saved." in view; the stage shows only in the pill: no stepper,
-  day count, countdown or time bar); then **three columns** (`.columns`, `data-sprint-facts`): the sprint
-  goal, the Definition of Done and the risks, each with its own edit icon and edited in place; for a done
-  sprint the **Increment** card (Delivered | Back to the backlog by `stories[].outcome`, falling back to the
-  story status for sprints closed before outcomes existed, and "Signed off by … on …"); then the sprint
-  backlog at full width.
-  - **Actions** sit top left under the title on every detail page (the story page too: Add to / Change
-    sprint, Archive, Restore in a toolbar under its title; its facts card keeps only facts), and follow
-    phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
+- **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is, in the
+  backlog's 48rem column (`.list-page`). Top down: a breadcrumb (Sprints / name); the title bar
+  (`.page-bar--title`: only the name and its pen at the far end); a quiet line with the date range and
+  the stage ("5 Oct – 9 Oct · Running"; no pill, stepper, day count, countdown or time bar); then a tab bar
+  (`.page-bar--tabs`, `data-sprint-bar`): **Sprint backlog | Details** on the left (the page opens on
+  the sprint backlog; the tab is not remembered) and the actions on the right, "Saved." beside them. The
+  tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered | Back
+  to the backlog by `stories[].outcome`, falling back to the story status for sprints closed before
+  outcomes existed, and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
+  one grey card holding the goal and the risks as white boxes (`.card--paper`), each with its own pen. The
+  **Definition of Done is not on the sprint page**: it is the project's, edited in Settings and checked in
+  the Accept dialog.
+  - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
     (started, `can.close`, primary only in review); Send back (review, `can.update`);
     Cancel sprint (proposed/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
     none. Every write goes through the sprints store, so the list follows without a reload.
@@ -692,12 +706,12 @@ sprint behind a field being edited in place without touching its half-typed valu
     edited where it is shown, with Cancel and Save and a 422 under the field; a save sends only what may
     change (once the sprint runs the header form shows the dates disabled and saves only the name). Once the sprint runs the goal's pen
     shows disabled, labelled "(fixed once the sprint runs)" (the API locks goal and dates); an empty date is left out, since the API refuses to clear one. "Saved."
-    shows in the actions row. The **Definition of Done** is the project's (one list for every story), so
-    its edit icon follows the provided project's `can.update`; it is edited in place as a checklist of
-    inputs (remove, Add item) and saved through the projects store's `saveDefinitionOfDone`.
+    shows in the actions row.
   - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): a centred
-    list column (`.list-page`, so a row's left and right stay connected). Every story of the sprint is
-    shown at once. The head is a row with nothing to edit: the title, Accept when ready, and a same-width
+    list column (`.list-page`, so a row's left and right stay connected). Every story is **folded** to its
+    head at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
+    closes it again; Accept inside the head does not fold. The body stays in the DOM (`v-show`). The head
+    has nothing to edit: the title at body weight (`.row__main`), Accept when ready, and a same-width
     progress pill (`storyProgress`, `.badge--fixed`) last. The body is two tabs (`.tabs`, in a
     `.title-row` with the "+" beside them): **Details** (first: the description and criteria read-only,
     plus Open story; the sprint links to the same story records, so a story is edited only on its own
@@ -775,8 +789,11 @@ self-contained.
   weight only. **Change one token → every consumer restyles.**
 - **The generic set** — every style the UI uses comes from these primitive files:
   - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
-    `__end` pushes a control to the far end, `__fill` takes the room left), `.list-page(--narrow)` (a centred list
-    column; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
+    `__end` pushes a control to the far end, `__fill` takes the room left; `--title` a detail page's title
+    bar, the title wrapping and its `__end` button beside the first line; `--tabs` a tab bar with an
+    `.action-group` on the right and one line under both, the actions first on a phone), `.breadcrumb`
+    (the small line above a detail page's title; the current name cut short with an ellipsis),
+    `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
     60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
     `.prose(--lead)` / `.prose-list`. Inside a `.stack` or a `.fold__body` the gap spaces things: a
@@ -789,15 +806,19 @@ self-contained.
   - `rows.css`: `.row` (wraps its trailing part under the main part when there is no room) plus `--link`
     (whole row clickable), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
     / `.fold__body`, `.rows--plain`, `button.row`, `.row__main/__title/__meta/__end/__head` (`__head`: a
-    stacked row's title line, its pill at the far end, hidden on a phone). A title straight in a row takes
+    stacked row's title line, its pill at the far end, hidden on a phone; `__clamp`: text cut at two lines
+    with an ellipsis, at body weight). A title straight in a row takes
     the room, so trailing pills and buttons line up; `button.row__title` is a title that opens the thing.
-  - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); bug keeps the
+  - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); `--count` is a
+    count in a tab, tight beside its label, in ink; bug keeps the
     danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
     width (a sprint's story statuses) so they line up.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile`, `.stat--attention`,
     `.progress(__fill)` (width set inline) with `--live` (a soft sweep, still under
     `prefers-reduced-motion`) and `--thin` (inside a row).
-  - `cards.css`: `.card` (the one panel surface), `__title`, `__slug`, `__description`, `--link`.
+  - `cards.css`: `.card` (the one panel surface), `__title`, `__slug`, `__description`, `--link`,
+    `--paper` (text to read as a white box with the rows' hairline, always on a grey card; it keeps its
+    padding on a phone).
   - `modals.css`: `.modal(__…)`, `.modal__list`, `.tabs` / `.tabs__tab(--active)` (`--header`: the
     project menu, its own row on a phone), `.menu` / `.menu__item(--add)` (a dropdown panel under its
     button: the project switcher, the account menu).
@@ -813,14 +834,15 @@ self-contained.
   right edge when it scrolls sideways, and the project menu keeps its active item in view. In the header
   logo, project name (ellipsis) and account share the first row; the menu takes the second.
 - **What a row mark means** (nothing else may tint or stripe a row): the thin oak-brown stripe is the
-  **open** fold-out item (`.fold--open`); the ink stripe is a story **ready to accept** (`.row--ready`);
+  **open** fold-out item (`.fold--open`); the attention-coloured (rosy copper) stripe is a story **ready
+  to accept** (`.row--ready`), the same colour as an attention tile;
   ink border plus stripe is a picker's **selected** choice (`.row--selected`); the oak whisper is the
   **hover** on a clickable row, only on devices that hover. One filled primary per screen area: a
   per-row action (Accept) is plain. A request's pill says its status only; a bug shows by the pill's
   danger outline. On a phone a list page's rows sit on the page, not inside a panel.
 - **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
   `account-menu`, `project-switcher`), and one-off widgets with no primitive, each saying why in its file:
-  the `vote-control` and the story facts list (`stories.css`), the
+  the `vote-control` (`stories.css`), the
   overview's 3/2/1-column grid (`overview.css`, a tier `.columns` lacks). `mobile.css` holds the phone overrides.
 - **Convention:** use the bare primitive by default; a modifier or element only for a real visual
   variant; never a class per component, and never a rule that patches a primitive from outside

@@ -29,6 +29,15 @@
   text-overflow: ellipsis;
 }
 
+/* A count inside a tab: the outlined pill, tight beside the label, in ink. */
+.badge--count {
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
 .badge--feature { color: var(--ink); border-color: var(--ink); }
 .badge--bug { color: var(--danger); border-color: var(--danger); }
 

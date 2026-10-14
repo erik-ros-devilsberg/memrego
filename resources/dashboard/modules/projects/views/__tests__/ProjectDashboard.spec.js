@@ -14,10 +14,13 @@ function summary(overrides = {}) {
             slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress',
             start_date: '2026-09-28', end_date: '2026-10-02',
             work_packages: { total: 7, done: 3, in_progress: 1, open: 3 },
-            stories_accepted: 2,
+            stories_accepted: 1,
+            // The API sorts by title; the panel puts what needs the viewer first.
             stories: [
-                { slug: 'adding-a-member', title: 'Adding a Member Sticks', status: 'in_sprint' },
-                { slug: 'request-modal', title: 'Request Modal Layout', status: 'done' },
+                { slug: 'adding-a-member', title: 'Adding a Member Sticks', status: 'in_sprint', work_packages: { total: 4, done: 1, in_progress: 1 } },
+                { slug: 'empty-one', title: 'Empty One', status: 'in_sprint', work_packages: { total: 0, done: 0, in_progress: 0 } },
+                { slug: 'request-modal', title: 'Request Modal Layout', status: 'done', work_packages: { total: 1, done: 1, in_progress: 0 } },
+                { slug: 'sign-in', title: 'Sign In Twice', status: 'in_sprint', work_packages: { total: 2, done: 2, in_progress: 0 } },
             ],
         },
         ...overrides,
@@ -80,7 +83,7 @@ describe('ProjectDashboard', () => {
         expect(tile(wrapper, 'Sprints waiting for you').attributes('data-attention')).toBe('false');
     });
 
-    it('shows the running sprint with its progress and stories', async () => {
+    it('shows the running sprint with its progress', async () => {
         const wrapper = await mountWith(summary());
         const panel = wrapper.get('[aria-label="Running sprint"]');
 
@@ -90,14 +93,52 @@ describe('ProjectDashboard', () => {
         expect(panel.text()).toContain('1 in progress · 3 open');
         // Sprint criteria are gone: the Definition of Done replaced them.
         expect(panel.text()).not.toContain('Criteria');
-        expect(panel.text()).toContain('2 / 2');
-        expect(panel.text()).toContain('Adding a Member Sticks');
-        // The stories carry no status pill: they are in this sprint by definition.
-        expect(panel.text()).not.toContain('Accepted');
-        expect(panel.text()).not.toMatch(/in sprint/i);
-        expect(panel.findAll('[aria-label="Running sprint"] li .badge, [aria-label="Running sprint"] li .row__status')).toHaveLength(0);
+        expect(panel.text()).toContain('1 / 4');
+        expect(panel.text()).toContain('1 ready for acceptance');
+        // Both bars are the thin one.
+        expect(panel.findAll('.progress')).toHaveLength(2);
+        expect(panel.findAll('.progress--thin')).toHaveLength(2);
         const open = panel.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Open sprint');
         expect(open.props('to')).toBe('/projects/memrego/sprints/members');
+    });
+
+    it('lists the stories as rows that open the story and say where it stands', async () => {
+        const wrapper = await mountWith(summary());
+        const panel = wrapper.get('[aria-label="Running sprint"]');
+        const rows = panel.findAll('[data-sprint-stories] li');
+
+        expect(panel.text()).toContain('Stories in this sprint');
+        // Ready first, accepted last; the rest keep the API's order.
+        expect(rows.map((r) => r.find('.row__clamp').text())).toEqual([
+            'Sign In Twice', 'Adding a Member Sticks', 'Empty One', 'Request Modal Layout',
+        ]);
+        expect(rows.map((r) => r.find('.row__meta').text())).toEqual([
+            'Ready for acceptance',
+            '1 of 4 work packages done · 1 in progress',
+            'No work packages',
+            'Accepted',
+        ]);
+        const links = rows.map((r) => r.findComponent(RouterLinkStub));
+        expect(links[0].props('to')).toBe('/projects/memrego/stories/sign-in');
+        expect(links.every((l) => l.classes('row--link'))).toBe(true);
+    });
+
+    it('marks only the story that is ready for acceptance', async () => {
+        const wrapper = await mountWith(summary());
+        const rows = wrapper.findAll('[data-sprint-stories] li');
+
+        expect(rows.map((r) => r.findComponent(RouterLinkStub).classes('row--ready'))).toEqual([true, false, false, false]);
+    });
+
+    it('leaves out the in-progress count when nothing is in progress', async () => {
+        const wrapper = await mountWith(summary({
+            running_sprint: {
+                ...summary().running_sprint,
+                stories: [{ slug: 'a', title: 'A', status: 'in_sprint', work_packages: { total: 3, done: 1, in_progress: 0 } }],
+            },
+        }));
+
+        expect(wrapper.get('[data-sprint-stories] .row__meta').text()).toBe('1 of 3 work packages done');
     });
 
     it('hides the panel when no sprint is running', async () => {

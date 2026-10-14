@@ -159,6 +159,18 @@ button.row__title:hover { text-decoration: underline; }
   min-width: 0;
 }
 .row__head > .badge { margin-left: auto; }
+/* A row's text that stops at two lines with an ellipsis (a long story title in
+   a glance list). Body weight: it is a list item, not a heading. */
+.row__clamp {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 
 /* A row's trailing group: a pill with its icon actions. */
 .row__end {
@@ -193,6 +205,7 @@ button.row__title:hover { text-decoration: underline; }
   word-break: break-word;
 }
 
-/* A thing that is ready for its next step (a story whose work is all done).
-   Last, so it also marks an open fold-out row. */
-.row.row--ready { box-shadow: inset 3px 0 0 var(--ink); }
+/* A thing that is ready for its next step (a story whose work is all done): it
+   asks the viewer to act, so it takes the attention colour of the tiles
+   (.stat--attention). Last, so it also marks an open fold-out row. */
+.row.row--ready { box-shadow: inset 3px 0 0 var(--danger); }

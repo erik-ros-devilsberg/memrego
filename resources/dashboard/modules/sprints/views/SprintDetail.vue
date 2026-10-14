@@ -1,10 +1,9 @@
 <script setup>
-import { computed, inject, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { dateRange, shortDate } from '../../../shared/dates.js';
 import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
-import { useProjectsStore } from '../../projects/stores/projects.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady } from '../../stories/storyStatus.js';
@@ -95,6 +94,16 @@ const pill = computed(() => {
     return label.charAt(0).toUpperCase() + label.slice(1);
 });
 const dates = computed(() => dateRange(sprint.value?.start_date, sprint.value?.end_date));
+// The quiet line under the title: the timebox, then the stage.
+const when = computed(() => [dates.value, pill.value].filter(Boolean).join(' · '));
+
+// Two tabs: the sprint backlog, where the sprint is worked and the page opens,
+// then its details (goal and risks).
+const TABS = [
+    { key: 'backlog', label: 'Sprint backlog' },
+    { key: 'details', label: 'Details' },
+];
+const tab = ref('backlog');
 // The actions, by phase and by what the viewer may do. One primary per phase:
 // approving the plan while proposed, signing off once ready for review.
 const actions = computed(() => ({
@@ -171,7 +180,6 @@ async function doCancel() {
 function startEdit(field) {
     editingField.value = null;
     hydrate(sprint.value);
-    dodItems.value = [...(sprint.value.definition_of_done ?? [])];
     errors.value = {};
     formError.value = null;
     saved.value = false;
@@ -190,35 +198,12 @@ const editable = computed(() => ({
     header: !!can.value.update,
     goal: !!can.value.update && !started.value,
     risks: !!can.value.update,
-    dod: project?.value?.can?.update === true,
 }));
 
 // Once the sprint runs, the goal and dates are fixed: someone who could edit
 // them sees the edit icon disabled, with the reason as its label.
 const fixedOnceRunning = computed(() => !!can.value.update && started.value);
 const editLabel = (field) => (fixedOnceRunning.value ? `Edit ${field} (fixed once the sprint runs)` : `Edit ${field}`);
-
-// The Definition of Done belongs to the project (one list for every story):
-// whoever may update the project edits it here, in place.
-const project = inject('project', null);
-const projectsStore = useProjectsStore();
-const dodItems = ref([]);
-
-async function saveDod() {
-    submitting.value = true;
-    formError.value = null;
-    try {
-        const kept = dodItems.value.map((i) => i.trim()).filter(Boolean);
-        const updated = await projectsStore.saveDefinitionOfDone(project.value.slug, kept);
-        sprint.value = { ...sprint.value, definition_of_done: updated.definition_of_done ?? kept };
-        editingField.value = null;
-        saved.value = true;
-    } catch {
-        formError.value = 'Could not save the Definition of Done. Please try again.';
-    } finally {
-        submitting.value = false;
-    }
-}
 
 // Sign off is closing. When a story would go back to the backlog the dialog
 // shows which first; with every story accepted it closes at once. A closed
@@ -271,13 +256,24 @@ function onAccepted(accepted) {
         </div>
 
         <template v-else-if="sprint">
-            <header class="stack stack--tight" data-header>
-                <div class="page-bar" data-title>
+            <!-- The page keeps to the backlog's column: header, tab bar and tabs. -->
+            <header class="stack stack--tight list-page" data-header>
+                <nav class="breadcrumb" aria-label="Breadcrumb">
+                    <router-link :to="`/projects/${slug}/sprints`">Sprints</router-link>
+                    <span aria-hidden="true">/</span>
+                    <span aria-current="page">{{ sprint.name }}</span>
+                </nav>
+                <div class="page-bar page-bar--title" data-title>
                     <h1 class="card__title">{{ sprint.name }}</h1>
-                    <span v-if="dates" class="row__meta">{{ dates }}</span>
-                    <span class="badge">{{ pill }}</span>
-                    <IconButton v-if="editable.header && editingField !== 'header'" icon="edit" label="Edit name and dates" @click="startEdit('header')" />
+                    <IconButton
+                        v-if="editable.header && editingField !== 'header'"
+                        class="page-bar__end"
+                        icon="edit"
+                        label="Edit name and dates"
+                        @click="startEdit('header')"
+                    />
                 </div>
+                <p class="row__meta" data-sprint-when>{{ when }}</p>
 
                 <!-- One pen for the name and the dates; the dates are fixed once the sprint runs. -->
                 <form v-if="editingField === 'header'" class="stack stack--tight" @submit.prevent="saveField">
@@ -306,7 +302,22 @@ function onAccepted(accepted) {
                     </div>
                 </form>
 
-                <div class="page-bar" data-actions>
+            </header>
+
+            <!-- The tabs on the left, the sprint's actions on the right. -->
+            <div class="page-bar page-bar--tabs list-page" data-sprint-bar>
+                <nav class="tabs" role="tablist" aria-label="Sprint">
+                    <button
+                        v-for="t in TABS"
+                        :key="t.key"
+                        type="button"
+                        role="tab"
+                        :class="['tabs__tab', { 'tabs__tab--active': tab === t.key }]"
+                        :aria-selected="tab === t.key ? 'true' : 'false'"
+                        @click="tab = t.key"
+                    >{{ t.label }}</button>
+                </nav>
+                <div class="action-group" data-actions>
                     <button v-if="actions.approve" type="button" class="btn btn--primary" :disabled="acting" @click="approve">Approve plan</button>
                     <button
                         v-if="actions.signOff"
@@ -319,13 +330,14 @@ function onAccepted(accepted) {
                     <button v-if="actions.cancel" type="button" class="btn" :disabled="acting" @click="confirmingCancel = true">Cancel sprint</button>
                     <p v-if="saved" class="form__saved" role="status">Saved.</p>
                 </div>
+            </div>
+            <p v-if="actionError" class="field__error list-page" role="alert">{{ actionError }}</p>
 
-                <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
-            </header>
-
-            <!-- The sprint's goal, the Definition of Done and its risks, side by side; each edited in place. -->
-            <div class="columns" data-sprint-facts>
-                <section class="card" aria-label="Sprint goal" data-goal>
+            <!-- Details: the goal and the risks, white boxes on the tab's grey card,
+                 each edited in place. The Definition of Done is the project's: it is
+                 edited in Settings and checked in the Accept dialog. -->
+            <section v-show="tab === 'details'" class="card list-page" role="tabpanel" aria-label="Details" data-sprint-facts>
+                <section class="card card--paper" aria-label="Sprint goal" data-goal>
                     <div class="title-row">
                         <h2 class="section-title">Sprint goal</h2>
                         <IconButton
@@ -344,35 +356,10 @@ function onAccepted(accepted) {
                             <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
                         </div>
                     </form>
-                    <p v-else-if="sprint.goal" class="prose prose--lead">{{ sprint.goal }}</p>
+                    <p v-else-if="sprint.goal" class="prose">{{ sprint.goal }}</p>
                     <p v-else class="row__meta">No goal set.</p>
                 </section>
-                <section class="card" aria-label="Definition of Done">
-                    <div class="title-row">
-                        <h2 class="section-title">Definition of Done</h2>
-                        <IconButton v-if="editable.dod && editingField !== 'dod'" icon="edit" label="Edit Definition of Done" @click="startEdit('dod')" />
-                    </div>
-                    <form v-if="editingField === 'dod'" class="stack stack--tight" @submit.prevent="saveDod">
-                        <p class="row__meta">Applies to every story in this project.</p>
-                        <div class="checklist">
-                            <div v-for="(item, index) in dodItems" :key="index" class="checklist__item">
-                                <input v-model="dodItems[index]" class="field__input field__input--compact checklist__text" name="dod-item" :aria-label="`Item ${index + 1}`" />
-                                <IconButton icon="remove" :label="`Remove item ${index + 1}`" @click="dodItems.splice(index, 1)" />
-                            </div>
-                            <button type="button" class="btn checklist__add" @click="dodItems.push('')">Add item</button>
-                        </div>
-                        <p v-if="formError" class="field__error" role="alert">{{ formError }}</p>
-                        <div class="form__actions">
-                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
-                            <button type="submit" class="btn btn--primary" :disabled="submitting">Save</button>
-                        </div>
-                    </form>
-                    <ul v-else-if="sprint.definition_of_done?.length" class="rows rows--plain">
-                        <li v-for="(item, index) in sprint.definition_of_done" :key="index" class="row">{{ item }}</li>
-                    </ul>
-                    <p v-else class="row__meta">No Definition of Done yet.</p>
-                </section>
-                <section class="card" aria-label="Risks">
+                <section class="card card--paper" aria-label="Risks">
                     <div class="title-row">
                         <h2 class="section-title">Risks &amp; open questions</h2>
                         <IconButton v-if="editable.risks && editingField !== 'risks'" icon="edit" label="Edit risks" @click="startEdit('risks')" />
@@ -388,44 +375,48 @@ function onAccepted(accepted) {
                     <p v-else-if="sprint.risks" class="prose">{{ sprint.risks }}</p>
                     <p v-else class="row__meta">None noted.</p>
                 </section>
-            </div>
-
-            <section v-if="status === 'done'" class="card" aria-label="Increment">
-                <h2 class="section-title">Increment</h2>
-                <p class="row__meta">
-                    Signed off<template v-if="sprint.closed_by_name"> by {{ sprint.closed_by_name }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
-                </p>
-                <div class="columns columns--half">
-                    <div aria-label="Delivered">
-                        <h3 class="section-title">Delivered</h3>
-                        <ul v-if="delivered.length" class="rows rows--plain">
-                            <li v-for="story in delivered" :key="story.slug" class="row">
-                                <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
-                            </li>
-                        </ul>
-                        <p v-else class="row__meta">No stories were accepted.</p>
-                    </div>
-                    <div aria-label="Back to the backlog">
-                        <h3 class="section-title">Back to the backlog</h3>
-                        <ul v-if="returned.length" class="rows rows--plain">
-                            <li v-for="story in returned" :key="story.slug" class="row">
-                                <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
-                            </li>
-                        </ul>
-                        <p v-else class="row__meta">Nothing went back.</p>
-                    </div>
-                </div>
             </section>
 
-            <SprintBacklog
-                :slug="slug"
-                :sprint-slug="sprintSlug"
-                :stories="sprint.stories ?? []"
-                :can-accept="started && !!can.close"
-                :definition-of-done="sprint.definition_of_done ?? []"
-                :planning="sprint.status === 'proposed'"
-                @accepted="onAccepted"
-            />
+            <!-- The sprint backlog, the tab the page opens on; a done sprint's
+                 increment leads it. -->
+            <div v-show="tab === 'backlog'" class="stack" role="tabpanel" aria-label="Sprint backlog" data-backlog-tab>
+                <section v-if="status === 'done'" class="card list-page" aria-label="Increment">
+                    <h2 class="section-title">Increment</h2>
+                    <p class="row__meta">
+                        Signed off<template v-if="sprint.closed_by_name"> by {{ sprint.closed_by_name }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
+                    </p>
+                    <div class="columns columns--half">
+                        <div aria-label="Delivered">
+                            <h3 class="section-title">Delivered</h3>
+                            <ul v-if="delivered.length" class="rows rows--plain">
+                                <li v-for="story in delivered" :key="story.slug" class="row">
+                                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                                </li>
+                            </ul>
+                            <p v-else class="row__meta">No stories were accepted.</p>
+                        </div>
+                        <div aria-label="Back to the backlog">
+                            <h3 class="section-title">Back to the backlog</h3>
+                            <ul v-if="returned.length" class="rows rows--plain">
+                                <li v-for="story in returned" :key="story.slug" class="row">
+                                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                                </li>
+                            </ul>
+                            <p v-else class="row__meta">Nothing went back.</p>
+                        </div>
+                    </div>
+                </section>
+
+                <SprintBacklog
+                    :slug="slug"
+                    :sprint-slug="sprintSlug"
+                    :stories="sprint.stories ?? []"
+                    :can-accept="started && !!can.close"
+                    :definition-of-done="sprint.definition_of_done ?? []"
+                    :planning="sprint.status === 'proposed'"
+                    @accepted="onAccepted"
+                />
+            </div>
 
 
             <ConfirmDialog

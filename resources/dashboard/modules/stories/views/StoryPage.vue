@@ -1,5 +1,4 @@
 <script setup>
-import StoryWorkPackages from '../../sprints/components/StoryWorkPackages.vue';
 import RequestPicker from '../../requests/components/RequestPicker.vue';
 import StoryAccept from '../../sprints/components/StoryAccept.vue';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
@@ -7,6 +6,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
+import { useCommentsStore } from '../stores/comments.js';
 import { storyPill, isReady } from '../storyStatus.js';
 import { requestPill } from '../../requests/submissionStatus.js';
 import { listItems } from '../../../shared/text.js';
@@ -17,9 +17,12 @@ import StoryEditDialog from '../components/StoryEditDialog.vue';
 import StorySprintPicker from '../components/StorySprintPicker.vue';
 import VoteControl from '../components/VoteControl.vue';
 
-// The story page: its text (description, criteria, comments) in the wide
-// column, its facts and actions (status, sprint, votes, requests) in the narrow
-// one. Editing is a modal behind the pen by the title.
+// The story page, laid out as the sprint page: the title with its pen, a quiet
+// line saying where the story stands (status, sprint) with the votes, then a
+// tab bar with the story's actions and three tabs: Story (description and
+// criteria; the page opens here), Comments and Requests. Editing is a modal
+// behind the pen. The story's work packages are not here: they belong to its
+// sprint and are worked on the sprint page.
 const props = defineProps({
     slug: { type: String, required: true },
     storySlug: { type: String, required: true },
@@ -106,12 +109,19 @@ async function restore() {
     }
 }
 
-// A story in a proposed or running sprint shows its work packages here.
-const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.value?.sprint?.status) ? story.value.sprint.slug : null));
+// The tabs, with their counts. Comments are counted from the comments the
+// Comments tab loads, so a new one counts at once.
+const commentsStore = useCommentsStore();
+const tab = ref('story');
+const tabs = computed(() => [
+    { key: 'story', label: 'Story' },
+    { key: 'comments', label: 'Comments', count: commentsStore.for(props.slug, props.storySlug).items.length },
+    { key: 'requests', label: 'Requests', count: story.value?.requests?.length ?? 0 },
+]);
 </script>
 
 <template>
-    <section class="story-page">
+    <section class="stack">
         <p v-if="loading" class="row__meta">Loading story…</p>
 
         <div v-else-if="noAccess" class="stack stack--tight">
@@ -120,13 +130,43 @@ const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.va
         </div>
 
         <template v-else-if="story">
-            <!-- The title, then the story's actions top left, as on the sprint page. -->
-            <header class="stack stack--tight">
-                <div class="page-bar">
-                    <h2 class="page-bar__title">{{ story.title }}</h2>
-                    <IconButton v-if="canEdit" icon="edit" label="Edit story" @click="modal = 'edit'" />
+            <!-- As the sprint page: breadcrumb, title and pen, a quiet line, then
+                 a tab bar with the story's actions and the tabs, in one column. -->
+            <header class="stack stack--tight list-page" data-header>
+                <nav class="breadcrumb" aria-label="Breadcrumb">
+                    <router-link :to="`/projects/${slug}/stories`">Stories</router-link>
+                    <span aria-hidden="true">/</span>
+                    <span aria-current="page">{{ story.title }}</span>
+                </nav>
+                <div class="page-bar page-bar--title" data-title>
+                    <h1 class="card__title">{{ story.title }}</h1>
+                    <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="modal = 'edit'" />
                 </div>
-                <div v-if="showAccept || plannable || canArchive || (archived && canEdit)" class="page-bar" data-actions>
+                <!-- Where it stands (status and sprint), the votes at the far end. -->
+                <div class="page-bar" data-story-when>
+                    <span class="row__meta">
+                        {{ storyPill(story.status) }}<template v-if="seesSprints"> · <router-link
+                            v-if="story.sprint"
+                            :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
+                        >{{ story.sprint.name }}</router-link><template v-else>Not planned</template></template>
+                    </span>
+                    <VoteControl class="page-bar__end" :slug="slug" :story="story" @updated="take" />
+                </div>
+            </header>
+
+            <div class="page-bar page-bar--tabs list-page" data-story-bar>
+                <nav class="tabs" role="tablist" aria-label="Story">
+                    <button
+                        v-for="t in tabs"
+                        :key="t.key"
+                        type="button"
+                        role="tab"
+                        :class="['tabs__tab', { 'tabs__tab--active': tab === t.key }]"
+                        :aria-selected="tab === t.key ? 'true' : 'false'"
+                        @click="tab = t.key"
+                    >{{ t.label }}<span v-if="t.count !== undefined" class="badge badge--count">{{ t.count }}</span></button>
+                </nav>
+                <div v-if="showAccept || plannable || canArchive || (archived && canEdit)" class="action-group" data-actions>
                     <StoryAccept
                         v-if="showAccept"
                         :slug="slug"
@@ -140,70 +180,49 @@ const workSprint = computed(() => (['proposed', 'in_progress'].includes(story.va
                     <button v-if="canArchive && !archived" type="button" class="btn" @click="modal = 'archive'">Archive</button>
                     <button v-if="archived && canEdit" type="button" class="btn" :disabled="restoring" @click="restore">Restore</button>
                 </div>
-                <p v-if="actionError" class="field__error" role="alert">{{ actionError }}</p>
-            </header>
-
-            <div class="columns columns--wide-first">
-                <div class="stack">
-                    <section class="card">
-                        <h3 class="section-title">Description</h3>
-                        <p v-if="story.description" class="prose">{{ story.description }}</p>
-                        <p v-else class="row__meta">No description yet.</p>
-                    </section>
-                    <section class="card">
-                        <h3 class="section-title">Acceptance criteria</h3>
-                        <ul v-if="criteria.length" class="prose-list" aria-label="Acceptance criteria">
-                            <li v-for="(item, i) in criteria" :key="i">{{ item }}</li>
-                        </ul>
-                        <p v-else class="row__meta">No criteria yet.</p>
-                    </section>
-                    <StoryWorkPackages v-if="workSprint" :slug="slug" :sprint-slug="workSprint" :story-slug="storySlug" />
-                    <StoryComments :slug="slug" :story-slug="storySlug" />
-                </div>
-
-                <aside class="stack">
-                    <section class="card" aria-label="Story facts">
-                        <dl class="story-edit__readonly">
-                            <dt>Status</dt>
-                            <dd><span class="badge">{{ storyPill(story.status) }}</span></dd>
-                            <template v-if="seesSprints">
-                                <dt>Sprint</dt>
-                                <dd>
-                                    <router-link v-if="story.sprint" :to="`/projects/${slug}/sprints/${story.sprint.slug}`">{{ story.sprint.name }}</router-link>
-                                    <template v-else>Not planned</template>
-                                    <span v-if="story.sprint" class="row__meta"> · {{ sprintStatusLabel(story.sprint.status) }}</span>
-                                </dd>
-                            </template>
-                            <dt>Votes</dt>
-                            <dd><VoteControl :slug="slug" :story="story" @updated="take" /></dd>
-                            <dt>Slug</dt>
-                            <dd class="row__slug">{{ story.slug }}</dd>
-                            <dt>Created</dt>
-                            <dd>{{ created }}</dd>
-                        </dl>
-                    </section>
-
-                    <section class="card" aria-label="Requests">
-                        <div class="title-row">
-                            <h3 class="section-title">Requests · {{ story.requests?.length ?? 0 }}</h3>
-                            <IconButton v-if="canLink" icon="link" label="Link a request" @click="linking = true" />
-                        </div>
-                        <ul v-if="story.requests?.length" class="rows">
-                            <li v-for="request in story.requests" :key="request.id">
-                                <router-link
-                                    class="row row--stack row--link"
-                                    :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
-                                >
-                                    <span class="row__title">{{ request.title }}</span>
-                                    <span class="row__meta">{{ requestPill(request) }}</span>
-                                </router-link>
-                            </li>
-                        </ul>
-                        <p v-else class="row__meta">No requests point at this story.</p>
-                        <RequestPicker v-if="linking" :slug="slug" :story-id="story.id" @linked="linked" @close="linking = false" />
-                    </section>
-                </aside>
             </div>
+            <p v-if="actionError" class="field__error list-page" role="alert">{{ actionError }}</p>
+
+            <!-- Story: the text to read as white boxes on the tab's grey card. -->
+            <section v-show="tab === 'story'" class="card list-page" role="tabpanel" aria-label="Story" data-story-panel="story">
+                <section class="card card--paper" aria-label="Description">
+                    <h2 class="section-title">Description</h2>
+                    <p v-if="story.description" class="prose">{{ story.description }}</p>
+                    <p v-else class="row__meta">No description yet.</p>
+                </section>
+                <section class="card card--paper" aria-label="Acceptance criteria">
+                    <h2 class="section-title">Acceptance criteria</h2>
+                    <ul v-if="criteria.length" class="prose-list" aria-label="Acceptance criteria">
+                        <li v-for="(item, i) in criteria" :key="i">{{ item }}</li>
+                    </ul>
+                    <p v-else class="row__meta">No criteria yet.</p>
+                </section>
+                <p class="row__meta" data-story-facts><span class="row__slug">{{ story.slug }}</span> · created {{ created }}</p>
+            </section>
+
+            <div v-show="tab === 'comments'" class="stack" role="tabpanel" aria-label="Comments" data-story-panel="comments">
+                <StoryComments class="list-page" :slug="slug" :story-slug="storySlug" />
+            </div>
+
+            <section v-show="tab === 'requests'" class="card list-page" role="tabpanel" aria-label="Requests" data-story-panel="requests">
+                <div class="title-row">
+                    <h2 class="section-title">Linked requests</h2>
+                    <IconButton v-if="canLink" icon="link" label="Link a request" @click="linking = true" />
+                </div>
+                <ul v-if="story.requests?.length" class="rows">
+                    <li v-for="request in story.requests" :key="request.id">
+                        <router-link
+                            class="row row--stack row--link"
+                            :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
+                        >
+                            <span class="row__title">{{ request.title }}</span>
+                            <span class="row__meta">{{ requestPill(request) }}</span>
+                        </router-link>
+                    </li>
+                </ul>
+                <p v-else class="row__meta">No requests point at this story.</p>
+                <RequestPicker v-if="linking" :slug="slug" :story-id="story.id" @linked="linked" @close="linking = false" />
+            </section>
 
             <StoryEditDialog v-if="modal === 'edit'" :slug="slug" :story="story" @saved="take" @close="modal = null" />
             <StorySprintPicker v-if="modal === 'sprint'" :slug="slug" :story="story" @saved="take" @close="modal = null" />
