@@ -222,13 +222,15 @@
    you are and the way back. Small and muted; the links take the ink. */
 .breadcrumb {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 0.4rem;
   font-size: 0.8rem;
   color: var(--muted);
 }
 .breadcrumb a { color: var(--ink); }
-.breadcrumb [aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+/* The current page's name is only a reminder (the title is right under it):
+   it stops short with an ellipsis, also on a wide screen. */
+.breadcrumb [aria-current] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; max-width: 20rem; }
 
 /* A count inside a tab: the outlined pill, tight beside the label. */
 .badge--count {
@@ -238,3 +240,48 @@
   color: var(--ink);
   border-color: var(--ink);
 }
+
+/* PROPOSED: the dashboard's sprint stories are a glance, not the backlog: each
+   row opens its story and says where it stands; a long title stops at two lines. */
+[data-sprint-stories] .row__title {
+  font-weight: 400;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+/* All its work is done: it asks the human to act, so it gets the attention
+   colour of the tiles (stat--attention), as a left edge: a row's mark sits at
+   its start, drawn inset like the open fold's stripe so the text keeps its place. */
+[data-sprint-stories] .row[data-state="ready"] { box-shadow: inset 3px 0 0 var(--danger); }
+
+/* PROPOSED: text to read (a sprint's goal and risks, a story's description and
+   criteria) sits in white boxes with the rows' hairline, on the tab's grey card,
+   as the sprint backlog's stories do: never a white card floating on the page.
+   It keeps its padding and its white on a phone, where a list page's cards drop
+   both (mobile.css). */
+.card.card--paper {
+  padding: 1rem;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+}
+
+/* PROPOSED: a sprint's title bar holds only the title and its edit button, at
+   the far end; the dates and the state go on a quiet line under it. On a phone
+   the title wraps and the button stays beside its first line. */
+[data-title] { flex-wrap: nowrap; align-items: flex-start; }
+[data-title] > .card__title { flex: 1 1 auto; min-width: 0; }
+[data-title] > .btn { flex: none; }
+
+/* PROPOSED: the story page follows the sprint page: breadcrumb, title with its
+   edit button, a quiet line under it (state, sprint, votes), then a tab bar
+   (Story | Comments | Requests, actions right) and the tab's white cards in
+   the same 48rem column. The facts card and the side column are gone: the
+   sprint and the votes sit under the title, the slug and creation under the
+   criteria. */
+[data-story-when] { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+[data-story-when] a { color: var(--ink); }
+/* The votes keep to the far end, in line with the edit button above them. */
+[data-story-when] > .vote-control { margin-left: auto; }
+[data-story-facts] { margin: 0; overflow-wrap: anywhere; }

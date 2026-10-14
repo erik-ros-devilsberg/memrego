@@ -228,9 +228,10 @@
         }
     });
 
-    // --- PROPOSED: the sprint page has two tabs: Details (goal, Definition of
-    // Done and risks, one under the other) and Sprint backlog. The chosen tab is
-    // remembered for the session; a story's details live in the backlog tab. ---
+    // --- PROPOSED: the sprint page has two tabs: Sprint backlog, the one it
+    // opens on, and Details (goal, Definition of Done and risks, one under the
+    // other). The chosen tab is remembered for the session; a story's details
+    // live in the backlog tab. ---
     const sprintTabs = [...document.querySelectorAll('[data-sprint-tab]')];
     if (sprintTabs.length) {
         const panels = { details: '[data-sprint-facts]', backlog: '[data-backlog]' };
@@ -243,10 +244,31 @@
             });
             store.set('mock-sprint-tab', key);
         };
-        pick(body.dataset.page === 'sprint-details' ? 'backlog' : store.get('mock-sprint-tab', 'details'));
+        pick(body.dataset.page === 'sprint-details' ? 'backlog' : store.get('mock-sprint-tab', 'backlog'));
         document.addEventListener('click', (e) => {
             const t = e.target.closest('[data-sprint-tab]');
             if (t) pick(t.dataset.sprintTab);
+        });
+    }
+
+    // --- PROPOSED: the story page follows the sprint page: three tabs, Story
+    // (description and criteria, the one it opens on), Comments and Requests.
+    // The chosen tab is remembered for the session. ---
+    const storyTabs = [...document.querySelectorAll('[data-story-tab]')];
+    if (storyTabs.length) {
+        const pick = (key) => {
+            storyTabs.forEach((t) => {
+                const on = t.dataset.storyTab === key;
+                t.classList.toggle('tabs__tab--active', on);
+                t.setAttribute('aria-selected', on ? 'true' : 'false');
+                document.querySelector(`[data-story-panel="${t.dataset.storyTab}"]`).hidden = !on;
+            });
+            store.set('mock-story-tab', key);
+        };
+        pick(store.get('mock-story-tab', 'story'));
+        document.addEventListener('click', (e) => {
+            const t = e.target.closest('[data-story-tab]');
+            if (t) pick(t.dataset.storyTab);
         });
     }
 
@@ -291,6 +313,7 @@
         ],
         'request-new': [['.modal__close', 'requests.html'], ['.modal [type="button"]', 'requests.html']],
         'requests-select': [['.page-bar button, .page-bar__end', 'requests.html']],
+        stories: [['[data-story]', 'story.html']],
         sprints: [['[data-sprint]', 'sprint.html']],
         'sprints-open': [['.fold', 'sprint.html']],
         sprint: [['[data-story-group] [role="tab"]', 'sprint-details.html', (el) => el.textContent.includes('Details')]],
