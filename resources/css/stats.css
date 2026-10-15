@@ -55,8 +55,18 @@ a.stat--tile:hover { background: var(--surface-hover); }
   overflow: hidden;
 }
 .progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
-/* A thin bar inside a row (a running sprint's work done). */
-.progress--thin { display: block; height: 0.2rem; max-width: 12rem; }
+/* A thin bar inside a row (a running sprint's work done): brown, on a
+   see-through tint of the same brown so it reads on a white, hovered or changed
+   row alike. It runs the row's full width on a line of its own, so its end is
+   the end of the sprint. */
+.progress--thin {
+  display: block;
+  width: 100%;
+  height: 0.2rem;
+  background: color-mix(in srgb, var(--oak-brown) 20%, transparent);
+}
+.progress--thin .progress__fill { display: block; background-color: var(--oak-brown); }
+.row > .progress--thin { flex: 1 0 100%; }
 
 /* A running sprint's bar moves: a soft light sweeps across the fill, so work
    in progress reads as alive. Still for anyone who asks for reduced motion. */

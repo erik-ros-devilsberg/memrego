@@ -77,6 +77,36 @@ function projectFetches() {
     return global.fetch.mock.calls.filter(([url]) => url === PROJECT_URL).length;
 }
 
+describe('ProjectDetail.vue (the project\'s data)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const fetched = (pattern) => global.fetch.mock.calls.filter(([url]) => pattern.test(url)).length;
+
+    it('loads the project\'s data once when it is selected, and moving between its pages fetches nothing more', async () => {
+        global.fetch = mockApi();
+        const { router } = await mountAt('/projects/kopplr-werkt');
+
+        for (const page of ['requests', 'stories', 'sprints', '']) {
+            await router.push(`/projects/kopplr-werkt${page ? `/${page}` : ''}`);
+            await flushPromises();
+        }
+
+        expect(fetched(/\/summary$/)).toBe(1);
+        expect(fetched(/\/submissions$/)).toBe(1);
+        expect(fetched(/\/stories$/)).toBe(1);
+        expect(fetched(/\/sprints$/)).toBe(1);
+        expect(fetched(/\/stories\?/)).toBe(0);
+    });
+
+    it('does not load sprints for a viewer who may not see them', async () => {
+        global.fetch = mockApi({ projectOverrides: { role: 'stakeholder', can: { update: false, view_sprints: false, view_roadmaps: false } } });
+        await mountAt('/projects/kopplr-werkt');
+
+        expect(fetched(/\/sprints$/)).toBe(0);
+        expect(fetched(/\/summary$/)).toBe(1);
+    });
+});
+
 describe('ProjectDetail.vue (project layout)', () => {
     afterEach(() => vi.restoreAllMocks());
 

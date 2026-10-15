@@ -112,7 +112,10 @@ async function run(cfg, cdp) {
         if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
         return result.value;
     };
+    // Each screen starts fresh: what the SPA remembers for the session (a
+    // chosen tab, an open story) must not carry over from the screen before.
     const goto = async (path) => {
+        await evaluate('try { sessionStorage.clear(); } catch {}');
         const loaded = cdp.once('Page.loadEventFired', sessionId);
         await page('Page.navigate', { url: cfg.baseUrl + path });
         await loaded;
@@ -171,9 +174,10 @@ async function run(cfg, cdp) {
         ['stories', `${base}/stories`],
         ['story-page', `${base}/stories/${story.slug}`],
         ['sprints', `${base}/sprints`],
-        ['sprint-open', `${base}/sprints?sprint=${running.slug}`],
         ['sprint-page', `${base}/sprints/${running.slug}`],
-        ['sprint-backlog-details', `${base}/sprints/${running.slug}`, `[...document.querySelectorAll('[data-story-group] [role="tab"]')].find((b) => b.textContent.trim() === 'Details')?.click()`],
+        // The first story open on its Details; then the page's own Details tab.
+        ['sprint-backlog-details', `${base}/sprints/${running.slug}`, `document.querySelector('[data-story-head]')?.click(); [...document.querySelector('[data-story-group]').querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Details')?.click()`],
+        ['sprint-details', `${base}/sprints/${running.slug}`, `[...document.querySelectorAll('[data-sprint-bar] [role="tab"]')].find((t) => t.textContent.trim() === 'Details')?.click()`],
         ['settings', `${base}/settings`],
         ['settings-dod', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Definition'))?.click()`],
         ['settings-members', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Authorisation'))?.click()`],

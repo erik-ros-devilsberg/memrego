@@ -18,6 +18,18 @@ describe('SubmissionForm.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
+    it('closes on Escape, and stops listening once gone', async () => {
+        const wrapper = mount(SubmissionForm, mountOpts());
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        const closed = wrapper.emitted('close');
+        expect(closed).toHaveLength(1);
+
+        wrapper.unmount();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        expect(closed).toHaveLength(1);
+    });
+
     it('labels the submit button Save, for a new request as for an edit', () => {
         expect(mount(SubmissionForm, mountOpts()).find('button[type="submit"]').text()).toBe('Save');
     });

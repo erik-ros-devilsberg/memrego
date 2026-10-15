@@ -4,15 +4,15 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import ProjectSprints from '../ProjectSprints.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
 
-// A stand-in for the list (which folds the open sprint out itself), so only the
+// A stand-in for the list (whose cards link to the sprint pages), so only the
 // page's URL wiring is under test.
 const { ListStub } = vi.hoisted(() => {
     const { defineComponent, h } = require('vue');
     return {
         ListStub: defineComponent({
             name: 'SprintList',
-            props: { slug: String, selected: String },
-            emits: ['select'],
+            props: { slug: String },
+            emits: ['created'],
             setup: () => () => h('div'),
         }),
     };
@@ -27,7 +27,10 @@ async function mountAt(path, sprints) {
     bucket.loaded = true;
     const router = createRouter({
         history: createMemoryHistory(),
-        routes: [{ path: '/projects/:slug/sprints', component: ProjectSprints, props: true }],
+        routes: [
+            { path: '/projects/:slug/sprints', component: ProjectSprints, props: true },
+            { path: '/projects/:slug/sprints/:sprintSlug', name: 'sprint-detail', component: { template: '<div />' } },
+        ],
     });
     router.push(path);
     await router.isReady();
@@ -51,28 +54,18 @@ describe('ProjectSprints', () => {
         expect(wrapper.classes()).toContain('list-page');
     });
 
-    it('opens nothing by default', async () => {
-        const { wrapper } = await mountAt('/projects/kw/sprints', SPRINTS);
+    it('sends an old ?sprint= link on to that sprint\'s page', async () => {
+        const { router } = await mountAt('/projects/kw/sprints?sprint=review', SPRINTS);
 
-        expect(list(wrapper).props('selected')).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/projects/kw/sprints/review');
     });
 
-    it('keeps the open sprint in the URL and hands it to the list', async () => {
-        const { wrapper, router } = await mountAt('/projects/kw/sprints?sprint=review', SPRINTS);
-        expect(list(wrapper).props('selected')).toBe('review');
+    it('opens a newly planned sprint on its page', async () => {
+        const { wrapper, router } = await mountAt('/projects/kw/sprints', SPRINTS);
 
-        list(wrapper).vm.$emit('select', 'proposed');
+        list(wrapper).vm.$emit('created', 'next');
         await flushPromises();
-        expect(router.currentRoute.value.query).toEqual({ sprint: 'proposed' });
-        expect(list(wrapper).props('selected')).toBe('proposed');
-    });
 
-    it('folds the open sprint closed when the list asks for none', async () => {
-        const { wrapper, router } = await mountAt('/projects/kw/sprints?sprint=review', SPRINTS);
-
-        list(wrapper).vm.$emit('select', null);
-        await flushPromises();
-        expect(router.currentRoute.value.query).toEqual({});
-        expect(list(wrapper).props('selected')).toBeNull();
+        expect(router.currentRoute.value.path).toBe('/projects/kw/sprints/next');
     });
 });

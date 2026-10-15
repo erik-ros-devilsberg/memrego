@@ -2,6 +2,10 @@
 import { computed, nextTick, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
+import { useSummaryStore } from '../stores/summary.js';
+import { useSubmissionsStore } from '../../requests/stores/submissions.js';
+import { useStoriesStore } from '../../stories/stores/stories.js';
+import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 
 // The project layout: the header row (with this project's identity), the project menu, and the page for the
@@ -90,6 +94,22 @@ async function load() {
 
 // Re-run when the slug changes (a rename on Settings), not only on mount.
 watch(() => props.slug, load, { immediate: true });
+
+// Selecting a project loads its data once, side by side: the dashboard's
+// numbers, the requests, the stories and (for who may see them) the sprints.
+// The pages read these stores, so moving between them fetches nothing; the
+// stores skip what they already hold.
+const summaryStore = useSummaryStore();
+const submissionsStore = useSubmissionsStore();
+const storiesStore = useStoriesStore();
+const sprintsStore = useSprintsStore();
+watch(() => (noAccess.value ? null : project.value), (loaded) => {
+    if (!loaded) return;
+    summaryStore.load(loaded.slug);
+    submissionsStore.load(loaded.slug);
+    storiesStore.load(loaded.slug);
+    if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
+}, { immediate: true });
 </script>
 
 <template>

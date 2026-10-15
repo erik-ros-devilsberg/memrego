@@ -32,6 +32,15 @@
    it darkens slightly instead. */
 .btn:not(.btn--primary, .btn--danger):hover { filter: brightness(0.95); }
 
+/* A plain button standing on a panel is white with the rows' and inputs' line
+   (white on a panel = interactive), drawn inset so the size does not change.
+   Inside a white row or fold body it keeps its grey, or it would vanish. */
+.card .btn:not(.btn--primary, .btn--danger) {
+  background: var(--surface-solid);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.card :is(.row, .fold__body) .btn:not(.btn--primary, .btn--danger) { background: var(--neutral); box-shadow: none; }
+
 /* A disabled button (busy, or not allowed now) reads as unavailable and does
    not react to hover. */
 .btn:disabled,

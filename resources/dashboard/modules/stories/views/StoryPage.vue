@@ -12,6 +12,7 @@ import { requestPill } from '../../requests/submissionStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
+import { sessionRef } from '../../../shared/session.js';
 import StoryComments from '../components/StoryComments.vue';
 import StoryEditDialog from '../components/StoryEditDialog.vue';
 import StorySprintPicker from '../components/StorySprintPicker.vue';
@@ -34,9 +35,19 @@ const story = ref(null);
 const loading = ref(true);
 const noAccess = ref(false);
 
-// The page always fetches: only the single-story response carries the sprint,
-// the creator and the linked requests.
+// The story shows at once when the store holds it (the list was loaded with
+// the project). Only the single-story response carries the sprint, the creator
+// and the linked requests, so that is fetched once, when the store does not
+// have it yet; until then nothing that depends on it shows a guess.
+const complete = computed(() => Array.isArray(story.value?.requests));
+const known = storiesStore.findStory(props.slug, props.storySlug);
+if (known) {
+    story.value = known;
+    loading.value = false;
+}
+
 onMounted(async () => {
+    if (complete.value) return;
     try {
         story.value = await storiesStore.fetchOne(props.slug, props.storySlug);
     } catch {
@@ -88,7 +99,7 @@ const actionError = ref(null);
 const canEdit = computed(() => story.value?.can?.update === true);
 const canArchive = computed(() => story.value?.can?.delete === true);
 const archived = computed(() => story.value?.status === 'archived');
-const plannable = computed(() => canEdit.value && !['done', 'archived'].includes(story.value?.status));
+const plannable = computed(() => complete.value && canEdit.value && !['done', 'archived'].includes(story.value?.status));
 
 const criteria = computed(() => listItems(story.value?.acceptance_criteria));
 const created = computed(() =>
@@ -112,11 +123,12 @@ async function restore() {
 // The tabs, with their counts. Comments are counted from the comments the
 // Comments tab loads, so a new one counts at once.
 const commentsStore = useCommentsStore();
-const tab = ref('story');
+// The chosen tab is remembered for the session, on every story.
+const tab = sessionRef('story-tab', 'story');
 const tabs = computed(() => [
     { key: 'story', label: 'Story' },
     { key: 'comments', label: 'Comments', count: commentsStore.for(props.slug, props.storySlug).items.length },
-    { key: 'requests', label: 'Requests', count: story.value?.requests?.length ?? 0 },
+    { key: 'requests', label: 'Requests', count: complete.value ? story.value.requests.length : undefined },
 ]);
 </script>
 
@@ -145,7 +157,7 @@ const tabs = computed(() => [
                 <!-- Where it stands (status and sprint), the votes at the far end. -->
                 <div class="page-bar" data-story-when>
                     <span class="row__meta">
-                        {{ storyPill(story.status) }}<template v-if="seesSprints"> · <router-link
+                        {{ storyPill(story.status) }}<template v-if="seesSprints && complete"> · <router-link
                             v-if="story.sprint"
                             :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
                         >{{ story.sprint.name }}</router-link><template v-else>Not planned</template></template>
@@ -209,7 +221,8 @@ const tabs = computed(() => [
                     <h2 class="section-title">Linked requests</h2>
                     <IconButton v-if="canLink" icon="link" label="Link a request" @click="linking = true" />
                 </div>
-                <ul v-if="story.requests?.length" class="rows">
+                <p v-if="!complete" class="row__meta">Loading the requests…</p>
+                <ul v-else-if="story.requests.length" class="rows">
                     <li v-for="request in story.requests" :key="request.id">
                         <router-link
                             class="row row--stack row--link"

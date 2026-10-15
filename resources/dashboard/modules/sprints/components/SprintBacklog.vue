@@ -4,6 +4,7 @@ import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import { sessionRef } from '../../../shared/session.js';
 import StoryAccept from './StoryAccept.vue';
 import WorkPackageRow from './WorkPackageRow.vue';
 
@@ -58,8 +59,9 @@ const acceptable = (group) => props.canAccept && !!group.story && isReady(group.
 // An accepted story keeps its button, reading Accepted, in place of its pill.
 const accepted = (group) => props.canAccept && group.story?.status === 'done';
 
-// The one story open at a time (its key), or null: all folded at first.
-const openKey = ref(null);
+// The one story open at a time (its key), or null: all folded at first. It is
+// remembered for the session per sprint, so Details and back keep it.
+const openKey = sessionRef(`sprint-open-story:${props.slug}/${props.sprintSlug}`, null);
 const isOpen = (group) => openKey.value === group.key;
 // The head opens and closes its story; Accept (or any other control) inside it
 // does its own thing.

@@ -34,7 +34,7 @@
   /* Surfaces — light and neutral: a near-white page, faint grey panels, and
      white rows, modals and inputs, so an input on a panel reads as an input. */
   --page: #fbfbfa;
-  --surface: rgba(20, 17, 15, 0.035);    /* raised card/panel lift */
+  --surface: rgba(20, 17, 15, 0.065);    /* raised card/panel lift: panels stand apart from the page */
   --surface-hover: #f4ede6;              /* a row under the pointer: a whisper of oak */
   --surface-solid: #ffffff;              /* rows, modals */
   --surface-input: #ffffff;

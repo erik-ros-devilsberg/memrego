@@ -315,7 +315,6 @@
         'requests-select': [['.page-bar button, .page-bar__end', 'requests.html']],
         stories: [['[data-story]', 'story.html']],
         sprints: [['[data-sprint]', 'sprint.html']],
-        'sprints-open': [['.fold', 'sprint.html']],
         sprint: [['[data-story-group] [role="tab"]', 'sprint-details.html', (el) => el.textContent.includes('Details')]],
         'sprint-details': [['[data-story-group] [role="tab"]', 'sprint.html', (el) => !el.textContent.includes('Details')]],
         settings: [],

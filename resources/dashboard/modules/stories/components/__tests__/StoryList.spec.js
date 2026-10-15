@@ -17,8 +17,8 @@ function story(overrides = {}) {
     };
 }
 
-// Answers the stories index with one page; records every URL asked for.
-function mockApi({ items = [], canCreate = true, paging = { current_page: 1, last_page: 1, per_page: 10, total: items.length } } = {}) {
+// Answers the stories index with all the project's stories; records every URL asked for.
+function mockApi({ items = [], canCreate = true } = {}) {
     const urls = [];
     global.fetch = vi.fn(async (url, opts = {}) => {
         urls.push(url);
@@ -29,18 +29,15 @@ function mockApi({ items = [], canCreate = true, paging = { current_page: 1, las
             const body = JSON.parse(opts.body);
             return { ok: true, status: 201, json: async () => ({ data: story({ id: 99, ...body }) }) };
         }
-        return { ok: true, status: 200, json: async () => ({ data: items, meta: { can_create: canCreate, ...paging } }) };
+        return { ok: true, status: 200, json: async () => ({ data: items, meta: { can_create: canCreate } }) };
     });
     return urls;
 }
 
-// The open story's body is StorySummary; a stub shows which one is open.
-const summaryStub = { props: ['slug', 'story'], template: '<div class="summary-stub">{{ story.slug }}</div>' };
-
-async function mountList(filters = { status: 'active', q: '', page: 1 }, selected = null) {
+async function mountList(filters = { status: 'active', q: '', page: 1 }) {
     const wrapper = mount(StoryList, {
-        props: { slug: 'kw', filters, selected },
-        global: { stubs: { RouterLink: RouterLinkStub, StorySummary: summaryStub } },
+        props: { slug: 'kw', filters },
+        global: { stubs: { RouterLink: RouterLinkStub } },
     });
     await flushPromises();
     return wrapper;
@@ -50,29 +47,51 @@ describe('StoryList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads one page with the filters it is given', async () => {
-        const urls = mockApi();
-        await mountList({ status: 'shaping', q: 'board', page: 2 });
+    it('loads the project\'s stories once; filters, search and paging never ask the server', async () => {
+        const urls = mockApi({ items: [story()] });
+        const wrapper = await mountList();
 
-        expect(urls[0]).toBe('/api/projects/kw/stories?status=shaping&q=board&page=2&per_page=10');
+        await wrapper.setProps({ filters: { status: 'shaping', q: 'board', page: 2 } });
+        await flushPromises();
+
+        expect(urls).toEqual(['/api/projects/kw/stories']);
     });
 
-    it('sends no status for All statuses', async () => {
-        const urls = mockApi();
-        await mountList({ status: 'all', q: '', page: 1 });
+    it('filters by status: Active is backlog, shaping and in sprint; All shows every story', async () => {
+        mockApi({ items: [
+            story({ id: 1, slug: '01-b', title: 'Backlog one', status: 'backlog' }),
+            story({ id: 2, slug: '02-s', title: 'Shaping one', status: 'shaping' }),
+            story({ id: 3, slug: '03-i', title: 'Sprint one', status: 'in_sprint' }),
+            story({ id: 4, slug: '04-d', title: 'Done one', status: 'done' }),
+            story({ id: 5, slug: '05-a', title: 'Archived one', status: 'archived' }),
+        ] });
+        const titles = (wrapper) => wrapper.findAll('[data-story] .row__title').map((t) => t.text());
 
-        expect(urls[0]).toBe('/api/projects/kw/stories?page=1&per_page=10');
+        expect(titles(await mountList({ status: 'active', q: '', page: 1 }))).toEqual(['Backlog one', 'Shaping one', 'Sprint one']);
+        expect(titles(await mountList({ status: 'done', q: '', page: 1 }))).toEqual(['Done one']);
+        expect(titles(await mountList({ status: 'all', q: '', page: 1 }))).toHaveLength(5);
     });
 
-    it('a whole row opens the story in place and shows the title, pill and meta', async () => {
+    it('searches the title, slug and description', async () => {
+        mockApi({ items: [
+            story({ id: 1, slug: '01-board', title: 'One' }),
+            story({ id: 2, slug: '02-x', title: 'Two', description: 'On the board' }),
+            story({ id: 3, slug: '03-y', title: 'Board three' }),
+            story({ id: 4, slug: '04-z', title: 'Four' }),
+        ] });
+        const wrapper = await mountList({ status: 'active', q: 'board', page: 1 });
+
+        expect(wrapper.findAll('[data-story] .row__title').map((t) => t.text())).toEqual(['One', 'Two', 'Board three']);
+    });
+
+    it('makes each story row a link to its story page, showing the title, pill and meta', async () => {
         mockApi({ items: [story({ status: 'in_sprint', up_votes: 2, comment_count: 1, request_count: 3 })] });
         const wrapper = await mountList();
 
         const row = wrapper.find('[data-story]');
-        expect(row.element.tagName).toBe('BUTTON');
-        expect(row.attributes('aria-expanded')).toBe('false');
-        await row.trigger('click');
-        expect(wrapper.emitted('select')).toEqual([['01-first']]);
+        expect(row.element.tagName).toBe('A');
+        expect(wrapper.findComponent(RouterLinkStub).props('to')).toBe('/projects/kw/stories/01-first');
+        expect(row.attributes('aria-expanded')).toBeUndefined();
         expect(row.text()).toContain('In sprint');
         expect(row.text()).toContain('01-first');
         expect(row.text()).toContain('▲ 2');
@@ -80,25 +99,12 @@ describe('StoryList.vue', () => {
         expect(row.text()).toContain('3 requests');
     });
 
-    it('folds the open story out under its own row, and closes it on a second click', async () => {
+    it('folds nothing out', async () => {
         mockApi({ items: [story(), story({ id: 2, slug: '02-second', title: 'Second story' })] });
-        const wrapper = await mountList(undefined, '02-second');
+        const wrapper = await mountList();
 
-        const rows = wrapper.findAll('[data-story]');
-        expect(rows.map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true']);
-        expect(wrapper.findAll('.summary-stub').map((s) => s.text())).toEqual(['02-second']);
-        expect(rows[1].element.closest('li').classList.contains('fold--open')).toBe(true);
-
-        await rows[1].trigger('click');
-        expect(wrapper.emitted('select')).toEqual([[null]]);
-    });
-
-    it('folds the open story closed on a click on its body', async () => {
-        mockApi({ items: [story(), story({ id: 2, slug: '02-second', title: 'Second story' })] });
-        const wrapper = await mountList(undefined, '02-second');
-
-        await wrapper.find('.summary-stub').trigger('click');
-        expect(wrapper.emitted('select')).toEqual([[null]]);
+        expect(wrapper.find('.fold__body').exists()).toBe(false);
+        expect(wrapper.find('.fold--open').exists()).toBe(false);
     });
 
     it('leaves out counts that are zero', async () => {
@@ -134,7 +140,7 @@ describe('StoryList.vue', () => {
     });
 
     it('pages with Previous and Next, each only where there is somewhere to go', async () => {
-        mockApi({ items: [story()], paging: { current_page: 1, last_page: 2, per_page: 10, total: 12 } });
+        mockApi({ items: Array.from({ length: 12 }, (_, i) => story({ id: i + 1, slug: `s${i + 1}`, title: `Story ${i + 1}` })) });
         const wrapper = await mountList();
 
         expect(wrapper.text()).toContain('1–10 of 12');
@@ -169,7 +175,7 @@ describe('StoryList.vue', () => {
     });
 
     it('offers a reset when a filter matches nothing', async () => {
-        mockApi({ items: [] });
+        mockApi({ items: [story()] });
         const wrapper = await mountList({ status: 'archived', q: '', page: 1 });
 
         expect(wrapper.text()).toContain('No stories match.');

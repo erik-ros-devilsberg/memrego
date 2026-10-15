@@ -8,6 +8,7 @@ import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady } from '../../stories/storyStatus.js';
 import { usePolling } from '../../../shared/polling.js';
+import { sessionRef } from '../../../shared/session.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
@@ -59,11 +60,22 @@ function hydrate(data) {
     form.risks = data.risks ?? '';
 }
 
+// The sprint shows at once when the store holds it (the list was loaded with
+// the project). Only the show payload carries its stories, their outcomes and
+// the Definition of Done, so that is fetched once, when the store does not have
+// it yet; until then the backlog tab says it is loading.
+const complete = computed(() => Array.isArray(sprint.value?.stories));
+
+const known = sprintsStore.for(props.slug).sprints.find((s) => s.slug === props.sprintSlug);
+if (known) {
+    hydrate(known);
+    loading.value = false;
+}
+
 async function load() {
-    loading.value = true;
     noAccess.value = false;
+    if (complete.value) return;
     try {
-        // Always fetch: only the show payload carries stories, outcomes and the Definition of Done.
         hydrate(await sprintsStore.fetchOne(props.slug, props.sprintSlug));
     } catch {
         // 404/403 (and any failure) collapse to a friendly no-access view.
@@ -103,7 +115,8 @@ const TABS = [
     { key: 'backlog', label: 'Sprint backlog' },
     { key: 'details', label: 'Details' },
 ];
-const tab = ref('backlog');
+// The chosen tab is remembered for the session, on every sprint.
+const tab = sessionRef('sprint-tab', 'backlog');
 // The actions, by phase and by what the viewer may do. One primary per phase:
 // approving the plan while proposed, signing off once ready for review.
 const actions = computed(() => ({
@@ -407,7 +420,9 @@ function onAccepted(accepted) {
                     </div>
                 </section>
 
+                <p v-if="!complete" class="row__meta">Loading the backlog…</p>
                 <SprintBacklog
+                    v-else
                     :slug="slug"
                     :sprint-slug="sprintSlug"
                     :stories="sprint.stories ?? []"

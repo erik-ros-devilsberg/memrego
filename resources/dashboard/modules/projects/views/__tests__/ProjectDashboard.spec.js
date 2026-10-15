@@ -47,6 +47,15 @@ describe('ProjectDashboard', () => {
         expect(global.fetch).toHaveBeenCalledWith('/api/projects/memrego/summary', expect.anything());
     });
 
+    it('does not fetch the numbers again when the dashboard is shown again', async () => {
+        const first = await mountWith(summary());
+        first.unmount();
+        mount(ProjectDashboard, { props: { slug: 'memrego' }, global: { stubs: { RouterLink: RouterLinkStub } } });
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('shows four tiles, each linking to where you act', async () => {
         const wrapper = await mountWith(summary());
         const links = wrapper.findAllComponents(RouterLinkStub).filter((l) => l.attributes('data-stat') !== undefined);

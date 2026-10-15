@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, ref, computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
@@ -10,6 +10,13 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['saved', 'close']);
+
+// Escape closes the dialog, as the close button and a click outside do.
+function onKey(e) {
+    if (e.key === 'Escape') emit('close');
+}
+onMounted(() => document.addEventListener('keydown', onKey));
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 const submissionsStore = useSubmissionsStore();
 

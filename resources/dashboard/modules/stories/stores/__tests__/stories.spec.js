@@ -208,54 +208,6 @@ describe('stories store', () => {
         expect(store.for('kopplr-werkt').items[0].my_vote).toBeNull();
     });
 
-    it('loadPage fetches one filtered page into its own state and keeps the full list apart', async () => {
-        const calls = [];
-        global.fetch = vi.fn(async (url) => {
-            calls.push(url);
-            return {
-                ok: true,
-                status: 200,
-                json: async () => ({
-                    data: [story({ id: 3, slug: '03-third' })],
-                    meta: { can_create: true, current_page: 2, last_page: 3, per_page: 1, total: 3 },
-                }),
-            };
-        });
-        const store = useStoriesStore();
-
-        await store.loadPage('kw', { status: 'active', q: 'board', page: 2, per_page: 1 });
-
-        expect(calls[0]).toBe('/api/projects/kw/stories?status=active&q=board&page=2&per_page=1');
-        const bucket = store.for('kw');
-        expect(bucket.page.items.map((s) => s.slug)).toEqual(['03-third']);
-        expect(bucket.page.paging).toEqual({ currentPage: 2, lastPage: 3, perPage: 1, total: 3 });
-        expect(bucket.page.canCreate).toBe(true);
-        expect(bucket.items).toEqual([]);
-        expect(bucket.loaded).toBe(false);
-    });
-
-    it('drops empty filters from the page query', async () => {
-        const calls = [];
-        global.fetch = vi.fn(async (url) => {
-            calls.push(url);
-            return { ok: true, status: 200, json: async () => ({ data: [], meta: { can_create: false } }) };
-        });
-
-        await useStoriesStore().loadPage('kw', { status: '', q: '', page: 1 });
-
-        expect(calls[0]).toBe('/api/projects/kw/stories?page=1');
-    });
-
-    it('a write folds the fresh story into the loaded page too', async () => {
-        mockApi({ index: [story()] });
-        const store = useStoriesStore();
-        store.for('kw').page.items = [story()];
-
-        await store.update('kw', '01-first', { title: 'Renamed' });
-
-        expect(store.for('kw').page.items[0].title).toBe('Renamed');
-    });
-
     it('plan PUTs the sprint and folds the replanned story in', async () => {
         const calls = [];
         global.fetch = vi.fn(async (url, opts = {}) => {

@@ -26,6 +26,10 @@
   background: var(--surface-solid);
 }
 
+/* Text to read in a row (a sprint card's goal) takes a line of its own, under
+   the title and the pill. */
+.row > .prose { flex: 1 0 100%; }
+
 /* Vertical stack variant (submission bodies). */
 .row--stack {
   flex-direction: column;
@@ -115,13 +119,15 @@ button.row {
   line-height: 1;
 }
 
-/* A borderless list (read-only checklists) that keeps the .rows rhythm. */
+/* A borderless list (read-only checklists) that keeps the .rows rhythm. Its
+   titles are list items, not headings: regular weight, a touch smaller. */
 .rows--plain .row {
   border: none;
   background: transparent;
   padding: 0.15rem 0;
   justify-content: flex-start;
 }
+.rows--plain .row__title { font-weight: 400; font-size: 0.9rem; }
 
 .row__main {
   display: flex;

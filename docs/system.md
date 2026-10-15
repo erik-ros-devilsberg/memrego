@@ -469,7 +469,7 @@ files at the root:
   component (a sprint's stories, the story picker on a request).
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
   (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`)
-  and helpers (`dates`, `text`, `fold`, `roles`, `polling`). Rule: something goes in `shared/` when no
+  and helpers (`dates`, `text`, `fold`, `roles`, `polling`, `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
 
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
@@ -506,8 +506,7 @@ only metadata and hands the secret to the component for a single ephemeral revea
 **Live updates — polling, no extra infrastructure.** `polling.js` `usePolling(refresh)` calls `refresh`
 every 10 s while the component is mounted; a hidden tab skips ticks and refreshes once when it shows
 again, a tick is skipped while the previous one runs, and a failure is ignored. It runs on the sprint
-page (`SprintDetail`: sprint + work packages), the Sprints page (`SprintList`, plus the open
-`SprintPanel`) and the requests list (`SubmissionList`, same filters and page). Refreshes use the
+page (`SprintDetail`: sprint + work packages), the Sprints page (`SprintList`) and the requests list (`SubmissionList`, same filters and page). Refreshes use the
 stores' **`load(…, { silent: true })`** (sprints, submissions, work packages): always refetches, never
 flags `loading` or `error`, keeps the old items on failure — so a list never flashes "Loading…", an open
 item (kept by slug/id) stays open, and a half-typed form keeps its text. The sprint page refreshes the
@@ -554,6 +553,10 @@ sprint behind a field being edited in place without touching its half-typed valu
   `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
   list's item.
   - The project loads once: from the store, else `fetchOne` on a cold deep-link.
+  - **Selecting a project loads its data once** (request #42), side by side: the dashboard's numbers
+    (`stores/summary.js`), the requests, the stories and, with `can.view_sprints`, the sprints. The pages
+    read these stores and never fetch their list again on open; each store skips what it already holds.
+    Until live updates come by push, polling keeps the sprint pages and requests list current.
   - **It is tracked by id, not slug.** A slug rename replaces the store entry before the URL changes, so
     a slug lookup would briefly find nothing, show "No access" and unmount the form mid-save.
   - Child pages get the project via `provide('project')`. A non-visible project shows "No access" with
@@ -574,7 +577,8 @@ sprint behind a field being edited in place without touching its half-typed valu
   - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
     inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
     Settings.
-- **Dashboard (`ProjectDashboard.vue`)** — numbers first, from `/summary` (never counted from lists): four
+- **Dashboard (`ProjectDashboard.vue`)** — numbers first, from `/summary` (never counted from lists; kept
+  in the summary store, so the page shows at once each time): four
   white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
   `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
   is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
@@ -609,7 +613,7 @@ sprint behind a field being edited in place without touching its half-typed valu
   plaintext once, held in a component-local ephemeral map (never in store state). The owner
   (`can.configure`) gets a checkbox "A human developer sends the sprint to review"; others see the line
   read-only when it is on.
-- **Fold-out list pages** (Requests, Stories, Sprints) — one centred column (`.list-page`, max 48rem)
+- **Fold-out list page** (Requests) — one centred column (`.list-page`, max 48rem)
   with no side panel. A row is a button with `aria-expanded`; clicking it emits `select` with its id or
   slug, and clicking the open row emits `select(null)` to fold it closed. So does a click on the open
   body itself (`fold.js` `closesFold`): not on a button, link, field or label in it, not inside a dialog
@@ -617,27 +621,29 @@ sprint behind a field being edited in place without touching its half-typed valu
   click's path as it was at dispatch (`composedPath()`), because a control's own handler may already have
   re-rendered it away (the edit pen swaps the row for a form). The open item is the row's `li`
   as `.fold.fold--open` with a `.fold__body` under the row, sharing a thin `--primary` stripe,
-  so they read as one block. The list renders the body itself (`SubmissionDetail`, `StorySummary`,
-  `SprintPanel`), which does not repeat the row's title or pill. The page keeps the open item in the URL
-  (`?request=`, `?story=`, `?sprint=`); nothing is open by default.
-- **Stories page** (`ProjectStories` + `StoryList` + `StorySummary`) — a fold-out list page. The URL
-  query is the state (`status`, absent = `active`; `all` = no filter; `q`; `page`; `story`, the open
-  one). The list loads one page of 10 through the stories store's `loadPage`, which keeps the page in
-  `bucket.page`, apart from the full `items` list that pickers and other views read; a write replaces a
-  story in both. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
-  line (zeros left out); open, `StorySummary` shows the description with Open story (the page) and Edit
-  (`StoryEditDialog`, `can.update`). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
+  so they read as one block. The list renders the body itself (`SubmissionDetail`), which does not
+  repeat the row's title or pill. The page keeps the open item in the URL (`?request=`); nothing is open
+  by default. The Stories and Sprints pages are not fold-outs: their rows link to the story and sprint
+  pages.
+- **Stories page** (`ProjectStories` + `StoryList`) — one centred column (`.list-page`). The URL query is
+  the state (`status`, absent = `active`; `all` = no filter; `q`; `page`); an old link with `?story=` is
+  sent on to that story's page. The list reads the project's full `items` from the stories store (loaded once) and filters,
+  searches (title, slug, description) and pages by 10 in the browser, ordered by slug, so changing them
+  never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
+  line (zeros left out), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
   (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
   story starts in the backlog); a created story opens its page.
-- **Story page** (`StoryPage`) — always fetches the story (only single-story responses carry `sprint`,
-  `created_by_name` and `requests`). Laid out as the sprint page, in the 48rem column: a breadcrumb
+- **Story page** (`StoryPage`) — shows at once from the stories store; only single-story responses carry
+  `sprint`, `created_by_name` and `requests`, so it fetches the story once when the store lacks them
+  (a list row). Until then the sprint fact, the sprint button and the Requests count stay out and the
+  Requests tab says it is loading: nothing shows a guess. Laid out as the sprint page, in the 48rem column: a breadcrumb
   (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
   the sprint link ("Not planned" when none; left out for a viewer who sees no sprints) and the votes at
   the far end; then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; comments counted from the comments store, so a new one counts at once)
   and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
-  **Story**: one grey card with the description (text) and the criteria (`listItems` reads a markdown
+  **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (`listItems` reads a markdown
   list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
   `StoryComments` (its own grey card; the tab carries the count). **Requests** lists the linked requests
   (each links to `requests?request=<id>`). The tabs are `v-show` panels.
@@ -661,22 +667,17 @@ sprint behind a field being edited in place without touching its half-typed valu
   the bottom. Adding or deleting a comment calls the stories store's `adjustCommentCount`, so the list count
   updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
   own direction) writes through the store; clicking the active direction withdraws.
-- **Sprints page** (`ProjectSprints` + `SprintList` + `SprintPanel`) — one tab per state (`.tabs`:
+- **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to
   every tab; both work on the project's sprints in the store, so switching and searching never call the
-  server. The shown tab is the open sprint's (it follows when the sprint moves state), else the one
-  picked, else Running when something runs; picking another tab folds the open sprint closed. A "+"
+  server. The shown tab is the one picked, else Running when something runs. A "+"
   (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates, optional
-  backlog/shaping stories as checkboxes; slug from the name) and opens the proposed sprint on its tab. A
-  row shows dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
-  pill; a running sprint's row adds a thin moving progress line (`.progress--live.progress--thin`). The
-  open sprint is kept in `?sprint=` and folds out in place: its `SprintPanel` fetches the sprint and
-  changes with its status: proposed shows goal, stories and work packages planned with Approve plan;
-  started shows a progress bar (work packages) and days left, and each story with its progress pill
-  (`storyProgress`, `.badge--fixed`) and, with `can.close`, Accept (`StoryAccept`) on each ready story;
-  ready for review adds Sign off; done shows what it delivered and who signed it off. Every panel has
-  "Open sprint" to the full page.
-- **Story progress in a sprint** (`storyStatus.js` `storyProgress`, shared by the backlog and the panel):
+  backlog/shaping stories as checkboxes; slug from the name) and then opens the new sprint's page. Each
+  sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
+  title with dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
+  pill, the goal on a line of its own (`.row > .prose`) and, for a running sprint, a thin moving progress
+  line (`.progress--live.progress--thin`). An old link with `?sprint=` is sent on to that sprint's page.
+- **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
   Done once accepted, Ready when all its work packages are done, else "x of y done", or "No work
   packages" — never "In sprint", which says nothing inside a sprint. **Accept always asks first**
   (`AcceptStoryDialog`: the Definition of Done check, or "Accept … as done?" when there is none).
@@ -686,11 +687,13 @@ sprint behind a field being edited in place without touching its half-typed valu
   sprint straight to running. The verbs are
   Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
 - **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is, in the
-  backlog's 48rem column (`.list-page`). Top down: a breadcrumb (Sprints / name); the title bar
+  backlog's 48rem column (`.list-page`). It shows at once from the sprints store; only the show payload
+  carries the stories, their outcomes and the Definition of Done, so it is fetched once when the store
+  lacks it (a list row), and until then the backlog tab says it is loading. Top down: a breadcrumb (Sprints / name); the title bar
   (`.page-bar--title`: only the name and its pen at the far end); a quiet line with the date range and
   the stage ("5 Oct – 9 Oct · Running"; no pill, stepper, day count, countdown or time bar); then a tab bar
   (`.page-bar--tabs`, `data-sprint-bar`): **Sprint backlog | Details** on the left (the page opens on
-  the sprint backlog; the tab is not remembered) and the actions on the right, "Saved." beside them. The
+  the sprint backlog; the chosen tab is remembered for the session, on every sprint) and the actions on the right, "Saved." beside them. The
   tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered | Back
   to the backlog by `stories[].outcome`, falling back to the story status for sprints closed before
   outcomes existed, and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
@@ -710,7 +713,8 @@ sprint behind a field being edited in place without touching its half-typed valu
   - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): a centred
     list column (`.list-page`, so a row's left and right stay connected). Every story is **folded** to its
     head at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
-    closes it again; Accept inside the head does not fold. The body stays in the DOM (`v-show`). The head
+    closes it again; Accept inside the head does not fold. The open story is remembered for the session
+    per sprint, so Details and back keep it. The body stays in the DOM (`v-show`). The head
     has nothing to edit: the title at body weight (`.row__main`), Accept when ready, and a same-width
     progress pill (`storyProgress`, `.badge--fixed`) last. The body is two tabs (`.tabs`, in a
     `.title-row` with the "+" beside them): **Details** (first: the description and criteria read-only,
@@ -791,7 +795,8 @@ self-contained.
   - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
     `__end` pushes a control to the far end, `__fill` takes the room left; `--title` a detail page's title
     bar, the title wrapping and its `__end` button beside the first line; `--tabs` a tab bar with an
-    `.action-group` on the right and one line under both, the actions first on a phone), `.breadcrumb`
+    `.action-group` on the right and one line under both, the actions first on a phone; a link in a page
+    bar's quiet `.row__meta` line takes the ink), `.breadcrumb`
     (the small line above a detail page's title; the current name cut short with an ellipsis),
     `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
     60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet

@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import SprintDetail from '../SprintDetail.vue';
+import { useSprintsStore } from '../../stores/sprints.js';
 
 // Closing a sprint moves to the sprints overview; record where it goes.
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -53,7 +55,10 @@ function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClos
     });
 }
 
+// Each mount is a fresh visit: a new store, so a sprint mounted earlier in the
+// same test is not already known.
 async function mountPage(show, api = {}) {
+    setActivePinia(createPinia());
     global.fetch = mockApi({ show, ...api });
     const wrapper = mount(SprintDetail, {
         props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' },
@@ -131,6 +136,17 @@ describe('SprintDetail.vue', () => {
             expect(tabs(wrapper)[1].attributes('aria-selected')).toBe('true');
             expect(wrapper.get('[data-sprint-facts]').isVisible()).toBe(true);
             expect(wrapper.get('[data-backlog-tab]').isVisible()).toBe(false);
+        });
+
+        it('remembers the chosen tab for the session', async () => {
+            const first = await mountPage(sprint());
+            await tabs(first)[1].trigger('click');
+            first.unmount();
+
+            const again = await mountPage(sprint());
+
+            expect(tabs(again)[1].attributes('aria-selected')).toBe('true');
+            expect(again.get('[data-sprint-facts]').isVisible()).toBe(true);
         });
 
         it('keeps the sprint\'s actions in the tab bar, beside the tabs', async () => {
@@ -568,5 +584,42 @@ describe('SprintDetail.vue goal and risks', () => {
             ['Sprint goal', true],
             ['Risks', true],
         ]);
+    });
+});
+
+describe('SprintDetail.vue loading', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const showFetches = () => global.fetch.mock.calls.filter(([url, opts]) => (opts?.method ?? 'GET') === 'GET' && url.endsWith('/sprints/01-first-sprint')).length;
+    const mountNow = () => mount(SprintDetail, {
+        props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' },
+        global: { stubs: routerLinkStub },
+    });
+
+    it('shows a sprint from the loaded list at once, and completes its backlog with one fetch', async () => {
+        global.fetch = mockApi({ show: sprint() });
+        const { stories, definition_of_done: dod, ...row } = sprint();
+        useSprintsStore().for('kopplr-werkt').sprints = [row];
+
+        const wrapper = mountNow();
+
+        expect(wrapper.text()).not.toContain('Loading sprint');
+        expect(wrapper.text()).toContain('First sprint');
+        expect(wrapper.get('[data-backlog-tab]').text()).toContain('Loading the backlog');
+        await flushPromises();
+        expect(wrapper.get('[data-backlog-tab]').text()).not.toContain('Loading the backlog');
+        expect(wrapper.text()).toContain('Login flow');
+        expect(showFetches()).toBe(1);
+    });
+
+    it('fetches nothing more for a sprint opened before', async () => {
+        global.fetch = mockApi({ show: sprint() });
+        useSprintsStore().for('kopplr-werkt').sprints = [sprint()];
+
+        const wrapper = mountNow();
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Login flow');
+        expect(showFetches()).toBe(0);
     });
 });

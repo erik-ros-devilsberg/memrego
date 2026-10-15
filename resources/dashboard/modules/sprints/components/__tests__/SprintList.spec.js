@@ -10,7 +10,7 @@ function sprint(overrides = {}) {
 }
 
 const SPRINTS = [
-    sprint({ id: 1, slug: 'rework', name: 'Sprint Page Rework', status: 'proposed' }),
+    sprint({ id: 1, slug: 'rework', name: 'Sprint Page Rework', status: 'proposed', goal: 'The sprint page reads in one column.' }),
     sprint({ id: 2, slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress', work_packages_count: 7, work_packages_done_count: 2 }),
     sprint({ id: 3, slug: 'weekly', name: 'Weekly Sprints', status: 'review', work_packages_count: 9, work_packages_done_count: 9 }),
     sprint({ id: 4, slug: 'triage', name: 'Request Triage', status: 'done', stories_count: 1 }),
@@ -18,11 +18,10 @@ const SPRINTS = [
 
 async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints, meta: { can_create: canCreate } }) }));
-    // The open sprint's body is SprintPanel; a stub shows which one is open.
     const wrapper = mount(SprintList, {
-        props: { slug: 'kw', selected: null, ...props },
+        props: { slug: 'kw', ...props },
         global: { stubs: {
-            SprintPanel: { props: ['slug', 'sprintSlug'], template: '<div class="panel-stub">{{ sprintSlug }}</div>' },
+            'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
             SprintForm: { name: 'SprintForm', props: ['slug'], emits: ['created', 'close'], template: '<div class="form-stub" />' },
         } },
     });
@@ -68,20 +67,32 @@ describe('SprintList.vue', () => {
         expect(await text('Recent')).toContain('1 story');
     });
 
-    it('opens on the tab of the sprint in the URL, folded out', async () => {
-        const wrapper = await mountList({ selected: 'triage' });
+    it('makes each sprint card a link to its sprint page, with nothing folding out', async () => {
+        const wrapper = await mountList();
 
-        expect(activeTab(wrapper).text()).toBe('Recent 1');
-        expect(wrapper.find('.panel-stub').text()).toBe('triage');
-        expect(rows(wrapper)[0].element.closest('li').classList.contains('fold--open')).toBe(true);
+        expect(rows(wrapper)[0].element.tagName).toBe('A');
+        expect(rows(wrapper)[0].attributes('href')).toBe('/projects/kw/sprints/members');
+        expect(rows(wrapper)[0].attributes('aria-expanded')).toBeUndefined();
+        expect(wrapper.find('.fold__body').exists()).toBe(false);
     });
 
-    it('folds a sprint out and closed, and emits which to open', async () => {
-        const wrapper = await mountList({ selected: 'members' });
+    it('loads nothing more when a card is clicked', async () => {
+        const wrapper = await mountList();
+        const calls = global.fetch.mock.calls.length;
 
-        await wrapper.find('.panel-stub').trigger('click');
         await rows(wrapper)[0].trigger('click');
-        expect(wrapper.emitted('select')).toEqual([[null], [null]]);
+        await flushPromises();
+
+        expect(global.fetch.mock.calls.length).toBe(calls);
+        expect(wrapper.find('.fold__body').exists()).toBe(false);
+    });
+
+    it('shows the goal on a card, and no empty line without one', async () => {
+        const wrapper = await mountList();
+
+        expect(rows(wrapper)[0].find('.prose').exists()).toBe(false);
+        await tab(wrapper, 'Proposed').trigger('click');
+        expect(rows(wrapper)[0].get('.prose').text()).toBe('The sprint page reads in one column.');
     });
 
     it('searches every tab: the counts follow and the open tab filters', async () => {
@@ -112,7 +123,7 @@ describe('SprintList.vue', () => {
         form.vm.$emit('created', { slug: 'next', status: 'proposed' });
         await flushPromises();
 
-        expect(owner.emitted('select')).toEqual([['next']]);
+        expect(owner.emitted('created')).toEqual([['next']]);
         expect(activeTab(owner).text()).toMatch(/^Proposed/);
         expect(owner.findComponent({ name: 'SprintForm' }).exists()).toBe(false);
     });
@@ -124,9 +135,9 @@ describe('SprintList.vue live updates', () => {
         vi.restoreAllMocks();
     });
 
-    it('moves a sprint to its new tab within ten seconds and follows the open one', async () => {
+    it('moves a sprint to its new tab within ten seconds', async () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-        const wrapper = await mountList({ selected: 'members' });
+        const wrapper = await mountList();
         const moved = SPRINTS.map((s) => (s.slug === 'members' ? { ...s, status: 'review' } : s));
         global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: moved, meta: {} }) }));
 
@@ -134,8 +145,7 @@ describe('SprintList.vue live updates', () => {
         await flushPromises();
 
         expect(tab(wrapper, 'Ready for review').text()).toBe('Ready for review 2');
-        expect(activeTab(wrapper).text()).toBe('Ready for review 2');
-        expect(wrapper.find('.panel-stub').text()).toBe('members');
+        expect(tab(wrapper, 'Running').text()).toBe('Running 0');
     });
 });
 

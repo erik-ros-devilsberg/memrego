@@ -8,9 +8,9 @@
 // shapes. The list carries `stories_count` + `shaped_by_name` (but not the
 // `stories` relation); the detail loads `stories` (but not those two flat
 // fields). So `upsert` MERGES by id — a detail response folded into a list item
-// keeps the list-only fields, and vice versa. The detail view always fetches
-// (it needs `stories`, which the list summary lacks), but its result and every
-// write land in the store so the list stays in sync.
+// keeps the list-only fields, and vice versa. The detail view fetches once,
+// when the store's sprint has no `stories` yet (a list row); its result and
+// every write land in the store so the list stays in sync.
 //
 // The approve and close gates stay server-side: these actions just call the API, which
 // enforces the human-only approval policy — the store grants no client-side reach.
@@ -75,7 +75,7 @@ export const useSprintsStore = defineStore('sprints', () => {
         return merged;
     }
 
-    // The detail view fetches every time — the list summary has no `stories`.
+    // The show shape (with `stories`), merged into the store.
     async function fetchOne(projectSlug, sprintSlug) {
         const payload = await apiGet(`/api/projects/${projectSlug}/sprints/${sprintSlug}`);
         return upsert(forSlug(projectSlug), payload.data);

@@ -8,8 +8,8 @@ const { StoryListStub } = vi.hoisted(() => {
     const { defineComponent, h } = require('vue');
     const StoryListStub = defineComponent({
         name: 'StoryList',
-        props: { slug: String, filters: Object, selected: String },
-        emits: ['update:filters', 'update:page', 'created', 'select'],
+        props: { slug: String, filters: Object },
+        emits: ['update:filters', 'update:page', 'created'],
         setup: () => () => h('div'),
     });
     return { StoryListStub };
@@ -75,23 +75,9 @@ describe('ProjectStories', () => {
         expect(wrapper.classes()).toContain('list-page');
     });
 
-    it('keeps the open story in the URL and hands it to the list; nothing is open by default', async () => {
-        const { router, list } = await mountAt('/projects/kw/stories?status=done');
-        expect(list().props('selected')).toBeNull();
+    it('sends an old ?story= link on to that story\'s page', async () => {
+        const { router } = await mountAt('/projects/kw/stories?story=03-third');
 
-        list().vm.$emit('select', '03-third');
-        await flushPromises();
-
-        expect(router.currentRoute.value.query).toEqual({ status: 'done', story: '03-third' });
-        expect(list().props('selected')).toBe('03-third');
-    });
-
-    it('folds the open story closed when the list asks for none', async () => {
-        const { router, list } = await mountAt('/projects/kw/stories?story=03-third');
-
-        list().vm.$emit('select', null);
-        await flushPromises();
-
-        expect(router.currentRoute.value.query).toEqual({});
+        expect(router.currentRoute.value.path).toBe('/projects/kw/stories/03-third');
     });
 });

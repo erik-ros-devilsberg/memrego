@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import StoryPage from '../StoryPage.vue';
+import { useStoriesStore } from '../../stores/stories.js';
 import StoryComments from '../../components/StoryComments.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
@@ -198,6 +199,17 @@ describe('StoryPage.vue tabs', () => {
         expect(shown(wrapper, 'requests')).toBe(false);
     });
 
+    it('remembers the chosen tab for the session', async () => {
+        const first = await mountPage();
+        await tab(first, 'Requests').trigger('click');
+        first.unmount();
+
+        const again = await mountPage();
+
+        expect(tab(again, 'Requests').attributes('aria-selected')).toBe('true');
+        expect(shown(again, 'requests')).toBe(true);
+    });
+
     it('shows one tab at a time', async () => {
         const wrapper = await mountPage();
 
@@ -358,3 +370,44 @@ describe('StoryPage.vue for a viewer who sees no sprints', () => {
     });
 });
 
+describe('StoryPage.vue loading', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    const showFetches = () => global.fetch.mock.calls.filter(([url]) => url.endsWith('/stories/01-first')).length;
+    const mountNow = () => mount(StoryPage, {
+        props: { slug: 'kw', storySlug: '01-first' },
+        global: { stubs: { RouterLink: RouterLinkStub } },
+    });
+
+    it('shows a story from the loaded list at once, and completes its details with one fetch', async () => {
+        mockApi(story({ sprint: { slug: 's1', name: 'Sprint one', status: 'in_progress' } }));
+        const { sprint, requests, created_by_name: by, ...row } = story();
+        useStoriesStore().for('kw').items = [row];
+
+        const wrapper = mountNow();
+
+        expect(wrapper.text()).not.toContain('Loading story');
+        expect(wrapper.get('[data-title]').text()).toContain('First story');
+        // Nothing that only the details know shows a wrong value meanwhile.
+        expect(facts(wrapper).text()).not.toContain('Not planned');
+        expect(tab(wrapper, 'Requests').find('.badge--count').exists()).toBe(false);
+        expect(wrapper.get('[data-story-panel="requests"]').text()).toContain('Loading');
+
+        await flushPromises();
+        expect(facts(wrapper).text()).toContain('Sprint one');
+        expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
+        expect(showFetches()).toBe(1);
+    });
+
+    it('fetches nothing more for a story opened before', async () => {
+        mockApi(story());
+        useStoriesStore().for('kw').items = [story()];
+
+        const wrapper = mountNow();
+        await flushPromises();
+
+        expect(facts(wrapper).text()).toContain('Not planned');
+        expect(showFetches()).toBe(0);
+    });
+});

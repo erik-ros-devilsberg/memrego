@@ -4,37 +4,23 @@ import { useStoriesStore } from '../stores/stories.js';
 import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryForm from './StoryForm.vue';
-import StorySummary from './StorySummary.vue';
-import { closesFold } from '../../../shared/fold.js';
 
-// The Stories page's list: one filtered page from the API, a toolbar (status,
-// search and New story), and the pager. A row folds the
-// story out in place (StorySummary). The page owns the filters and the open
-// story (both in the URL); this component emits changes, which story to open
-// (null folds the open one closed) and a created story.
+// The Stories page's list: the project's stories, a toolbar (status, search
+// and New story) and the pager. Each row links to its story page; nothing
+// folds out. The page owns the filters (in the URL); this component emits
+// filter and page changes and a created story.
 const props = defineProps({
     slug: { type: String, required: true },
     // { status, q, page }
     filters: { type: Object, required: true },
-    // The open story's slug.
-    selected: { type: String, default: null },
 });
 
-const emit = defineEmits(['update:filters', 'update:page', 'created', 'select']);
-
-function toggle(storySlug) {
-    emit('select', storySlug === props.selected ? null : storySlug);
-}
-
-// A click on the open item's body (not on a control in it) folds it closed.
-function closeOnBody(event) {
-    if (closesFold(event)) emit('select', null);
-}
+const emit = defineEmits(['update:filters', 'update:page', 'created']);
 
 const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
-const page = storiesStore.for(props.slug).page;
+const bucket = storiesStore.for(props.slug);
 
 const current = computed(() => ({
     status: props.filters.status || DEFAULT_STORY_STATUS,
@@ -42,15 +28,22 @@ const current = computed(() => ({
 }));
 const narrowed = computed(() => current.value.status !== DEFAULT_STORY_STATUS || current.value.q);
 
-// `all` is the UI's word for "no status filter".
-function load() {
+// All of the project's stories load once (usually already when the project
+// was selected); status, search and paging happen here in the browser, so
+// changing them never asks the server. `all` is the UI's word for "no status
+// filter"; `active` is backlog, shaping and in sprint, as the API reads it.
+// Search looks in the title, the slug and the description.
+storiesStore.load(props.slug);
+
+const ACTIVE = ['backlog', 'shaping', 'in_sprint'];
+const filtered = computed(() => {
     const { status, q } = current.value;
-    return storiesStore.loadPage(props.slug, {
-        status: status === 'all' ? '' : status, q, page: props.filters.page || 1, per_page: PER_PAGE,
-    });
-}
-load();
-watch(() => props.filters, load, { deep: true });
+    const needle = q.trim().toLowerCase();
+    return bucket.items
+        .filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
+            && (!needle || `${s.title} ${s.slug} ${s.description ?? ''}`.toLowerCase().includes(needle)))
+        .sort((a, b) => a.slug.localeCompare(b.slug));
+});
 
 let searchTimer = null;
 function setFilter(key, value) {
@@ -74,8 +67,18 @@ function onSearch(value) {
 onUnmounted(() => clearTimeout(searchTimer));
 
 // "1–10 of 23"; Previous / Next only where there is somewhere to go.
+const paging = computed(() => {
+    const total = filtered.value.length;
+    const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
+    const currentPage = Math.min(Math.max(1, Number(props.filters.page) || 1), lastPage);
+    return { currentPage, lastPage, perPage: PER_PAGE, total };
+});
+const pageItems = computed(() => {
+    const start = (paging.value.currentPage - 1) * PER_PAGE;
+    return filtered.value.slice(start, start + PER_PAGE);
+});
 const range = computed(() => {
-    const p = page.paging;
+    const p = paging.value;
     if (!p || p.total === 0) {
         return '';
     }
@@ -121,35 +124,26 @@ const showForm = ref(false);
             />
             <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
             <!-- Writing a story: a + at the top, right of the filters. -->
-            <IconButton v-if="page.canCreate" icon="add" label="New story" class="page-bar__end" @click="showForm = true" />
+            <IconButton v-if="bucket.canCreate" icon="add" label="New story" class="page-bar__end" @click="showForm = true" />
         </div>
 
-        <p v-if="page.loading" class="row__meta">Loading stories…</p>
-        <p v-else-if="page.error" class="row__meta">Could not load stories.</p>
-        <p v-else-if="page.items.length === 0 && narrowed" class="row__meta">
+        <p v-if="bucket.loading" class="row__meta">Loading stories…</p>
+        <p v-else-if="bucket.error" class="row__meta">Could not load stories.</p>
+        <p v-else-if="filtered.length === 0 && narrowed" class="row__meta">
             No stories match.
             <button type="button" class="btn" @click="resetFilters">Reset filters</button>
         </p>
-        <p v-else-if="page.items.length === 0 && !page.canCreate" class="row__meta">No user stories yet.</p>
+        <p v-else-if="bucket.items.length === 0 && !bucket.canCreate" class="row__meta">No user stories yet.</p>
 
-        <ul v-if="!page.loading && !page.error" class="rows">
-            <li v-for="story in page.items" :key="story.id" :class="['fold', { 'fold--open': story.slug === selected }]">
-                <button
-                    type="button"
-                    class="row row--stack row--link"
-                    :aria-expanded="story.slug === selected ? 'true' : 'false'"
-                    data-story
-                    @click="toggle(story.slug)"
-                >
+        <ul v-if="!bucket.loading && !bucket.error" class="rows">
+            <li v-for="story in pageItems" :key="story.id">
+                <router-link :to="`/projects/${slug}/stories/${story.slug}`" class="row row--stack row--link" data-story>
                     <span class="row__head">
                         <span class="row__title">{{ story.title }}</span>
                         <span class="badge">{{ storyPill(story.status) }}</span>
                     </span>
                     <span class="row__meta">{{ meta(story) }}</span>
-                </button>
-                <div v-if="story.slug === selected" class="fold__body" @click="closeOnBody">
-                    <StorySummary :slug="slug" :story="story" />
-                </div>
+                </router-link>
             </li>
         </ul>
 
@@ -157,16 +151,16 @@ const showForm = ref(false);
             <span class="row__meta">{{ range }}</span>
             <div class="page-bar">
                 <IconButton
-                    v-if="page.paging.currentPage > 1"
+                    v-if="paging.currentPage > 1"
                     icon="previous"
                     label="Previous page"
-                    @click="emit('update:page', page.paging.currentPage - 1)"
+                    @click="emit('update:page', paging.currentPage - 1)"
                 />
                 <IconButton
-                    v-if="page.paging.currentPage < page.paging.lastPage"
+                    v-if="paging.currentPage < paging.lastPage"
                     icon="next"
                     label="Next page"
-                    @click="emit('update:page', page.paging.currentPage + 1)"
+                    @click="emit('update:page', paging.currentPage + 1)"
                 />
             </div>
         </div>

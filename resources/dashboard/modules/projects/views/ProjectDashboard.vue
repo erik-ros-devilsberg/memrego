@@ -1,33 +1,24 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
-import { apiGet } from '../../../shared/api.js';
+import { computed, onMounted } from 'vue';
+import { useSummaryStore } from '../stores/summary.js';
 import { dateRange, daysLeft, timeAgo } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 
 // The project's Dashboard page: the numbers first, as tiles that each link to
 // where you act, then the running sprint as a panel. The numbers are counted by
-// the API (`/summary`), never from full lists here.
+// the API (`/summary`), never from full lists here. The summary store loads
+// them once for the project (ProjectDetail), so the page shows at once.
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-const summary = ref(null);
-const loading = ref(true);
-const error = ref(null);
+const summaryStore = useSummaryStore();
+const bucket = summaryStore.for(props.slug);
+const summary = computed(() => bucket.data);
+const loading = computed(() => !bucket.loaded && !bucket.error);
+const error = computed(() => bucket.error);
 
-async function load() {
-    loading.value = true;
-    error.value = null;
-    try {
-        summary.value = (await apiGet(`/api/projects/${props.slug}/summary`)).data;
-    } catch (e) {
-        error.value = e;
-    } finally {
-        loading.value = false;
-    }
-}
-
-onMounted(load);
+onMounted(() => summaryStore.load(props.slug));
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const base = computed(() => `/projects/${props.slug}`);
@@ -130,7 +121,7 @@ const sprintWhen = computed(() =>
         <p v-if="loading" class="row__meta">Loading…</p>
         <p v-else-if="error" class="row__meta">
             Could not load the dashboard.
-            <button type="button" class="btn" @click="load">Retry</button>
+            <button type="button" class="btn" @click="summaryStore.load(slug, { force: true })">Retry</button>
         </p>
 
         <template v-else>

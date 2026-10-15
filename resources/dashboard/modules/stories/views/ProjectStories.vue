@@ -4,9 +4,10 @@ import { useRoute, useRouter } from 'vue-router';
 import StoryList from '../components/StoryList.vue';
 import { DEFAULT_STORY_STATUS } from '../storyStatus.js';
 
-// The Stories menu page: one centred list whose open story folds out in place.
-// The filters and the open story live in the URL query (status left out when
-// it is the default, Active), so the view can be reloaded and shared.
+// The Stories menu page: one centred list whose rows open the story pages.
+// The filters live in the URL query (status left out when it is the default,
+// Active), so the view can be reloaded and shared. An old link that still
+// carries `?story=` goes on to that story's page.
 const props = defineProps({
     slug: { type: String, required: true },
 });
@@ -16,7 +17,9 @@ const router = useRouter();
 
 const text = (value) => (typeof value === 'string' ? value : '');
 
-const selected = computed(() => text(route.query.story) || null);
+if (text(route.query.story)) {
+    router.replace(`/projects/${props.slug}/stories/${text(route.query.story)}`);
+}
 
 const filters = computed(() => ({
     status: text(route.query.status) || DEFAULT_STORY_STATUS,
@@ -32,14 +35,9 @@ function writeQuery(next) {
     router.replace({ query });
 }
 
-// A filter change starts again on page 1 and keeps the open story.
+// A filter change starts again on page 1.
 function setFilters({ status, q }) {
-    writeQuery({ status, q, story: route.query.story });
-}
-
-// Open a story, or fold the open one closed (null).
-function select(storySlug) {
-    writeQuery({ ...route.query, story: storySlug ?? '' });
+    writeQuery({ status, q });
 }
 
 function setPage(page) {
@@ -57,10 +55,8 @@ function created(story) {
             <StoryList
                 :slug="slug"
                 :filters="filters"
-                :selected="selected"
                 @update:filters="setFilters"
                 @update:page="setPage"
-                @select="select"
                 @created="created"
             />
         </section>

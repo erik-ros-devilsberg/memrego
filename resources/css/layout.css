@@ -24,6 +24,9 @@
 /* A toolbar control that takes the room left in the row (a search box); it may
    shrink, so the button beside it stays on its line. */
 .page-bar__fill { flex: 1 1 10rem; min-width: 0; }
+/* A link in a page bar's quiet line (the story's sprint, under its title)
+   takes the ink, as the breadcrumb's links do: the way on stands out. */
+.page-bar > .row__meta a { color: var(--ink); }
 
 /* A detail page's title bar: the title takes the room and wraps, its button
    (__end) stays beside the first line, also on a phone. */

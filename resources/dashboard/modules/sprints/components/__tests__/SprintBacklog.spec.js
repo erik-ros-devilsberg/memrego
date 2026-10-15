@@ -102,6 +102,23 @@ describe('SprintBacklog.vue', () => {
         expect(loginGroup().text()).not.toContain('People sign in.');
     });
 
+    it('remembers the open story of this sprint for the session', async () => {
+        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login }), workPackage({ id: 3, text: 'Page', story: signup })] });
+        const first = mountBacklog();
+        await flushPromises();
+        await head(first, 'Signup').trigger('click');
+        first.unmount();
+
+        const again = mountBacklog();
+        await flushPromises();
+        expect(isOpen(again, 'Signup')).toBe(true);
+        expect(isOpen(again, 'Login')).toBe(false);
+
+        const other = mountBacklog({ sprintSlug: 'week-41' });
+        await flushPromises();
+        expect(isOpen(other, 'Signup')).toBe(false);
+    });
+
     it('gathers work packages without a story in their own group', async () => {
         global.fetch = mockApi({ index: [workPackage({ id: 4, text: 'Chore' })] });
         const wrapper = mountBacklog();
