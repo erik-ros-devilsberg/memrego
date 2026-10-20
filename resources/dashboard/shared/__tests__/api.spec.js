@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { apiGet, apiSend, apiPost, apiPatch, apiDelete, ApiError, onAuthLost } from '../api.js';
+import { apiGet, apiSend, apiPost, apiPatch, apiDelete, ApiError, onAuthLost, setSocketIdProvider } from '../api.js';
 
 // Clear all cookies between tests so CSRF priming logic is exercised deterministically.
 function clearCookies() {
@@ -115,5 +115,36 @@ describe('api.js lost session', () => {
 
         await expect(apiGet('/api/projects')).rejects.toBeInstanceOf(ApiError);
         expect(lost).not.toHaveBeenCalled();
+    });
+});
+
+describe('api.js live socket', () => {
+    beforeEach(() => {
+        document.cookie = 'XSRF-TOKEN=tok';
+    });
+    afterEach(() => {
+        vi.restoreAllMocks();
+        setSocketIdProvider(() => null);
+        clearCookies();
+    });
+
+    it('sends the live socket id on a write, so this tab does not hear its own change', async () => {
+        setSocketIdProvider(() => '123.456');
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: {} }));
+        global.fetch = fetchMock;
+
+        await apiPost('/api/projects/p/submissions', { title: 'x' });
+
+        expect(fetchMock.mock.calls[0][1].headers['X-Socket-ID']).toBe('123.456');
+    });
+
+    it('sends no socket id while not connected', async () => {
+        setSocketIdProvider(() => null);
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: {} }));
+        global.fetch = fetchMock;
+
+        await apiPost('/api/projects/p/submissions', { title: 'x' });
+
+        expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Socket-ID');
     });
 });

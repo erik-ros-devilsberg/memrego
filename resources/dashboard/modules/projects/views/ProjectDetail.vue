@@ -7,6 +7,8 @@ import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
+import { useLive } from '../../../shared/live.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 
 // The project layout: the header row (with this project's identity), the project menu, and the page for the
 // current menu item rendered below it. The project loads here once, and the
@@ -45,6 +47,11 @@ const menu = [
 ];
 
 const shown = (item) => !item.can || project.value?.can?.[item.can] === true;
+
+// Requests, Stories and Sprints count the items changed by someone else
+// (live.js) not interacted with yet; at 0 the pill goes.
+const liveEvents = useLiveEventsStore();
+const pill = (item) => (['requests', 'stories', 'sprints'].includes(item.key) ? liveEvents.count(props.slug, item.key) : 0);
 const visibleMenu = computed(() => menu.filter(shown));
 
 const activeMenu = computed(() => route.meta.menu);
@@ -110,6 +117,26 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
     storiesStore.load(loaded.slug);
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
 }, { immediate: true });
+
+// Live: a pushed change (live.js) reloads, silently, the project data it
+// touches. Requests follow their story's status, and a sprint moves its
+// stories along, so those reload their dependants too; the dashboard's numbers
+// count all of them. After a dropped connection everything reloads once.
+const TOUCHES = {
+    request: ['submissions'],
+    story: ['stories', 'submissions', 'sprints'],
+    sprint: ['sprints', 'stories', 'submissions'],
+    work_package: ['sprints'],
+};
+useLive(props.slug, (event) => {
+    const loaded = project.value;
+    if (!loaded || noAccess.value) return;
+    const touched = event.resync ? ['submissions', 'stories', 'sprints'] : TOUCHES[event.kind] ?? [];
+    summaryStore.load(loaded.slug, { silent: true });
+    if (touched.includes('submissions')) submissionsStore.load(loaded.slug, { silent: true });
+    if (touched.includes('stories')) storiesStore.load(loaded.slug, { silent: true });
+    if (touched.includes('sprints') && loaded.can?.view_sprints) sprintsStore.load(loaded.slug, { silent: true });
+});
 </script>
 
 <template>
@@ -131,7 +158,7 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
                         class="tabs__tab"
                         :class="{ 'tabs__tab--active': activeMenu === item.key }"
                         :aria-current="activeMenu === item.key ? 'page' : null"
-                    >{{ item.label }}</router-link>
+                    >{{ item.label }}<span v-if="pill(item)" class="badge badge--count">{{ pill(item) }}</span></router-link>
                 </nav>
             </template>
         </AppHeader>

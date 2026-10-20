@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -54,6 +55,12 @@ const groups = computed(() => {
 });
 
 const totals = computed(() => progress(bucket.items));
+
+// A work package changed by someone else (live.js) tints its story's head
+// while the fold is closed; open, the mark is on the work package itself until
+// its row is clicked (its own look is still to be designed).
+const live = useLiveEventsStore();
+const changedWork = (group) => !isOpen(group) && !!group.story && live.storyHasChangedWork(props.slug, group.key);
 
 const acceptable = (group) => props.canAccept && !!group.story && isReady(group.story, bucket.items);
 // An accepted story keeps its button, reading Accepted, in place of its pill.
@@ -146,7 +153,7 @@ async function add(group) {
         >
             <!-- The head is the story and where it stands, and opens it: nothing to edit here. -->
             <header
-                :class="['row', 'row--link', { 'row--ready': acceptable(group) }]"
+                :class="['row', 'row--link', { 'row--ready': acceptable(group), 'row--changed': changedWork(group) }]"
                 tabindex="0"
                 :aria-expanded="isOpen(group) ? 'true' : 'false'"
                 data-story-head
@@ -213,6 +220,7 @@ async function add(group) {
                         <WorkPackageRow
                             v-for="wp in group.packages"
                             :key="wp.id"
+                            @click="live.seen(slug, `wp:${wp.id}`)"
                             :slug="slug"
                             :sprint-slug="sprintSlug"
                             :work-package="wp"

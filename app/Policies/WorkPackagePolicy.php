@@ -4,8 +4,8 @@ namespace App\Policies;
 
 use App\Models\ProjectRole;
 use App\Models\Sprint;
-use App\Models\WorkPackage;
 use App\Models\User;
+use App\Models\WorkPackage;
 
 /**
  * Work package permissions. Any member reads; product-owners and developers create and

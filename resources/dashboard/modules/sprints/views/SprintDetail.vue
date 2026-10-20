@@ -7,7 +7,8 @@ import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { isReady } from '../../stories/storyStatus.js';
-import { usePolling } from '../../../shared/polling.js';
+import { useLive } from '../../../shared/live.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { sessionRef } from '../../../shared/session.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -87,13 +88,21 @@ async function load() {
 
 onMounted(load);
 
-// Live: others' changes show within about ten seconds. An open edit keeps its
-// half-typed fields; only the page behind it refreshes.
-usePolling(async () => {
-    const data = await sprintsStore.fetchOne(props.slug, props.sprintSlug);
-    hydrate(data);
-    await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
-});
+// Opening the sprint counts as interacting with it: its changed mark goes.
+useLiveEventsStore().seen(props.slug, `sprint:${props.sprintSlug}`);
+
+// Live: a pushed change to this sprint, its work packages or any story (one
+// may be in it) reloads the page (live.js). An open edit keeps its half-typed
+// fields; only the page behind it refreshes. A failed reload keeps what shows.
+useLive(props.slug, async (event) => {
+    if (!event.resync && event.kind !== 'story' && event.sprint !== props.sprintSlug) return;
+    try {
+        hydrate(await sprintsStore.fetchOne(props.slug, props.sprintSlug));
+        await workPackagesStore.load(props.slug, props.sprintSlug, { silent: true });
+    } catch {
+        // The next change tries again.
+    }
+}, ['sprint', 'story', 'work_package']);
 
 const status = computed(() => sprint.value?.status);
 const can = computed(() => sprint.value?.can ?? {});

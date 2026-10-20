@@ -7,7 +7,8 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 
 ## Stack and shape
 
-- Latest-stable **Laravel** on **MariaDB**, repo root. No Tailwind, no Redis.
+- Latest-stable **Laravel** on **MariaDB**, repo root. No Tailwind, no Redis. **Reverb** is the websocket
+  server for live updates (see "Live updates").
 - Tests run against the MariaDB `central_planning_test` database (`phpunit.xml`), not SQLite —
   so DB-level behaviour (foreign keys, `ON DELETE SET NULL`) is exercised as it ships.
 - One **Vue 3 SPA** (Vue Router, `createWebHistory('/')`) is the **whole UI**, sign-in included,
@@ -456,6 +457,47 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - Gaps: no way to clear a sprint's stories (an empty list is not exposed); long text goes
   through shell quoting (no read-from-file option).
 
+## Live updates (push)
+
+The dashboard updates by push, not polling. **Reverb** (`laravel/reverb`, Pusher protocol) is the
+websocket server; `composer dev` starts it (Reverb registers itself as a dev command). No Redis: Reverb's
+scaling stays off (one Reverb process).
+
+- **One private channel per user, `user.{id}`** (`routes/channels.php`): only that user may join. A
+  user's role differs per project, so a shared project channel would leak (a stakeholder must not hear
+  sprint or work package changes); the server picks the recipients per change instead. Channel auth is
+  `POST /api/broadcasting/auth` (`bootstrap/app.php` `withBroadcasting`, middleware `api`,
+  `auth:sanctum`, `authvia:session`): humans with a session only, agent tokens get 403.
+- **`ProjectChanged`** (`app/Events`, `ShouldBroadcastNow`, as `project.changed`) goes to `user.{id}` of
+  every project member and admin the API would show the item to — the same policies (`view`; a work
+  package is gated by its sprint, so stakeholders get none). The payload says what changed, never the
+  item: `{ project, kind (sprint|story|work_package|request), action (created|updated|deleted), id, slug,
+  title, status, status_changed, sprint, story }`. The SPA reloads through the API.
+- **`LiveObserver`** (`#[ObservedBy]` on `Sprint`, `UserStory`, `WorkPackage`, `Submission`) pushes every
+  create, update and delete, from the dashboard or an agent. It builds the event at once (while
+  `wasChanged` still answers), sends it after the transaction commits, skips the tab that made the change
+  (`toOthers`, the `X-Socket-ID` header), and **never fails the write**: the send runs inside `rescue()`,
+  so a push server that is down is reported, not thrown. Gotcha: a pending broadcast sends when it is
+  destroyed, so it must die inside the `rescue` closure (no arrow function returning it).
+- **Mass updates push nothing** (they skip model events): the sprint cascades that move stories and
+  requests along are covered by the sprint's own event (the SPA reloads stories and requests on it).
+  Bulk-deleting requests deletes them one by one so each is pushed.
+- **Sprint ready for review** (`SprintReviewObserver`): product owners in the app see it pushed like any
+  change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
+  their own channel, asked of Reverb's channel API once the change commits (`App\Live\Presence`); a push
+  server that cannot be asked counts nobody as online, so the notice falls back to email.
+- **Tests** broadcast to `null` (`phpunit.xml`). A test that authorises a channel switches to `reverb`
+  with test keys and registers `routes/channels.php` again (the channels were registered on `null` at
+  boot). Event recipients are asserted on `broadcastOn()` with `Event::fake([ProjectChanged::class])`.
+- **Setup.** Locally: `php artisan reverb:install` writes the `REVERB_*` and `VITE_REVERB_*` values to
+  `.env` (answer no to enabling broadcasting: `routes/channels.php` exists), then `composer dev`. In
+  production: the same values (`REVERB_HOST`/`PORT`/`SCHEME` as the browser reaches Reverb, usually 443
+  over TLS through the web server's proxy to Reverb's port), `BROADCAST_CONNECTION=reverb`, a Forge
+  daemon running `php artisan reverb:start`, a queue worker for the review emails, and a rebuild of the
+  SPA (the `VITE_` values are baked in).
+- **Dependency note:** Reverb (1.12) requires `guzzlehttp/psr7` 2, which pins Guzzle to 7; nothing in the
+  app calls Guzzle directly.
+
 ## Dashboard SPA
 
 `resources/dashboard/`, organised by feature. `app.js` (the entry) and `test-setup.js` are the only
@@ -469,7 +511,7 @@ files at the root:
   component (a sprint's stories, the story picker on a request).
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
   (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`)
-  and helpers (`dates`, `text`, `fold`, `roles`, `polling`, `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
+  and helpers (`dates`, `text`, `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
 
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
@@ -503,14 +545,44 @@ different shapes — the summary has `stories_count`/`shaped_by_name`, the detai
 write drops the other's fields. The **agent-token** plaintext is returned once on create; the store keeps
 only metadata and hands the secret to the component for a single ephemeral reveal.
 
-**Live updates — polling, no extra infrastructure.** `polling.js` `usePolling(refresh)` calls `refresh`
-every 10 s while the component is mounted; a hidden tab skips ticks and refreshes once when it shows
-again, a tick is skipped while the previous one runs, and a failure is ignored. It runs on the sprint
-page (`SprintDetail`: sprint + work packages), the Sprints page (`SprintList`) and the requests list (`SubmissionList`, same filters and page). Refreshes use the
-stores' **`load(…, { silent: true })`** (sprints, submissions, work packages): always refetches, never
-flags `loading` or `error`, keeps the old items on failure — so a list never flashes "Loading…", an open
-item (kept by slug/id) stays open, and a half-typed form keeps its text. The sprint page refreshes the
-sprint behind a field being edited in place without touching its half-typed value.
+**Live updates — by push (`shared/live.js`).** `App.vue` opens one Echo connection (Reverb, `pusher-js`)
+while someone is signed in and listens on that user's private channel `user.{id}` for `.project.changed`.
+A component that shows shared state calls **`useLive(projectSlug, refresh, kinds?)`**; a pushed change of
+that project (and kind) calls `refresh(event)`. After a dropped connection comes back every listener gets
+`{ resync: true }` once (nothing was pushed while it was gone). `api.js` sends the socket id as
+`X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back;
+the same user's other tabs do. Who listens:
+- **The project layout (`ProjectDetail`)** reloads the project's stores by kind: a request → requests; a
+  story → stories, requests (they follow its status), sprints; a sprint → sprints, stories, requests; a
+  work package → sprints; the dashboard's numbers on every change; everything on a resync. The lists
+  (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
+- **The sprint page** reloads its sprint and work packages on a change to that sprint, its work packages
+  or any story. **The story page** reloads its story on a change to it, to any request or any sprint, and
+  its sprint's work packages on a work package change there (they decide Accept).
+Reloads use the stores' **`load(…, { silent: true })`** (submissions, stories, sprints, work packages,
+summary): always refetches, never flags `loading` or `error`, keeps the old items on failure — so a list
+never flashes "Loading…", an open item (kept by slug/id) stays open, and a half-typed form keeps its text.
+The sprint page refreshes the sprint behind a field being edited in place without touching its value.
+
+**Event log and changed marks (`modules/live`).** `App.vue` feeds every pushed change into the
+`liveEvents` store (memory only: a reload starts empty, sign-out clears it). `eventText`/`eventLink`
+turn a change into "Sprint "X" moved to ready for review" and the page that shows it (a deleted item
+leads to its list). The store also marks changed items not interacted with yet, by project and key
+(`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`; a work package change also marks its sprint
+and remembers its story). **Interacted with** = any click in the item's row, or opening its page (sprint
+and story pages clear their own mark). A deleted item loses its mark.
+- **`EventFeed.vue`** (in the header, before the account menu): one line with the latest event (time,
+  text, linked), its position ("1/3") and up/down steps (the switcher's chevrons cut in two). When the
+  header has no room (`@container (max-width: 14rem)`) only a bell shows, opening the latest five with
+  paging. A new event jumps to the newest and flashes once (`.event-feed--flash`, three pulses of
+  `--pale-oak`). Inside a project only its own changes show; on the Overview all of them.
+- **Counter pills**: the project menu's Requests, Stories and Sprints tabs carry `.badge--count` with the
+  number of changed items of that kind not interacted with yet (work packages count through their
+  sprint); at 0 it goes.
+- **Changed rows** get `.row--changed` (a `--pale-oak` tint, its border the full colour) until interacted
+  with: requests, stories and sprints in their lists. On the sprint page a story's head is tinted while
+  its fold is closed and one of its work packages changed; open, the mark sits on the work package until
+  its row is clicked. **How a changed work package row looks is still open** (plain rows drop the tint).
 
 - **Shell (`App.vue`)** — no sidebar. The shell is only the frame: it loads the projects store once
   someone is signed in (the store de-dupes with Overview's), and renders a `<router-view>` keyed by
@@ -518,7 +590,8 @@ sprint behind a field being edited in place without touching its half-typed valu
   mounted across its own pages.
 - **Header row (`AppHeader.vue`)** — every page renders it itself; the project layout and the Overview do.
   - **One calm row** (flex, wrapping), ruled underneath: the logo (32px, links to `/`), the
-    `ProjectSwitcher`, the default slot, and the `AccountMenu` pushed right. The default slot takes the
+    `ProjectSwitcher`, the default slot, and on the right the `EventFeed` (live updates) beside the
+    `AccountMenu`; that user area takes the leftover width. The default slot takes the
     page's **visually hidden** `h1` (`.visually-hidden`, since the switcher already names the place) and,
     in a project, the project menu (`.tabs.tabs--header`). Under 40rem the menu wraps onto its own row
     and scrolls sideways within itself.
@@ -556,7 +629,7 @@ sprint behind a field being edited in place without touching its half-typed valu
   - **Selecting a project loads its data once** (request #42), side by side: the dashboard's numbers
     (`stores/summary.js`), the requests, the stories and, with `can.view_sprints`, the sprints. The pages
     read these stores and never fetch their list again on open; each store skips what it already holds.
-    Until live updates come by push, polling keeps the sprint pages and requests list current.
+    Pushed changes keep them current (see "Live updates").
   - **It is tracked by id, not slug.** A slug rename replaces the store entry before the URL changes, so
     a slug lookup would briefly find nothing, show "No access" and unmount the form mid-save.
   - Child pages get the project via `provide('project')`. A non-visible project shows "No access" with
@@ -842,11 +915,12 @@ self-contained.
   **open** fold-out item (`.fold--open`); the attention-coloured (rosy copper) stripe is a story **ready
   to accept** (`.row--ready`), the same colour as an attention tile;
   ink border plus stripe is a picker's **selected** choice (`.row--selected`); the oak whisper is the
-  **hover** on a clickable row, only on devices that hover. One filled primary per screen area: a
+  **hover** on a clickable row, only on devices that hover; the pale-oak fill with a pale-oak border is
+  an item **changed by someone else** not interacted with yet (`.row--changed`, live updates). One filled primary per screen area: a
   per-row action (Accept) is plain. A request's pill says its status only; a bug shows by the pill's
   danger outline. On a phone a list page's rows sit on the page, not inside a panel.
 - **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
-  `account-menu`, `project-switcher`), and one-off widgets with no primitive, each saying why in its file:
+  `account-menu`, `project-switcher`, `event-feed`), and one-off widgets with no primitive, each saying why in its file:
   the `vote-control` (`stories.css`), the
   overview's 3/2/1-column grid (`overview.css`, a tier `.columns` lacks). `mobile.css` holds the phone overrides.
 - **Convention:** use the bare primitive by default; a modifier or element only for a real visual

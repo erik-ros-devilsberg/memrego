@@ -13,6 +13,8 @@ import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
+import { useLive } from '../../../shared/live.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import StoryComments from '../components/StoryComments.vue';
 import StoryEditDialog from '../components/StoryEditDialog.vue';
 import StorySprintPicker from '../components/StorySprintPicker.vue';
@@ -30,6 +32,9 @@ const props = defineProps({
 });
 
 const storiesStore = useStoriesStore();
+
+// Opening the story counts as interacting with it: its changed mark goes.
+useLiveEventsStore().seen(props.slug, `story:${props.storySlug}`);
 
 const story = ref(null);
 const loading = ref(true);
@@ -85,6 +90,23 @@ async function linked() {
     linking.value = false;
     story.value = await storiesStore.fetchOne(props.slug, props.storySlug);
 }
+
+// Live: a pushed change to this story, to a request (it may be one of its
+// requests) or to a sprint (it may be its sprint) reloads it (live.js); a work
+// package change in its sprint reloads those, which decide whether it can be
+// accepted. A failed reload keeps what shows.
+useLive(props.slug, async (event) => {
+    try {
+        if (event.kind === 'work_package') {
+            if (event.sprint === acceptSprint.value) await workPackagesStore.load(props.slug, acceptSprint.value, { silent: true });
+            return;
+        }
+        if (event.kind === 'story' && event.slug !== props.storySlug) return;
+        story.value = await storiesStore.fetchOne(props.slug, props.storySlug);
+    } catch {
+        // The next change tries again.
+    }
+});
 
 // A vote answers with the plain story shape; keep the page's details.
 function take(fresh) {

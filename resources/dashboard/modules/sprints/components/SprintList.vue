@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { dateRange } from '../../../shared/dates.js';
-import { usePolling } from '../../../shared/polling.js';
 import { useSprintsStore } from '../stores/sprints.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import SprintForm from './SprintForm.vue';
@@ -22,10 +22,10 @@ const emit = defineEmits(['created']);
 
 const sprintsStore = useSprintsStore();
 const bucket = sprintsStore.for(props.slug);
+// A sprint changed by someone else, or its work (live.js), is tinted until its row is clicked.
+const live = useLiveEventsStore();
 
 onMounted(() => sprintsStore.load(props.slug));
-// Live: a sprint moves to its new group within about ten seconds.
-usePolling(() => sprintsStore.load(props.slug, { silent: true }));
 
 const search = ref('');
 
@@ -117,7 +117,12 @@ function meta(sprint) {
         <p v-else-if="active.sprints.length === 0" class="row__meta" data-empty>None right now.</p>
         <ul v-else class="rows" role="tabpanel">
             <li v-for="sprint in active.sprints" :key="sprint.slug">
-                <router-link :to="`/projects/${slug}/sprints/${sprint.slug}`" class="row row--link" data-sprint>
+                <router-link
+                    :to="`/projects/${slug}/sprints/${sprint.slug}`"
+                    :class="['row', 'row--link', { 'row--changed': live.isChanged(slug, `sprint:${sprint.slug}`) }]"
+                    data-sprint
+                    @click="live.seen(slug, `sprint:${sprint.slug}`)"
+                >
                     <span class="row__main">
                         <span class="row__title">{{ sprint.name }}</span>
                         <span class="row__meta">{{ meta(sprint) }}</span>

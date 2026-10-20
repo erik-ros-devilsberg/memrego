@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionList from '../SubmissionList.vue';
+import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
+import { useSubmissionsStore } from '../../stores/submissions.js';
 import SubmissionForm from '../SubmissionForm.vue';
 
 const routerLinkStub = {
@@ -291,22 +293,19 @@ describe('SubmissionList.vue', () => {
 });
 
 describe('SubmissionList.vue live updates', () => {
-    afterEach(() => {
-        vi.useRealTimers();
-        vi.restoreAllMocks();
-    });
+    afterEach(() => vi.restoreAllMocks());
 
-    it('refreshes the same page within ten seconds and keeps the open request open', async () => {
-        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    // The project layout reloads the requests when a change is pushed (live.js);
+    // the list follows the store and keeps the open request open.
+    it('shows reloaded requests and keeps the open request open', async () => {
         global.fetch = mockApi({ index: [submission()] });
         const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 1 }));
         await flushPromises();
         global.fetch = mockApi({ index: [submission({ title: 'Login broken on Safari' })] });
 
-        vi.advanceTimersByTime(10000);
+        await useSubmissionsStore().load('kopplr-werkt', { silent: true });
         await flushPromises();
 
-        expect(indexUrls(global.fetch)[0]).toBe('/api/projects/kopplr-werkt/submissions');
         expect(wrapper.text()).toContain('Login broken on Safari');
         expect(wrapper.find('.detail-stub').text()).toBe('1');
     });
@@ -353,5 +352,22 @@ describe('SubmissionList.vue bulk delete', () => {
         await flushPromises();
 
         expect(byLabel(wrapper, 'Select requests to delete').exists()).toBe(false);
+    });
+});
+
+describe('SubmissionList.vue changed rows', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('tints a request that changed until its row is clicked', async () => {
+        global.fetch = mockApi({ index: [submission()] });
+        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+        await flushPromises();
+
+        useLiveEventsStore().receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 1, title: 'x' });
+        await flushPromises();
+        expect(rows(wrapper)[0].classes()).toContain('row--changed');
+
+        await rows(wrapper)[0].trigger('click');
+        expect(rows(wrapper)[0].classes()).not.toContain('row--changed');
     });
 });

@@ -6,15 +6,19 @@
 
     // --- Live events: session-only, kept in sessionStorage so they survive moving
     // between mockup pages (the SPA keeps them in memory for the session) ---
-    // [tab, the changed item's row title, text]. The title is how the mockup finds
-    // the item's row on the list page; a work package change marks its sprint.
+    // [tab, the changed item's row title, text, work package text?]. The title is
+    // how the mockup finds the item's row on the list page; a work package change
+    // marks its sprint there, and on the sprint page its story's row while the
+    // fold is closed, its own row once the fold is open, until that row is
+    // interacted with.
     const SPRINT = 'Running sprint: calm and complete';
     const SAMPLE_EVENTS = [
         ['sprints', SPRINT, `Sprint "${SPRINT}" moved to review`],
         ['requests', 'Request 3', 'New request: Request 3'],
         ['stories', 'Stakeholders vote on the backlog', 'Story "Stakeholders vote on the backlog" moved to in sprint'],
-        ['sprints', SPRINT, 'Work package "Work package 1.1" done'],
+        ['sprints', SPRINT, 'Work package "Work package 1.1" done', 'Work package 1.1'],
         ['requests', 'Request 6', 'Request 6 accepted into the backlog'],
+        ['sprints', SPRINT, 'Work package "Work package 2.2" moved to in progress', 'Work package 2.2'],
         ['stories', 'A short one', 'New story "A short one"'],
         ['requests', 'Request 9', 'New request: Request 9'],
     ];
@@ -27,23 +31,27 @@
             try { sessionStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
         },
     };
-    let events = store.get('mock-events', null);
-    // Changed items not opened yet, as "tab|title". Each has a border on its row
-    // until it is opened; a tab's pill counts its own and clears at 0.
-    let changed = store.get('mock-changed', null);
+    let events = store.get('mock-events-v2', null);
+    // Changed items not interacted with yet, as "tab|title", and changed work
+    // packages as "wp|text". Each has a tint on its row until it is interacted
+    // with; a tab's pill counts its own (work packages count through their
+    // sprint) and clears at 0.
+    let changed = store.get('mock-changed-v2', null);
+    const keysOf = (e) => [`${e.tab}|${e.item}`, ...(e.wp ? [`wp|${e.wp}`] : [])];
     if (!events || !changed) {
-        // Seed a short session so the line, the pills and the borders have something to show.
+        // Seed a short session so the line, the pills and the tints have something to show.
         const now = Date.now();
-        events = [SAMPLE_EVENTS[1], SAMPLE_EVENTS[3], SAMPLE_EVENTS[0]].map(([tab, item, text], i) =>
-            ({ tab, item, href: LIST[tab], text, at: now - (3 - i) * 240000 }));
-        changed = [...new Set(events.map((e) => `${e.tab}|${e.item}`))];
+        events = [SAMPLE_EVENTS[1], SAMPLE_EVENTS[3], SAMPLE_EVENTS[0]].map(([tab, item, text, wp], i) =>
+            ({ tab, item, wp, href: LIST[tab], text, at: now - (3 - i) * 240000 }));
+        changed = [...new Set(events.flatMap(keysOf))];
     }
-    store.set('mock-events', events);
-    store.set('mock-changed', changed);
+    store.set('mock-events-v2', events);
+    store.set('mock-changed-v2', changed);
     const rowKey = (row) => {
         const kind = row.matches('[data-request]') ? 'requests' : row.matches('[data-story]') ? 'stories' : 'sprints';
         return `${kind}|${row.querySelector('.row__title')?.textContent.trim()}`;
     };
+    const wpKey = (row) => `wp|${row.querySelector('[data-text]')?.textContent.trim()}`;
     const ROWS = '[data-request], [data-story], [data-sprint]';
 
     // --- Shared header (same markup as AppHeader.vue + ProjectDetail.vue) ---
@@ -163,14 +171,25 @@
         document.querySelectorAll(ROWS).forEach((row) => {
             row.classList.toggle('row--changed', changed.includes(rowKey(row)));
         });
+        // Sprint page: a closed fold tints its story's row when a work package in it
+        // changed; an open fold tints the work package rows instead.
+        document.querySelectorAll('[data-story-group]').forEach((group) => {
+            const rows = [...group.querySelectorAll('[data-work-package]')];
+            rows.forEach((row) => row.classList.toggle('row--changed', changed.includes(wpKey(row))));
+            group.querySelector('[data-story-head]').classList.toggle('row--changed',
+                !group.classList.contains('fold--open') && rows.some((row) => changed.includes(wpKey(row))));
+        });
     }
 
-    // Opening a changed item takes its border away and lowers its tab's pill by one.
+    // Interacting with a changed item (any click in its row) takes its tint away
+    // and lowers its tab's pill by one.
     document.addEventListener('click', (e) => {
+        const wp = e.target.closest('[data-work-package]');
         const row = e.target.closest(ROWS);
-        if (!row || !changed.includes(rowKey(row))) return;
-        changed = changed.filter((key) => key !== rowKey(row));
-        store.set('mock-changed', changed);
+        const key = wp ? wpKey(wp) : row ? rowKey(row) : null;
+        if (!key || !changed.includes(key)) return;
+        changed = changed.filter((k) => k !== key);
+        store.set('mock-changed-v2', changed);
         renderFeed();
     });
 
@@ -184,12 +203,13 @@
     }
 
     function arrive() {
-        const [tab, item, text] = SAMPLE_EVENTS[events.length % SAMPLE_EVENTS.length];
-        events.push({ tab, item, href: LIST[tab], text, at: Date.now() });
-        // Counted until opened, also on the tab you are on: the border shows which.
-        if (!changed.includes(`${tab}|${item}`)) changed.push(`${tab}|${item}`);
-        store.set('mock-events', events);
-        store.set('mock-changed', changed);
+        const [tab, item, text, wp] = SAMPLE_EVENTS[events.length % SAMPLE_EVENTS.length];
+        const event = { tab, item, wp, href: LIST[tab], text, at: Date.now() };
+        events.push(event);
+        // Counted until interacted with, also on the tab you are on: the tint shows which.
+        keysOf(event).forEach((key) => { if (!changed.includes(key)) changed.push(key); });
+        store.set('mock-events-v2', events);
+        store.set('mock-changed-v2', changed);
         position = 0;
         listStart = 0;
         renderFeed();
@@ -285,6 +305,7 @@
                 if (panel) panel.hidden = i !== index;
             });
             store.set('mock-open-story', index);
+            renderFeed();
         };
         show(store.get('mock-open-story', fallback));
         document.addEventListener('click', (e) => {

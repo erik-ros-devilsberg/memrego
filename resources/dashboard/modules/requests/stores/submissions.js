@@ -35,7 +35,7 @@ export const useSubmissionsStore = defineStore('submissions', () => {
     // (or none, as the project board does) refetches. In-flight loads are shared
     // per slug + query, and only the most recently requested query may write the
     // bucket, so a slow older response never overwrites a newer filter.
-    // `silent` is the live refresh (polling.js): it always refetches, never
+    // `silent` is the live refresh (live.js): it always refetches, never
     // flags loading, and a failure keeps the items as they were.
     async function load(slug, { force = false, silent = false, filters = {} } = {}) {
         const bucket = forSlug(slug);

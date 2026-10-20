@@ -2,8 +2,8 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { timeAgo } from '../../../shared/dates.js';
 import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../submissionStatus.js';
-import { usePolling } from '../../../shared/polling.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SubmissionDetail from './SubmissionDetail.vue';
@@ -44,6 +44,9 @@ const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS 
 // All of the project's requests load once; status, type, search and paging
 // happen here in the browser, so changing them never asks the server.
 // `silent` is the live refresh.
+// A request changed by someone else (live.js) is tinted until its row is clicked.
+const live = useLiveEventsStore();
+
 function load({ silent = false } = {}) {
     return submissionsStore.load(props.slug, { silent });
 }
@@ -59,8 +62,6 @@ const filtered = computed(() => {
         && (!type || s.type === type)
         && (!needle || `${s.title} ${s.body ?? ''}`.toLowerCase().includes(needle)));
 });
-// Live: others' requests and triage show within about ten seconds.
-usePolling(() => load({ silent: true }));
 
 function setFilter(key, value) {
     clearTimeout(searchTimer);
@@ -244,9 +245,10 @@ function closeOnBody(event) {
                     v-else-if="onPage"
                     type="button"
                     class="row row--stack row--link"
+                    :class="{ 'row--changed': live.isChanged(slug, `request:${s.id}`) }"
                     :aria-expanded="s.id === selectedId ? 'true' : 'false'"
                     data-request
-                    @click="toggle(s.id)"
+                    @click="live.seen(slug, `request:${s.id}`); toggle(s.id)"
                 >
                     <span class="row__head">
                         <span class="row__title">{{ s.title }}</span>

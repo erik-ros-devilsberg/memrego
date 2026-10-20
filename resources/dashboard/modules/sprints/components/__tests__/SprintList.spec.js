@@ -1,6 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SprintList from '../SprintList.vue';
+import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
+import { useSprintsStore } from '../../stores/sprints.js';
 
 function sprint(overrides = {}) {
     return {
@@ -130,18 +132,16 @@ describe('SprintList.vue', () => {
 });
 
 describe('SprintList.vue live updates', () => {
-    afterEach(() => {
-        vi.useRealTimers();
-        vi.restoreAllMocks();
-    });
+    afterEach(() => vi.restoreAllMocks());
 
-    it('moves a sprint to its new tab within ten seconds', async () => {
-        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    // The project layout reloads the sprints when a change is pushed (live.js);
+    // the list follows the store.
+    it('moves a sprint to its new tab when the sprints reload', async () => {
         const wrapper = await mountList();
         const moved = SPRINTS.map((s) => (s.slug === 'members' ? { ...s, status: 'review' } : s));
         global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: moved, meta: {} }) }));
 
-        vi.advanceTimersByTime(10000);
+        await useSprintsStore().load('kw', { silent: true });
         await flushPromises();
 
         expect(tab(wrapper, 'Ready for review').text()).toBe('Ready for review 2');
@@ -160,5 +160,21 @@ describe('SprintList.vue running indicator', () => {
         expect(live[0].attributes('aria-valuenow')).toBe(String(Math.round((2 / 7) * 100)));
         await tab(wrapper, 'Proposed').trigger('click');
         expect(wrapper.find('[data-sprint] .progress--live').exists()).toBe(false);
+    });
+});
+
+describe('SprintList.vue changed rows', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('tints a sprint whose work changed until its row is clicked', async () => {
+        const wrapper = await mountList();
+
+        useLiveEventsStore().receive({ project: 'kw', kind: 'work_package', action: 'updated', id: 9, sprint: 'members', story: null, title: 'x' });
+        await flushPromises();
+        const row = () => wrapper.findAll('[data-sprint]').find((r) => r.text().includes('Members and Quick Fixes'));
+        expect(row().classes()).toContain('row--changed');
+
+        await row().trigger('click');
+        expect(row().classes()).not.toContain('row--changed');
     });
 });

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryForm from './StoryForm.vue';
@@ -21,6 +22,8 @@ const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
 const bucket = storiesStore.for(props.slug);
+// A story changed by someone else (live.js) is tinted until its row is clicked.
+const live = useLiveEventsStore();
 
 const current = computed(() => ({
     status: props.filters.status || DEFAULT_STORY_STATUS,
@@ -137,7 +140,12 @@ const showForm = ref(false);
 
         <ul v-if="!bucket.loading && !bucket.error" class="rows">
             <li v-for="story in pageItems" :key="story.id">
-                <router-link :to="`/projects/${slug}/stories/${story.slug}`" class="row row--stack row--link" data-story>
+                <router-link
+                    :to="`/projects/${slug}/stories/${story.slug}`"
+                    :class="['row', 'row--stack', 'row--link', { 'row--changed': live.isChanged(slug, `story:${story.slug}`) }]"
+                    data-story
+                    @click="live.seen(slug, `story:${story.slug}`)"
+                >
                     <span class="row__head">
                         <span class="row__title">{{ story.title }}</span>
                         <span class="badge">{{ storyPill(story.status) }}</span>

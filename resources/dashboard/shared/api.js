@@ -43,6 +43,14 @@ export function onAuthLost(handler) {
     authLost = handler;
 }
 
+// The live socket's id (live.js registers it), sent on every write as
+// `X-Socket-ID` so the server does not push the change back to this tab.
+let socketId = () => null;
+
+export function setSocketIdProvider(provider) {
+    socketId = provider;
+}
+
 async function parseError(response, path) {
     if ((response.status === 401 || response.status === 419) && authLost) {
         authLost();
@@ -80,6 +88,10 @@ export async function apiSend(method, path, body = null) {
     const token = readCookie('XSRF-TOKEN');
     if (token) {
         headers['X-XSRF-TOKEN'] = token;
+    }
+    const socket = socketId();
+    if (socket) {
+        headers['X-Socket-ID'] = socket;
     }
     if (body !== null) {
         headers['Content-Type'] = 'application/json';

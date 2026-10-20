@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import StoryList from '../StoryList.vue';
+import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import StoryForm from '../StoryForm.vue';
 
 function story(overrides = {}) {
@@ -181,5 +182,21 @@ describe('StoryList.vue', () => {
         expect(wrapper.text()).toContain('No stories match.');
         await wrapper.findAll('button').find((b) => b.text() === 'Reset filters').trigger('click');
         expect(wrapper.emitted('update:filters')).toEqual([[{ status: 'active', q: '' }]]);
+    });
+});
+
+describe('StoryList.vue changed rows', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('tints a story that changed until its row is clicked', async () => {
+        mockApi({ items: [story()] });
+        const wrapper = await mountList();
+
+        useLiveEventsStore().receive({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', title: 'x' });
+        await flushPromises();
+        expect(wrapper.get('[data-story]').classes()).toContain('row--changed');
+
+        await wrapper.get('[data-story]').trigger('click');
+        expect(wrapper.get('[data-story]').classes()).not.toContain('row--changed');
     });
 });

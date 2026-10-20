@@ -2,6 +2,9 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import App from '../App.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
+import { startLive, stopLive } from '../live.js';
+
+vi.mock('../live.js', () => ({ startLive: vi.fn(), stopLive: vi.fn(), onLiveEvent: vi.fn() }));
 
 // The shell is just the page frame: it loads the projects for every page's
 // header once someone is signed in. Who that is lives in the auth store.
@@ -44,5 +47,22 @@ describe('App shell', () => {
         await flushPromises();
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the live connection for whoever signs in, and closes it on sign out', async () => {
+        vi.clearAllMocks();
+        const auth = useAuthStore();
+        global.fetch = mockProjects();
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+        expect(startLive).not.toHaveBeenCalled();
+
+        auth.user = { id: 7, name: 'Erik' };
+        await flushPromises();
+        expect(startLive).toHaveBeenCalledWith(7);
+
+        auth.user = null;
+        await flushPromises();
+        expect(stopLive).toHaveBeenCalled();
     });
 });

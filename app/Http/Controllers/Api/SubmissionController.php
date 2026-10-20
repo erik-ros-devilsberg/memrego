@@ -30,7 +30,8 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('deleteMany', [Submission::class, $project]);
 
-        $project->submissions()->whereIn('id', $request->validated('ids'))->delete();
+        // One by one, so each deletion is pushed live (a mass delete skips model events).
+        $project->submissions()->whereIn('id', $request->validated('ids'))->get()->each->delete();
 
         return response()->noContent();
     }

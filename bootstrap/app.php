@@ -13,6 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Live updates: the SPA authorises its private channels at
+    // /api/broadcasting/auth, as a session-authed human like the rest of its API.
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', [
+        'prefix' => 'api',
+        'middleware' => ['api', 'auth:sanctum', 'authvia:session'],
+    ])
     ->withMiddleware(function (Middleware $middleware): void {
         // Sanctum SPA auth: requests from a configured stateful domain
         // (the dashboard subdomain) are treated as session-cookie authed and

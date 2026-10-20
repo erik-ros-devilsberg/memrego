@@ -2,14 +2,27 @@
 import { watch } from 'vue';
 import { useAuthStore } from '../modules/auth/stores/auth.js';
 import { useProjectsStore } from '../modules/projects/stores/projects.js';
+import { onLiveEvent, startLive, stopLive } from './live.js';
+import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 
 // The page frame. The header's project switcher and the Overview both read the
 // shared projects store; load it once someone is signed in (the store de-dupes
-// with Overview's load). Who is signed in lives in the auth store.
+// with Overview's load). Who is signed in lives in the auth store. The live
+// connection (live.js) is open exactly while someone is signed in.
+// Every pushed change goes into the header's event log, which is emptied when
+// the user signs out.
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
+const liveEvents = useLiveEventsStore();
+onLiveEvent((event) => liveEvents.receive(event));
 watch(() => auth.user?.id, (id) => {
-    if (id) projectsStore.load();
+    if (id) {
+        projectsStore.load();
+        startLive(id);
+    } else {
+        stopLive();
+        liveEvents.clear();
+    }
 }, { immediate: true });
 </script>
 

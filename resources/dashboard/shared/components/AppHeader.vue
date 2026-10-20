@@ -2,15 +2,17 @@
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AccountMenu from './AccountMenu.vue';
+import EventFeed from '../../modules/live/components/EventFeed.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
 import ProjectModal from '../../modules/projects/components/ProjectModal.vue';
 import ProjectSwitcher from '../../modules/projects/components/ProjectSwitcher.vue';
 
 // The header row every page starts with, one calm row: the logo (home to the
 // Overview), the project switcher (named after the current project), then the
-// default slot (a project's menu, and the page's visually hidden h1), and the
+// default slot (a project's menu, and the page's visually hidden h1), and on
+// the right the event log (what changed this session, pushed live) beside the
 // account menu (the signed-in user, their role on the current project, Log
-// out) on the right. It replaces the old left sidebar.
+// out). It replaces the old left sidebar.
 defineProps({
     // The viewer's role on the current project, for the account menu; null
     // outside a project.
@@ -49,8 +51,9 @@ const showCreate = ref(false);
 
         <slot />
 
-        <!-- Right: the signed-in user. -->
+        <!-- Right: what changed this session, and the signed-in user. -->
         <div class="app-header__user">
+            <EventFeed :project="currentSlug" />
             <AccountMenu :role="role" />
         </div>
 

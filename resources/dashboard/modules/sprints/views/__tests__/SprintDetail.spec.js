@@ -3,6 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import SprintDetail from '../SprintDetail.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
+import { stopLive } from '../../../../shared/live.js';
+import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
 
 // Closing a sprint moves to the sprints overview; record where it goes.
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -527,32 +530,55 @@ describe('SprintDetail.vue', () => {
 });
 
 describe('SprintDetail.vue live updates', () => {
+    let live;
     beforeEach(() => {
-        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         document.cookie = 'XSRF-TOKEN=test-token';
+        live = startFakeLive();
     });
     afterEach(() => {
-        vi.useRealTimers();
+        stopLive();
         vi.restoreAllMocks();
     });
 
-    it('picks up a change by someone else within ten seconds', async () => {
+    const change = (overrides) => ({ project: 'kopplr-werkt', kind: 'sprint', action: 'updated', id: 1, sprint: '01-first-sprint', ...overrides });
+
+    it('shows a change by someone else as soon as it is pushed', async () => {
         const wrapper = await mountPage(sprint());
         global.fetch = mockApi({ show: sprint({ goal: 'A sharper goal' }) });
 
-        vi.advanceTimersByTime(10000);
+        live.push(change());
         await flushPromises();
 
         expect(wrapper.text()).toContain('A sharper goal');
     });
 
-    it('keeps a half-typed edit while the sprint refreshes', async () => {
+    it('reloads its work packages when one of them changes', async () => {
+        await mountPage(sprint());
+        global.fetch = mockApi({ show: sprint() });
+
+        live.push(change({ kind: 'work_package', id: 9 }));
+        await flushPromises();
+
+        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/sprints/01-first-sprint/work-packages'))).toBe(true);
+    });
+
+    it('ignores a change to another sprint', async () => {
+        await mountPage(sprint());
+        global.fetch = mockApi({ show: sprint() });
+
+        live.push(change({ sprint: 'another-sprint', id: 2 }));
+        await flushPromises();
+
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps a half-typed edit while the sprint reloads', async () => {
         const wrapper = await mountPage(sprint());
         await wrapper.get('button[aria-label="Edit name and dates"]').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Half typ');
         global.fetch = mockApi({ show: sprint({ name: 'Renamed elsewhere' }) });
 
-        vi.advanceTimersByTime(10000);
+        live.push(change());
         await flushPromises();
 
         expect(wrapper.find('input[name="name"]').element.value).toBe('Half typ');
@@ -621,5 +647,20 @@ describe('SprintDetail.vue loading', () => {
 
         expect(wrapper.text()).toContain('Login flow');
         expect(showFetches()).toBe(0);
+    });
+});
+
+describe('SprintDetail.vue changed mark', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('counts opening the sprint as interacting with it', async () => {
+        setActivePinia(createPinia());
+        const live = useLiveEventsStore();
+        live.receive({ project: 'kopplr-werkt', kind: 'sprint', action: 'updated', id: 1, slug: '01-first-sprint', title: 'x' });
+        global.fetch = mockApi({ show: sprint() });
+        mount(SprintDetail, { props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' }, global: { stubs: routerLinkStub } });
+        await flushPromises();
+
+        expect(live.isChanged('kopplr-werkt', 'sprint:01-first-sprint')).toBe(false);
     });
 });

@@ -1,7 +1,9 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { routes } from '../../../../shared/router.js';
+import { startLive, stopLive } from '../../../../shared/live.js';
+import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 
 const PROJECT_URL = '/api/projects/kopplr-werkt';
 
@@ -53,12 +55,17 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
     });
 }
 
-// Mount the real route table on a memory router, starting at `path`.
+// Mount the real route table on a memory router, starting at `path`. Every
+// mount is unmounted after its test, so no page keeps listening for live changes.
+const mounted = [];
+afterEach(() => mounted.splice(0).forEach((wrapper) => wrapper.unmount()));
+
 async function mountAt(path) {
     const router = createRouter({ history: createMemoryHistory(), routes });
     router.push(path);
     await router.isReady();
     const wrapper = mount({ template: '<router-view />' }, { global: { plugins: [router] } });
+    mounted.push(wrapper);
     await flushPromises();
     return { wrapper, router };
 }
@@ -240,5 +247,129 @@ describe('ProjectDetail.vue for a stakeholder', () => {
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
 
         expect(menuLinks(wrapper).map((a) => a.text())).toEqual(['Dashboard', 'Requests', 'Stories', 'Roadmaps', 'Settings']);
+    });
+});
+
+// Live updates: the layout reloads, silently, the project data a pushed change
+// touches (live.js), so every page of the project stays current.
+describe('ProjectDetail.vue (live updates)', () => {
+    let push;
+    let reconnect;
+    beforeEach(() => {
+        startLive(1, {
+            createEcho: () => ({
+                private: () => ({ listen: (event, handler) => { push = handler; } }),
+                connector: { onConnectionChange: (handler) => { reconnect = handler; } },
+                socketId: () => null,
+                leaveAllChannels: () => {},
+                disconnect: () => {},
+            }),
+        });
+    });
+    afterEach(() => {
+        stopLive();
+        vi.restoreAllMocks();
+    });
+
+    const fetched = (pattern) => global.fetch.mock.calls.filter(([url]) => pattern.test(url)).length;
+    const change = (overrides) => ({ project: 'kopplr-werkt', action: 'updated', id: 1, ...overrides });
+
+    async function pushed(event) {
+        global.fetch.mockClear();
+        push(event);
+        await flushPromises();
+    }
+
+    it('reloads the requests and the dashboard numbers when a request changes', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/requests');
+
+        await pushed(change({ kind: 'request' }));
+
+        expect(fetched(/\/submissions$/)).toBe(1);
+        expect(fetched(/\/summary$/)).toBe(1);
+        expect(fetched(/\/stories$/)).toBe(0);
+        expect(fetched(/\/sprints$/)).toBe(0);
+    });
+
+    it('reloads stories, requests and sprints when a story changes (requests follow its status)', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/stories');
+
+        await pushed(change({ kind: 'story' }));
+
+        expect(fetched(/\/stories$/)).toBe(1);
+        expect(fetched(/\/submissions$/)).toBe(1);
+        expect(fetched(/\/sprints$/)).toBe(1);
+    });
+
+    it('reloads the sprints when a work package changes', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/sprints');
+
+        await pushed(change({ kind: 'work_package', sprint: 's1' }));
+
+        expect(fetched(/\/sprints$/)).toBe(1);
+        expect(fetched(/\/submissions$/)).toBe(0);
+    });
+
+    it('leaves sprints alone for a viewer who may not see them', async () => {
+        global.fetch = mockApi({ projectOverrides: { can: { view_sprints: false } } });
+        await mountAt('/projects/kopplr-werkt/stories');
+
+        await pushed(change({ kind: 'story' }));
+
+        expect(fetched(/\/sprints$/)).toBe(0);
+    });
+
+    it('ignores a change in another project', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/requests');
+
+        await pushed(change({ project: 'elsewhere', kind: 'request' }));
+
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('reloads everything once the connection comes back', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/requests');
+        reconnect('connected');
+        reconnect('disconnected');
+        global.fetch.mockClear();
+
+        reconnect('connected');
+        await flushPromises();
+
+        expect(fetched(/\/submissions$/)).toBe(1);
+        expect(fetched(/\/stories$/)).toBe(1);
+        expect(fetched(/\/sprints$/)).toBe(1);
+        expect(fetched(/\/summary$/)).toBe(1);
+    });
+});
+
+describe('ProjectDetail.vue (counter pills)', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const pill = (wrapper, label) => menuLinks(wrapper).find((a) => a.text().startsWith(label)).find('.badge--count');
+
+    it('counts the changed items on their menu tab, and clears at 0', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+        const live = useLiveEventsStore();
+
+        expect(pill(wrapper, 'Requests').exists()).toBe(false);
+        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'created', id: 6, title: 'x' });
+        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'created', id: 7, title: 'y' });
+        live.receive({ project: 'elsewhere', kind: 'story', action: 'created', slug: 'z', title: 'z' });
+        await flushPromises();
+
+        expect(pill(wrapper, 'Requests').text()).toBe('2');
+        expect(pill(wrapper, 'Stories').exists()).toBe(false);
+
+        live.seen('kopplr-werkt', 'request:6');
+        live.seen('kopplr-werkt', 'request:7');
+        await flushPromises();
+        expect(pill(wrapper, 'Requests').exists()).toBe(false);
     });
 });

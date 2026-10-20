@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SprintBacklog from '../SprintBacklog.vue';
+import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 
 const routerLinkStub = { 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' } };
 
@@ -444,3 +445,26 @@ describe('SprintBacklog.vue layout', () => {
     });
 });
 
+describe('SprintBacklog.vue changed work', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const head = (wrapper, title) => wrapper.findAll('[data-story-head]').find((h) => h.text().includes(title));
+
+    it('tints a closed story whose work package changed, not the open one, until that work package is clicked', async () => {
+        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login })] });
+        const wrapper = mountBacklog();
+        await flushPromises();
+
+        useLiveEventsStore().receive({ project: 'kopplr-werkt', kind: 'work_package', action: 'updated', id: 1, sprint: 'week-40', story: '41-login', title: 'Form' });
+        await flushPromises();
+        expect(head(wrapper, 'Login').classes()).toContain('row--changed');
+        expect(head(wrapper, 'Signup').classes()).not.toContain('row--changed');
+
+        await head(wrapper, 'Login').trigger('click');
+        expect(head(wrapper, 'Login').classes()).not.toContain('row--changed');
+
+        await wrapper.get('[data-work-package]').trigger('click');
+        await head(wrapper, 'Login').trigger('click');
+        expect(head(wrapper, 'Login').classes()).not.toContain('row--changed');
+    });
+});

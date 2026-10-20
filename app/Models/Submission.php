@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Observers\LiveObserver;
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * triages it (attach a story, decline), and from then on its status follows the
  * attached story.
  */
+#[ObservedBy(LiveObserver::class)]
 #[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status', 'decline_reason'])]
 class Submission extends Model
 {

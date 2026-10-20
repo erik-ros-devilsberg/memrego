@@ -22,7 +22,7 @@ export const useWorkPackagesStore = defineStore('workPackages', () => {
         return byKey.value[key];
     }
 
-    // `silent` is the live refresh (polling.js): it always refetches, never
+    // `silent` is the live refresh (live.js): it always refetches, never
     // flags loading, and a failure keeps the items as they were.
     async function load(projectSlug, sprintSlug, { force = false, silent = false } = {}) {
         const key = keyOf(projectSlug, sprintSlug);

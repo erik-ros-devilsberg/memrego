@@ -29,7 +29,7 @@ export const useSprintsStore = defineStore('sprints', () => {
         return bySlug.value[projectSlug];
     }
 
-    // `silent` is the live refresh (polling.js): it always refetches, never
+    // `silent` is the live refresh (live.js): it always refetches, never
     // flags loading, and a failure keeps the list as it was.
     async function load(projectSlug, { force = false, silent = false } = {}) {
         const bucket = forSlug(projectSlug);

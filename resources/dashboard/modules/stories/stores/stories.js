@@ -24,26 +24,35 @@ export const useStoriesStore = defineStore('stories', () => {
         return bySlug.value[projectSlug];
     }
 
-    async function load(projectSlug, { force = false } = {}) {
+    // `silent` is the live refresh (live.js): it always refetches, never
+    // flags loading, and a failure keeps the list as it was.
+    async function load(projectSlug, { force = false, silent = false } = {}) {
         const bucket = forSlug(projectSlug);
-        if (!force && bucket.loaded) {
+        if (!force && !silent && bucket.loaded) {
             return;
         }
         if (inflight[projectSlug]) {
             return inflight[projectSlug];
         }
-        bucket.loading = true;
-        bucket.error = false;
+        if (!silent) {
+            bucket.loading = true;
+            bucket.error = false;
+        }
         inflight[projectSlug] = (async () => {
             try {
                 const payload = await apiGet(`/api/projects/${projectSlug}/stories`);
                 bucket.items = Array.isArray(payload.data) ? payload.data : [];
                 bucket.canCreate = payload.meta?.can_create ?? false;
                 bucket.loaded = true;
+                bucket.error = false;
             } catch {
-                bucket.error = true;
+                if (!silent) {
+                    bucket.error = true;
+                }
             } finally {
-                bucket.loading = false;
+                if (!silent) {
+                    bucket.loading = false;
+                }
                 delete inflight[projectSlug];
             }
         })();

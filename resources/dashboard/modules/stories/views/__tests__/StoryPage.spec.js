@@ -6,6 +6,9 @@ import StoryComments from '../../components/StoryComments.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
 import StoryArchiveDialog from '../../components/StoryArchiveDialog.vue';
+import { stopLive } from '../../../../shared/live.js';
+import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
 
 function story(overrides = {}) {
     return {
@@ -409,5 +412,59 @@ describe('StoryPage.vue loading', () => {
 
         expect(facts(wrapper).text()).toContain('Not planned');
         expect(showFetches()).toBe(0);
+    });
+});
+
+describe('StoryPage.vue live updates', () => {
+    let live;
+    beforeEach(() => { live = startFakeLive(); });
+    afterEach(() => {
+        stopLive();
+        vi.restoreAllMocks();
+    });
+
+    const change = (overrides) => ({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', ...overrides });
+
+    it('shows a change to this story as soon as it is pushed', async () => {
+        const wrapper = await mountPage();
+        mockApi(story({ title: 'Renamed elsewhere' }));
+
+        live.push(change());
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Renamed elsewhere');
+    });
+
+    it('reloads when one of its requests changes', async () => {
+        await mountPage();
+        mockApi(story());
+
+        live.push(change({ kind: 'request', id: 5, slug: null }));
+        await flushPromises();
+
+        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/stories/01-first'))).toBe(true);
+    });
+
+    it('ignores a change to another story', async () => {
+        await mountPage();
+        mockApi(story());
+
+        live.push(change({ id: 2, slug: '02-other' }));
+        await flushPromises();
+
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('StoryPage.vue changed mark', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('counts opening the story as interacting with it', async () => {
+        const live = useLiveEventsStore();
+        live.receive({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', title: 'x' });
+
+        await mountPage();
+
+        expect(live.isChanged('kw', 'story:01-first')).toBe(false);
     });
 });

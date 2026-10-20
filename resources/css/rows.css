@@ -50,6 +50,15 @@
   .row--link:hover { background: var(--surface-hover); }
 }
 
+/* Changed by someone else and not interacted with yet (live updates): filled
+   with a tint of the event log's flash colour, its border the full colour, a
+   shade darker (no badge, no flash). Deeper than the row hover, so the two
+   never look alike. */
+.row--changed {
+  background: color-mix(in srgb, var(--pale-oak) 40%, var(--surface-solid));
+  border-color: var(--pale-oak);
+}
+
 /* A row rendered as a <button> (pick lists) looks like any row. */
 button.row {
   width: 100%;
