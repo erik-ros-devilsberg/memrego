@@ -1,13 +1,11 @@
-# Central Planning
+# Memrego
 
 A standalone, open-source hub for teams doing agile, agentic software development. It is the source
 of truth for a team's requests, user stories, sprints and tasks: humans shape and approve the work in
 the dashboard, and AI agents pull their work through the agent API, execute it in their own repos and
 report back. Everything is behind auth.
 
-**Not here:** agent execution logic — that lives in each agent's repo. **Stack:** Laravel + MariaDB
-(no Redis), a client-side Vue SPA dashboard (to be split into its own repo), hand-written BEM CSS
-(no Tailwind).
+**Stack:** Laravel + MariaDB, a client-side Vue SPA dashboard, hand-written BEM CSS (no Tailwind).
 
 **How the system works now** — auth, roles, data model, API, dashboard, the hub plugin — is in
 `docs/system.md`. Read the relevant section before changing an area.
@@ -17,9 +15,11 @@ report back. Everything is behind auth.
 This project is developed through the hub itself, to learn how that feels before other projects rely
 on it. When something in the flow is awkward or broken, it becomes a request.
 
-**We do everything textbook Scrum** (the Scrum Guide): it is the only way to properly dogfood the
-application. When the human asks for a shortcut (reopening a sprint in review, slipping work into a
-finished sprint), say what Scrum prescribes before doing anything.
+**We follow Scrum (the Scrum Guide) as closely as we can, with pragmatism**: the software is only as
+good as our dogfooding of it, but this is a team of one. Deviate when there is an opportunity; trust
+the developer. When the human takes a shortcut, name what Scrum prescribes in one line, then do it;
+never make it a gate. Where the shortcut exposes something the software should support, it becomes a
+request.
 
 1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. **New work is always a
@@ -45,7 +45,6 @@ prose. Record only how things work plus non-obvious decisions and gotchas.
 
 - **Never touch the dev database** with migrations or artisan DB commands — the human runs those.
   Normal hub API use (the `hub` CLI) is fine.
-- **Never run the full test suite** (bare `php artisan test`): it times out. Run a file or filter.
 - **Never print or read out tokens** (`.env`, agent tokens).
 - **Never use emojis** in code, comments or commit messages.
 - **Never push.** Commit only when asked.
