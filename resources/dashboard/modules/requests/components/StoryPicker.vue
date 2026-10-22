@@ -1,13 +1,15 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
+import IconButton from '../../../shared/components/IconButton.vue';
 import { slugify } from '../../../shared/text.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
 // "Add to story": attach the request to the story that covers it (which
 // promotes it), start a new story from the request, or remove the story it has.
-// One modal for all three; it closes once the change is saved.
+// One modal for all three; it closes once the change is saved. The stories load
+// once and page here, ten at a time, so the dialog stays within the screen.
 const props = defineProps({
     slug: { type: String, required: true },
     submission: { type: Object, required: true },
@@ -16,6 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const OPEN = ['backlog', 'shaping', 'in_sprint'];
+const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
 const submissionsStore = useSubmissionsStore();
@@ -29,6 +32,12 @@ const choices = computed(() => {
         .filter((story) => OPEN.includes(story.status))
         .filter((story) => !needle || story.title.toLowerCase().includes(needle));
 });
+
+// A search covers every story and starts again on page 1.
+const page = ref(1);
+const lastPage = computed(() => Math.max(1, Math.ceil(choices.value.length / PER_PAGE)));
+const shown = computed(() => choices.value.slice((page.value - 1) * PER_PAGE, page.value * PER_PAGE));
+watch(find, () => { page.value = 1; });
 
 const creating = ref(false);
 const draft = reactive({
@@ -99,7 +108,7 @@ const firstError = computed(() => Object.values(errors.value)[0]?.[0] ?? error.v
                 />
                 <p v-if="stories.loading" class="row__meta">Loading stories…</p>
                 <ul class="rows modal__list">
-                    <li v-for="story in choices" :key="story.id">
+                    <li v-for="story in shown" :key="story.id">
                         <button type="button" class="row row--link" :disabled="busy" @click="pick(story)">
                             <span class="row__main">
                                 <span class="row__title">{{ story.title }}</span>
@@ -113,6 +122,13 @@ const firstError = computed(() => Object.values(errors.value)[0]?.[0] ?? error.v
                         </button>
                     </li>
                 </ul>
+                <div v-if="lastPage > 1" class="list-foot">
+                    <span class="row__meta">Page {{ page }} of {{ lastPage }}</span>
+                    <div class="page-bar">
+                        <IconButton v-if="page > 1" icon="previous" label="Previous page" @click="page -= 1" />
+                        <IconButton v-if="page < lastPage" icon="next" label="Next page" @click="page += 1" />
+                    </div>
+                </div>
                 <p v-if="firstError" class="field__error" role="alert">{{ firstError }}</p>
                 <div class="form__actions form__actions--split">
                     <button v-if="submission.user_story" type="button" class="btn" :disabled="busy" @click="remove">

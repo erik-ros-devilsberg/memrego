@@ -2,17 +2,19 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
+use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
 use App\Models\Submission;
+use App\Models\SubmissionImage;
 use App\Models\SubmissionStatus;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -27,23 +29,16 @@ use Illuminate\Http\Response;
  */
 class SubmissionController extends Controller
 {
-    use PagesOnRequest, TriagesSubmissions;
+    use ManagesSubmissionImages, PagesOnRequest, TriagesSubmissions;
 
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
 
-        $user = $request->user();
-        // Eager-load the covering story so a queue of N submissions still costs
-        // one user_stories query.
-        $query = $project->submissions()->with('userStory')->latest();
-
-        // Mirror the human surface: only the product owner (or admin) sees the
-        // whole queue; any other role sees only its own submissions — an agent
-        // never sees more of the queue than its owner would.
-        if (! $this->canSeeAll($user, $project)) {
-            $query->where('user_id', $user->id);
-        }
+        // Mirror the human surface: every member's agent sees the whole queue.
+        // Eager-load the covering story and the images so a queue of N
+        // submissions still costs one query each.
+        $query = $project->submissions()->with(['userStory', 'images'])->latest();
 
         $query->filtered($request->only(['status', 'type', 'q']));
 
@@ -133,6 +128,30 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($submission->fresh())]);
     }
 
+    /**
+     * Add an image to the request (whoever may edit it). Returns the fresh
+     * request, images included.
+     */
+    public function storeImage(StoreSubmissionImageRequest $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $submission);
+
+        $this->addImage($request, $submission);
+
+        return response()->json(['data' => $this->present($submission->fresh())], 201);
+    }
+
+    public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): Response
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $submission);
+
+        $image->delete();
+
+        return response()->noContent();
+    }
+
     public function destroy(Request $request, Project $project, Submission $submission): Response
     {
         $this->guardProjectVisible($request, $project);
@@ -156,19 +175,6 @@ class SubmissionController extends Controller
     }
 
     /**
-     * Whether the owner sees every submission on the project (product owner /
-     * admin) as opposed to only their own.
-     */
-    private function canSeeAll(User $user, Project $project): bool
-    {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        return $user->roleOn($project) === 'product-owner';
-    }
-
-    /**
      * Serialise a submission with its covering story as a lean nested block, so a
      * client can render and route to the story without a second call. array_merge
      * (not `+`) so the block replaces the full relation `toArray()` would emit.
@@ -180,7 +186,9 @@ class SubmissionController extends Controller
     {
         $story = $submission->loadMissing('userStory')->userStory;
 
-        return array_merge($submission->toArray(), [
+        return array_merge(collect($submission->toArray())->except('images')->all(), [
+            // Signed, short-lived URLs: fetch them as they are, no token needed.
+            'images' => $submission->loadMissing('images')->images->map->present()->all(),
             'user_story' => $story === null ? null : [
                 'slug' => $story->slug,
                 'title' => $story->title,

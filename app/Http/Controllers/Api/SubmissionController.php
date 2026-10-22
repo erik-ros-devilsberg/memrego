@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
 use App\Http\Requests\DestroySubmissionsRequest;
+use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
 use App\Models\Submission;
+use App\Models\SubmissionImage;
 use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,7 +22,7 @@ use Illuminate\Http\Response;
 
 class SubmissionController extends Controller
 {
-    use PagesOnRequest, TriagesSubmissions;
+    use ManagesSubmissionImages, PagesOnRequest, TriagesSubmissions;
 
     /**
      * Delete several requests of the project at once (POST, ids in the body).
@@ -41,15 +44,9 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
 
         $user = $request->user();
-        // Eager-load the covering story and the filer so a queue of N submissions
-        // still costs one query each.
-        $query = $project->submissions()->with(['userStory', 'submitter:id,name'])->latest();
-
-        // The product owner (and admin) sees the whole queue; everyone else only
-        // the submissions they filed.
-        if (! $this->canSeeAll($user, $project)) {
-            $query->where('user_id', $user->id);
-        }
+        // Every member sees the whole queue. Eager-load the covering story, the
+        // filer and the images so a queue of N submissions still costs one query each.
+        $query = $project->submissions()->with(['userStory', 'submitter:id,name', 'images'])->latest();
 
         $query->filtered($request->only(['status', 'type', 'q']));
 
@@ -105,6 +102,30 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }
 
+    /**
+     * Add an image to the request (whoever may edit it). Returns the fresh
+     * request, images included.
+     */
+    public function storeImage(StoreSubmissionImageRequest $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $submission);
+
+        $this->addImage($request, $submission);
+
+        return response()->json(['data' => $this->present($request, $submission->fresh())], 201);
+    }
+
+    public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): Response
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('update', $submission);
+
+        $image->delete();
+
+        return response()->noContent();
+    }
+
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
@@ -157,19 +178,6 @@ class SubmissionController extends Controller
     }
 
     /**
-     * Whether the user sees every submission on the project (product owner) as
-     * opposed to only their own.
-     */
-    private function canSeeAll($user, Project $project): bool
-    {
-        if ($user->is_admin) {
-            return true;
-        }
-
-        return $user->roleOn($project) === 'product-owner';
-    }
-
-    /**
      * Serialise a submission with a `can` block so the SPA can render read-only
      * vs editable views from the policy rather than re-deriving permissions, plus
      * the covering story as a lean nested block so the SPA can link straight to
@@ -183,7 +191,9 @@ class SubmissionController extends Controller
         $story = $submission->loadMissing('userStory')->userStory;
         $filer = $submission->loadMissing('submitter:id,name')->submitter;
 
-        return array_merge(collect($submission->toArray())->except('submitter')->all(), [
+        return array_merge(collect($submission->toArray())->except(['submitter', 'images'])->all(), [
+            // Signed, short-lived URLs: the files themselves are private.
+            'images' => $submission->loadMissing('images')->images->map->present()->all(),
             // Who filed it: name only, never the email.
             'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
             'user_story' => $story === null ? null : [

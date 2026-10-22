@@ -99,7 +99,7 @@ sprints, and submissions hang off a project.
 - Membership + role resolve through **one lookup, `User::roleOn($project)`**. It reads the user's
   `projects` relation as a property, so Eloquent loads the memberships once and every later check in the
   request answers from memory (the CREW-CRAFT `$user->privileges` pattern). Every policy,
-  `Project::roleFor()`, `ProjectRole::assignableBy()` and the submission controllers' `canSeeAll()` use it.
+  `Project::roleFor()` and `ProjectRole::assignableBy()` use it.
   Do not query `project_user.role` for the caller anywhere else. The one deliberate exception is the
   last-owner guard in `ProjectMemberController`, a single fresh read of the *target* in a write path.
   Policies compare the result against role strings.
@@ -128,7 +128,7 @@ user_id, role)` unique on `(project_id, user_id)`.
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
   adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
 - `developer` — executes: view stories/sprints and **update** a sprint; no create/delete/approve, no backlog authoring.
-- `stakeholder` — their projects only; read stories, submits requests; reads no sprint or work package
+- `stakeholder` — their projects only; read stories and every request, submits requests; reads no sprint or work package
   (`SprintPolicy::viewSprints`): they follow progress through request and story status.
 - `is_admin` (global) bypasses all per-project checks. What you *do* is the pivot role; *how you log in*
   is the auth mechanism.
@@ -234,10 +234,27 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   `sprint_tasks` rows. It is history now: it can't run against the renamed table, and its test was removed.
 
 **Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
-status, decline_reason?, ...)`. The hub's front door: **anyone in the project may submit; only the product owner
-triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
+status, decline_reason?, ...)`. The hub's front door: **anyone in the project may submit and reads every
+request; only the product owner triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
 `new` needs a decision, `promoted` means a story is attached (we are doing it), `done` means that
 story is done (it shipped), `declined` means we are not doing it. Hard delete exists only on the agent surface.
+
+**Request images** — `submission_images(submission_id, path, width, height, size)`, oldest first, kept apart
+from the body. Whoever may `update` the request adds and removes them; whoever may `view` it sees them. An
+upload (`StoreSubmissionImageRequest`: JPEG, PNG, GIF or WebP, at most 3 MB) goes through `WebpEncoder`
+(GD): WebP, at most 1920px on the longest side, quality 80 stepping down to 35 and then the size by a quarter
+until it is at most 1 MB; a file GD cannot read is a 422. Both surfaces share `ManagesSubmissionImages`.
+- **Private files, signed URLs.** The files live on the disk `filesystems.request_images.disk`
+  (`REQUEST_IMAGES_DISK`, default `local`, i.e. `storage/app/private`) under
+  `request-images/{project}/{request}/{uuid}.webp`. Payloads carry `images:[{id,url,width,height,size}]`, where
+  `url` is `temporaryUrl()` for `REQUEST_IMAGES_TTL` minutes (default 10). On the local disk Laravel's own
+  `storage.local` route (`serve: true`) answers only a valid signature (403 otherwise, 404 in production);
+  on S3 the same call signs an S3 URL, so moving to S3 is configuration (`REQUEST_IMAGES_DISK=s3`, the AWS
+  values, `league/flysystem-aws-s3-v3`). Anyone holding a link can open it until it expires: the accepted
+  compromise. Agents fetch the link as it is, without their token.
+- **Deleting removes the files.** `SubmissionImage` deletes its file when the row goes; `Submission`'s
+  `deleting` hook deletes its images one by one first (the FK cascade alone would leave files behind). Bulk
+  delete and the agent hard delete both go through the model, so both clean up.
 
 `user_story_id` is the **covering story** — what answers the request, recorded at triage. It is a
 single nullable FK, not a pivot: one request, one story that answers it (several submissions may
@@ -303,8 +320,7 @@ Two surfaces, strictly separated by auth mechanism.
   `UserStory::filtered` scope, which the agent index uses too, and pages on request (`PagesOnRequest`,
   as submissions). Single-story responses (show and every write on this controller) add what the story
   page needs: `created_by_name`, `sprint:{slug,name,status}|null` (an open sprint over the closed
-  history) and `requests:[{id,title,type,status}]`, limited to what the viewer may see (a product owner
-  all, others their own). `store` stamps `created_by`; destroy archives.
+  history) and `requests:[{id,title,type,status}]` (every linked request; every member sees them). `store` stamps `created_by`; destroy archives.
   `PATCH …/stories/{story:slug}/accept` (product owner; no agent route) sets `done`.
   `PUT …/stories/{story:slug}/sprint {sprint: slug|null}` (product owner, `update` policy; no agent
   route) plans a story in one transaction: it leaves any other open sprint (closed sprints keep it as
@@ -321,7 +337,7 @@ Two surfaces, strictly separated by auth mechanism.
   returns 204.
 - `GET /api/projects/{project:slug}/summary` (`ProjectSummaryController`) — the project dashboard's numbers,
   counted in the database: `requests` (`to_decide` = new, with `bugs`/`features` and `oldest_at`;
-  `in_progress` = promoted; `done_this_week`; `can_triage`), counted within the viewer's visibility like the
+  `in_progress` = promoted; `done_this_week`; `can_triage`), over the whole queue like the
   submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
   `can_decide` = product owner or admin); `running_sprint` (in progress, else review; null
   when none) with work-package counts by status, stories accepted and its stories, each with its own
@@ -347,11 +363,11 @@ Two surfaces, strictly separated by auth mechanism.
   `workPackages()`. Returns `WorkPackageResource` with `can:{update,delete,change_status,claim,release}`
   (claim: take it yourself while unassigned; release: unassign; other hand-overs depend on the target and
   are not flagged); the index adds `meta.can_create` (product owner or developer).
-- `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Product owner sees the
-  whole queue, others only their own. `?status=` (a status, or `active` = `new` + `promoted`,
+- `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Every member sees the
+  whole queue (`SubmissionPolicy::view`: any member; a non-member gets 404). `?status=` (a status, or `active` = `new` + `promoted`,
   `SubmissionStatus::active()`), `?type=` and `?q=` (case-insensitive match on title or
   body; `%`/`_` literal; empty or non-string values ignored) come from the shared `Submission::filtered`
-  scope, which the agent index uses too; filters narrow within the caller's visibility, never widen it.
+  scope, which the agent index uses too.
   **Paging is opt-in** (`PagesOnRequest` trait, both index actions): only a request with `page` gets one
   page (`per_page` 1–100, default 20) and `meta.{current_page,last_page,per_page,total}`; without it the
   full list comes back as before, so agents and the hub CLI are unaffected.
@@ -359,6 +375,8 @@ Two surfaces, strictly separated by auth mechanism.
   `PATCH` edits content only. `POST …/submissions/delete` `{ids}` deletes several at once (product owner or
   admin, `deleteMany`; every id on the project, or 422 for the whole batch; 204); the index meta says
   `can_delete`.
+  Images: `POST …/{submission}/images` (multipart `image`; 201 with the fresh submission) and `DELETE
+  …/{submission}/images/{image}` (204; `{image}` scoped to the submission), both `update`, on both surfaces.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
   `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
@@ -489,12 +507,26 @@ scaling stays off (one Reverb process).
 - **Tests** broadcast to `null` (`phpunit.xml`). A test that authorises a channel switches to `reverb`
   with test keys and registers `routes/channels.php` again (the channels were registered on `null` at
   boot). Event recipients are asserted on `broadcastOn()` with `Event::fake([ProjectChanged::class])`.
-- **Setup.** Locally: `php artisan reverb:install` writes the `REVERB_*` and `VITE_REVERB_*` values to
-  `.env` (answer no to enabling broadcasting: `routes/channels.php` exists), then `composer dev`. In
-  production: the same values (`REVERB_HOST`/`PORT`/`SCHEME` as the browser reaches Reverb, usually 443
-  over TLS through the web server's proxy to Reverb's port), `BROADCAST_CONNECTION=reverb`, a Forge
-  daemon running `php artisan reverb:start`, a queue worker for the review emails, and a rebuild of the
-  SPA (the `VITE_` values are baked in).
+- **Setup, locally.** `php artisan reverb:install` writes the `REVERB_*` and `VITE_REVERB_*` values to
+  `.env` (answer no to enabling broadcasting: `routes/channels.php` exists), then `composer dev`.
+- **Setup, production (Forge).** Two addresses: Reverb listens privately (`REVERB_SERVER_HOST`/`PORT`,
+  default `0.0.0.0:8080`); the browser and Laravel reach it publicly (`REVERB_HOST`/`PORT`/`SCHEME`).
+  1. **Reverb on its own host.** Enabling Reverb on the site in Forge runs the `reverb:start` daemon and adds
+     an Nginx server block for `ws.memrego.devilsberg.com` proxying to 8080 (do not also add a daemon or a
+     proxy by hand: two Reverbs fight over 8080). DNS: `ws` as an A record, or a CNAME whose target ends in a
+     dot (`memrego.devilsberg.com.`): without it the provider appends the domain again and the name lands
+     on another server. Then a Let's Encrypt certificate for `ws.…` (its own; after DNS points right).
+  2. **`.env`, by hand** (never `reverb:install` on production: it adds only missing keys, with localhost
+     values, and rewrites config files): `BROADCAST_CONNECTION=reverb`, random `REVERB_APP_ID`/`KEY`/`SECRET`
+     (the id and secret stay on the server; the browser gets only the key), `REVERB_HOST=ws.memrego.devilsberg.com`,
+     `REVERB_PORT=443`, `REVERB_SCHEME=https`, and the `VITE_REVERB_*` lines copying them
+     (`VITE_REVERB_PORT="${REVERB_PORT}"`, …), not values of their own.
+  3. **Deploy with `npm run build`** after every change to those values: they are baked into the SPA, and a
+     build without them never connects, silently (request #84). Then `config:cache`, `reverb:restart`,
+     `queue:restart`; a queue worker sends the review emails.
+  4. **Check.** The built `app-*.js` carries `VITE_REVERB_HOST`/`PORT`/`SCHEME` (`ws.…`, `443`, `https`); a
+     websocket request to `https://ws.…/app/<anything>` over HTTP/1.1 answers `101` with
+     `X-Powered-By: Laravel Reverb`; an edit by an agent shows in the header's event feed without a reload.
 - **Dependency note:** Reverb (1.12) requires `guzzlehttp/psr7` 2, which pins Guzzle to 7; nothing in the
   app calls Guzzle directly.
 
@@ -570,7 +602,10 @@ turn a change into "Sprint "X" moved to ready for review" and the page that show
 leads to its list). The store also marks changed items not interacted with yet, by project and key
 (`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`; a work package change also marks its sprint
 and remembers its story). **Interacted with** = any click in the item's row, or opening its page (sprint
-and story pages clear their own mark). A deleted item loses its mark.
+and story pages clear their own mark; a request opens through `?request=`, so a link counts too). A deleted
+item loses its mark. Interacting with a request also drops its lines from the log (a deleted request's line
+stays). The feed then keeps showing the event it showed (its position follows), else the nearest one, and the
+bell's list steps back a page when its page empties.
 - **`EventFeed.vue`** (in the header, before the account menu): one line with the latest event (time,
   text, linked), its position ("1/3") and up/down steps (the switcher's chevrons cut in two). When the
   header has no room (`@container (max-width: 14rem)`) only a bell shows, opening the latest five with
@@ -814,7 +849,7 @@ and story pages clear their own mark). A deleted item loses its mark.
     story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
-  `StoryPicker` and `DeclineDialog`, all on the submissions store.
+  `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the submissions store.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and
@@ -837,6 +872,17 @@ and story pages clear their own mark). A deleted item loses its mark.
     422 for the whole batch) and the store's `removeMany` drops them. A "+" icon button (`add`, labelled "New request") ends the toolbar (`.page-bar__end`, when
     `can_create`) and opens `SubmissionForm` (its submit says Save); a filed request opens. On the project board (no `filters` prop)
     the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
+  - **Images.** `SubmissionForm` takes images by its "Add images" picker, a drop on the form (`.modal--drop`
+    while dragging) or a paste that carries files; a non-image or one over 3 MB is refused before sending.
+    Picked images wait as previews and go up one by one (`addImage`, FormData through `apiSend`) once the
+    request is saved; a refused upload keeps the form open with the reason, and saving again edits the
+    request it already created. A saved image is removed at once, after `ConfirmDialog` (`removeImage`).
+    The detail shows them as `.thumbs` under the body; a thumbnail opens `ImageLightbox` over the page (the
+    image whole within the screen; previous and next left and right of it, halfway up and disabled at either
+    end, and the arrow keys step through the request's images; "Image x of y" under it; Escape, the X or a
+    click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
+    inside it (`object-fit: contain`), so nothing moves. When an image fails to load (an expired
+    link), in the list or the lightbox, the detail fetches the request once for fresh links.
   - **Detail** (the fold body). "filed by <name> · <date>", the body, and the decline reason on a
     declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
     Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
@@ -845,6 +891,8 @@ and story pages clear their own mark). A deleted item loses its mark.
     a done request) closes the group. A done request shows "Shipped with <story>" and no actions; anyone else sees
     "Covered by <story>".
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
+    ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,
+    hidden when one page holds them; a search covers all and goes back to page 1), and
     attaches the picked one, offers "Create a new story" (title and description prefilled from the
     request, slug from `slugify`; creates, then attaches) and, when a story is attached, "Remove from
     story". It closes once the change is saved and stays open with the error otherwise.
@@ -874,7 +922,7 @@ self-contained.
     `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
     60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
-    `.prose(--lead)` / `.prose-list`. Inside a `.stack` or a `.fold__body` the gap spaces things: a
+    `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles). Inside a `.stack` or a `.fold__body` the gap spaces things: a
     `.page-bar` drops its margin, a `.section-title` sits apart from what is above and close to what it heads.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead; a disabled one is faded with a not-allowed cursor. `.btn--icon` is a square icon button (use
@@ -897,7 +945,8 @@ self-contained.
   - `cards.css`: `.card` (the one panel surface), `__title`, `__slug`, `__description`, `--link`,
     `--paper` (text to read as a white box with the rows' hairline, always on a grey card; it keeps its
     padding on a phone).
-  - `modals.css`: `.modal(__…)`, `.modal__list`, `.tabs` / `.tabs__tab(--active)` (`--header`: the
+  - `modals.css`: `.modal(__…)`, `.modal__list`, `.modal--drop` (files dragged over it), `.modal--image` /
+    `.modal__stage` / `.modal__image` / `.modal__caption` (the lightbox), `.tabs` / `.tabs__tab(--active)` (`--header`: the
     project menu, its own row on a phone), `.menu` / `.menu__item(--add)` (a dropdown panel under its
     button: the project switcher, the account menu).
   - `forms.css`: `.field(__label/__input/__select/__error)`, `.field__choices/__choice` (a one-line radio

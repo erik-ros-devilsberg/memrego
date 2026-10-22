@@ -3,9 +3,9 @@
 namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
+use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;

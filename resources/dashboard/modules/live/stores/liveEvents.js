@@ -8,7 +8,8 @@
 // `sprint:{slug}` and `wp:{id}`. A work package change also marks its sprint
 // (the sprints list tints it) and remembers its story, whose row on the sprint
 // page is tinted while its fold is closed. A tab's pill counts its own kind;
-// work packages count through their sprint.
+// work packages count through their sprint. Interacting with a request also
+// drops its lines from the log: they have been read.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { eventLink, eventText } from '../eventText.js';
@@ -36,7 +37,7 @@ export const useLiveEventsStore = defineStore('liveEvents', () => {
         events.value = [{ ...event, text: eventText(event), href: eventLink(event), at: Date.now() }, ...events.value];
         const key = keyOf(event);
         if (event.action === 'deleted') {
-            seen(event.project, key);
+            unmark(event.project, key);
             return;
         }
         if (event.kind === 'work_package') {
@@ -58,6 +59,13 @@ export const useLiveEventsStore = defineStore('liveEvents', () => {
 
     // The item was interacted with (any click in its row, or its page opened).
     function seen(project, key) {
+        if (key.startsWith(TAB_PREFIX.requests) && events.value.some((e) => e.project === project && keyOf(e) === key)) {
+            events.value = events.value.filter((e) => e.project !== project || keyOf(e) !== key);
+        }
+        unmark(project, key);
+    }
+
+    function unmark(project, key) {
         if (!isChanged(project, key)) return;
         const { [`${project}|${key}`]: _gone, ...rest } = changed.value;
         changed.value = rest;

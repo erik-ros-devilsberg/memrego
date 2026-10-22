@@ -10,8 +10,7 @@ use App\Models\User;
  * Intake submission permissions.
  *
  * Deliberately permissive on the way in: any member of a project may file a
- * submission. Reading is scoped — the product owner sees the whole intake queue,
- * everyone else sees only what they submitted. Editing the content belongs to the
+ * submission, and every member reads every submission. Editing the content belongs to the
  * author (or the product owner) at any status; triage belongs to the product
  * owner alone. Admins bypass via `before()`.
  */
@@ -30,14 +29,7 @@ class SubmissionPolicy
 
     public function view(User $user, Submission $submission): bool
     {
-        $role = $user->roleOn($submission->project);
-
-        if ($role === null) {
-            return false; // not a member of the project
-        }
-
-        // Product owner sees every submission; everyone else only their own.
-        return $role === 'product-owner' || $submission->user_id === $user->id;
+        return $user->roleOn($submission->project) !== null;
     }
 
     public function create(User $user, Project $project): bool

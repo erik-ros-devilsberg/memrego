@@ -28,6 +28,15 @@ return [
     |
     */
 
+    /*
+    | Request images: the private disk their WebP files live on (local now, s3
+    | later), and how long a signed URL to one stays valid, in minutes.
+    */
+    'request_images' => [
+        'disk' => env('REQUEST_IMAGES_DISK', 'local'),
+        'ttl' => (int) env('REQUEST_IMAGES_TTL', 10),
+    ],
+
     'disks' => [
 
         'local' => [

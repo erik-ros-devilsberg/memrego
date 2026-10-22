@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import ProjectRequests from '../ProjectRequests.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
+import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 
 // A stand-in for the list: it records what it is given and lets a test emit,
 // so only ProjectRequests' URL and open-request wiring is under test (the list
@@ -123,5 +124,20 @@ describe('ProjectRequests.vue', () => {
         expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/kopplr-werkt/submissions/42');
         expect(listProps.at(-1).selectedId).toBe(42);
         expect(listProps.at(-1).linked).toEqual({ id: 42, title: 'Linked' });
+    });
+
+    it('counts opening a request, from a link or the list, as interacting with it', async () => {
+        const live = useLiveEventsStore();
+        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 4, title: 'Four' });
+        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 5, title: 'Five' });
+
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/requests?request=4', { items: [{ id: 4 }, { id: 5 }] });
+        expect(live.isChanged('kopplr-werkt', 'request:4')).toBe(false);
+        expect(live.events.map((e) => e.id)).toEqual([5]);
+
+        list(wrapper).vm.$emit('select', 5);
+        await flushPromises();
+        expect(live.isChanged('kopplr-werkt', 'request:5')).toBe(false);
+        expect(live.events).toHaveLength(0);
     });
 });

@@ -4,6 +4,7 @@ Standard library only, so the CLI runs anywhere Python 3.9+ does.
 """
 
 import json
+import mimetypes
 import os
 import urllib.error
 import urllib.parse
@@ -65,6 +66,8 @@ class Config:
 
     def __init__(self, environ, cwd, project_override=None):
         file_values = read_env_file(os.path.join(cwd, ".env"))
+        # Relative file arguments (an image to upload) resolve against it too.
+        self.cwd = cwd
 
         def get(name):
             return environ.get(name) or file_values.get(name) or None
@@ -106,8 +109,9 @@ class Client:
         """`/projects/<project>/<parts...>`, every part escaped."""
         return "/" + "/".join(segment(p) for p in ("projects", self.config.project) + parts)
 
-    def request(self, method, path, body=None, query=None):
-        """Send one request; return the decoded JSON, or None for an empty reply."""
+    def request(self, method, path, body=None, query=None, file=None):
+        """Send one request; return the decoded JSON, or None for an empty reply.
+        `file` is `(field, path)`: the file goes up as multipart form data."""
         url = self.base + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
@@ -117,6 +121,8 @@ class Client:
         if body is not None:
             data = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
+        if file is not None:
+            data, headers["Content-Type"] = self.multipart(*file)
 
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
@@ -128,6 +134,22 @@ class Client:
             raise HubError(f"Could not reach {self.config.url}: {error.reason}", EXIT_NETWORK) from None
 
         return json.loads(raw.decode()) if raw else None
+
+    def multipart(self, field, path):
+        """One file as a multipart/form-data body; returns (body, content type)."""
+        path = os.path.join(self.config.cwd, path)
+        try:
+            with open(path, "rb") as fh:
+                content = fh.read()
+        except OSError as error:
+            raise HubError(f"Could not read {path}: {error.strerror}") from None
+
+        boundary = "hub-" + os.urandom(12).hex()
+        name = os.path.basename(path).replace('"', "")
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        head = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\n"
+                f"Content-Type: {kind}\r\n\r\n").encode()
+        return head + content + f"\r\n--{boundary}--\r\n".encode(), "multipart/form-data; boundary=" + boundary
 
 
 def http_failure(error):

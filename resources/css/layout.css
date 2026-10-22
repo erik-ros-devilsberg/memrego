@@ -165,3 +165,38 @@
 /* The text a page leads with (a sprint's goal): larger, at a readable width. */
 .prose--lead { font-size: 1.1rem; max-width: var(--article-max); }
 .prose-list { margin: 0; padding-left: 1.1rem; font-size: 0.95rem; line-height: 1.55; }
+
+/* A wrapping row of image tiles (a request's images). A tile is a square that
+   crops its image; `__remove` sits in its corner when the tile can go. */
+.thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.thumbs__item {
+  position: relative;
+  display: block;
+  padding: 0;
+  cursor: pointer;
+  width: 5.5rem;
+  height: 5.5rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+}
+.thumbs__item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thumbs__remove {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-solid);
+  color: var(--ink);
+  cursor: pointer;
+}
+.thumbs__remove .icon { width: 0.75rem; height: 0.75rem; }
+.thumbs__remove:hover { background: var(--surface-hover); }

@@ -118,7 +118,7 @@ describe('SubmissionForm.vue', () => {
 
         const wrapper = mount(SubmissionForm, mountOpts({ submission: existing }));
 
-        expect(wrapper.find('.row__meta').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Covered by');
     });
 
     it('renders inline validation errors on a 422 and stays open', async () => {
@@ -135,5 +135,119 @@ describe('SubmissionForm.vue', () => {
         expect(wrapper.find('.field__error').text()).toContain('required');
         expect(wrapper.emitted().saved).toBeUndefined();
         expect(wrapper.emitted().close).toBeUndefined();
+    });
+
+    describe('images', () => {
+        const png = (name = 'shot.png', size = 10) => new File([new Uint8Array(size)], name, { type: 'image/png' });
+        const pick = async (wrapper, files) => {
+            const input = wrapper.find('input[type="file"]');
+            Object.defineProperty(input.element, 'files', { value: files, configurable: true });
+            await input.trigger('change');
+        };
+        const thumbs = (wrapper) => wrapper.findAll('[data-image]');
+
+        // Create answers 201 with id 7; an image upload echoes the request with
+        // one more image; `failUpload` makes uploads 422.
+        function imageApi({ failUpload = false } = {}) {
+            const calls = [];
+            let images = [];
+            global.fetch = vi.fn(async (url, opts = {}) => {
+                const method = opts.method ?? 'GET';
+                if (url.includes('csrf')) return { ok: true, status: 204, json: async () => null };
+                calls.push({ url, method, body: opts.body });
+                if (url.endsWith('/images')) {
+                    if (failUpload) return { ok: false, status: 422, json: async () => ({ message: 'x', errors: { image: ['The image could not be read.'] } }) };
+                    images = [...images, { id: images.length + 1, url: `/storage/${images.length + 1}` }];
+                    return { ok: true, status: 201, json: async () => ({ data: { id: 7, title: 'Broken', images } }) };
+                }
+                if (method === 'DELETE') return { ok: true, status: 204, json: async () => null };
+                return { ok: true, status: method === 'POST' ? 201 : 200, json: async () => ({ data: { id: 7, title: 'Broken', images } }) };
+            });
+            return calls;
+        }
+
+        beforeEach(() => {
+            URL.createObjectURL = vi.fn(() => 'blob:preview');
+            URL.revokeObjectURL = vi.fn();
+        });
+
+        it('takes images by picking, pasting and dropping, and uploads them once the request is created', async () => {
+            const calls = imageApi();
+            const wrapper = mount(SubmissionForm, mountOpts());
+            await wrapper.find('input[name="title"]').setValue('Broken');
+
+            await pick(wrapper, [png('a.png')]);
+            await wrapper.find('textarea[name="body"]').trigger('paste', { clipboardData: { files: [png('b.png')] } });
+            await wrapper.find('form').trigger('drop', { dataTransfer: { files: [png('c.png')] } });
+            expect(thumbs(wrapper)).toHaveLength(3);
+            expect(calls).toHaveLength(0);
+
+            await wrapper.find('form').trigger('submit.prevent');
+            await flushPromises();
+
+            expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+                'POST /api/projects/kopplr-werkt/submissions',
+                'POST /api/projects/kopplr-werkt/submissions/7/images',
+                'POST /api/projects/kopplr-werkt/submissions/7/images',
+                'POST /api/projects/kopplr-werkt/submissions/7/images',
+            ]);
+            expect(calls[1].body.get('image').name).toBe('a.png');
+            expect(wrapper.emitted().close).toBeTruthy();
+        });
+
+        it('refuses a file over 3 MB or one that is not an image, before sending anything', async () => {
+            imageApi();
+            const wrapper = mount(SubmissionForm, mountOpts());
+
+            await pick(wrapper, [png('big.png', 3 * 1024 * 1024 + 1), new File(['x'], 'notes.pdf', { type: 'application/pdf' })]);
+
+            expect(thumbs(wrapper)).toHaveLength(0);
+            expect(wrapper.text()).toContain('big.png is larger than 3 MB');
+            expect(wrapper.text()).toContain('notes.pdf is not an image');
+        });
+
+        it('lets a picked image go again before saving, without asking', async () => {
+            imageApi();
+            const wrapper = mount(SubmissionForm, mountOpts());
+            await pick(wrapper, [png('a.png')]);
+
+            await wrapper.find('button[aria-label="Remove a.png"]').trigger('click');
+
+            expect(thumbs(wrapper)).toHaveLength(0);
+        });
+
+        it('removes a saved image only after confirming', async () => {
+            const calls = imageApi();
+            const wrapper = mount(SubmissionForm, mountOpts({
+                submission: { id: 7, type: 'bug', title: 'Broken', body: '', images: [{ id: 3, url: '/storage/3' }] },
+            }));
+            expect(thumbs(wrapper)).toHaveLength(1);
+
+            await wrapper.find('button[aria-label="Remove image 1"]').trigger('click');
+            expect(calls).toHaveLength(0);
+            await wrapper.findAll('button').find((b) => b.text() === 'Remove').trigger('click');
+            await flushPromises();
+
+            expect(calls).toEqual([{ url: '/api/projects/kopplr-werkt/submissions/7/images/3', method: 'DELETE', body: undefined }]);
+            expect(thumbs(wrapper)).toHaveLength(0);
+        });
+
+        it('stays open with the reason when an upload fails, and saves the same request again', async () => {
+            const calls = imageApi({ failUpload: true });
+            const wrapper = mount(SubmissionForm, mountOpts());
+            await wrapper.find('input[name="title"]').setValue('Broken');
+            await pick(wrapper, [png('a.png')]);
+
+            await wrapper.find('form').trigger('submit.prevent');
+            await flushPromises();
+
+            expect(wrapper.text()).toContain('a.png: The image could not be read.');
+            expect(wrapper.emitted().close).toBeUndefined();
+
+            await wrapper.find('form').trigger('submit.prevent');
+            await flushPromises();
+            expect(calls.filter((c) => c.url.endsWith('/submissions')).length).toBe(1);
+            expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/submissions/7'))).toBe(true);
+        });
     });
 });

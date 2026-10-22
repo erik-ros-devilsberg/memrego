@@ -81,7 +81,7 @@ class UserStoryPageTest extends TestCase
         $this->show($this->story())->assertOk()->assertJsonPath('data.sprint', null);
     }
 
-    public function test_show_lists_the_linked_requests_the_viewer_may_see(): void
+    public function test_show_lists_every_linked_request_to_every_member(): void
     {
         $story = $this->story();
         $developer = $this->member('developer');
@@ -92,9 +92,10 @@ class UserStoryPageTest extends TestCase
 
         $this->show($story, $developer)
             ->assertOk()
-            ->assertJsonCount(1, 'data.requests')
-            ->assertJsonPath('data.requests.0.title', 'Mine')
+            ->assertJsonCount(2, 'data.requests')
             ->assertJsonStructure(['data' => ['requests' => [['id', 'title', 'type', 'status']]]]);
+
+        $this->show($story, $this->member('stakeholder'))->assertOk()->assertJsonCount(2, 'data.requests');
     }
 
     public function test_adding_to_a_proposed_sprint_links_it_and_shapes_the_story(): void

@@ -138,9 +138,9 @@ class OwnerAuthorizationTest extends TestCase
             ->assertStatus(403);
     }
 
-    // --- a non-product-owner agent sees only its owner's submissions ----------
+    // --- any member's agent reads every submission, as its owner does ---------
 
-    public function test_non_owner_role_sees_only_its_own_submissions(): void
+    public function test_non_owner_role_sees_every_submission(): void
     {
         $project = Project::factory()->create();
         $owner = $this->owner($project, 'developer');
@@ -152,7 +152,7 @@ class OwnerAuthorizationTest extends TestCase
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/submissions")
             ->assertStatus(200)
-            ->assertJsonCount(1, 'data');
+            ->assertJsonCount(3, 'data');
     }
 
     // --- role changes propagate with no reissue ------------------------------

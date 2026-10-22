@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A raw intake request — a feature wish or bug report — filed by a project
@@ -24,6 +25,13 @@ class Submission extends Model
 {
     /** @use HasFactory<SubmissionFactory> */
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        // One by one, so each image's file goes with it (the cascade alone
+        // would leave the files behind).
+        static::deleting(fn (Submission $submission) => $submission->images->each->delete());
+    }
 
     public function project(): BelongsTo
     {
@@ -42,6 +50,14 @@ class Submission extends Model
     public function userStory(): BelongsTo
     {
         return $this->belongsTo(UserStory::class);
+    }
+
+    /**
+     * Its images, oldest first, kept apart from the body.
+     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(SubmissionImage::class)->oldest('id');
     }
 
     /**
@@ -67,8 +83,7 @@ class Submission extends Model
     /**
      * The queue filters shared by both index endpoints: `status`, `type`, and
      * `q` (a case-insensitive match on title or body; `%` and `_` are literal).
-     * Empty values are ignored. Visibility (own requests only for non-owners) is
-     * applied by the caller, and nothing here widens it.
+     * Empty values are ignored.
      *
      * @param  array<string, mixed>  $filters
      */

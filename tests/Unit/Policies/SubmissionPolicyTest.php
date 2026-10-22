@@ -10,9 +10,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Decision-logic tests for SubmissionPolicy. The interesting edges: read is
- * scoped (owner sees all, everyone else only their own), editing is not frozen
- * by triage, and triage itself belongs to the product owner alone.
+ * Decision-logic tests for SubmissionPolicy. The interesting edges: every
+ * member reads every request, editing is not frozen by triage, and triage
+ * itself belongs to the product owner alone.
  */
 class SubmissionPolicyTest extends TestCase
 {
@@ -70,20 +70,19 @@ class SubmissionPolicyTest extends TestCase
         $this->assertTrue($owner->can('view', $othersSubmission));
     }
 
-    public function test_non_owner_sees_only_their_own_submission(): void
+    public function test_any_member_sees_another_members_submission(): void
     {
         $project = Project::factory()->create();
         $author = $this->member('stakeholder', $project);
-        $other = $this->member('developer', $project);
 
-        $ownSubmission = Submission::factory()->create([
+        $submission = Submission::factory()->create([
             'project_id' => $project->id,
             'user_id' => $author->id,
         ]);
 
-        $this->assertTrue($author->can('view', $ownSubmission));
-        // A fellow member who is not the product owner cannot see another's intake.
-        $this->assertFalse($other->can('view', $ownSubmission));
+        $this->assertTrue($author->can('view', $submission));
+        $this->assertTrue($this->member('developer', $project)->can('view', $submission));
+        $this->assertTrue($this->member('stakeholder', $project)->can('view', $submission));
     }
 
     public function test_author_can_update_their_own_new_submission(): void

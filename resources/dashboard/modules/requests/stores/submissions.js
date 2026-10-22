@@ -132,6 +132,20 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         return replace(slug, (await apiPost(`${base(slug, id)}/reopen`)).data);
     }
 
+    // Images: an upload returns the request with its images; a removal is
+    // dropped from the row here.
+    async function addImage(slug, id, file) {
+        const form = new FormData();
+        form.append('image', file);
+        return replace(slug, (await apiPost(`${base(slug, id)}/images`, form)).data);
+    }
+
+    async function removeImage(slug, id, imageId) {
+        await apiDelete(`${base(slug, id)}/images/${imageId}`);
+        const bucket = forSlug(slug);
+        bucket.items = bucket.items.map((s) => (s.id === id ? { ...s, images: (s.images ?? []).filter((i) => i.id !== imageId) } : s));
+    }
+
     // Delete several requests in one call (a product owner clearing a batch).
     async function removeMany(slug, ids) {
         await apiPost(`/api/projects/${slug}/submissions/delete`, { ids });
@@ -139,5 +153,5 @@ export const useSubmissionsStore = defineStore('submissions', () => {
         bucket.items = bucket.items.filter((s) => !ids.includes(s.id));
     }
 
-    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen, removeMany };
+    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen, addImage, removeImage, removeMany };
 });

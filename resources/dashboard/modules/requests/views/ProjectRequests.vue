@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import SubmissionList from '../components/SubmissionList.vue';
 import { DEFAULT_REQUEST_STATUS } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
+import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 
 // The Requests menu page: one centred list whose open request folds out in
 // place. Everything a view depends on lives in the URL query, so a filtered
@@ -53,9 +54,12 @@ function select(id) {
 
 // A deep link may name a request that is not on the current page (or not in
 // the current filter): fetch it on its own so the list can still show it open.
+// Opening a request, from a link or its row, counts as interacting with it.
 const linked = ref(null);
+const live = useLiveEventsStore();
 watch(requestedId, async (id) => {
     linked.value = null;
+    if (id) live.seen(props.slug, `request:${id}`);
     if (id && !bucket.items.some((s) => s.id === id)) {
         try {
             linked.value = await submissionsStore.fetchOne(props.slug, id);

@@ -99,6 +99,32 @@ describe('changed items (tints and tab pills)', () => {
         expect(store.count('kw', 'stories')).toBe(0);
     });
 
+    it('drops a request\'s lines from the log once it is interacted with, and no others', () => {
+        const store = useLiveEventsStore();
+        store.receive(change({ kind: 'request', action: 'created', id: 6, title: 'Six' }));
+        store.receive(change({ kind: 'request', id: 7, title: 'Seven' }));
+        store.receive(change({ kind: 'request', id: 6, title: 'Six' }));
+        store.receive(change({ project: 'other', kind: 'request', id: 6, title: 'Elsewhere' }));
+        store.receive(change({ kind: 'story', slug: '01-votes', title: 'Votes' }));
+
+        store.seen('kw', 'request:6');
+
+        expect(store.events.map((e) => e.text)).toEqual([
+            'Story "Votes" edited',
+            'Request "Elsewhere" edited',
+            'Request "Seven" edited',
+        ]);
+        expect(store.count('kw', 'requests')).toBe(1);
+    });
+
+    it('keeps the line of a deleted request, which has nothing left to open', () => {
+        const store = useLiveEventsStore();
+        store.receive(change({ kind: 'request', id: 6, action: 'deleted', title: 'Six' }));
+
+        expect(store.events).toHaveLength(1);
+        expect(store.count('kw', 'requests')).toBe(0);
+    });
+
     it('forgets everything on sign out', () => {
         const store = useLiveEventsStore();
         store.receive(change({ kind: 'request', id: 6 }));

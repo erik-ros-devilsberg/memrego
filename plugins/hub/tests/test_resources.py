@@ -1,5 +1,7 @@
 """Each command builds the right method, path, query and body."""
 
+import os
+import tempfile
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
@@ -87,6 +89,34 @@ class SubmissionsTest(CommandCase):
     def test_delete(self):
         opener = self.call("submissions", "delete", "7", opener=FakeOpener((204, None)))
         self.assert_request(opener, "DELETE", PROJECT + "/submissions/7")
+
+    def test_images_add_uploads_the_file_as_multipart(self):
+        cwd = tempfile.mkdtemp()
+        with open(os.path.join(cwd, "shot.png"), "wb") as fh:
+            fh.write(b"\x89PNG-bytes")
+
+        code, _, err, opener = run(["submissions", "images", "add", "7", "shot.png"], cwd=cwd)
+
+        self.assertEqual(code, 0, err)
+        request = opener.last
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(urlsplit(request.full_url).path, PROJECT + "/submissions/7/images")
+        content_type = request.get_header("Content-type")
+        self.assertTrue(content_type.startswith("multipart/form-data; boundary="))
+        boundary = content_type.split("boundary=")[1]
+        self.assertIn(b'name="image"; filename="shot.png"', request.data)
+        self.assertIn(b"Content-Type: image/png\r\n\r\n\x89PNG-bytes\r\n--" + boundary.encode() + b"--", request.data)
+
+    def test_images_add_reports_a_missing_file(self):
+        code, _, err, opener = run(["submissions", "images", "add", "7", "nope.png"])
+
+        self.assertEqual(code, 1)
+        self.assertIn("Could not read", err)
+        self.assertEqual(opener.requests, [])
+
+    def test_images_remove(self):
+        opener = self.call("submissions", "images", "remove", "7", "3", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/submissions/7/images/3")
 
 
 class StoriesTest(CommandCase):

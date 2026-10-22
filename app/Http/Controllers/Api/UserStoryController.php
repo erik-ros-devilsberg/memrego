@@ -186,7 +186,7 @@ class UserStoryController extends Controller
     /**
      * What the story page shows beyond the list row: who wrote it, the sprint
      * it is planned in (an open one over the closed history), and the requests
-     * it answers that the viewer may see (a product owner all, others their own).
+     * it answers (every member sees them all).
      *
      * @return array<string, mixed>
      */
@@ -197,14 +197,12 @@ class UserStoryController extends Controller
             ->orderByRaw('status in ('.implode(',', array_fill(0, count(SprintStatus::open()), '?')).') desc', SprintStatus::open())
             ->latest('sprints.id')
             ->first(['sprints.slug', 'sprints.name', 'sprints.status']);
-        $seesAll = $user->is_admin || $user->roleOn($story->project) === 'product-owner';
 
         return [
             'created_by_name' => $story->creator?->name,
             // A stakeholder sees no sprint (SprintPolicy::viewSprints).
             'sprint' => $sprint === null || ! $user->can('viewSprints', [Sprint::class, $story->project]) ? null : $sprint->only(['slug', 'name', 'status']),
             'requests' => $story->submissions()
-                ->when(! $seesAll, fn ($query) => $query->where('user_id', $user->id))
                 ->latest()
                 ->get(['id', 'title', 'type', 'status']),
         ];

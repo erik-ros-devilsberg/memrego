@@ -86,7 +86,7 @@ class ProjectSummaryControllerTest extends TestCase
             ->assertJsonPath('data.requests.oldest_at', null);
     }
 
-    public function test_a_developer_counts_only_their_own_requests_and_cannot_triage(): void
+    public function test_a_developer_counts_every_request_and_cannot_triage(): void
     {
         $project = Project::factory()->create();
         $developer = $this->member('developer', $project);
@@ -96,7 +96,7 @@ class ProjectSummaryControllerTest extends TestCase
 
         $this->actingAs($developer)->getJson($this->url($project))
             ->assertOk()
-            ->assertJsonPath('data.requests.to_decide', 1)
+            ->assertJsonPath('data.requests.to_decide', 4)
             ->assertJsonPath('data.requests.can_triage', false);
     }
 

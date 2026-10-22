@@ -17,9 +17,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * The numbers on the project dashboard, counted in the database so the SPA never
- * loads full lists to count them. Requests are counted within the caller's
- * visibility (a product owner sees the whole queue, others their own), as the
- * submissions index does.
+ * loads full lists to count them. Requests count the whole queue, which every
+ * member sees, as the submissions index does.
  */
 class ProjectSummaryController extends Controller
 {
@@ -35,7 +34,7 @@ class ProjectSummaryController extends Controller
         $seesSprints = $user->can('viewSprints', [Sprint::class, $project]);
 
         return response()->json(['data' => [
-            'requests' => $this->requests($user, $project, $owns),
+            'requests' => $this->requests($project, $owns),
             'backlog' => $project->stories()
                 ->whereIn('status', [UserStoryStatus::BACKLOG, UserStoryStatus::SHAPING])
                 ->count(),
@@ -52,10 +51,9 @@ class ProjectSummaryController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function requests(User $user, Project $project, bool $owns): array
+    private function requests(Project $project, bool $owns): array
     {
-        $visible = fn () => $project->submissions()
-            ->when(! $owns, fn ($query) => $query->where('user_id', $user->id));
+        $visible = fn () => $project->submissions();
 
         $toDecide = $visible()->where('status', SubmissionStatus::NEW)
             ->selectRaw('count(*) as total')

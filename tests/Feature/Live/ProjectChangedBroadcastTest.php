@@ -139,14 +139,17 @@ class ProjectChangedBroadcastTest extends TestCase
         $this->assertFalse($event->broadcastWith()['status_changed']);
     }
 
-    public function test_a_request_reaches_the_product_owner_its_requester_and_admins_only(): void
+    public function test_a_request_reaches_every_member_and_admins_but_no_outsider(): void
     {
         Event::fake([ProjectChanged::class]);
 
         Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
 
         $event = $this->lastEvent();
-        $this->assertSame($this->ids($this->owner, $this->stakeholder, $this->admin), $this->recipients($event));
+        $this->assertSame(
+            $this->ids($this->owner, $this->developer, $this->stakeholder, $this->otherStakeholder, $this->admin),
+            $this->recipients($event),
+        );
         $this->assertSame('request', $event->broadcastWith()['kind']);
     }
 

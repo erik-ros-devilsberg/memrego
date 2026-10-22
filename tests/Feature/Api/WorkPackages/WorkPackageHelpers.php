@@ -4,8 +4,8 @@ namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
 use App\Models\Sprint;
-use App\Models\WorkPackage;
 use App\Models\User;
+use App\Models\WorkPackage;
 
 /**
  * Shared fixtures for the sprint-work package controller tests, split by action.

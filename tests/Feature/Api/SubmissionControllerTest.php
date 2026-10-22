@@ -127,25 +127,20 @@ class SubmissionControllerTest extends TestCase
         ])->assertStatus(404);
     }
 
-    public function test_product_owner_sees_all_but_a_stakeholder_sees_only_their_own(): void
+    public function test_every_member_lists_every_request_of_the_project(): void
     {
         $project = Project::factory()->create();
-        $owner = $this->member('product-owner', $project);
         $alice = $this->member('stakeholder', $project);
         $bob = $this->member('stakeholder', $project);
 
         Submission::factory()->count(2)->create(['project_id' => $project->id, 'user_id' => $alice->id]);
         Submission::factory()->create(['project_id' => $project->id, 'user_id' => $bob->id]);
 
-        // Owner sees every submission on the project.
-        $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/submissions")
-            ->assertStatus(200)
-            ->assertJsonCount(3, 'data');
-
-        // A stakeholder sees only the two they filed.
-        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions")
-            ->assertStatus(200)
-            ->assertJsonCount(2, 'data');
+        foreach (['product-owner', 'developer', 'stakeholder'] as $role) {
+            $this->actingAs($this->member($role, $project))->getJson("/api/projects/{$project->slug}/submissions")
+                ->assertOk()
+                ->assertJsonCount(3, 'data');
+        }
     }
 
     public function test_index_filters_by_status_and_type(): void
@@ -165,16 +160,21 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonCount(2, 'data');
     }
 
-    public function test_stakeholder_cannot_view_another_users_submission(): void
+    public function test_any_member_views_another_users_request_but_a_non_member_gets_404(): void
     {
         $project = Project::factory()->create();
-        $alice = $this->member('stakeholder', $project);
         $bob = $this->member('stakeholder', $project);
         $bobs = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $bob->id]);
+        $url = "/api/projects/{$project->slug}/submissions/{$bobs->id}";
 
-        // Own is visible; another's is hidden (404, don't leak existence).
-        $this->actingAs($bob)->getJson("/api/projects/{$project->slug}/submissions/{$bobs->id}")->assertStatus(200);
-        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions/{$bobs->id}")->assertStatus(404);
+        foreach (['developer', 'stakeholder'] as $role) {
+            $this->actingAs($this->member($role, $project))->getJson($url)
+                ->assertOk()
+                ->assertJsonPath('data.can.update', false)
+                ->assertJsonPath('data.can.triage', false);
+        }
+
+        $this->actingAs(User::factory()->create())->getJson($url)->assertNotFound();
     }
 
     public function test_submitter_can_edit_their_own_new_submission(): void
@@ -611,17 +611,17 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('data.0.title', 'Login bug again');
     }
 
-    public function test_search_never_widens_a_non_owners_view(): void
+    public function test_a_stakeholders_search_covers_everyones_requests(): void
     {
         $project = Project::factory()->create();
         $alice = $this->member('stakeholder', $project);
         Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id, 'title' => 'Mine: login']);
         Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: login']);
+        Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: other']);
 
         $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?q=login")
-            ->assertStatus(200)
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.title', 'Mine: login');
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
     }
 
     public function test_active_status_lists_new_and_promoted_requests_only(): void
@@ -637,20 +637,6 @@ class SubmissionControllerTest extends TestCase
             ->json('data.*.title');
 
         $this->assertEqualsCanonicalizing([SubmissionStatus::NEW, SubmissionStatus::PROMOTED], $titles);
-    }
-
-    public function test_active_status_never_widens_a_non_owners_view(): void
-    {
-        $project = Project::factory()->create();
-        $alice = $this->member('stakeholder', $project);
-        $bob = $this->member('stakeholder', $project);
-        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $alice->id]);
-        Submission::factory()->create(['project_id' => $project->id, 'user_id' => $bob->id]);
-
-        $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?status=active")
-            ->assertOk()
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.user_id', $alice->id);
     }
 
     public function test_index_pages_when_asked(): void
@@ -687,7 +673,7 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonMissingPath('meta.total');
     }
 
-    public function test_paging_counts_only_what_the_viewer_may_see_after_filters(): void
+    public function test_paging_counts_the_whole_queue_after_filters(): void
     {
         $project = Project::factory()->create();
         $alice = $this->member('stakeholder', $project);
@@ -698,8 +684,8 @@ class SubmissionControllerTest extends TestCase
         $this->actingAs($alice)->getJson("/api/projects/{$project->slug}/submissions?status=active&page=1&per_page=2")
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('meta.total', 3)
-            ->assertJsonPath('meta.last_page', 2);
+            ->assertJsonPath('meta.total', 7)
+            ->assertJsonPath('meta.last_page', 4);
     }
 
     public function test_paging_rejects_a_bad_page_or_page_size(): void

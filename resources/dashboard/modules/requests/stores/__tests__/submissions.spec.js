@@ -297,4 +297,42 @@ describe('submissions store bulk delete', () => {
         await store.load('p');
         expect(store.for('p').canDelete).toBe(true);
     });
+
+    it('uploads an image as form data and takes the request the server returns', async () => {
+        mockApi({ index: [submission({ id: 4 })] });
+        const store = useSubmissionsStore();
+        await store.load('p');
+        const withImage = submission({ id: 4, images: [{ id: 9, url: '/storage/x?signature=s' }] });
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('csrf')) return { ok: true, status: 204, json: async () => null };
+            sent.push({ url, method: opts.method, body: opts.body });
+            return { ok: true, status: 201, json: async () => ({ data: withImage }) };
+        });
+        const file = new File(['x'], 'shot.png', { type: 'image/png' });
+
+        await store.addImage('p', 4, file);
+
+        expect(sent[0].url).toBe('/api/projects/p/submissions/4/images');
+        expect(sent[0].method).toBe('POST');
+        expect(sent[0].body.get('image')).toBe(file);
+        expect(store.for('p').items[0].images).toHaveLength(1);
+    });
+
+    it('removes an image and drops it from the request', async () => {
+        mockApi({ index: [submission({ id: 4, images: [{ id: 9 }, { id: 10 }] })] });
+        const store = useSubmissionsStore();
+        await store.load('p');
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('csrf')) return { ok: true, status: 204, json: async () => null };
+            sent.push({ url, method: opts.method });
+            return { ok: true, status: 204, json: async () => null };
+        });
+
+        await store.removeImage('p', 4, 9);
+
+        expect(sent).toEqual([{ url: '/api/projects/p/submissions/4/images/9', method: 'DELETE' }]);
+        expect(store.for('p').items[0].images.map((i) => i.id)).toEqual([10]);
+    });
 });

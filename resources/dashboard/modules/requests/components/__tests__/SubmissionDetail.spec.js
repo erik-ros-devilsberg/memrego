@@ -144,4 +144,42 @@ describe('SubmissionDetail.vue', () => {
         expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
         expect(button(wrapper, 'Story: Markdown')).toBeUndefined();
     });
+
+    it('lets a member read someone else\'s request with no actions at all', () => {
+        const wrapper = mountDetail({ can: { update: false, triage: false } });
+
+        expect(wrapper.text()).toContain('filed by Ada');
+        expect(wrapper.text()).toContain('Fields show raw text.');
+        expect(wrapper.find('.action-group').exists()).toBe(false);
+    });
+
+    it('shows its images as thumbnails under the body, each opening large in the lightbox', async () => {
+        const wrapper = mountDetail({ images: [{ id: 1, url: '/storage/a?signature=1' }, { id: 2, url: '/storage/b?signature=2' }] });
+
+        const thumbs = wrapper.findAll('button[data-image]');
+        expect(thumbs).toHaveLength(2);
+        expect(thumbs[0].find('img').attributes('src')).toBe('/storage/a?signature=1');
+        expect(wrapper.findComponent({ name: 'ImageLightbox' }).exists()).toBe(false);
+
+        await thumbs[1].trigger('click');
+
+        const lightbox = wrapper.findComponent({ name: 'ImageLightbox' });
+        expect(lightbox.props('start')).toBe(1);
+        expect(lightbox.props('images')).toHaveLength(2);
+
+        lightbox.vm.$emit('close');
+        await flushPromises();
+        expect(wrapper.findComponent({ name: 'ImageLightbox' }).exists()).toBe(false);
+    });
+
+    it('asks for fresh links once when an image no longer loads', async () => {
+        const wrapper = mountDetail({ images: [{ id: 1, url: '/storage/a?expired' }, { id: 2, url: '/storage/b?expired' }] });
+
+        await wrapper.findAll('img')[0].trigger('error');
+        await wrapper.findAll('img')[1].trigger('error');
+        await flushPromises();
+
+        const gets = global.fetch.mock.calls.filter(([url]) => url === '/api/projects/kopplr-werkt/submissions/24');
+        expect(gets).toHaveLength(1);
+    });
 });

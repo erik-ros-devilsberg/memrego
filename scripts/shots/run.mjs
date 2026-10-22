@@ -162,6 +162,7 @@ async function run(cfg, cdp) {
     const stories = (await api(`/api/${base.slice(1)}/stories`)).data ?? [];
     const story = stories.find((s) => s.status === 'in_sprint') ?? stories[0] ?? { slug: 'none' };
     const requests = (await api(`/api/${base.slice(1)}/submissions`)).data ?? [];
+    const newRequest = requests.find((r) => r.status === 'new' && !r.user_story);
     const click = (selector) => `document.querySelector(${JSON.stringify(selector)})?.click()`;
 
     const screens = [
@@ -170,6 +171,8 @@ async function run(cfg, cdp) {
         ['requests', `${base}/requests`],
         ['request-open', `${base}/requests${requests[0] ? `?request=${requests[0].id}` : ''}`],
         ['request-new', `${base}/requests`, click('button[aria-label="New request"]')],
+        // A new request's Add to story overlay: the seeded stories run to more than one page.
+        ['story-picker', `${base}/requests${newRequest ? `?request=${newRequest.id}` : ''}`, click('button[aria-label="Add to story"]')],
         ['requests-select', `${base}/requests`, click('button[aria-label="Select requests to delete"]') + `; document.querySelectorAll('[data-request] input[type="checkbox"]')[1]?.click()`],
         ['stories', `${base}/stories`],
         ['story-page', `${base}/stories/${story.slug}`],

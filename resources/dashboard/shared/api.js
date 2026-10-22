@@ -79,8 +79,9 @@ export async function apiGet(path) {
 }
 
 // Perform a state-changing request. Primes CSRF, attaches the token header, and
-// sends `body` as JSON when provided. Returns the parsed JSON body, or null for
-// an empty (204) response.
+// sends `body` as JSON when provided (FormData goes as it is, an upload, and the
+// browser sets its content type). Returns the parsed JSON body, or null for an
+// empty (204) response.
 export async function apiSend(method, path, body = null) {
     await ensureCsrfCookie();
 
@@ -93,7 +94,8 @@ export async function apiSend(method, path, body = null) {
     if (socket) {
         headers['X-Socket-ID'] = socket;
     }
-    if (body !== null) {
+    const form = body instanceof FormData;
+    if (body !== null && !form) {
         headers['Content-Type'] = 'application/json';
     }
 
@@ -101,7 +103,7 @@ export async function apiSend(method, path, body = null) {
         method,
         credentials: 'include',
         headers,
-        body: body !== null ? JSON.stringify(body) : undefined,
+        body: body === null ? undefined : (form ? body : JSON.stringify(body)),
     });
 
     if (!response.ok) {

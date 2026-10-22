@@ -3,9 +3,9 @@
 namespace Tests\Unit\Models;
 
 use App\Models\Sprint;
+use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 

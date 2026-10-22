@@ -10,6 +10,7 @@ other fails a test.
 import json
 import os
 import re
+import tempfile
 import unittest
 from urllib.parse import urlsplit
 
@@ -48,11 +49,15 @@ def cli_commands():
 
 class ManifestTest(unittest.TestCase):
     def test_every_example_hits_its_route(self):
+        # The image upload example reads `shot.png` from the working directory.
+        cwd = tempfile.mkdtemp()
+        with open(os.path.join(cwd, "shot.png"), "wb") as fh:
+            fh.write(b"\x89PNG")
         for entry in load_manifest():
             with self.subTest(example=entry["example"]):
                 # Two responses: `tasks assign --me` looks up whoami first.
                 opener = FakeOpener((200, {"id": 1}), (200, {"data": {}}))
-                code, _, err, opener = run(entry["example"], opener=opener)
+                code, _, err, opener = run(entry["example"], opener=opener, cwd=cwd)
                 self.assertEqual(code, 0, err)
                 request = opener.last
                 self.assertEqual(request.get_method(), entry["method"])

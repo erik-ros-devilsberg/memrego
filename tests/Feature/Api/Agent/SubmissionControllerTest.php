@@ -345,7 +345,7 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('data.0.title', 'Login with SSO');
     }
 
-    public function test_search_never_widens_a_non_owners_view(): void
+    public function test_a_stakeholders_search_covers_everyones_requests(): void
     {
         $project = Project::factory()->create();
         $agent = User::factory()->create();
@@ -356,7 +356,6 @@ class SubmissionControllerTest extends TestCase
 
         $this->asAgent($token)->getJson("/api/agent/projects/{$project->slug}/submissions?q=login")
             ->assertStatus(200)
-            ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.title', 'Mine: login');
+            ->assertJsonCount(2, 'data');
     }
 }

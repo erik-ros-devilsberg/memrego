@@ -89,4 +89,52 @@ describe('EventFeed.vue (the header\'s event log)', () => {
         await panel.get('[data-feed="older"]').trigger('click');
         expect(wrapper.get('.event-feed__panel').findAll('.event-feed__item')).toHaveLength(2);
     });
+
+    it('keeps showing the same event when lines about another request leave', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        store.receive(change(1));
+        store.receive(change(2));
+        store.receive(change(3));
+        await nextTick();
+        await step(wrapper, 'older').trigger('click');
+        expect(line(wrapper).get('.event-feed__position').text()).toBe('2/3');
+
+        store.seen('kw', 'request:3');
+        await nextTick();
+
+        expect(line(wrapper).text()).toContain('Request 2');
+        expect(line(wrapper).get('.event-feed__position').text()).toBe('1/2');
+    });
+
+    it('moves to the nearest remaining event when the shown one leaves', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        store.receive(change(1));
+        store.receive(change(2));
+        await nextTick();
+        await step(wrapper, 'older').trigger('click');
+
+        store.seen('kw', 'request:1');
+        await nextTick();
+
+        expect(line(wrapper).text()).toContain('Request 2');
+        expect(line(wrapper).get('.event-feed__position').text()).toBe('1/1');
+    });
+
+    it('steps the bell\'s list back a page when its page empties', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        for (let n = 1; n <= 6; n += 1) store.receive(change(n));
+        await nextTick();
+        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        await wrapper.get('.event-feed__panel [data-feed="older"]').trigger('click');
+
+        store.seen('kw', 'request:1');
+        await nextTick();
+
+        const panel = wrapper.get('.event-feed__panel');
+        expect(panel.findAll('.event-feed__item')).toHaveLength(5);
+        expect(panel.findAll('.event-feed__item')[0].text()).toContain('Request 6');
+    });
 });

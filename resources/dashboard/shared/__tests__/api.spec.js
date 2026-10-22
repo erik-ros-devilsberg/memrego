@@ -85,6 +85,21 @@ describe('api.js write layer', () => {
         expect(opts.headers['X-XSRF-TOKEN']).toBe('t');
         expect(opts.body).toBeUndefined();
     });
+
+    it('sends FormData as it is, leaving the content type to the browser', async () => {
+        document.cookie = 'XSRF-TOKEN=t';
+        const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: {} }));
+        global.fetch = fetchMock;
+        const form = new FormData();
+        form.append('image', new Blob(['x'], { type: 'image/png' }), 'shot.png');
+
+        await apiPost('/api/projects/p/submissions/1/images', form);
+
+        const [, opts] = fetchMock.mock.calls[0];
+        expect(opts.body).toBe(form);
+        expect(opts.headers['Content-Type']).toBeUndefined();
+        expect(opts.headers['X-XSRF-TOKEN']).toBe('t');
+    });
 });
 
 describe('api.js lost session', () => {

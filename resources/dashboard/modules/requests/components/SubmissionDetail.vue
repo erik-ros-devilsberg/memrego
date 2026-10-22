@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import DeclineDialog from './DeclineDialog.vue';
+import ImageLightbox from './ImageLightbox.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryPicker from './StoryPicker.vue';
 import SubmissionForm from './SubmissionForm.vue';
@@ -12,6 +13,9 @@ import SubmissionForm from './SubmissionForm.vue';
 // between. A triager (product owner or admin) declines or
 // reopens a request without a story, and attaches, swaps or removes the
 // covering story; a done request is a record of what shipped it.
+// Its images show as thumbnails under the body; one opens large in the
+// lightbox, which steps through the others. Their links are signed and expire:
+// when one no longer loads, the request is fetched once more for fresh links.
 const props = defineProps({
     slug: { type: String, required: true },
     submission: { type: Object, required: true },
@@ -23,6 +27,7 @@ const editing = ref(false);
 const picking = ref(false);
 const declining = ref(false);
 const error = ref(false);
+const viewing = ref(null); // index of the image open in the lightbox
 
 const s = computed(() => props.submission);
 const done = computed(() => s.value.status === 'done');
@@ -34,6 +39,13 @@ const facts = computed(() => [
     s.value.filed_by ? `filed by ${s.value.filed_by.name}` : null,
     shortDate(s.value.created_at),
 ].filter(Boolean).join(' · '));
+
+let refreshed = false;
+function refreshLinks() {
+    if (refreshed) return;
+    refreshed = true;
+    submissionsStore.fetchOne(props.slug, s.value.id).catch(() => {});
+}
 
 async function reopen() {
     error.value = false;
@@ -50,6 +62,19 @@ async function reopen() {
         <p class="row__meta">{{ facts }}</p>
 
         <p v-if="s.body" class="prose">{{ s.body }}</p>
+
+        <div v-if="s.images?.length" class="thumbs">
+            <button
+                v-for="(image, i) in s.images"
+                :key="image.id"
+                type="button"
+                class="thumbs__item"
+                :aria-label="`Open image ${i + 1}`"
+                :title="`Open image ${i + 1}`"
+                data-image
+                @click="viewing = i"
+            ><img :src="image.url" alt="" loading="lazy" @error="refreshLinks" /></button>
+        </div>
 
         <p v-if="s.status === 'declined' && s.decline_reason" class="row__meta">
             Declined: {{ s.decline_reason }}
@@ -89,6 +114,13 @@ async function reopen() {
 
         <SubmissionForm v-if="editing" :slug="slug" :submission="s" @close="editing = false" />
         <StoryPicker v-if="picking" :slug="slug" :submission="s" @close="picking = false" />
+        <ImageLightbox
+            v-if="viewing !== null && s.images?.length"
+            :images="s.images"
+            :start="viewing"
+            @close="viewing = null"
+            @stale="refreshLinks"
+        />
         <DeclineDialog v-if="declining" :slug="slug" :submission="s" @close="declining = false" />
     </section>
 </template>

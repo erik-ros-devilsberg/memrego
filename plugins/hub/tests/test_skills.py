@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import tempfile
 import unittest
 
 from helpers import FakeOpener, run
@@ -49,6 +50,11 @@ class PackagingTest(unittest.TestCase):
 
 
 class SkillTest(unittest.TestCase):
+    def setUp(self):
+        # The image upload example reads `shot.png` from the working directory.
+        self.cwd = tempfile.mkdtemp()
+        with open(os.path.join(self.cwd, "shot.png"), "wb") as fh:
+            fh.write(b"\x89PNG")
     def test_the_expected_skills_exist(self):
         found = {d for d in os.listdir(SKILLS) if os.path.isfile(os.path.join(SKILLS, d, "SKILL.md"))}
         self.assertEqual(found, EXPECTED_SKILLS)
@@ -84,7 +90,7 @@ class SkillTest(unittest.TestCase):
                 call = call.rstrip().rstrip("\\").rstrip()
                 with self.subTest(skill=name, call=call):
                     opener = FakeOpener((200, {"id": 1}), (200, {"data": {}}))
-                    code, _, err, _ = run(shlex.split(call), opener=opener)
+                    code, _, err, _ = run(shlex.split(call), opener=opener, cwd=self.cwd)
                     self.assertEqual(code, 0, err)
 
     def test_a_skill_that_sets_review_respects_human_sends_to_review(self):

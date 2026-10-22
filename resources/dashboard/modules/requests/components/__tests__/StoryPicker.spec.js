@@ -25,12 +25,12 @@ function submission(overrides = {}) {
 
 // Stories index, story create (echoes the body with id 50) and the submission
 // story endpoints (echo the request back). `fail` makes the writes 422.
-function mockApi({ fail = false } = {}) {
+function mockApi({ fail = false, list = stories } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
         if (method === 'GET' && url.endsWith('/stories')) {
-            return { ok: true, status: 200, json: async () => ({ data: stories, meta: {} }) };
+            return { ok: true, status: 200, json: async () => ({ data: list, meta: {} }) };
         }
         if (fail) return { ok: false, status: 422, json: async () => ({ message: 'nope', errors: { slug: ['The slug has already been taken.'] } }) };
         const body = opts.body ? JSON.parse(opts.body) : null;
@@ -49,6 +49,14 @@ const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text()
 const writes = () => global.fetch.mock.calls
     .filter(([url, opts]) => opts?.method && opts.method !== 'GET' && !url.includes('csrf'))
     .map(([url, opts]) => ({ method: opts.method, url, body: opts.body ? JSON.parse(opts.body) : null }));
+
+// Many open stories, numbered so a page's first and last are easy to name.
+const many = (count) => Array.from({ length: count }, (_, i) => ({
+    id: 100 + i, slug: `story-${i + 1}`, title: `Story ${String(i + 1).padStart(2, '0')}`, status: 'backlog',
+}));
+const titles = (wrapper) => wrapper.findAll('.modal__list .row__title').map((t) => t.text()).filter((t) => t.startsWith('Story '));
+const pageButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}"]`);
+const storyFetches = () => global.fetch.mock.calls.filter(([url, opts]) => (opts?.method ?? 'GET') === 'GET' && url.endsWith('/stories'));
 
 describe('StoryPicker.vue', () => {
     beforeEach(() => {
@@ -140,5 +148,61 @@ describe('StoryPicker.vue', () => {
 
         expect(writes()).toEqual([]);
         expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('shows ten stories a page, with previous and next and where it stands, without asking again', async () => {
+        global.fetch = mockApi({ list: many(23) });
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        expect(titles(wrapper)).toHaveLength(10);
+        expect(titles(wrapper)[0]).toBe('Story 01');
+        expect(wrapper.text()).toContain('Page 1 of 3');
+        expect(pageButton(wrapper, 'Previous page').exists()).toBe(false);
+
+        await pageButton(wrapper, 'Next page').trigger('click');
+        await pageButton(wrapper, 'Next page').trigger('click');
+        expect(titles(wrapper)).toEqual(['Story 21', 'Story 22', 'Story 23']);
+        expect(wrapper.text()).toContain('Page 3 of 3');
+        expect(pageButton(wrapper, 'Next page').exists()).toBe(false);
+
+        await pageButton(wrapper, 'Previous page').trigger('click');
+        expect(titles(wrapper)[0]).toBe('Story 11');
+        expect(storyFetches()).toHaveLength(1);
+    });
+
+    it('hides the paging when every story fits on one page', async () => {
+        const wrapper = mountPicker();
+        await flushPromises();
+
+        expect(wrapper.text()).not.toContain('Page 1');
+        expect(pageButton(wrapper, 'Next page').exists()).toBe(false);
+        expect(pageButton(wrapper, 'Previous page').exists()).toBe(false);
+    });
+
+    it('searches across every story and goes back to page 1', async () => {
+        global.fetch = mockApi({ list: many(23) });
+        const wrapper = mountPicker();
+        await flushPromises();
+        await pageButton(wrapper, 'Next page').trigger('click');
+        await pageButton(wrapper, 'Next page').trigger('click');
+
+        await wrapper.find('input[type="search"]').setValue('Story 0');
+
+        expect(titles(wrapper)).toHaveLength(9);
+        expect(titles(wrapper)[0]).toBe('Story 01');
+        expect(wrapper.text()).not.toContain('Page');
+    });
+
+    it('keeps Create a new story and Remove from story on every page', async () => {
+        global.fetch = mockApi({ list: many(23) });
+        const wrapper = mountPicker({ user_story_id: 100, user_story: { slug: 'story-1', title: 'Story 01', status: 'backlog' } });
+        await flushPromises();
+
+        for (let page = 1; page <= 3; page += 1) {
+            expect(button(wrapper, 'Create a new story')).toBeDefined();
+            expect(button(wrapper, 'Remove from story')).toBeDefined();
+            if (page < 3) await pageButton(wrapper, 'Next page').trigger('click');
+        }
     });
 });

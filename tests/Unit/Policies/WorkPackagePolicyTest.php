@@ -4,8 +4,8 @@ namespace Tests\Unit\Policies;
 
 use App\Models\Project;
 use App\Models\Sprint;
-use App\Models\WorkPackage;
 use App\Models\User;
+use App\Models\WorkPackage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;

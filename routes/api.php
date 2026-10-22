@@ -96,6 +96,9 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::post('/projects/{project:slug}/submissions/delete', [SubmissionController::class, 'destroyMany'])->name('api.projects.submissions.destroy-many');
         Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
         Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);
+        // Images on a request; {image} binds within the submission's images().
+        Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->name('api.projects.submissions.images.store');
+        Route::delete('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'destroyImage'])->name('api.projects.submissions.images.destroy');
 
         // Membership management (project authorisation tab). {user} binds within
         // the project's members() relation, so a non-member target is 404 (don't
@@ -150,6 +153,8 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::post('submissions/{submission}/decline', [AgentSubmissionController::class, 'decline']);
         Route::post('submissions/{submission}/reopen', [AgentSubmissionController::class, 'reopen']);
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
+        Route::post('submissions/{submission}/images', [AgentSubmissionController::class, 'storeImage'])->name('api.agent.projects.submissions.images.store');
+        Route::delete('submissions/{submission}/images/{image}', [AgentSubmissionController::class, 'destroyImage'])->name('api.agent.projects.submissions.images.destroy');
 
         // Full CRUD on sprints. No approve route — approval is human-only, and
         // the write requests refuse to start a sprint.

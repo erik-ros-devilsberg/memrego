@@ -7,7 +7,8 @@ import { useLiveEventsStore } from '../stores/liveEvents.js';
 // through the earlier ones (the project switcher's chevrons, cut in two). When
 // the header has no room for the line (a container query in app.css), only a
 // bell shows, opening the latest five. A new event jumps the line to it and
-// flashes once. Inside a project only its own changes show.
+// flashes once. Inside a project only its own changes show. When lines leave
+// (a request was read), the line keeps the event it showed, or the nearest one.
 const props = defineProps({
     project: { type: String, default: null },
 });
@@ -35,8 +36,14 @@ function stepList(older) {
 // One flash sequence on arrival: dropping the class and setting it again on
 // the next tick replays the animation.
 const flashing = ref(false);
-watch(() => events.value.length, async (count, before) => {
-    if (count <= (before ?? 0)) return;
+watch(events, async (now, before = []) => {
+    if (now.length < before.length) {
+        const shown = now.indexOf(before[position.value]);
+        position.value = shown >= 0 ? shown : Math.max(0, Math.min(position.value, now.length - 1));
+        while (listStart.value > 0 && listStart.value >= now.length) listStart.value -= PAGE;
+        return;
+    }
+    if (now.length === before.length) return;
     position.value = 0;
     listStart.value = 0;
     flashing.value = false;

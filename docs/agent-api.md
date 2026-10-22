@@ -80,26 +80,34 @@ token's project scope.
 
 The project intake queue (requests: bugs and features). The agent surface
 matches the human one, bounded by the owner's live role, plus one extra power:
-**hard delete** (product owner). `index` follows the dashboard scoping: a
-**product-owner** owner sees the whole queue, any other role sees only the
-submissions its owner filed. Statuses: `new` (needs a decision), `promoted` (a
+**hard delete** (product owner). Every member's agent reads the whole queue,
+as on the dashboard. Statuses: `new` (needs a decision), `promoted` (a
 story covers it), `done` (that story is done), `declined` (we are not doing it).
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
-| `GET /projects/{slug}/submissions` | any member (PO sees all, else own) | List the queue |
-| `GET /projects/{slug}/submissions/{id}` | PO or the submitter | Read one |
+| `GET /projects/{slug}/submissions` | any member | List the queue |
+| `GET /projects/{slug}/submissions/{id}` | any member | Read one |
 | `POST /projects/{slug}/submissions` | any member | Create (status forced to `new`, owner = token's human) |
 | `PUT\|PATCH /projects/{slug}/submissions/{id}` | PO or the submitter | Edit content (`type`, `title`, `body`) |
 | `PUT /projects/{slug}/submissions/{id}/story` | product-owner | Attach the covering story (promotes) |
 | `DELETE /projects/{slug}/submissions/{id}/story` | product-owner | Detach it (back to `new`) |
 | `POST /projects/{slug}/submissions/{id}/decline` | product-owner | Decline, with an optional `reason` |
 | `POST /projects/{slug}/submissions/{id}/reopen` | product-owner | Back to `new`; clears the reason |
-| `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete |
+| `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete (its images too) |
+| `POST /projects/{slug}/submissions/{id}/images` | PO or the submitter | Add an image (multipart field `image`) |
+| `DELETE /projects/{slug}/submissions/{id}/images/{image}` | PO or the submitter | Remove an image |
+
+**Images.** Every submission payload carries `images: [{id, url, width, height, size}]`,
+oldest first. `url` is a signed link that is valid for a few minutes
+(`REQUEST_IMAGES_TTL`, default 10): fetch it as it is, without the token, and read
+the submission again for fresh links. An upload is a JPEG, PNG, GIF or WebP file of
+at most 3 MB (422 otherwise, also for a file that cannot be read as an image). The
+hub stores it as WebP, at most 1920px on its longest side and at most 1 MB. The
+reply is the submission, with status 201.
 
 **Filters.** `?status=` (one status, or `active` for `new` + `promoted`),
-`?type=` and `?q=` (title or body, case-insensitive) narrow the list within the
-caller's visibility, never widen it.
+`?type=` and `?q=` (title or body, case-insensitive) narrow the list.
 
 **Paging is opt-in.** Without `page` the whole list comes back as `{ "data": [...] }`.
 Send `?page=N` (and `per_page`, 1 to 100, default 20) for one page plus
@@ -114,7 +122,7 @@ POST /api/agent/projects/devilsberg-os/submissions
 ```json
 { "data": { "id": 42, "project_id": 3, "user_id": 7, "type": "bug",
   "title": "Login 500s on empty email", "body": "Steps: ...", "status": "new",
-  "decline_reason": null, "user_story_id": null, "user_story": null } }
+  "decline_reason": null, "user_story_id": null, "user_story": null, "images": [] } }
 ```
 
 Triage has its own endpoints, because the status follows the covering story:
