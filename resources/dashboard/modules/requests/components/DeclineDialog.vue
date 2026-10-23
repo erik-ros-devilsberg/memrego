@@ -1,11 +1,10 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
 // Decline a request, with an optional reason the requester sees. Declining is
 // reversible (Reopen), so this is a plain modal rather than a ConfirmDialog.
 const props = defineProps({
-    slug: { type: String, required: true },
     submission: { type: Object, required: true },
 });
 
@@ -13,20 +12,19 @@ const emit = defineEmits(['close']);
 
 const submissionsStore = useSubmissionsStore();
 
-const reason = ref('');
-const busy = ref(false);
-const failed = ref(false);
+// The draft: the reason being typed, and how the last try went.
+const state = reactive({ reason: '', busy: false, failed: false });
 
 async function decline() {
-    busy.value = true;
-    failed.value = false;
+    state.busy = true;
+    state.failed = false;
     try {
-        await submissionsStore.decline(props.slug, props.submission.id, reason.value.trim());
+        await submissionsStore.decline(props.submission.id, state.reason.trim());
         emit('close');
     } catch {
-        failed.value = true;
+        state.failed = true;
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 </script>
@@ -40,17 +38,17 @@ async function decline() {
             <label class="field">
                 <span class="field__label">Reason (optional, the requester sees it)</span>
                 <textarea
-                    v-model="reason"
+                    v-model="state.reason"
                     class="field__input"
                     rows="3"
                     maxlength="1000"
                     placeholder="e.g. Covered by the new sprint page, or out of scope for now"
                 ></textarea>
             </label>
-            <p v-if="failed" class="field__error" role="alert">Could not decline the request. Please try again.</p>
+            <p v-if="state.failed" class="field__error" role="alert">Could not decline the request. Please try again.</p>
             <div class="form__actions">
                 <button type="button" class="btn" @click="emit('close')">Cancel</button>
-                <button type="button" class="btn btn--primary" :disabled="busy" @click="decline">Decline</button>
+                <button type="button" class="btn btn--primary" :disabled="state.busy" @click="decline">Decline</button>
             </div>
         </div>
     </div>

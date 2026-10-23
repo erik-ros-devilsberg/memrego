@@ -6,11 +6,14 @@ use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Submission;
+use App\Models\SubmissionImage;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 // Live updates: every change to a sprint, story, work package or request is
@@ -100,6 +103,7 @@ class ProjectChangedBroadcastTest extends TestCase
             'status_changed' => true,
             'sprint' => $sprint->slug,
             'story' => null,
+            'updated_at' => $sprint->updated_at->toJSON(),
         ], $event->broadcastWith());
     }
 
@@ -151,6 +155,104 @@ class ProjectChangedBroadcastTest extends TestCase
             $this->recipients($event),
         );
         $this->assertSame('request', $event->broadcastWith()['kind']);
+    }
+
+    public function test_adding_or_removing_an_image_tells_its_request(): void
+    {
+        Storage::fake('local');
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+        Event::fake([ProjectChanged::class]);
+        $this->travel(1)->seconds(); // updated_at has second precision
+
+        $this->actingAs($this->stakeholder)->post(
+            route('api.projects.submissions.images.store', [$this->project, $request]),
+            ['image' => UploadedFile::fake()->image('shot.png', 80, 60)],
+            ['Accept' => 'application/json'],
+        )->assertCreated();
+
+        $added = $this->lastEvent()->broadcastWith();
+        $this->assertSame(['request', 'updated', $request->id], [$added['kind'], $added['action'], $added['id']]);
+
+        Event::fake([ProjectChanged::class]);
+        $this->travel(1)->seconds();
+        $this->actingAs($this->stakeholder)
+            ->deleteJson(route('api.projects.submissions.images.destroy', [$this->project, $request, $request->images()->firstOrFail()]))
+            ->assertOk();
+
+        $removed = $this->lastEvent()->broadcastWith();
+        $this->assertSame(['request', 'updated', $request->id], [$removed['kind'], $removed['action'], $removed['id']]);
+    }
+
+    public function test_an_agent_adding_or_removing_an_image_tells_its_request(): void
+    {
+        Storage::fake('local');
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $agent = $this->withHeader('Authorization', "Bearer {$token}");
+        Event::fake([ProjectChanged::class]);
+        $this->travel(1)->seconds();
+
+        $agent->post(
+            route('api.agent.projects.submissions.images.store', [$this->project, $request]),
+            ['image' => UploadedFile::fake()->image('shot.png', 80, 60)],
+            ['Accept' => 'application/json'],
+        )->assertCreated();
+        $this->assertSame($request->id, $this->lastEvent()->broadcastWith()['id']);
+
+        Event::fake([ProjectChanged::class]);
+        $this->travel(1)->seconds();
+        $agent->deleteJson(route('api.agent.projects.submissions.images.destroy', [$this->project, $request, $request->images()->firstOrFail()]))
+            ->assertNoContent();
+        $this->assertSame($request->id, $this->lastEvent()->broadcastWith()['id']);
+    }
+
+    public function test_deleting_a_request_with_images_tells_only_its_deletion(): void
+    {
+        Storage::fake('local');
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+        SubmissionImage::create(['submission_id' => $request->id, 'path' => 'requests/a.webp', 'width' => 1, 'height' => 1, 'size' => 1]);
+        Event::fake([ProjectChanged::class]);
+        $this->travel(1)->seconds();
+
+        $request->delete();
+
+        $actions = Event::dispatched(ProjectChanged::class)->map(fn ($call) => $call[0]->broadcastWith()['action'])->values()->all();
+        $this->assertSame(['deleted'], $actions);
+    }
+
+    public function test_a_notification_carries_the_items_updated_at(): void
+    {
+        Event::fake([ProjectChanged::class]);
+
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+
+        $this->assertSame($request->fresh()->updated_at->toJSON(), $this->lastEvent()->broadcastWith()['updated_at']);
+    }
+
+    public function test_a_request_change_skips_the_tab_that_made_it(): void
+    {
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+        Event::fake([ProjectChanged::class]);
+
+        $this->actingAs($this->stakeholder)
+            ->withHeader('X-Socket-ID', '123.456')
+            ->patchJson("/api/projects/{$this->project->slug}/submissions/{$request->id}", ['title' => 'Edited'])
+            ->assertOk();
+
+        $this->assertSame('123.456', $this->lastEvent()->socket);
+    }
+
+    public function test_a_story_change_skips_the_tab_that_made_it(): void
+    {
+        $story = UserStory::factory()->create(['project_id' => $this->project->id]);
+        Event::fake([ProjectChanged::class]);
+
+        $this->actingAs($this->owner)
+            ->withHeader('X-Socket-ID', '123.456')
+            ->patchJson("/api/projects/{$this->project->slug}/stories/{$story->slug}", ['title' => 'Edited'])
+            ->assertOk();
+
+        $this->assertSame('123.456', $this->lastEvent()->socket);
     }
 
     public function test_a_deleted_item_still_reaches_those_who_saw_it(): void

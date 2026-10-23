@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
+import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -91,12 +92,16 @@ const range = computed(() => {
 
 const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
 
+// A story's requests are counted from the requests store, so a link or a
+// change shows here at once.
+const submissionsStore = useSubmissionsStore();
+
 function meta(story) {
     return [
         story.slug,
         story.up_votes ? `▲ ${story.up_votes}` : '',
         count(story.comment_count, 'comment'),
-        count(story.request_count, 'request'),
+        count(submissionsStore.forStory(story.id).length, 'request'),
     ].filter(Boolean).join(' · ');
 }
 

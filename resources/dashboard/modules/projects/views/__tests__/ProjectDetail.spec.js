@@ -4,6 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import { routes } from '../../../../shared/router.js';
 import { startLive, stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 const PROJECT_URL = '/api/projects/kopplr-werkt';
 
@@ -39,6 +40,9 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
         }
         if (url.endsWith('/stories/01-first')) {
             return json({ data: { id: 1, slug: '01-first', title: 'First', status: 'backlog', can: {} } });
+        }
+        if (/\/submissions\/\d+$/.test(url)) {
+            return json({ data: { id: Number(url.split('/').pop()), title: 'A request', status: 'new', updated_at: '2026-10-02T10:00:00.000000Z' } });
         }
         if (url.endsWith('/summary')) {
             return json({ data: {
@@ -280,16 +284,14 @@ describe('ProjectDetail.vue (live updates)', () => {
         await flushPromises();
     }
 
-    it('reloads the requests and the dashboard numbers when a request changes', async () => {
+    it('fetches only the request a notification names, and reloads no list', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/requests');
 
-        await pushed(change({ kind: 'request' }));
+        await pushed(change({ kind: 'request', id: 6, updated_at: '2026-10-02T10:00:00.000000Z' }));
 
-        expect(fetched(/\/submissions$/)).toBe(1);
-        expect(fetched(/\/summary$/)).toBe(1);
-        expect(fetched(/\/stories$/)).toBe(0);
-        expect(fetched(/\/sprints$/)).toBe(0);
+        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/projects/kopplr-werkt/submissions/6']);
+        expect(useSubmissionsStore().find(6).title).toBe('A request');
     });
 
     it('reloads stories, requests and sprints when a story changes (requests follow its status)', async () => {

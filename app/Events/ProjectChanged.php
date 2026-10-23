@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * or deleted. It goes to the private channel (`user.{id}`) of every user the
  * API would show the item to, decided by the same policies, so a user hears
  * each project with the role they hold there. The payload says what changed,
- * not the item itself: the SPA reloads it through the API.
+ * not the item itself: the SPA fetches it through the API, unless it already
+ * holds the item with this `updated_at`.
  */
 class ProjectChanged implements ShouldBroadcastNow
 {
@@ -56,6 +57,8 @@ class ProjectChanged implements ShouldBroadcastNow
                 default => null,
             },
             'story' => $item instanceof WorkPackage ? $item->story?->slug : null,
+            // A tab that already holds the item at this version skips fetching it.
+            'updated_at' => $item->updated_at?->toJSON(),
         ];
     }
 

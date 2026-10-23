@@ -60,7 +60,8 @@ class FakeOpener:
         if isinstance(item, Exception):
             raise item
         status, payload = item
-        body = b"" if payload is None else json.dumps(payload).encode()
+        # `raw` stands in for a non-JSON body (an image).
+        body = getattr(self, "raw", None) or (b"" if payload is None else json.dumps(payload).encode())
         return FakeResponse(status, body)
 
     @property

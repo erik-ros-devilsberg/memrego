@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import ProjectDashboard from '../ProjectDashboard.vue';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 function summary(overrides = {}) {
     return {
+        // The request numbers come from the requests store; the summary's are ignored.
         requests: {
-            to_decide: 2, bugs: 1, features: 1, oldest_at: '2026-10-04T12:00:00Z',
-            in_progress: 20, done_this_week: 3, can_triage: true,
+            to_decide: 99, bugs: 99, features: 99, oldest_at: null,
+            in_progress: 99, done_this_week: 99, can_triage: true,
         },
         backlog: 16,
         sprints: { to_approve: 1, in_review: 1, can_decide: true },
@@ -27,7 +29,22 @@ function summary(overrides = {}) {
     };
 }
 
+// The project's requests, as the project layout loads them: two to decide (a
+// bug and a feature), one in progress and three done this week.
+function holdRequests() {
+    const store = useSubmissionsStore();
+    const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toJSON();
+    [
+        { id: 1, type: 'bug', status: 'new', created_at: '2026-10-04T12:00:00Z' },
+        { id: 2, type: 'feature', status: 'new', created_at: '2026-10-05T12:00:00Z' },
+        { id: 3, type: 'feature', status: 'promoted' },
+        ...[4, 5, 6].map((id) => ({ id, type: 'bug', status: 'done', updated_at: recent })),
+    ].forEach((row) => store.apply(row));
+    return store;
+}
+
 async function mountWith(data) {
+    holdRequests();
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data }) }));
     const wrapper = mount(ProjectDashboard, {
         props: { slug: 'memrego' },
@@ -69,9 +86,22 @@ describe('ProjectDashboard', () => {
         expect(tile(wrapper, 'Requests to decide').text()).toContain('2');
         expect(tile(wrapper, 'Requests to decide').text()).toContain('1 bug · 1 feature');
         expect(tile(wrapper, 'Requests to decide').text()).toContain('oldest');
+        expect(tile(wrapper, 'Requests in progress').text()).toContain('1');
         expect(tile(wrapper, 'Requests in progress').text()).toContain('3 done this week');
         expect(tile(wrapper, 'Backlog').text()).toContain('16');
         expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('1 to approve · 1 in review');
+    });
+
+    it('follows a change to a request without a fetch', async () => {
+        const wrapper = await mountWith(summary());
+        global.fetch.mockClear();
+
+        useSubmissionsStore().apply({ id: 7, type: 'bug', status: 'new', created_at: '2026-10-06T12:00:00Z' });
+        await flushPromises();
+
+        expect(tile(wrapper, 'Requests to decide').text()).toContain('3');
+        expect(tile(wrapper, 'Requests to decide').text()).toContain('2 bugs · 1 feature');
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('marks the tiles that need the viewer', async () => {

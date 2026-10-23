@@ -3,6 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import StoryList from '../StoryList.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import StoryForm from '../StoryForm.vue';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 function story(overrides = {}) {
     return {
@@ -86,7 +87,10 @@ describe('StoryList.vue', () => {
     });
 
     it('makes each story row a link to its story page, showing the title, pill and meta', async () => {
-        mockApi({ items: [story({ status: 'in_sprint', up_votes: 2, comment_count: 1, request_count: 3 })] });
+        mockApi({ items: [story({ status: 'in_sprint', up_votes: 2, comment_count: 1 })] });
+        const requests = useSubmissionsStore();
+        [1, 2, 3].forEach((id) => requests.apply({ id, user_story_id: 1, status: 'promoted' }));
+        requests.apply({ id: 4, user_story_id: 2, status: 'promoted' });
         const wrapper = await mountList();
 
         const row = wrapper.find('[data-story]');
@@ -98,6 +102,11 @@ describe('StoryList.vue', () => {
         expect(row.text()).toContain('▲ 2');
         expect(row.text()).toContain('1 comment');
         expect(row.text()).toContain('3 requests');
+
+        // A request linked elsewhere counts at once, from the store.
+        requests.apply({ id: 5, user_story_id: 1, status: 'promoted' });
+        await flushPromises();
+        expect(row.text()).toContain('4 requests');
     });
 
     it('folds nothing out', async () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionForm from '../SubmissionForm.vue';
+import { useSubmissionsStore } from '../../stores/submissions.js';
 
 const routerLinkStub = {
     'router-link': {
@@ -9,13 +10,20 @@ const routerLinkStub = {
     },
 };
 
-const mountOpts = (props = {}) => ({
-    props: { slug: 'kopplr-werkt', ...props },
-    global: { stubs: routerLinkStub },
-});
+// A request being edited is one the store holds (the project layout loaded it).
+const mountOpts = (props = {}) => {
+    if (props.submission) useSubmissionsStore().apply(props.submission);
+    return {
+        props: { slug: 'kopplr-werkt', ...props },
+        global: { stubs: routerLinkStub },
+    };
+};
 
 describe('SubmissionForm.vue', () => {
-    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    beforeEach(() => {
+        useSubmissionsStore().$patch({ project: 'kopplr-werkt' });
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
     afterEach(() => vi.restoreAllMocks());
 
     it('closes on Escape, and stops listening once gone', async () => {
@@ -160,7 +168,7 @@ describe('SubmissionForm.vue', () => {
                     images = [...images, { id: images.length + 1, url: `/storage/${images.length + 1}` }];
                     return { ok: true, status: 201, json: async () => ({ data: { id: 7, title: 'Broken', images } }) };
                 }
-                if (method === 'DELETE') return { ok: true, status: 204, json: async () => null };
+                if (method === 'DELETE') return { ok: true, status: 200, json: async () => ({ data: { id: 7, title: 'Broken', images: [] } }) };
                 return { ok: true, status: method === 'POST' ? 201 : 200, json: async () => ({ data: { id: 7, title: 'Broken', images } }) };
             });
             return calls;

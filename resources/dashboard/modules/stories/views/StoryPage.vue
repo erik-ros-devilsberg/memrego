@@ -9,6 +9,7 @@ import { useStoriesStore } from '../stores/stories.js';
 import { useCommentsStore } from '../stores/comments.js';
 import { storyPill, isReady } from '../storyStatus.js';
 import { requestPill } from '../../requests/submissionStatus.js';
+import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
@@ -41,8 +42,8 @@ const loading = ref(true);
 const noAccess = ref(false);
 
 // The story shows at once when the store holds it (the list was loaded with
-// the project). Only the single-story response carries the sprint, the creator
-// and the linked requests, so that is fetched once, when the store does not
+// the project). Only the single-story response carries the sprint and the
+// creator, so that is fetched once, when the store does not
 // have it yet; until then nothing that depends on it shows a guess.
 const complete = computed(() => Array.isArray(story.value?.requests));
 const known = storiesStore.findStory(props.slug, props.storySlug);
@@ -85,18 +86,18 @@ function onAccepted(accepted) {
     story.value = { ...story.value, status: accepted.status };
 }
 
-// A link changes the story's requests: fetch the story again.
-async function linked() {
-    linking.value = false;
-    story.value = await storiesStore.fetchOne(props.slug, props.storySlug);
-}
+// The story's requests are the requests store's (loaded with the project), so
+// a link, or any change to one of them, shows here without a fetch.
+const submissionsStore = useSubmissionsStore();
+const requests = computed(() => (story.value ? submissionsStore.forStory(story.value.id) : []));
 
-// Live: a pushed change to this story, to a request (it may be one of its
-// requests) or to a sprint (it may be its sprint) reloads it (live.js); a work
-// package change in its sprint reloads those, which decide whether it can be
-// accepted. A failed reload keeps what shows.
+// Live: a pushed change to this story or to a sprint (it may be its sprint)
+// reloads it (live.js); a work package change in its sprint reloads those,
+// which decide whether it can be accepted. A request change reaches the page
+// through the requests store. A failed reload keeps what shows.
 useLive(props.slug, async (event) => {
     try {
+        if (event.kind === 'request') return;
         if (event.kind === 'work_package') {
             if (event.sprint === acceptSprint.value) await workPackagesStore.load(props.slug, acceptSprint.value, { silent: true });
             return;
@@ -150,7 +151,7 @@ const tab = sessionRef('story-tab', 'story');
 const tabs = computed(() => [
     { key: 'story', label: 'Story' },
     { key: 'comments', label: 'Comments', count: commentsStore.for(props.slug, props.storySlug).items.length },
-    { key: 'requests', label: 'Requests', count: complete.value ? story.value.requests.length : undefined },
+    { key: 'requests', label: 'Requests', count: submissionsStore.loaded ? requests.value.length : undefined },
 ]);
 </script>
 
@@ -243,9 +244,9 @@ const tabs = computed(() => [
                     <h2 class="section-title">Linked requests</h2>
                     <IconButton v-if="canLink" icon="link" label="Link a request" @click="linking = true" />
                 </div>
-                <p v-if="!complete" class="row__meta">Loading the requests…</p>
-                <ul v-else-if="story.requests.length" class="rows">
-                    <li v-for="request in story.requests" :key="request.id">
+                <p v-if="!submissionsStore.loaded" class="row__meta">Loading the requests…</p>
+                <ul v-else-if="requests.length" class="rows">
+                    <li v-for="request in requests" :key="request.id">
                         <router-link
                             class="row row--stack row--link"
                             :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
@@ -256,7 +257,7 @@ const tabs = computed(() => [
                     </li>
                 </ul>
                 <p v-else class="row__meta">No requests point at this story.</p>
-                <RequestPicker v-if="linking" :slug="slug" :story-id="story.id" @linked="linked" @close="linking = false" />
+                <RequestPicker v-if="linking" :story-id="story.id" @linked="linking = false" @close="linking = false" />
             </section>
 
             <StoryEditDialog v-if="modal === 'edit'" :slug="slug" :story="story" @saved="take" @close="modal = null" />

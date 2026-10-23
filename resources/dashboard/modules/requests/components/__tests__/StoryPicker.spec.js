@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import StoryPicker from '../StoryPicker.vue';
+import { useSubmissionsStore } from '../../stores/submissions.js';
 
 const stories = [
     { id: 12, slug: 'dark-mode', title: 'Dark mode', status: 'backlog' },
@@ -60,6 +61,7 @@ const storyFetches = () => global.fetch.mock.calls.filter(([url, opts]) => (opts
 
 describe('StoryPicker.vue', () => {
     beforeEach(() => {
+        useSubmissionsStore().$patch({ project: 'kopplr-werkt' });
         document.cookie = 'XSRF-TOKEN=test-token';
         global.fetch = mockApi();
     });

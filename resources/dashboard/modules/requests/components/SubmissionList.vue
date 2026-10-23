@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted } from 'vue';
 import { timeAgo } from '../../../shared/dates.js';
 import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
@@ -10,47 +10,30 @@ import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
 import { closesFold } from '../../../shared/fold.js';
 
-// The requests list. On the requests page it gets the URL's filters and page,
-// shows the toolbar and the pager, and folds the open request out under its
-// row (SubmissionDetail); a click emits which request to open, or null to fold
-// the open one closed. On the project board it gets no filters and each row
-// links to that request on the requests page.
+// The requests list: the URL's filters and page, the toolbar and the pager.
+// The open request (the store's `openId`) folds out under its row
+// (SubmissionDetail); a click emits which request to open, or null to fold
+// the open one closed. Status, type, search and paging happen here in the
+// browser over the store's requests, so changing them never asks the server.
 const props = defineProps({
     slug: { type: String, required: true },
-    // { status, type, q, page } on the requests page; undefined on the board.
-    filters: { type: Object, default: undefined },
-    selectedId: { type: Number, default: null },
-    // The open request when a deep link names one that is not on this page.
-    linked: { type: Object, default: null },
+    filters: { type: Object, required: true }, // { status, type, q, page }
 });
 
 const emit = defineEmits(['update:filters', 'update:page', 'select']);
 
 const PER_PAGE = 10;
 
-// The slug is fixed for the component's life (the project layout remounts per
-// project), so one reactive bucket drives the list.
 const submissionsStore = useSubmissionsStore();
-const bucket = submissionsStore.for(props.slug);
-
-const onPage = computed(() => props.filters !== undefined);
-const current = computed(() => ({
-    status: props.filters?.status || DEFAULT_REQUEST_STATUS,
-    type: props.filters?.type ?? '',
-    q: props.filters?.q ?? '',
-}));
-const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS || current.value.type || current.value.q);
-
-// All of the project's requests load once; status, type, search and paging
-// happen here in the browser, so changing them never asks the server.
-// `silent` is the live refresh.
 // A request changed by someone else (live.js) is tinted until its row is clicked.
 const live = useLiveEventsStore();
 
-function load({ silent = false } = {}) {
-    return submissionsStore.load(props.slug, { silent });
-}
-load();
+const current = computed(() => ({
+    status: props.filters.status || DEFAULT_REQUEST_STATUS,
+    type: props.filters.type ?? '',
+    q: props.filters.q ?? '',
+}));
+const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS || current.value.type || current.value.q);
 
 // `all` is the UI's word for "no status filter"; `active` is new and promoted
 // (as the API's filter reads it). Search looks in the title and the body.
@@ -58,27 +41,29 @@ const ACTIVE = ['new', 'promoted'];
 const filtered = computed(() => {
     const { status, type, q } = current.value;
     const needle = q.trim().toLowerCase();
-    return bucket.items.filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
+    return submissionsStore.items.filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
         && (!type || s.type === type)
         && (!needle || `${s.title} ${s.body ?? ''}`.toLowerCase().includes(needle)));
 });
 
 function setFilter(key, value) {
     clearTimeout(searchTimer);
+    if (key === 'q') typed = value;
     emit('update:filters', { ...current.value, [key]: value });
 }
 
 function resetFilters() {
     clearTimeout(searchTimer);
+    typed = '';
     emit('update:filters', { status: DEFAULT_REQUEST_STATUS, type: '', q: '' });
 }
 
-// Search fires 300 ms after typing stops, or at once with the search button.
-const search = ref(current.value.q);
-watch(() => current.value.q, (q) => { search.value = q; });
+// Search fires 300 ms after typing stops, or at once with Enter or the search
+// button. The box shows the URL's `q`; what is typed meanwhile stays in the box.
+let typed = current.value.q;
 let searchTimer = null;
 function onSearch(value) {
-    search.value = value;
+    typed = value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => setFilter('q', value), 300);
 }
@@ -86,79 +71,32 @@ onUnmounted(() => clearTimeout(searchTimer));
 
 // "1–10 of 23"; Previous / Next only where there is somewhere to go.
 const paging = computed(() => {
-    if (!onPage.value) return null;
     const total = filtered.value.length;
     const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
     const currentPage = Math.min(Math.max(1, Number(props.filters.page) || 1), lastPage);
-    return { currentPage, lastPage, perPage: PER_PAGE, total };
+    return { currentPage, lastPage, total };
 });
 const pageItems = computed(() => {
-    if (!onPage.value) return bucket.items;
     const start = (paging.value.currentPage - 1) * PER_PAGE;
     return filtered.value.slice(start, start + PER_PAGE);
 });
 const range = computed(() => {
-    const p = paging.value;
-    if (!p || p.total === 0) {
-        return '';
-    }
-    const first = (p.currentPage - 1) * p.perPage + 1;
-    return `${first}–${Math.min(first + p.perPage - 1, p.total)} of ${p.total}`;
+    const { currentPage, total } = paging.value;
+    if (total === 0) return '';
+    const first = (currentPage - 1) * PER_PAGE + 1;
+    return `${first}–${Math.min(first + PER_PAGE - 1, total)} of ${total}`;
 });
+
+const isOpen = (s) => !submissionsStore.selecting && s.id === submissionsStore.openId;
 
 // The open request's header drops its age: the folded-out detail shows the date.
 function meta(s) {
-    const open = onPage.value && s.id === props.selectedId;
-    return [s.user_story?.title, open ? null : timeAgo(s.created_at)].filter(Boolean).join(' · ');
+    return [s.user_story?.title, isOpen(s) ? null : timeAgo(s.created_at)].filter(Boolean).join(' · ');
 }
-
-const showForm = ref(false);
-
-// Bulk delete (a product owner clearing a batch): pick rows, then confirm.
-const selecting = ref(false);
-const chosen = ref(new Set());
-const confirmingDelete = ref(false);
-const deleteError = ref(null);
-
-function startSelecting() {
-    chosen.value = new Set();
-    deleteError.value = null;
-    selecting.value = true;
-}
-
-function stopSelecting() {
-    selecting.value = false;
-    chosen.value = new Set();
-}
-
-function choose(id, on) {
-    const next = new Set(chosen.value);
-    on ? next.add(id) : next.delete(id);
-    chosen.value = next;
-}
-
-async function deleteChosen() {
-    confirmingDelete.value = false;
-    try {
-        await submissionsStore.removeMany(props.slug, [...chosen.value]);
-        stopSelecting();
-    } catch {
-        deleteError.value = 'Could not delete the requests. Please try again.';
-    }
-}
-
-function filed(submission) {
-    emit('select', submission.id);
-}
-
-// The page's requests, with a deep-linked open one on top when it is not among them.
-const shown = computed(() => {
-    const extra = props.linked && !pageItems.value.some((s) => s.id === props.linked.id) ? [props.linked] : [];
-    return [...extra, ...pageItems.value];
-});
 
 function toggle(id) {
-    emit('select', id === props.selectedId ? null : id);
+    live.seen(props.slug, `request:${id}`);
+    emit('select', id === submissionsStore.openId ? null : id);
 }
 
 // A click on the open item's body (not on a control in it) folds it closed.
@@ -169,7 +107,7 @@ function closeOnBody(event) {
 
 <template>
     <div class="submission-list">
-        <div v-if="onPage" class="page-bar">
+        <div class="page-bar">
             <select
                 class="field__select field__select--compact"
                 aria-label="Filter by status"
@@ -195,60 +133,60 @@ function closeOnBody(event) {
                 type="search"
                 placeholder="Search requests"
                 aria-label="Search requests"
-                :value="search"
+                :value="current.q"
                 @input="onSearch($event.target.value)"
-                @keydown.enter.prevent="setFilter('q', search)"
+                @keydown.enter.prevent="setFilter('q', $event.target.value)"
             />
-            <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
+            <IconButton icon="search" label="Search" @click="setFilter('q', typed)" />
             <!-- Filing a request: a + at the top, right of the filters. -->
-            <IconButton v-if="bucket.canCreate" icon="add" label="New request" class="page-bar__end" @click="showForm = true" />
-            <IconButton v-if="bucket.canDelete && !selecting" icon="delete" label="Select requests to delete" @click="startSelecting" />
+            <IconButton v-if="submissionsStore.canCreate" icon="add" label="New request" class="page-bar__end" @click="submissionsStore.show('new')" />
+            <IconButton v-if="submissionsStore.canDelete && !submissionsStore.selecting" icon="delete" label="Select requests to delete" @click="submissionsStore.startSelecting()" />
         </div>
 
-        <p v-if="bucket.loading" class="row__meta">Loading requests…</p>
-        <p v-else-if="bucket.error" class="field__error">
+        <p v-if="submissionsStore.loading" class="row__meta">Loading requests…</p>
+        <p v-else-if="submissionsStore.error" class="field__error">
             Could not load requests.
         </p>
-        <p v-else-if="filtered.length === 0 && onPage && narrowed" class="row__meta">
+        <p v-else-if="filtered.length === 0 && narrowed" class="row__meta">
             No requests match.
             <button type="button" class="btn" @click="resetFilters">Reset filters</button>
         </p>
-        <p v-else-if="bucket.items.length === 0 && !bucket.canCreate" class="row__meta">
+        <p v-else-if="submissionsStore.items.length === 0 && !submissionsStore.canCreate" class="row__meta">
             No requests yet.
         </p>
 
-        <div v-if="selecting" class="page-bar">
-            <button type="button" class="btn" @click="stopSelecting">Cancel</button>
-            <button type="button" class="btn btn--danger" :disabled="!chosen.size" @click="confirmingDelete = true">Delete {{ chosen.size }}</button>
+        <div v-if="submissionsStore.selecting" class="page-bar">
+            <button type="button" class="btn" @click="submissionsStore.stopSelecting()">Cancel</button>
+            <button type="button" class="btn btn--danger" :disabled="!submissionsStore.chosen.length" @click="submissionsStore.show('delete')">Delete {{ submissionsStore.chosen.length }}</button>
         </div>
         <ConfirmDialog
-            v-if="confirmingDelete"
+            v-if="submissionsStore.dialog === 'delete'"
             title="Delete requests"
-            :message="`Delete ${chosen.size} request${chosen.size === 1 ? '' : 's'}? This cannot be undone.`"
+            :message="`Delete ${submissionsStore.chosen.length} request${submissionsStore.chosen.length === 1 ? '' : 's'}? This cannot be undone.`"
             confirm-label="Delete"
-            @confirm="deleteChosen"
-            @cancel="confirmingDelete = false"
+            @confirm="submissionsStore.deleteChosen()"
+            @cancel="submissionsStore.show(null)"
         />
-        <p v-if="deleteError" class="field__error" role="alert">{{ deleteError }}</p>
+        <p v-if="submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>
 
-        <ul v-if="!bucket.loading && !bucket.error" class="rows">
-            <li v-for="s in shown" :key="s.id" :class="['fold', { 'fold--open': onPage && !selecting && s.id === selectedId }]">
+        <ul v-if="!submissionsStore.loading && !submissionsStore.error" class="rows">
+            <li v-for="s in pageItems" :key="s.id" :class="['fold', { 'fold--open': isOpen(s) }]">
                 <!-- Selecting for bulk delete: each row is a checkbox instead. -->
-                <label v-if="selecting" class="row row--stack" data-request>
+                <label v-if="submissionsStore.selecting" class="row row--stack" data-request>
                     <span class="row__head">
-                        <input type="checkbox" :checked="chosen.has(s.id)" :aria-label="`Select ${s.title}`" @change="choose(s.id, $event.target.checked)" />
+                        <input type="checkbox" :checked="submissionsStore.chosen.includes(s.id)" :aria-label="`Select ${s.title}`" @change="submissionsStore.choose(s.id, $event.target.checked)" />
                         <span class="row__title">{{ s.title }}</span>
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </label>
                 <button
-                    v-else-if="onPage"
+                    v-else
                     type="button"
                     class="row row--stack row--link"
                     :class="{ 'row--changed': live.isChanged(slug, `request:${s.id}`) }"
-                    :aria-expanded="s.id === selectedId ? 'true' : 'false'"
+                    :aria-expanded="isOpen(s) ? 'true' : 'false'"
                     data-request
-                    @click="live.seen(slug, `request:${s.id}`); toggle(s.id)"
+                    @click="toggle(s.id)"
                 >
                     <span class="row__head">
                         <span class="row__title">{{ s.title }}</span>
@@ -256,25 +194,13 @@ function closeOnBody(event) {
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </button>
-                <router-link
-                    v-else
-                    class="row row--stack row--link"
-                    :to="{ path: `/projects/${slug}/requests`, query: { request: s.id } }"
-                    data-request
-                >
-                    <span class="row__head">
-                        <span class="row__title">{{ s.title }}</span>
-                        <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
-                    </span>
-                    <span class="row__meta">{{ meta(s) }}</span>
-                </router-link>
-                <div v-if="onPage && !selecting && s.id === selectedId" class="fold__body" @click="closeOnBody">
+                <div v-if="isOpen(s)" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />
                 </div>
             </li>
         </ul>
 
-        <div v-if="onPage && range" class="list-foot">
+        <div v-if="range" class="list-foot">
             <span class="row__meta">{{ range }}</span>
             <div class="page-bar">
                 <IconButton
@@ -292,8 +218,7 @@ function closeOnBody(event) {
             </div>
         </div>
 
-        <!-- The form writes through the store, so the list updates reactively;
-             a new request is then shown on the right. -->
-        <SubmissionForm v-if="showForm" :slug="slug" @saved="filed" @close="showForm = false" />
+        <!-- A filed request opens. -->
+        <SubmissionForm v-if="submissionsStore.dialog === 'new'" :slug="slug" @saved="emit('select', $event.id)" @close="submissionsStore.show(null)" />
     </div>
 </template>

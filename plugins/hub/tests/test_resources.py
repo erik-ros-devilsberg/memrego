@@ -1,5 +1,6 @@
 """Each command builds the right method, path, query and body."""
 
+import json
 import os
 import tempfile
 import unittest
@@ -113,6 +114,19 @@ class SubmissionsTest(CommandCase):
         self.assertEqual(code, 1)
         self.assertIn("Could not read", err)
         self.assertEqual(opener.requests, [])
+
+    def test_images_get_saves_the_file_with_the_token(self):
+        cwd = tempfile.mkdtemp()
+        opener = FakeOpener((200, None))
+        opener.raw = b"RIFF-webp-bytes"
+
+        code, out, err, opener = run(["submissions", "images", "get", "7", "3", "shot.webp"], opener=opener, cwd=cwd)
+
+        self.assertEqual(code, 0, err)
+        self.assert_request(opener, "GET", PROJECT + "/submissions/7/images/3")
+        with open(os.path.join(cwd, "shot.webp"), "rb") as fh:
+            self.assertEqual(fh.read(), b"RIFF-webp-bytes")
+        self.assertEqual(json.loads(out), {"saved": "shot.webp", "bytes": 15})
 
     def test_images_remove(self):
         opener = self.call("submissions", "images", "remove", "7", "3", opener=FakeOpener((204, None)))

@@ -5,14 +5,10 @@ import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.j
 import { useSubmissionsStore } from '../../stores/submissions.js';
 import SubmissionForm from '../SubmissionForm.vue';
 
-const routerLinkStub = {
-    'router-link': {
-        props: ['to'],
-        template: '<a :href="typeof to === \'string\' ? to : JSON.stringify(to)"><slot /></a>',
-    },
-};
 
+// Listed newest first: a lower id is filed a minute later, so fixtures read in the order shown.
 function submission(overrides = {}) {
+    const id = overrides.id ?? 1;
     return {
         id: 1,
         type: 'bug',
@@ -21,7 +17,7 @@ function submission(overrides = {}) {
         status: 'new',
         user_story_id: null,
         user_story: null,
-        created_at: new Date().toISOString(),
+        created_at: new Date(Date.now() - id * 60 * 1000).toISOString(),
         can: { update: true, triage: false },
         ...overrides,
     };
@@ -53,8 +49,16 @@ const detailStub = {
 
 const mountOpts = (props = {}) => ({
     props: { slug: 'kopplr-werkt', ...props },
-    global: { stubs: { ...routerLinkStub, ...detailStub } },
+    global: { stubs: detailStub },
 });
+// The project layout loads the requests into the store; the list only reads them.
+// `openId` is the open request, as the requests page sets it from the URL.
+function mountList(opts, openId = null) {
+    const store = useSubmissionsStore();
+    store.load('kopplr-werkt');
+    store.open(openId);
+    return mount(SubmissionList, opts);
+}
 const indexUrls = (fetch) => fetch.mock.calls
     .map(([url, opts]) => [url, opts?.method ?? 'GET'])
     .filter(([url, method]) => method === 'GET' && url.split('?')[0].endsWith('/submissions'))
@@ -82,7 +86,7 @@ describe('SubmissionList.vue', () => {
                 }),
             ],
         });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
         await flushPromises();
 
         const [first, second] = rows(wrapper);
@@ -96,7 +100,7 @@ describe('SubmissionList.vue', () => {
 
     it('folds the open request out under its own row and marks it open', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);
         await flushPromises();
 
         expect(rows(wrapper).map((r) => r.attributes('aria-expanded'))).toEqual(['false', 'true']);
@@ -108,7 +112,7 @@ describe('SubmissionList.vue', () => {
 
     it('drops the date from the open request header; the open request shows it', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);
         await flushPromises();
 
         const [closed, open] = rows(wrapper);
@@ -118,7 +122,7 @@ describe('SubmissionList.vue', () => {
 
     it('opens a request on click, and folds the open one closed on a second click', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);
         await flushPromises();
 
         await rows(wrapper)[0].trigger('click');
@@ -128,39 +132,29 @@ describe('SubmissionList.vue', () => {
 
     it('folds the open request closed on a click on its body', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 2 }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);
         await flushPromises();
 
         await wrapper.find('.detail-stub').trigger('click');
         expect(wrapper.emitted('select')).toEqual([[null]]);
     });
 
-    it('shows a deep-linked request that is not on the page open at the top', async () => {
-        global.fetch = mockApi({ index: [submission({ id: 1 })] });
-        const linked = submission({ id: 42, title: 'Linked' });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 42, linked }));
+    it('drops an open request from the list once a change takes it out of the filter', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2, title: 'Dark mode' })] });
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);
+        await flushPromises();
+        expect(rows(wrapper)).toHaveLength(2);
+
+        useSubmissionsStore().apply(submission({ id: 2, title: 'Dark mode', status: 'declined', updated_at: '2030-01-01T00:00:00.000000Z' }));
         await flushPromises();
 
-        expect(rows(wrapper).map((r) => r.text())).toEqual([expect.stringContaining('Linked'), expect.stringContaining('Login broken')]);
-        expect(rows(wrapper)[0].attributes('aria-expanded')).toBe('true');
-        expect(wrapper.findAll('.detail-stub').map((d) => d.text())).toEqual(['42']);
-    });
-
-    it('links each request to the requests page on the project board (no filters)', async () => {
-        global.fetch = mockApi({ index: [submission({ id: 7 })] });
-        const wrapper = mount(SubmissionList, mountOpts());
-        await flushPromises();
-
-        expect(rows(wrapper)[0].attributes('href')).toContain('requests');
-        expect(rows(wrapper)[0].attributes('href')).toContain('7');
-        expect(byLabel(wrapper, 'Filter by status').exists()).toBe(false);
-        expect(indexUrls(global.fetch)[0]).toBe('/api/projects/kopplr-werkt/submissions');
+        expect(rows(wrapper).map((r) => r.text())).toEqual([expect.stringContaining('Login broken')]);
     });
 
     describe('filters', () => {
         it('loads all of the project\'s requests once, whatever the filters, and never again for a filter', async () => {
             global.fetch = mockApi();
-            const wrapper = mount(SubmissionList, mountOpts({ filters: { status: 'active', type: 'bug', q: 'login', page: 2 } }));
+            const wrapper = mountList(mountOpts({ filters: { status: 'active', type: 'bug', q: 'login', page: 2 } }));
             await flushPromises();
             await wrapper.setProps({ filters: { ...PAGE_FILTERS, type: 'feature', page: 1 } });
             await flushPromises();
@@ -175,7 +169,7 @@ describe('SubmissionList.vue', () => {
                 submission({ id: 3, title: 'Login gone', status: 'declined', type: 'bug' }),
                 submission({ id: 4, title: 'Dark mode', status: 'new', type: 'bug', body: 'login screen too' }),
             ] });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: { status: 'active', type: 'bug', q: 'login', page: 1 } }));
+            const wrapper = mountList(mountOpts({ filters: { status: 'active', type: 'bug', q: 'login', page: 1 } }));
             await flushPromises();
 
             expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Login broken', 'Dark mode']);
@@ -185,7 +179,7 @@ describe('SubmissionList.vue', () => {
 
         it('offers Active first and All statuses last, and emits a status change', async () => {
             global.fetch = mockApi();
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             const select = byLabel(wrapper, 'Filter by status');
@@ -201,7 +195,7 @@ describe('SubmissionList.vue', () => {
         it('searches 300 ms after typing stops, or at once with the search button', async () => {
             vi.useFakeTimers();
             global.fetch = mockApi();
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             await byLabel(wrapper, 'Search requests').setValue('dark');
@@ -216,7 +210,7 @@ describe('SubmissionList.vue', () => {
 
         it('says no requests match and offers to reset the filters', async () => {
             global.fetch = mockApi({ index: [submission({ title: 'Login broken' })] });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: { ...PAGE_FILTERS, q: 'zzz' } }));
+            const wrapper = mountList(mountOpts({ filters: { ...PAGE_FILTERS, q: 'zzz' } }));
             await flushPromises();
 
             expect(wrapper.text()).toContain('No requests match');
@@ -230,7 +224,7 @@ describe('SubmissionList.vue', () => {
 
         it('pages in the browser: ten a page, the range and total, no Previous on the first page', async () => {
             global.fetch = mockApi({ index: many() });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             expect(rows(wrapper)).toHaveLength(10);
@@ -242,7 +236,7 @@ describe('SubmissionList.vue', () => {
 
         it('shows the last page and hides Next there', async () => {
             global.fetch = mockApi({ index: many() });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: { ...PAGE_FILTERS, page: 3 } }));
+            const wrapper = mountList(mountOpts({ filters: { ...PAGE_FILTERS, page: 3 } }));
             await flushPromises();
 
             expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Request 21', 'Request 22', 'Request 23']);
@@ -254,7 +248,7 @@ describe('SubmissionList.vue', () => {
     describe('new request', () => {
         it('puts a + button at the top that opens the form', async () => {
             global.fetch = mockApi({ index: [submission()] });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             const button = wrapper.find('button[aria-label="New request"]');
@@ -272,7 +266,7 @@ describe('SubmissionList.vue', () => {
 
         it('has no New request card for someone who may not file one', async () => {
             global.fetch = mockApi({ index: [submission()], canCreate: false });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             expect(wrapper.find('button[aria-label="New request"]').exists()).toBe(false);
@@ -280,7 +274,7 @@ describe('SubmissionList.vue', () => {
 
         it('selects the request it just filed', async () => {
             global.fetch = mockApi({ index: [] });
-            const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+            const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
             await wrapper.find('button[aria-label="New request"]').trigger('click');
@@ -299,7 +293,7 @@ describe('SubmissionList.vue live updates', () => {
     // the list follows the store and keeps the open request open.
     it('shows reloaded requests and keeps the open request open', async () => {
         global.fetch = mockApi({ index: [submission()] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS, selectedId: 1 }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 1);
         await flushPromises();
         global.fetch = mockApi({ index: [submission({ title: 'Login broken on Safari' })] });
 
@@ -330,7 +324,7 @@ describe('SubmissionList.vue bulk delete', () => {
     it('lets a product owner select requests and delete them after confirming', async () => {
         const posts = [];
         global.fetch = mockWith(true, posts);
-        const wrapper = mount(SubmissionList, { ...mountOpts({ filters: PAGE_FILTERS }), attachTo: document.body });
+        const wrapper = mountList({ ...mountOpts({ filters: PAGE_FILTERS }), attachTo: document.body });
         await flushPromises();
 
         await byLabel(wrapper, 'Select requests to delete').trigger('click');
@@ -348,7 +342,7 @@ describe('SubmissionList.vue bulk delete', () => {
 
     it('offers no bulk delete to someone who may not', async () => {
         global.fetch = mockWith(false);
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
         await flushPromises();
 
         expect(byLabel(wrapper, 'Select requests to delete').exists()).toBe(false);
@@ -360,7 +354,7 @@ describe('SubmissionList.vue changed rows', () => {
 
     it('tints a request that changed until its row is clicked', async () => {
         global.fetch = mockApi({ index: [submission()] });
-        const wrapper = mount(SubmissionList, mountOpts({ filters: PAGE_FILTERS }));
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
         await flushPromises();
 
         useLiveEventsStore().receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 1, title: 'x' });

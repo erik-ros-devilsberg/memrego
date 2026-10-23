@@ -14,11 +14,11 @@ const { listProps, SubmissionListStub } = vi.hoisted(() => {
     const listProps = [];
     const SubmissionListStub = defineComponent({
         name: 'SubmissionList',
-        props: { slug: String, filters: Object, selectedId: Number, linked: Object },
+        props: { slug: String, filters: Object },
         emits: ['update:filters', 'update:page', 'select'],
         setup(props) {
             return () => {
-                listProps.push({ filters: props.filters, selectedId: props.selectedId, linked: props.linked });
+                listProps.push({ filters: props.filters });
                 return h('div');
             };
         },
@@ -28,9 +28,11 @@ const { listProps, SubmissionListStub } = vi.hoisted(() => {
 
 vi.mock('../../components/SubmissionList.vue', () => ({ default: SubmissionListStub }));
 
-async function mountAt(path, { items = [], one = null } = {}) {
-    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: one }) }));
-    useSubmissionsStore().for('kopplr-werkt').items = items;
+async function mountAt(path, { items = [] } = {}) {
+    global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: null }) }));
+    const store = useSubmissionsStore();
+    store.$patch({ project: 'kopplr-werkt', loaded: true });
+    items.forEach((row) => store.apply(row));
 
     const router = createRouter({
         history: createMemoryHistory(),
@@ -86,7 +88,7 @@ describe('ProjectRequests.vue', () => {
         expect(wrapper.classes()).toContain('list-page');
     });
 
-    it('keeps the open request in the URL and hands it to the list', async () => {
+    it('keeps the open request in the URL and opens it in the store', async () => {
         const items = [{ id: 1, title: 'First' }, { id: 2, title: 'Second' }];
         const { wrapper, router } = await mountAt('/projects/kopplr-werkt/requests', { items });
 
@@ -94,7 +96,7 @@ describe('ProjectRequests.vue', () => {
         await flushPromises();
 
         expect(router.currentRoute.value.query).toEqual({ request: '2' });
-        expect(listProps.at(-1).selectedId).toBe(2);
+        expect(useSubmissionsStore().openId).toBe(2);
     });
 
     it('folds the open request closed when the list asks for none', async () => {
@@ -105,25 +107,20 @@ describe('ProjectRequests.vue', () => {
         await flushPromises();
 
         expect(router.currentRoute.value.query).toEqual({ type: 'bug' });
-        expect(listProps.at(-1).selectedId).toBeNull();
+        expect(useSubmissionsStore().openId).toBeNull();
     });
 
     it('opens nothing by default', async () => {
         await mountAt('/projects/kopplr-werkt/requests', { items: [{ id: 5, title: 'Top' }, { id: 6, title: 'Next' }] });
 
-        expect(listProps.at(-1).selectedId).toBeNull();
-        expect(listProps.at(-1).linked).toBeNull();
+        expect(useSubmissionsStore().openId).toBeNull();
     });
 
-    it('fetches a deep-linked request that is not on the current page and hands it to the list', async () => {
-        await mountAt('/projects/kopplr-werkt/requests?request=42', {
-            items: [{ id: 1, title: 'On the page' }],
-            one: { id: 42, title: 'Linked' },
-        });
+    it('opens a deep-linked request through the store, without a fetch', async () => {
+        await mountAt('/projects/kopplr-werkt/requests?request=42', { items: [{ id: 1, title: 'On the page' }] });
 
-        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/kopplr-werkt/submissions/42');
-        expect(listProps.at(-1).selectedId).toBe(42);
-        expect(listProps.at(-1).linked).toEqual({ id: 42, title: 'Linked' });
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(useSubmissionsStore().openId).toBe(42);
     });
 
     it('counts opening a request, from a link or the list, as interacting with it', async () => {

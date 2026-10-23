@@ -112,6 +112,23 @@ class Client:
     def request(self, method, path, body=None, query=None, file=None):
         """Send one request; return the decoded JSON, or None for an empty reply.
         `file` is `(field, path)`: the file goes up as multipart form data."""
+        raw = self.send(method, path, body=body, query=query, file=file)
+        return json.loads(raw.decode()) if raw else None
+
+    def download(self, path, dest):
+        """GET a file (an image) and save it at `dest`, relative to the working
+        directory; return what was saved."""
+        raw = self.send("GET", path)
+        target = os.path.join(self.config.cwd, dest)
+        try:
+            with open(target, "wb") as fh:
+                fh.write(raw)
+        except OSError as error:
+            raise HubError(f"Could not write {target}: {error.strerror}") from None
+        return {"saved": dest, "bytes": len(raw)}
+
+    def send(self, method, path, body=None, query=None, file=None):
+        """Send one request; return the raw reply body."""
         url = self.base + path
         if query:
             url += "?" + urllib.parse.urlencode(query)
@@ -133,7 +150,7 @@ class Client:
         except urllib.error.URLError as error:
             raise HubError(f"Could not reach {self.config.url}: {error.reason}", EXIT_NETWORK) from None
 
-        return json.loads(raw.decode()) if raw else None
+        return raw
 
     def multipart(self, field, path):
         """One file as a multipart/form-data body; returns (body, content type)."""

@@ -11,6 +11,7 @@
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/reopen", "example": ["submissions", "reopen", "7"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "delete", "7"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/images", "example": ["submissions", "images", "add", "7", "shot.png"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/submissions/{submission}/images/{image}", "example": ["submissions", "images", "get", "7", "3", "shot.webp"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}/images/{image}", "example": ["submissions", "images", "remove", "7", "3"]},
 
     {"method": "GET", "uri": "api/agent/projects/{project}/stories", "example": ["stories", "list"]},

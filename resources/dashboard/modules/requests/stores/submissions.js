@@ -1,157 +1,254 @@
-// The submissions store — a per-project source of truth for a project's feature
-// requests / bug reports. Before this, SubmissionList fetched the list into its
-// own ref and SubmissionForm posted/patched directly, so a create or edit only
-// touched whichever list held the callback.
+// The requests store: the open project's requests (submissions), each held
+// once, by id. It loads once when the project is selected (ProjectDetail), and
+// selecting another project replaces it. Everything shown about requests
+// anywhere (the requests page, a story's requests, the request picker, the
+// dashboard's numbers) is a getter over these rows, never a copy or a fetch of
+// its own; filtering, search and paging happen in the components.
 //
-// Follows the projects-store pattern (stores/projects.js), keyed by project
-// slug: each project gets its own bucket of { items, loading, error, loaded,
-// canCreate, paging } so switching projects never cross-contaminates lists. api.js stays
-// the transport; the resource's `can`/`meta` are preserved as-is.
+// Rows come in one way, `apply`, and leave one way, `remove`: from the load,
+// from every write's response, and from the request a notification names
+// (`take`). An older version of a row never overwrites a newer one.
+//
+// It also holds the requests page's state: the open request (from the URL),
+// the dialog open on the page, the image open in the lightbox, the bulk-delete
+// selection and the last failed action. A dialog's draft (what is typed in it)
+// stays in the dialog, so closing it discards the draft.
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
 
-export const useSubmissionsStore = defineStore('submissions', () => {
-    // Per-project buckets keyed by slug. A ref of a plain object is deeply
-    // reactive, so mutating a bucket's fields updates every consumer.
-    const bySlug = ref({});
+const WEEK = 7 * 24 * 60 * 60 * 1000;
 
-    // In-flight load promise per slug, so concurrent callers share one request.
-    const inflight = {};
+// The load in flight, so concurrent callers share one request.
+let inflight = null;
 
-    // The reactive bucket for a slug, created on first access.
-    function forSlug(slug) {
-        if (!bySlug.value[slug]) {
-            bySlug.value[slug] = {
-                items: [], loading: false, error: false, loaded: false, canCreate: false, canDelete: false, paging: null, query: '', requested: '',
+export const useSubmissionsStore = defineStore('submissions', {
+    state: () => ({
+        project: null, // the slug the rows belong to
+        byId: {},
+        openId: null, // the request open on the requests page (from its URL)
+        dialog: null, // 'new' | 'edit' | 'story' | 'decline' | 'delete' | null
+        viewing: null, // the index of the open request's image in the lightbox
+        selecting: false, // bulk delete: rows are checkboxes
+        chosen: [], // the ids picked for bulk delete
+        failure: null, // what the last list or detail action could not do
+        loading: false,
+        error: false,
+        loaded: false,
+        canCreate: false,
+        canDelete: false,
+    }),
+
+    getters: {
+        // Newest first, as the API lists them.
+        items: (state) => Object.values(state.byId).sort((a, b) =>
+            (b.created_at ?? '').localeCompare(a.created_at ?? '') || b.id - a.id),
+
+        newRequests() {
+            return this.items.filter((s) => s.status === 'new');
+        },
+
+        // Each story's requests, grouped once, so a story list counts them cheaply.
+        byStory() {
+            const groups = {};
+            this.items.forEach((s) => {
+                if (s.user_story_id != null) (groups[s.user_story_id] ??= []).push(s);
+            });
+            return groups;
+        },
+
+        // The dashboard's request tiles. There is no done-at stamp: a done
+        // request's last update is when its story was accepted (as the API counts it).
+        numbers() {
+            const open = this.newRequests;
+            const bugs = open.filter((s) => s.type === 'bug').length;
+            const since = Date.now() - WEEK;
+            return {
+                to_decide: open.length,
+                bugs,
+                features: open.length - bugs,
+                oldest_at: open.map((s) => s.created_at).sort()[0] ?? null,
+                in_progress: this.items.filter((s) => s.status === 'promoted').length,
+                done_this_week: this.items.filter((s) => s.status === 'done' && Date.parse(s.updated_at) >= since).length,
             };
-        }
-        return bySlug.value[slug];
-    }
+        },
 
-    // `filters` ({ status, type, q, page, per_page }) become the index query
-    // string, empty values dropped. Sending `page` makes the API page the list;
-    // its paging meta lands in `bucket.paging` (null for an unpaged load). A bucket holds one query's result: loading with other filters
-    // (or none, as the project board does) refetches. In-flight loads are shared
-    // per slug + query, and only the most recently requested query may write the
-    // bucket, so a slow older response never overwrites a newer filter.
-    // `silent` is the live refresh (live.js): it always refetches, never
-    // flags loading, and a failure keeps the items as they were.
-    async function load(slug, { force = false, silent = false, filters = {} } = {}) {
-        const bucket = forSlug(slug);
-        const query = new URLSearchParams(
-            Object.entries(filters).filter(([, value]) => value),
-        ).toString();
-        if (!force && !silent && bucket.loaded && bucket.query === query) {
-            return;
-        }
-        const key = `${slug}?${query}`;
-        bucket.requested = query;
-        if (inflight[key]) {
-            return inflight[key];
-        }
-        if (!silent) {
-            bucket.loading = true;
-            bucket.error = false;
-        }
-        inflight[key] = (async () => {
-            try {
-                const payload = await apiGet(`/api/projects/${slug}/submissions${query ? `?${query}` : ''}`);
-                if (bucket.requested !== query) {
-                    return; // superseded by a newer filter
-                }
-                bucket.items = Array.isArray(payload.data) ? payload.data : [];
-                bucket.query = query;
-                bucket.canCreate = payload.meta?.can_create ?? false;
-                bucket.canDelete = payload.meta?.can_delete === true;
-                bucket.paging = payload.meta?.total === undefined ? null : {
-                    currentPage: payload.meta.current_page,
-                    lastPage: payload.meta.last_page,
-                    perPage: payload.meta.per_page,
-                    total: payload.meta.total,
-                };
-                bucket.loaded = true;
-                bucket.error = false;
-            } catch {
-                if (!silent && bucket.requested === query) {
-                    bucket.error = true;
-                }
-            } finally {
-                if (!silent && bucket.requested === query) {
-                    bucket.loading = false;
-                }
-                delete inflight[key];
+        find: (state) => (id) => state.byId[id] ?? null,
+
+        forStory() {
+            return (storyId) => this.byStory[storyId] ?? [];
+        },
+    },
+
+    actions: {
+        apply(row) {
+            const held = this.byId[row.id];
+            if (held && (held.updated_at ?? '') > (row.updated_at ?? '')) {
+                return held;
             }
-        })();
-        return inflight[key];
-    }
+            this.byId[row.id] = row;
+            return row;
+        },
 
-    async function create(slug, body) {
-        const payload = await apiPost(`/api/projects/${slug}/submissions`, body);
-        // A brand-new request is prepended so it is seen first.
-        const bucket = forSlug(slug);
-        bucket.items = [payload.data, ...bucket.items];
-        return payload.data;
-    }
+        remove(id) {
+            delete this.byId[id];
+        },
 
-    // Replace a row in place with the server's version of it.
-    function replace(slug, submission) {
-        const bucket = forSlug(slug);
-        bucket.items = bucket.items.map((s) => (s.id === submission.id ? submission : s));
-        return submission;
-    }
+        // Opening another request (or none) closes what belonged to the last one.
+        open(id) {
+            this.openId = id;
+            this.dialog = null;
+            this.viewing = null;
+            this.failure = null;
+        },
 
-    // One request by id (a deep link may name one that is not on the current
-    // page); a copy already in the list is refreshed with it.
-    async function fetchOne(slug, id) {
-        return replace(slug, (await apiGet(`/api/projects/${slug}/submissions/${id}`)).data);
-    }
+        show(dialog) {
+            this.dialog = dialog;
+            this.failure = null;
+        },
 
-    async function update(slug, id, body) {
-        return replace(slug, (await apiPatch(`/api/projects/${slug}/submissions/${id}`, body)).data);
-    }
+        // The lightbox shows the open request's image at this index (null closes it).
+        view(index) {
+            this.viewing = index;
+        },
 
-    // Triage: the status follows the covering story, so each action returns the
-    // row with its new status.
-    const base = (slug, id) => `/api/projects/${slug}/submissions/${id}`;
+        fail(message) {
+            this.failure = message;
+        },
 
-    async function attachStory(slug, id, storyId) {
-        return replace(slug, (await apiPut(`${base(slug, id)}/story`, { user_story_id: storyId })).data);
-    }
+        startSelecting() {
+            this.chosen = [];
+            this.failure = null;
+            this.selecting = true;
+        },
 
-    async function detachStory(slug, id) {
-        return replace(slug, (await apiDelete(`${base(slug, id)}/story`)).data);
-    }
+        stopSelecting() {
+            this.selecting = false;
+            this.chosen = [];
+            this.dialog = null;
+        },
 
-    // The reason is optional; the requester sees it.
-    async function decline(slug, id, reason = '') {
-        return replace(slug, (await apiPost(`${base(slug, id)}/decline`, reason ? { reason } : undefined)).data);
-    }
+        choose(id, on) {
+            this.chosen = on ? [...this.chosen, id] : this.chosen.filter((chosen) => chosen !== id);
+        },
 
-    async function reopen(slug, id) {
-        return replace(slug, (await apiPost(`${base(slug, id)}/reopen`)).data);
-    }
+        async deleteChosen() {
+            this.dialog = null;
+            try {
+                await this.removeMany(this.chosen);
+                this.stopSelecting();
+            } catch {
+                this.fail('Could not delete the requests. Please try again.');
+            }
+        },
 
-    // Images: an upload returns the request with its images; a removal is
-    // dropped from the row here.
-    async function addImage(slug, id, file) {
-        const form = new FormData();
-        form.append('image', file);
-        return replace(slug, (await apiPost(`${base(slug, id)}/images`, form)).data);
-    }
+        // Load the project's requests; a no-op once they are held. Another slug
+        // replaces the rows. `silent` reloads them all (a cascade from a story or
+        // sprint change, or a resync): it never flags loading, and a failure keeps
+        // the rows as they were.
+        async load(slug, { silent = false } = {}) {
+            if (this.project !== slug) {
+                this.$reset();
+                this.project = slug;
+                inflight = null;
+            } else if (!silent && (this.loaded || inflight)) {
+                return inflight ?? undefined;
+            }
+            if (!silent) {
+                this.loading = true;
+                this.error = false;
+            }
+            const request = (async () => {
+                try {
+                    const payload = await apiGet(`/api/projects/${slug}/submissions`);
+                    if (this.project !== slug) return; // another project was selected meanwhile
+                    const rows = Array.isArray(payload.data) ? payload.data : [];
+                    const listed = new Set(rows.map((row) => row.id));
+                    Object.keys(this.byId).filter((id) => !listed.has(Number(id))).forEach((id) => this.remove(id));
+                    rows.forEach((row) => this.apply(row));
+                    this.canCreate = payload.meta?.can_create ?? false;
+                    this.canDelete = payload.meta?.can_delete === true;
+                    this.loaded = true;
+                    this.error = false;
+                } catch {
+                    if (!silent && this.project === slug) this.error = true;
+                } finally {
+                    if (!silent && this.project === slug) this.loading = false;
+                    if (inflight === request) inflight = null;
+                }
+            })();
+            if (!silent) inflight = request;
+            return request;
+        },
 
-    async function removeImage(slug, id, imageId) {
-        await apiDelete(`${base(slug, id)}/images/${imageId}`);
-        const bucket = forSlug(slug);
-        bucket.items = bucket.items.map((s) => (s.id === id ? { ...s, images: (s.images ?? []).filter((i) => i.id !== imageId) } : s));
-    }
+        // Send a write and apply the request it returns; a response for a project
+        // that is no longer selected is dropped.
+        async write(call) {
+            const slug = this.project;
+            const payload = await call(`/api/projects/${slug}/submissions`);
+            return slug === this.project ? this.apply(payload.data) : payload.data;
+        },
 
-    // Delete several requests in one call (a product owner clearing a batch).
-    async function removeMany(slug, ids) {
-        await apiPost(`/api/projects/${slug}/submissions/delete`, { ids });
-        const bucket = forSlug(slug);
-        bucket.items = bucket.items.filter((s) => !ids.includes(s.id));
-    }
+        fetchOne(id) {
+            return this.write((base) => apiGet(`${base}/${id}`));
+        },
 
-    return { for: forSlug, load, fetchOne, create, update, attachStory, detachStory, decline, reopen, addImage, removeImage, removeMany };
+        // A notification (live.js) about a request of this project: fetch the
+        // request it names, unless this version is already held; a deleted one
+        // goes without a fetch. A failed fetch keeps the row.
+        async take(event) {
+            if (event.kind !== 'request' || event.project !== this.project) return;
+            if (event.action === 'deleted') {
+                this.remove(event.id);
+                return;
+            }
+            if (event.updated_at && this.find(event.id)?.updated_at === event.updated_at) return;
+            try {
+                await this.fetchOne(event.id);
+            } catch {
+                // The next change, or a resync, tries again.
+            }
+        },
+
+        create(body) {
+            return this.write((base) => apiPost(base, body));
+        },
+
+        update(id, body) {
+            return this.write((base) => apiPatch(`${base}/${id}`, body));
+        },
+
+        attachStory(id, storyId) {
+            return this.write((base) => apiPut(`${base}/${id}/story`, { user_story_id: storyId }));
+        },
+
+        detachStory(id) {
+            return this.write((base) => apiDelete(`${base}/${id}/story`));
+        },
+
+        // The reason is optional; the requester sees it.
+        decline(id, reason = '') {
+            return this.write((base) => apiPost(`${base}/${id}/decline`, reason ? { reason } : undefined));
+        },
+
+        reopen(id) {
+            return this.write((base) => apiPost(`${base}/${id}/reopen`));
+        },
+
+        addImage(id, file) {
+            const form = new FormData();
+            form.append('image', file);
+            return this.write((base) => apiPost(`${base}/${id}/images`, form));
+        },
+
+        removeImage(id, imageId) {
+            return this.write((base) => apiDelete(`${base}/${id}/images/${imageId}`));
+        },
+
+        // Delete several requests in one call (a product owner clearing a batch).
+        async removeMany(ids) {
+            const slug = this.project;
+            await apiPost(`/api/projects/${slug}/submissions/delete`, { ids });
+            if (slug === this.project) ids.forEach((id) => this.remove(id));
+        },
+    },
 });

@@ -244,17 +244,25 @@ from the body. Whoever may `update` the request adds and removes them; whoever m
 upload (`StoreSubmissionImageRequest`: JPEG, PNG, GIF or WebP, at most 3 MB) goes through `WebpEncoder`
 (GD): WebP, at most 1920px on the longest side, quality 80 stepping down to 35 and then the size by a quarter
 until it is at most 1 MB; a file GD cannot read is a 422. Both surfaces share `ManagesSubmissionImages`.
-- **Private files, signed URLs.** The files live on the disk `filesystems.request_images.disk`
+- **Private files, an authorised endpoint.** The files live on the disk `filesystems.request_images.disk`
   (`REQUEST_IMAGES_DISK`, default `local`, i.e. `storage/app/private`) under
-  `request-images/{project}/{request}/{uuid}.webp`. Payloads carry `images:[{id,url,width,height,size}]`, where
-  `url` is `temporaryUrl()` for `REQUEST_IMAGES_TTL` minutes (default 10). On the local disk Laravel's own
-  `storage.local` route (`serve: true`) answers only a valid signature (403 otherwise, 404 in production);
-  on S3 the same call signs an S3 URL, so moving to S3 is configuration (`REQUEST_IMAGES_DISK=s3`, the AWS
-  values, `league/flysystem-aws-s3-v3`). Anyone holding a link can open it until it expires: the accepted
-  compromise. Agents fetch the link as it is, without their token.
+  `request-images/{project}/{request}/{uuid}.webp`; the disk does not serve them (no `serve` on `local`).
+  Payloads carry `images:[{id,url,width,height,size}]`, where `url` is the image's endpoint on the caller's
+  surface: `GET …/submissions/{submission}/images/{image}` (human, session) or its agent twin (token), gated
+  by the request's `view`. The URL is stable and the endpoint answers `Cache-Control: private,
+  max-age=31536000, immutable` (an image never changes; a new one gets a new id), so applying a fresh
+  payload never downloads an image again. Signed, expiring URLs were dropped: they changed on every payload
+  (the browser re-downloaded each image) and let anyone with a leaked link in. The endpoint streams from the
+  disk, so S3 is configuration (`REQUEST_IMAGES_DISK=s3`, the AWS values, `league/flysystem-aws-s3-v3`), at
+  the cost of the traffic going through the app.
 - **Deleting removes the files.** `SubmissionImage` deletes its file when the row goes; `Submission`'s
   `deleting` hook deletes its images one by one first (the FK cascade alone would leave files behind). Bulk
   delete and the agent hard delete both go through the model, so both clean up.
+- **An image change is a change to its request.** `ManagesSubmissionImages` (`addImage`, `removeImage`,
+  both surfaces) `touch()`es the request explicitly after the image is stored or deleted, so its
+  `updated_at` moves and it is notified. No hook or `$touches` (a raw update past the model). Gotcha:
+  `updated_at` has second precision, and a touch in the same second as the last save changes nothing, so
+  it saves and notifies nothing (accepted).
 
 `user_story_id` is the **covering story** — what answers the request, recorded at triage. It is a
 single nullable FK, not a pivot: one request, one story that answers it (several submissions may
@@ -375,8 +383,10 @@ Two surfaces, strictly separated by auth mechanism.
   `PATCH` edits content only. `POST …/submissions/delete` `{ids}` deletes several at once (product owner or
   admin, `deleteMany`; every id on the project, or 422 for the whole batch; 204); the index meta says
   `can_delete`.
-  Images: `POST …/{submission}/images` (multipart `image`; 201 with the fresh submission) and `DELETE
-  …/{submission}/images/{image}` (204; `{image}` scoped to the submission), both `update`, on both surfaces.
+  Images: `GET …/{submission}/images/{image}` (the file, `view`), `POST …/{submission}/images` (multipart
+  `image`; 201 with the fresh submission) and `DELETE …/{submission}/images/{image}` (200 with the fresh
+  submission, 204 on the agent surface), the writes `update`, on both surfaces; `{image}` is scoped to the
+  submission.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
   `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
@@ -490,11 +500,13 @@ scaling stays off (one Reverb process).
   every project member and admin the API would show the item to — the same policies (`view`; a work
   package is gated by its sprint, so stakeholders get none). The payload says what changed, never the
   item: `{ project, kind (sprint|story|work_package|request), action (created|updated|deleted), id, slug,
-  title, status, status_changed, sprint, story }`. The SPA reloads through the API.
+  title, status, status_changed, sprint, story, updated_at }`. The SPA fetches through the API; a tab that
+  already holds the item at that `updated_at` skips the fetch (two changes within one second can cross:
+  accepted).
 - **`LiveObserver`** (`#[ObservedBy]` on `Sprint`, `UserStory`, `WorkPackage`, `Submission`) pushes every
   create, update and delete, from the dashboard or an agent. It builds the event at once (while
   `wasChanged` still answers), sends it after the transaction commits, skips the tab that made the change
-  (`toOthers`, the `X-Socket-ID` header), and **never fails the write**: the send runs inside `rescue()`,
+  (`toOthers`, the `X-Socket-ID` header: it has the response, and a notification would race it), and **never fails the write**: the send runs inside `rescue()`,
   so a push server that is down is reported, not thrown. Gotcha: a pending broadcast sends when it is
   destroyed, so it must die inside the `rescue` closure (no arrow function returning it).
 - **Mass updates push nothing** (they skip model events): the sprint cascades that move stories and
@@ -567,10 +579,38 @@ once loaded) and de-dupes concurrent calls into one request, and `create`/`updat
 the project layout and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
-…meta }`), backs the per-project entities: **submissions** (`stores/submissions.js`), **user stories**
-(`stores/stories.js`), **sprints** (`stores/sprints.js`), **members** (`stores/members.js`), and **agent
-tokens** (`stores/tokens.js`). A store owns all its API writes, so its list and any detail/edit view stay
-in sync without a reload; the list component holds no mutation logic of its own.
+…meta }`), backs the per-project entities: **user stories** (`stores/stories.js`), **sprints**
+(`stores/sprints.js`), **members** (`stores/members.js`), and **agent tokens** (`stores/tokens.js`). A
+store owns all its API writes, so its list and any detail/edit view stay in sync without a reload; the
+list component holds no mutation logic of its own.
+
+**The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
+requests before the other types follow (stories 60-62). It is a Pinia **options store**
+(`state`/`getters`/`actions`, as in crew-craft planner), the form every store takes as its type is
+reworked: the structure keeps writes in actions, there is no `ref`/`reactive` choice to get wrong, and
+`$reset()` clears it on a project switch. No shared builder: each type's store is written out.
+- It holds **the open project's requests, each once, by id** (`project`, `byId`). `load(slug)` runs once
+  when the project is selected (`ProjectDetail`); another slug replaces the rows, and a load for a
+  project no longer selected is dropped.
+- **Rows come in one way, `apply(row)`, and leave one way, `remove(id)`**: from the load, every write's
+  response (`create`, `update`, `attachStory`, `detachStory`, `decline`, `reopen`, `addImage`,
+  `removeImage`; `removeMany` removes) and the request a notification names (`take`, below). An older
+  version never overwrites a newer one (`updated_at`); the same version is taken again (fresh image links).
+- **Everything else is a getter**: `items` (newest first), `find(id)`, `forStory(storyId)` (grouped once,
+  so a story list counts cheaply), `newRequests`, and `numbers` (the dashboard's request tiles). No
+  component fetches, copies or patches requests: `SubmissionList` filters and pages `items`, the deep
+  link and `SubmissionForm` read `find(id)`, `RequestPicker` lists `newRequests`, the story page lists
+  `forStory`, `StoryList` counts it.
+- It also holds **the requests page's state**: the open request (`openId`, set from `?request=` by
+  `ProjectRequests`; `open(id)` also closes the last one's dialog and image), the open dialog (`dialog`:
+  `new`, `edit`, `story`, `decline`, `delete`; `show()`), the lightbox image (`viewing`; `view()`), the
+  bulk-delete selection (`selecting`, `chosen`; `startSelecting`, `choose`, `deleteChosen`) and the last
+  failed action (`failure`; `fail()`). A dialog's draft (what is typed, busy, field errors) stays in the
+  dialog as one `reactive` `state`, so closing it discards the draft. The lightbox is controlled: it shows
+  the `index` it is given and asks for another with `view`.
+- `load(slug, { silent: true })` still reloads them all on a story or sprint notification and on a resync:
+  requests follow their story's status through `Submission::followStories`, a mass update that notifies
+  nothing, until the stories get the same layer.
 
 Two stores carry a wrinkle. The **sprints** store merges by id (`upsert`) because index and show return
 different shapes — the summary has `stories_count`/`shaped_by_name`, the detail has `stories` — so neither
@@ -582,15 +622,17 @@ while someone is signed in and listens on that user's private channel `user.{id}
 A component that shows shared state calls **`useLive(projectSlug, refresh, kinds?)`**; a pushed change of
 that project (and kind) calls `refresh(event)`. After a dropped connection comes back every listener gets
 `{ resync: true }` once (nothing was pushed while it was gone). `api.js` sends the socket id as
-`X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back;
-the same user's other tabs do. Who listens:
-- **The project layout (`ProjectDetail`)** reloads the project's stores by kind: a request → requests; a
-  story → stories, requests (they follow its status), sprints; a sprint → sprints, stories, requests; a
-  work package → sprints; the dashboard's numbers on every change; everything on a resync. The lists
-  (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
+`X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back
+(it has the write's response); the same user's other tabs do. Who listens:
+- **The project layout (`ProjectDetail`)** hands a request notification to the requests store's `take`:
+  `created`/`updated` fetches that one request and applies it, unless the store already holds it with the
+  notification's `updated_at`, and `deleted` removes it without a fetch. Other kinds
+  reload the project's stores: a story → stories, requests (they follow its status), sprints; a sprint →
+  sprints, stories, requests; a work package → sprints; the summary on each of those; everything on a
+  resync. The lists (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
 - **The sprint page** reloads its sprint and work packages on a change to that sprint, its work packages
-  or any story. **The story page** reloads its story on a change to it, to any request or any sprint, and
-  its sprint's work packages on a work package change there (they decide Accept).
+  or any story. **The story page** reloads its story on a change to it or any sprint, and its sprint's
+  work packages on a work package change there (they decide Accept); its requests come from the store.
 Reloads use the stores' **`load(…, { silent: true })`** (submissions, stories, sprints, work packages,
 summary): always refetches, never flags `loading` or `error`, keeps the old items on failure — so a list
 never flashes "Loading…", an open item (kept by slug/id) stays open, and a half-typed form keeps its text.
@@ -685,8 +727,9 @@ bell's list steps back a page when its page empties.
   - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
     inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
     Settings.
-- **Dashboard (`ProjectDashboard.vue`)** — numbers first, from `/summary` (never counted from lists; kept
-  in the summary store, so the page shows at once each time): four
+- **Dashboard (`ProjectDashboard.vue`)** — numbers first: the request numbers are the requests store's
+  `numbers` getter (so a change shows at once), the others come from `/summary` (kept in the summary
+  store, so the page shows at once each time; its `requests.can_triage` still decides the attention): four
   white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
   `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
   is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
@@ -754,10 +797,10 @@ bell's list steps back a page when its page empties.
   **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (`listItems` reads a markdown
   list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
   `StoryComments` (its own grey card; the tab carries the count). **Requests** lists the linked requests
-  (each links to `requests?request=<id>`). The tabs are `v-show` panels.
+  from the requests store (`forStory`; each links to `requests?request=<id>`). The tabs are `v-show` panels.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
-  submissions store's `attachStory`); everyone else sees the list read-only. With `can.accept` (the
+  requests store's `attachStory`, so it shows at once); everyone else sees the list read-only. With `can.accept` (the
   story resource carries it) a story in a running or review sprint shows Accept in its toolbar once all its
   work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted (it loads
   the sprint's work packages only to know that). **No work packages on the story page**: they belong to
@@ -849,15 +892,17 @@ bell's list steps back a page when its page empties.
     story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
-  `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the submissions store.
+  `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the requests store (above).
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and
     keeps the open request.
-  - **Layout.** A fold-out list page (above). A deep-linked request that is not on the current page is
-    fetched on its own (`fetchOne`) and handed to the list as `linked`, which shows it open on top.
-  - **Loaded once.** The list fetches all of the project's requests once (`GET …/submissions`, no
-    filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
+  - **Layout.** A fold-out list page (above). The open request is the requests store's `openId`, which
+    `ProjectRequests` sets from `?request=` (a row click goes through the URL too); a row folds out when it
+    is that id. Nothing is pinned: a request outside the current page or filter shows in no row, and an open
+    request leaves the list when a change takes it out of the filter (declined under Active).
+  - **Loaded once.** The list reads all of the project's requests from the store (loaded once,
+    `GET …/submissions`, no filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
     body) and paging (10 a page) happen in the browser, so changing them never calls the server.
   - **List.** A row shows the title, one pill with its status (`requestPill`: "New"; a bug shows by the
     pill's danger outline), and the covering story and age (`timeAgo`) on the meta line;
@@ -869,9 +914,10 @@ bell's list steps back a page when its page empties.
     go. **Bulk delete** (`meta.can_delete`: product owner or admin, `SubmissionPolicy::deleteMany`): a
     delete icon ("Select requests to delete") turns the rows into checkboxes with Cancel and "Delete N";
     `ConfirmDialog` first, then `POST …/submissions/delete {ids}` (every id must be on the project, or
-    422 for the whole batch) and the store's `removeMany` drops them. A "+" icon button (`add`, labelled "New request") ends the toolbar (`.page-bar__end`, when
-    `can_create`) and opens `SubmissionForm` (its submit says Save); a filed request opens. On the project board (no `filters` prop)
-    the list loads unpaged with no toolbar, and each row links to `requests?request=<id>`.
+    422 for the whole batch) and the store's `deleteChosen` drops them. A "+" icon button (`add`, labelled
+    "New request") ends the toolbar (`.page-bar__end`, when `can_create`) and opens `SubmissionForm` (its
+    submit says Save); a filed request opens. The search box shows the URL's `q`; what is typed meanwhile
+    stays in the box (no copy of it in state).
   - **Images.** `SubmissionForm` takes images by its "Add images" picker, a drop on the form (`.modal--drop`
     while dragging) or a paste that carries files; a non-image or one over 3 MB is refused before sending.
     Picked images wait as previews and go up one by one (`addImage`, FormData through `apiSend`) once the
@@ -881,8 +927,7 @@ bell's list steps back a page when its page empties.
     image whole within the screen; previous and next left and right of it, halfway up and disabled at either
     end, and the arrow keys step through the request's images; "Image x of y" under it; Escape, the X or a
     click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
-    inside it (`object-fit: contain`), so nothing moves. When an image fails to load (an expired
-    link), in the list or the lightbox, the detail fetches the request once for fresh links.
+    inside it (`object-fit: contain`), so nothing moves.
   - **Detail** (the fold body). "filed by <name> · <date>", the body, and the decline reason on a
     declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
     Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
@@ -1041,7 +1086,6 @@ self-contained.
 - The Roadmaps menu page is a placeholder until that feature is built.
 - Adding stories to a proposed sprint through its `stories` list leaves them in the backlog, while the
   plan endpoint sets them to `shaping`; the two paths disagree.
-- The project board mode of `SubmissionList` (no `filters` prop, unpaged, rows link to the requests page)
-  has no caller since the dashboard became numbers; `StoryPicker` still loads the full story list.
+- `StoryPicker` still loads the full story list.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.
 - Pint flags `app/Models/UserStoryStatus.php`.

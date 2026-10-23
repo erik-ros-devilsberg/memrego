@@ -1,10 +1,10 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SubmissionList from '../components/SubmissionList.vue';
 import { DEFAULT_REQUEST_STATUS } from '../submissionStatus.js';
-import { useSubmissionsStore } from '../stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
+import { useSubmissionsStore } from '../stores/submissions.js';
 
 // The Requests menu page: one centred list whose open request folds out in
 // place. Everything a view depends on lives in the URL query, so a filtered
@@ -16,8 +16,6 @@ const props = defineProps({
 
 const route = useRoute();
 const router = useRouter();
-const submissionsStore = useSubmissionsStore();
-const bucket = submissionsStore.for(props.slug);
 
 const text = (value) => (typeof value === 'string' ? value : '');
 
@@ -52,25 +50,15 @@ function select(id) {
     writeQuery({ ...route.query, request: id == null ? '' : String(id) });
 }
 
-// A deep link may name a request that is not on the current page (or not in
-// the current filter): fetch it on its own so the list can still show it open.
-// Opening a request, from a link or its row, counts as interacting with it.
-const linked = ref(null);
+// The URL's open request is the store's `openId`, which the list folds out:
+// one path for a row click (through `select`) and a link from elsewhere.
+// Opening a request counts as interacting with it.
+const submissionsStore = useSubmissionsStore();
 const live = useLiveEventsStore();
-watch(requestedId, async (id) => {
-    linked.value = null;
+watch(requestedId, (id) => {
+    submissionsStore.open(id);
     if (id) live.seen(props.slug, `request:${id}`);
-    if (id && !bucket.items.some((s) => s.id === id)) {
-        try {
-            linked.value = await submissionsStore.fetchOne(props.slug, id);
-        } catch {
-            linked.value = null;
-        }
-    }
 }, { immediate: true });
-
-// The deep-linked request, only while it is the open one.
-const linkedOpen = computed(() => (linked.value?.id === requestedId.value ? linked.value : null));
 </script>
 
 <template>
@@ -79,8 +67,6 @@ const linkedOpen = computed(() => (linked.value?.id === requestedId.value ? link
             <SubmissionList
                 :slug="slug"
                 :filters="filters"
-                :selected-id="requestedId"
-                :linked="linkedOpen"
                 @update:filters="setFilters"
                 @update:page="setPage"
                 @select="select"

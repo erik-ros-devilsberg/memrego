@@ -19,6 +19,7 @@ use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubmissionController extends Controller
 {
@@ -116,14 +117,25 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($request, $submission->fresh())], 201);
     }
 
-    public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): Response
+    public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('view', $submission);
+
+        return $this->serveImage($image);
+    }
+
+    /**
+     * Remove an image from the request. Returns the fresh request, like adding one.
+     */
+    public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('update', $submission);
 
-        $image->delete();
+        $this->removeImage($submission, $image);
 
-        return response()->noContent();
+        return response()->json(['data' => $this->present($request, $submission->fresh())]);
     }
 
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
@@ -192,8 +204,8 @@ class SubmissionController extends Controller
         $filer = $submission->loadMissing('submitter:id,name')->submitter;
 
         return array_merge(collect($submission->toArray())->except(['submitter', 'images'])->all(), [
-            // Signed, short-lived URLs: the files themselves are private.
-            'images' => $submission->loadMissing('images')->images->map->present()->all(),
+            // Each through its endpoint, gated by the request's `view`.
+            'images' => $this->presentImages($submission, 'api.projects.submissions.images.show'),
             // Who filed it: name only, never the email.
             'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
             'user_story' => $story === null ? null : [

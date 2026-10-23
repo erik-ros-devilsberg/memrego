@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import DeclineDialog from '../DeclineDialog.vue';
+import { useSubmissionsStore } from '../../stores/submissions.js';
 
 const submission = { id: 24, title: 'Render markdown', status: 'new', type: 'feature' };
 
@@ -12,7 +13,7 @@ function mockApi({ fail = false } = {}) {
     });
 }
 
-const mountDialog = () => mount(DeclineDialog, { props: { slug: 'kopplr-werkt', submission } });
+const mountDialog = () => mount(DeclineDialog, { props: { submission } });
 const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
 const sent = () => global.fetch.mock.calls
     .filter(([url, opts]) => opts?.method === 'POST' && !url.includes('csrf'))
@@ -20,6 +21,7 @@ const sent = () => global.fetch.mock.calls
 
 describe('DeclineDialog.vue', () => {
     beforeEach(() => {
+        useSubmissionsStore().$patch({ project: 'kopplr-werkt' });
         document.cookie = 'XSRF-TOKEN=test-token';
         global.fetch = mockApi();
     });

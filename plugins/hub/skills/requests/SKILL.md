@@ -27,10 +27,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions list --status new --type bug --search login
 ```
 
-Show one. Its `images` list each image's `id`, size and a signed `url`: fetch that URL as it is (no
-token), within a few minutes; `show` again for fresh URLs:
+Show one. Its `images` list each image's `id`, size and `url` (the image endpoint, which needs the
+token). Save one to a file to look at it:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions show 5
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions images get 5 3 shot.webp
 ```
 
 Add an image (JPEG, PNG, GIF or WebP, at most 3 MB; the hub stores it as WebP), or remove one by its

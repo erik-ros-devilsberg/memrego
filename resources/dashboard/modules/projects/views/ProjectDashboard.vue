@@ -1,18 +1,21 @@
 <script setup>
 import { computed, onMounted } from 'vue';
 import { useSummaryStore } from '../stores/summary.js';
+import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { dateRange, daysLeft, timeAgo } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 
 // The project's Dashboard page: the numbers first, as tiles that each link to
-// where you act, then the running sprint as a panel. The numbers are counted by
-// the API (`/summary`), never from full lists here. The summary store loads
-// them once for the project (ProjectDetail), so the page shows at once.
+// where you act, then the running sprint as a panel. The request numbers are
+// getters over the requests store, so a change to a request shows at once; the
+// others are counted by the API (`/summary`), which the summary store loads
+// once for the project (ProjectDetail), so the page shows at once.
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
 const summaryStore = useSummaryStore();
+const requestsStore = useSubmissionsStore();
 const bucket = summaryStore.for(props.slug);
 const summary = computed(() => bucket.data);
 const loading = computed(() => !bucket.loaded && !bucket.error);
@@ -27,7 +30,8 @@ const base = computed(() => `/projects/${props.slug}`);
 // is the one who decides it. A stakeholder's summary has no `sprints` (and no
 // running sprint), so they get no sprint tile or panel.
 const tiles = computed(() => {
-    const { requests, backlog, sprints } = summary.value;
+    const { backlog, sprints } = summary.value;
+    const requests = { ...requestsStore.numbers, can_triage: summary.value.requests?.can_triage === true };
     const decideMeta = [plural(requests.bugs, 'bug'), plural(requests.features, 'feature')];
     if (requests.oldest_at) {
         decideMeta.push(`oldest ${timeAgo(requests.oldest_at).replace(/ ago$/, '')}`);

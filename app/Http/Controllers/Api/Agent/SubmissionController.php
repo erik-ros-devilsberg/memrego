@@ -18,6 +18,7 @@ use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The agent-facing submissions surface. Authorization is the token owner's own —
@@ -142,12 +143,20 @@ class SubmissionController extends Controller
         return response()->json(['data' => $this->present($submission->fresh())], 201);
     }
 
+    public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('view', $submission);
+
+        return $this->serveImage($image);
+    }
+
     public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): Response
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('update', $submission);
 
-        $image->delete();
+        $this->removeImage($submission, $image);
 
         return response()->noContent();
     }
@@ -187,8 +196,8 @@ class SubmissionController extends Controller
         $story = $submission->loadMissing('userStory')->userStory;
 
         return array_merge(collect($submission->toArray())->except('images')->all(), [
-            // Signed, short-lived URLs: fetch them as they are, no token needed.
-            'images' => $submission->loadMissing('images')->images->map->present()->all(),
+            // Each through its agent endpoint: fetch it with the token.
+            'images' => $this->presentImages($submission, 'api.agent.projects.submissions.images.show'),
             'user_story' => $story === null ? null : [
                 'slug' => $story->slug,
                 'title' => $story->title,

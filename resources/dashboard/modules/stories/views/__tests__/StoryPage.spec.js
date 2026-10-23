@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import StoryPage from '../StoryPage.vue';
 import { useStoriesStore } from '../../stores/stories.js';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 import StoryComments from '../../components/StoryComments.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
@@ -41,6 +42,14 @@ function mockApi(show) {
         }
         return { ok: true, status: 200, json: async () => ({ data: show }) };
     });
+}
+
+// The project's requests, as the project layout loads them into the store.
+function holdRequests(rows) {
+    const store = useSubmissionsStore();
+    store.$patch({ project: 'kw', loaded: true });
+    rows.forEach((row) => store.apply({ updated_at: '2026-10-01T10:00:00.000000Z', ...row }));
+    return store;
 }
 
 async function mountPage(data = story()) {
@@ -120,8 +129,13 @@ describe('StoryPage.vue', () => {
         expect(facts(wrapper).text()).toContain('Not planned');
     });
 
-    it('links the requests it answers', async () => {
+    it('links the requests it answers, from the requests store', async () => {
+        holdRequests([
+            { id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 },
+            { id: 5, title: 'Another story\'s', type: 'bug', status: 'promoted', user_story_id: 2 },
+        ]);
         const wrapper = await mountPage();
+        expect(wrapper.get('[aria-label="Requests"]').text()).not.toContain('Another story');
         const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Page is hard to read'));
 
         expect(link.props('to')).toEqual({ path: '/projects/kw/requests', query: { request: 4 } });
@@ -191,6 +205,7 @@ describe('StoryPage.vue tabs', () => {
     afterEach(() => vi.restoreAllMocks());
 
     it('opens on the Story tab, then Comments and Requests with their counts', async () => {
+        holdRequests([{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 }]);
         const wrapper = await mountPage();
 
         // Each count is a pill beside its label.
@@ -255,14 +270,13 @@ describe('StoryPage.vue linking requests', () => {
         global.fetch = vi.fn(async (url, opts = {}) => {
             const method = opts.method ?? 'GET';
             if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
-            if (url.includes('/submissions?')) return { ok: true, status: 200, json: async () => ({ data: [open], meta: {} }) };
             if (method === 'PUT') {
                 puts.push({ url, body: JSON.parse(opts.body) });
-                return { ok: true, status: 200, json: async () => ({ data: { ...open, status: 'promoted', user_story: { id: 1 } } }) };
+                return { ok: true, status: 200, json: async () => ({ data: { ...open, status: 'promoted', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' } }) };
             }
-            const linked = puts.length ? [{ id: 7, title: open.title, type: 'feature', status: 'promoted' }] : [];
-            return { ok: true, status: 200, json: async () => ({ data: story({ requests: linked }) }) };
+            return { ok: true, status: 200, json: async () => ({ data: story({ requests: [] }) }) };
         });
+        holdRequests([open]);
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
             global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role } } } },
@@ -285,6 +299,9 @@ describe('StoryPage.vue linking requests', () => {
         expect(puts).toEqual([{ url: '/api/projects/kw/submissions/7/story', body: { user_story_id: 1 } }]);
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
         expect(wrapper.get('[aria-label="Requests"]').text()).toContain('Make the board calmer');
+        expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
+        // The link's response is applied: no list or story refetch.
+        expect(global.fetch.mock.calls.filter(([url]) => /\/(submissions|stories\/01-first)$/.test(url))).toHaveLength(1);
     });
 
     it('shows the linked requests read-only to everyone else', async () => {
@@ -394,13 +411,23 @@ describe('StoryPage.vue loading', () => {
         expect(wrapper.get('[data-title]').text()).toContain('First story');
         // Nothing that only the details know shows a wrong value meanwhile.
         expect(facts(wrapper).text()).not.toContain('Not planned');
-        expect(tab(wrapper, 'Requests').find('.badge--count').exists()).toBe(false);
-        expect(wrapper.get('[data-story-panel="requests"]').text()).toContain('Loading');
 
         await flushPromises();
         expect(facts(wrapper).text()).toContain('Sprint one');
-        expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
         expect(showFetches()).toBe(1);
+    });
+
+    it('waits for the project\'s requests before counting them', async () => {
+        mockApi(story());
+        const wrapper = mountNow();
+        await flushPromises();
+
+        expect(tab(wrapper, 'Requests').find('.badge--count').exists()).toBe(false);
+        expect(wrapper.get('[data-story-panel="requests"]').text()).toContain('Loading');
+
+        holdRequests([{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 }]);
+        await flushPromises();
+        expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
     });
 
     it('fetches nothing more for a story opened before', async () => {
@@ -435,14 +462,17 @@ describe('StoryPage.vue live updates', () => {
         expect(wrapper.text()).toContain('Renamed elsewhere');
     });
 
-    it('reloads when one of its requests changes', async () => {
-        await mountPage();
+    it('does not refetch the story when a request changes, and shows the changed request from the store', async () => {
+        const requests = holdRequests([{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 }]);
+        const wrapper = await mountPage();
         mockApi(story());
 
-        live.push(change({ kind: 'request', id: 5, slug: null }));
+        live.push(change({ kind: 'request', id: 4, slug: null }));
+        requests.apply({ id: 4, title: 'Page is hard to read', type: 'feature', status: 'done', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 
-        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/stories/01-first'))).toBe(true);
+        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/stories/01-first'))).toBe(false);
+        expect(wrapper.get('[aria-label="Requests"]').text()).toContain('Done');
     });
 
     it('ignores a change to another story', async () => {

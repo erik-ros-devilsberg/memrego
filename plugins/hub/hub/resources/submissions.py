@@ -3,8 +3,8 @@
 Triage has its own commands, because the status follows the covering story:
 `attach` promotes, `detach` returns the request to `new`, and `decline` /
 `reopen` only work on a request without a story. `images add` and `images
-remove` manage a request's images; `show` lists them with signed URLs that can
-be fetched as they are, for a few minutes, without the token."""
+remove` manage a request's images; `show` lists them, and `images get` saves
+one to a file (the image endpoint needs the token)."""
 
 from . import add_action, add_resource, body_from
 
@@ -56,6 +56,10 @@ def add_image(client, args):
     return client.request("POST", path, file=("image", args.file))
 
 
+def get_image(client, args):
+    return client.download(client.project_path("submissions", args.id, "images", args.image_id), args.file)
+
+
 def remove_image(client, args):
     return client.request("DELETE", client.project_path("submissions", args.id, "images", args.image_id))
 
@@ -104,6 +108,11 @@ def register(resources, common):
     parser = add_action(images, common, "add", "upload an image (JPEG, PNG, GIF or WebP, at most 3 MB)", add_image)
     parser.add_argument("id", type=int)
     parser.add_argument("file", help="path to the image")
+
+    parser = add_action(images, common, "get", "save an image to a file", get_image)
+    parser.add_argument("id", type=int)
+    parser.add_argument("image_id", type=int, help="the image's id, from `submissions show`")
+    parser.add_argument("file", help="where to save it")
 
     parser = add_action(images, common, "remove", "remove an image", remove_image)
     parser.add_argument("id", type=int)

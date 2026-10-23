@@ -9,13 +9,12 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 /**
  * Images on a request: whoever may edit the request adds and removes them,
- * whoever may read it sees them through short-lived signed URLs. The stored
- * file is always WebP on a private disk.
+ * whoever may read it gets them through an authorised endpoint, at a stable
+ * URL the browser caches. The stored file is always WebP on a private disk.
  */
 class SubmissionImageTest extends TestCase
 {
@@ -146,28 +145,84 @@ class SubmissionImageTest extends TestCase
             ->assertJsonPath('data.0.images.0.id', $image->id);
     }
 
-    public function test_a_stored_image_is_only_served_with_a_valid_signature(): void
+    public function test_a_payload_links_each_image_to_its_endpoint_with_a_stable_url(): void
+    {
+        $image = $this->storedImage();
+        $url = route('api.projects.submissions.images.show', [$this->project, $this->request, $image]);
+        $read = fn () => $this->actingAs($this->member('developer'))
+            ->getJson("/api/projects/{$this->project->slug}/submissions/{$this->request->id}")
+            ->assertOk()
+            ->json('data.images.0.url');
+
+        $this->assertSame($url, $read());
+        $this->travel(1)->hours();
+        $this->assertSame($url, $read());
+    }
+
+    public function test_a_member_gets_the_image_with_a_long_private_cache(): void
     {
         $image = $this->storedImage();
 
-        $this->get('/storage/'.$image->path)->assertForbidden();
+        $response = $this->actingAs($this->member('stakeholder'))
+            ->get(route('api.projects.submissions.images.show', [$this->project, $this->request, $image]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp');
 
-        $signed = URL::temporarySignedRoute('storage.local', now()->addMinute(), ['path' => $image->path], absolute: false);
-        $this->get($signed)->assertOk();
+        $cache = $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('private', $cache);
+        $this->assertStringContainsString('max-age=31536000', $cache);
+        $this->assertStringContainsString('immutable', $cache);
+        $this->assertSame(Storage::disk('local')->get($image->path), $response->streamedContent());
+    }
 
-        $this->travel(2)->minutes();
-        $this->get($signed)->assertForbidden();
+    public function test_a_non_member_cannot_get_an_image(): void
+    {
+        $image = $this->storedImage();
+        $outsider = User::factory()->create(['is_admin' => false, 'two_factor_confirmed_at' => now()]);
+
+        $this->actingAs($outsider)
+            ->get(route('api.projects.submissions.images.show', [$this->project, $this->request, $image]))
+            ->assertNotFound();
+    }
+
+    public function test_a_guest_cannot_get_an_image(): void
+    {
+        // Stored directly: an upload would sign the test in.
+        Storage::disk('local')->put('request-images/a.webp', 'webp');
+        $image = $this->request->images()->create(['path' => 'request-images/a.webp', 'width' => 1, 'height' => 1, 'size' => 4]);
+
+        $this->getJson(route('api.projects.submissions.images.show', [$this->project, $this->request, $image]))
+            ->assertUnauthorized();
+    }
+
+    public function test_an_image_through_another_request_is_404(): void
+    {
+        $image = $this->storedImage();
+        $other = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->submitter->id]);
+
+        $this->actingAs($this->submitter)
+            ->get(route('api.projects.submissions.images.show', [$this->project, $other, $image]))
+            ->assertNotFound();
+    }
+
+    public function test_the_disk_does_not_serve_the_files_itself(): void
+    {
+        $image = $this->storedImage();
+
+        $this->get('/storage/'.$image->path)->assertNotFound();
     }
 
     // --- Destroy -------------------------------------------------------------
 
-    public function test_the_submitter_removes_an_image_and_its_file(): void
+    public function test_the_submitter_removes_an_image_and_gets_the_request_back(): void
     {
         $image = $this->storedImage();
 
         $this->actingAs($this->submitter)
             ->deleteJson(route('api.projects.submissions.images.destroy', [$this->project, $this->request, $image]))
-            ->assertNoContent();
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->request->id)
+            ->assertJsonPath('data.images', []);
 
         $this->assertModelMissing($image);
         Storage::disk('local')->assertMissing($image->path);
@@ -224,10 +279,13 @@ class SubmissionImageTest extends TestCase
             ['Accept' => 'application/json'],
         )->assertCreated()->json('data.images.0.id');
 
-        $agent->getJson("/api/agent/projects/{$this->project->slug}/submissions/{$this->request->id}")
+        $url = $agent->getJson("/api/agent/projects/{$this->project->slug}/submissions/{$this->request->id}")
             ->assertOk()
             ->assertJsonPath('data.images.0.id', $id)
-            ->assertJsonStructure(['data' => ['images' => [['id', 'url', 'width', 'height', 'size']]]]);
+            ->assertJsonStructure(['data' => ['images' => [['id', 'url', 'width', 'height', 'size']]]])
+            ->json('data.images.0.url');
+        $this->assertSame(route('api.agent.projects.submissions.images.show', [$this->project, $this->request, $id]), $url);
+        $agent->get($url)->assertOk()->assertHeader('Content-Type', 'image/webp');
 
         $agent->deleteJson(route('api.agent.projects.submissions.images.destroy', [$this->project, $this->request, $id]))
             ->assertNoContent();

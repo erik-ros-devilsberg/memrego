@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionDetail from '../SubmissionDetail.vue';
+import { useSubmissionsStore } from '../../stores/submissions.js';
 import SubmissionForm from '../SubmissionForm.vue';
 
 function submission(overrides = {}) {
@@ -43,6 +44,7 @@ const iconButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}
 
 describe('SubmissionDetail.vue', () => {
     beforeEach(() => {
+        useSubmissionsStore().$patch({ project: 'kopplr-werkt' });
         document.cookie = 'XSRF-TOKEN=test-token';
         global.fetch = vi.fn(async (url) => {
             if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
@@ -154,32 +156,26 @@ describe('SubmissionDetail.vue', () => {
     });
 
     it('shows its images as thumbnails under the body, each opening large in the lightbox', async () => {
-        const wrapper = mountDetail({ images: [{ id: 1, url: '/storage/a?signature=1' }, { id: 2, url: '/storage/b?signature=2' }] });
+        const wrapper = mountDetail({ images: [{ id: 1, url: '/api/projects/kopplr-werkt/submissions/24/images/1' }, { id: 2, url: '/api/projects/kopplr-werkt/submissions/24/images/2' }] });
 
         const thumbs = wrapper.findAll('button[data-image]');
         expect(thumbs).toHaveLength(2);
-        expect(thumbs[0].find('img').attributes('src')).toBe('/storage/a?signature=1');
+        expect(thumbs[0].find('img').attributes('src')).toBe('/api/projects/kopplr-werkt/submissions/24/images/1');
         expect(wrapper.findComponent({ name: 'ImageLightbox' }).exists()).toBe(false);
 
         await thumbs[1].trigger('click');
 
         const lightbox = wrapper.findComponent({ name: 'ImageLightbox' });
-        expect(lightbox.props('start')).toBe(1);
+        expect(lightbox.props('index')).toBe(1);
+        expect(useSubmissionsStore().viewing).toBe(1);
         expect(lightbox.props('images')).toHaveLength(2);
+
+        lightbox.vm.$emit('view', 0);
+        await flushPromises();
+        expect(wrapper.findComponent({ name: 'ImageLightbox' }).props('index')).toBe(0);
 
         lightbox.vm.$emit('close');
         await flushPromises();
         expect(wrapper.findComponent({ name: 'ImageLightbox' }).exists()).toBe(false);
-    });
-
-    it('asks for fresh links once when an image no longer loads', async () => {
-        const wrapper = mountDetail({ images: [{ id: 1, url: '/storage/a?expired' }, { id: 2, url: '/storage/b?expired' }] });
-
-        await wrapper.findAll('img')[0].trigger('error');
-        await wrapper.findAll('img')[1].trigger('error');
-        await flushPromises();
-
-        const gets = global.fetch.mock.calls.filter(([url]) => url === '/api/projects/kopplr-werkt/submissions/24');
-        expect(gets).toHaveLength(1);
     });
 });

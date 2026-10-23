@@ -118,12 +118,13 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
 }, { immediate: true });
 
-// Live: a pushed change (live.js) reloads, silently, the project data it
-// touches. Requests follow their story's status, and a sprint moves its
-// stories along, so those reload their dependants too; the dashboard's numbers
-// count all of them. After a dropped connection everything reloads once.
+// Live: a request notification goes to the requests store, which fetches that
+// one request (or drops a deleted one). Other changes (live.js) still reload,
+// silently, the project data they touch: requests follow their story's status,
+// and a sprint moves its stories along, so those reload their dependants too;
+// the dashboard's other numbers count them. After a dropped connection
+// everything reloads once.
 const TOUCHES = {
-    request: ['submissions'],
     story: ['stories', 'submissions', 'sprints'],
     sprint: ['sprints', 'stories', 'submissions'],
     work_package: ['sprints'],
@@ -131,6 +132,10 @@ const TOUCHES = {
 useLive(props.slug, (event) => {
     const loaded = project.value;
     if (!loaded || noAccess.value) return;
+    if (event.kind === 'request') {
+        submissionsStore.take(event);
+        return;
+    }
     const touched = event.resync ? ['submissions', 'stories', 'sprints'] : TOUCHES[event.kind] ?? [];
     summaryStore.load(loaded.slug, { silent: true });
     if (touched.includes('submissions')) submissionsStore.load(loaded.slug, { silent: true });

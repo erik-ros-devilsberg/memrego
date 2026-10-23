@@ -96,12 +96,12 @@ story covers it), `done` (that story is done), `declined` (we are not doing it).
 | `POST /projects/{slug}/submissions/{id}/reopen` | product-owner | Back to `new`; clears the reason |
 | `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete (its images too) |
 | `POST /projects/{slug}/submissions/{id}/images` | PO or the submitter | Add an image (multipart field `image`) |
+| `GET /projects/{slug}/submissions/{id}/images/{image}` | any member | The image file (WebP) |
 | `DELETE /projects/{slug}/submissions/{id}/images/{image}` | PO or the submitter | Remove an image |
 
 **Images.** Every submission payload carries `images: [{id, url, width, height, size}]`,
-oldest first. `url` is a signed link that is valid for a few minutes
-(`REQUEST_IMAGES_TTL`, default 10): fetch it as it is, without the token, and read
-the submission again for fresh links. An upload is a JPEG, PNG, GIF or WebP file of
+oldest first. `url` is the image's agent endpoint, a stable link: fetch it with the
+token (`hub submissions images get <id> <image> <file>` saves it). An upload is a JPEG, PNG, GIF or WebP file of
 at most 3 MB (422 otherwise, also for a file that cannot be read as an image). The
 hub stores it as WebP, at most 1920px on its longest side and at most 1 MB. The
 reply is the submission, with status 201.

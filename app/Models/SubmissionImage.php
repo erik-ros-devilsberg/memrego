@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Storage;
 
 /**
  * An image on a request: a WebP file on a private disk. Nobody reaches the file
- * directly; readers get a short-lived signed URL (`url()`), which works the same
- * on the local disk and on S3. Deleting the row deletes the file.
+ * directly; readers get it through the request's image endpoint, which checks
+ * they may see the request. Deleting the row deletes the file.
  */
 #[Fillable(['submission_id', 'path', 'width', 'height', 'size'])]
 class SubmissionImage extends Model
@@ -31,19 +31,16 @@ class SubmissionImage extends Model
         return $this->belongsTo(Submission::class);
     }
 
-    public function url(): string
-    {
-        return static::disk()->temporaryUrl($this->path, now()->addMinutes((int) config('filesystems.request_images.ttl')));
-    }
-
     /**
+     * `$url` is the image's endpoint on the caller's surface (human or agent).
+     *
      * @return array{id: int, url: string, width: int, height: int, size: int}
      */
-    public function present(): array
+    public function present(string $url): array
     {
         return [
             'id' => $this->id,
-            'url' => $this->url(),
+            'url' => $url,
             'width' => $this->width,
             'height' => $this->height,
             'size' => $this->size,

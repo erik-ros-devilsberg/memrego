@@ -3,14 +3,18 @@ import { mount } from '@vue/test-utils';
 import ImageLightbox from '../ImageLightbox.vue';
 
 const images = [
-    { id: 1, url: '/storage/a?signature=1' },
-    { id: 2, url: '/storage/b?signature=2' },
-    { id: 3, url: '/storage/c?signature=3' },
+    { id: 1, url: '/api/projects/p/submissions/7/images/1' },
+    { id: 2, url: '/api/projects/p/submissions/7/images/2' },
+    { id: 3, url: '/api/projects/p/submissions/7/images/3' },
 ];
 
+// The caller holds the index: a `view` is answered by showing that image.
 let wrapper;
-function open(start = 0, list = images) {
-    wrapper = mount(ImageLightbox, { props: { images: list, start }, attachTo: document.body });
+function open(index = 0, list = images) {
+    wrapper = mount(ImageLightbox, {
+        props: { images: list, index, onView: (next) => wrapper.setProps({ index: next }) },
+        attachTo: document.body,
+    });
     return wrapper;
 }
 const shown = () => wrapper.find('[role="dialog"] img').attributes('src');
@@ -23,7 +27,7 @@ describe('ImageLightbox.vue', () => {
     it('shows the chosen image large, with where it stands', () => {
         open(1);
 
-        expect(shown()).toBe('/storage/b?signature=2');
+        expect(shown()).toBe('/api/projects/p/submissions/7/images/2');
         expect(wrapper.text()).toContain('Image 2 of 3');
     });
 
@@ -34,12 +38,12 @@ describe('ImageLightbox.vue', () => {
 
         await control('Next image').trigger('click');
         await control('Next image').trigger('click');
-        expect(shown()).toBe('/storage/c?signature=3');
+        expect(shown()).toBe('/api/projects/p/submissions/7/images/3');
         expect(control('Next image').attributes('disabled')).toBeDefined();
         expect(control('Previous image').attributes('disabled')).toBeUndefined();
 
         await control('Previous image').trigger('click');
-        expect(shown()).toBe('/storage/b?signature=2');
+        expect(shown()).toBe('/api/projects/p/submissions/7/images/2');
         expect(wrapper.emitted('close')).toBeUndefined();
     });
 
@@ -48,11 +52,11 @@ describe('ImageLightbox.vue', () => {
 
         key('ArrowRight');
         await wrapper.vm.$nextTick();
-        expect(shown()).toBe('/storage/b?signature=2');
+        expect(shown()).toBe('/api/projects/p/submissions/7/images/2');
         key('ArrowLeft');
         key('ArrowLeft');
         await wrapper.vm.$nextTick();
-        expect(shown()).toBe('/storage/a?signature=1');
+        expect(shown()).toBe('/api/projects/p/submissions/7/images/1');
 
         key('Escape');
         expect(wrapper.emitted('close')).toHaveLength(1);
@@ -75,14 +79,6 @@ describe('ImageLightbox.vue', () => {
         expect(control('Next image').exists()).toBe(false);
         expect(control('Previous image').exists()).toBe(false);
         expect(wrapper.text()).not.toContain('of 1');
-    });
-
-    it('says when the image no longer loads, so fresh links can be fetched', async () => {
-        open(0);
-
-        await wrapper.find('[role="dialog"] img').trigger('error');
-
-        expect(wrapper.emitted('stale')).toHaveLength(1);
     });
 
     it('stops listening to keys once closed', () => {
