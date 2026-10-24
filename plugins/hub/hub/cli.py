@@ -27,7 +27,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def build_parser():
-    parser = Parser(prog="hub", description="Central Planning agent API client.")
+    parser = Parser(prog="hub", description="Memrego agent API client.")
     # Every command accepts --project, placed after the action like any option.
     common = Parser(add_help=False)
     common.add_argument("--project", help="project slug (default: AGILE_AGENTIC_PROJECT)")

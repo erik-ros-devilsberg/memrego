@@ -1,1 +1,1 @@
-"""Central Planning agent API client."""
+"""Memrego agent API client."""

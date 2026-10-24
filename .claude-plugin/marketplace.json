@@ -1,5 +1,5 @@
 {
-    "name": "central-planning",
+    "name": "memrego",
     "owner": {
         "name": "Erik Ros",
         "url": "https://devilsberg.com"
@@ -8,7 +8,7 @@
         {
             "name": "hub",
             "source": "./plugins/hub",
-            "description": "Work with the Central Planning hub from any repo: requests, stories, sprints and sprint tasks. Experimental."
+            "description": "Work with the Memrego hub from any repo: requests, stories, sprints and sprint tasks. Experimental."
         }
     ]
 }

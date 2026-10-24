@@ -48,6 +48,22 @@ class PackagingTest(unittest.TestCase):
         source = os.path.normpath(os.path.join(REPO, entry["source"]))
         self.assertEqual(source, PLUGIN)
 
+    def test_the_marketplace_is_named_memrego(self):
+        # The plugin installs as hub@memrego.
+        with open(os.path.join(REPO, ".claude-plugin", "marketplace.json")) as fh:
+            self.assertEqual(json.load(fh)["name"], "memrego")
+
+    def test_no_file_carries_the_old_product_name(self):
+        roots = [PLUGIN, os.path.join(REPO, ".claude-plugin")]
+        old = re.compile(r"central[ _-]?planning", re.I)
+        for root in roots:
+            for dirpath, dirnames, filenames in os.walk(root):
+                dirnames[:] = [d for d in dirnames if d != "__pycache__"]
+                for name in filenames:
+                    path = os.path.join(dirpath, name)
+                    with open(path, encoding="utf-8") as fh:
+                        self.assertIsNone(old.search(fh.read()), path)
+
 
 class SkillTest(unittest.TestCase):
     def setUp(self):

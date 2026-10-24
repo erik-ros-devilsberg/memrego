@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from helpers import FakeOpener, run
 
-PROJECT = "/api/agent/projects/central-planning"
+PROJECT = "/api/agent/projects/memrego"
 
 
 class CommandCase(unittest.TestCase):

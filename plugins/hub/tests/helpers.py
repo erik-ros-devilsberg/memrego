@@ -24,7 +24,7 @@ BASE = "http://hub.test"
 ENV = {
     "AGILE_AGENTIC_API_URL": BASE,
     "AGILE_AGENTIC_ACCESS_TOKEN": TOKEN,
-    "AGILE_AGENTIC_PROJECT": "central-planning",
+    "AGILE_AGENTIC_PROJECT": "memrego",
 }
 
 

@@ -20,7 +20,7 @@ class ConfigTest(unittest.TestCase):
     def test_reads_config_from_the_environment(self):
         code, _, _, opener = run(["stories", "list"])
         self.assertEqual(code, 0)
-        self.assertEqual(opener.last.full_url, BASE + "/api/agent/projects/central-planning/stories")
+        self.assertEqual(opener.last.full_url, BASE + "/api/agent/projects/memrego/stories")
 
     def test_falls_back_to_the_env_file_in_the_working_directory(self):
         cwd = write_env_file(
@@ -38,7 +38,7 @@ class ConfigTest(unittest.TestCase):
     def test_environment_wins_over_the_env_file(self):
         cwd = write_env_file("AGILE_AGENTIC_PROJECT=file-project\n")
         _, _, _, opener = run(["stories", "list"], cwd=cwd)
-        self.assertIn("/projects/central-planning/", opener.last.full_url)
+        self.assertIn("/projects/memrego/", opener.last.full_url)
 
     def test_project_option_wins_over_both(self):
         cwd = write_env_file("AGILE_AGENTIC_PROJECT=file-project\n")

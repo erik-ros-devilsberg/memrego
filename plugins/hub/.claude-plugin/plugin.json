@@ -1,6 +1,6 @@
 {
     "name": "hub",
-    "description": "Work with the Central Planning hub from any repo: requests, stories, sprints and sprint tasks through the agent API. Experimental.",
+    "description": "Work with the Memrego hub from any repo: requests, stories, sprints and sprint tasks through the agent API. Experimental.",
     "author": {
         "name": "Erik Ros"
     },

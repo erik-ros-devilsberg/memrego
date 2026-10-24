@@ -463,10 +463,12 @@ The agent-side client of the Agent API, shipped as a Claude Code plugin: a CLI
 (`python3 plugins/hub/bin/hub <resource> <action> [options]`) plus four skills that teach agents to use
 it. Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
 
-- **Packaging**: this repo is a marketplace (`.claude-plugin/marketplace.json`, name `central-planning`)
+- **Packaging**: this repo is a marketplace (`.claude-plugin/marketplace.json`, name `memrego`)
   listing one plugin, `hub` (`plugins/hub/.claude-plugin/plugin.json`). Install with
-  `/plugin marketplace add <path-or-git-url-of-this-repo>`, then `/plugin install hub@central-planning`.
-  Its name differs from `agile`/`agl`, so they install side by side.
+  `/plugin marketplace add <path-or-git-url-of-this-repo>`, then `/plugin install hub@memrego`.
+  Its name differs from `agile`/`agl`, so they install side by side. The marketplace was once named
+  `central-planning`: an install as `hub@central-planning` no longer updates; remove that marketplace
+  and plugin, then add and install again. `test_skills.py` keeps the old name out of the plugin.
 - **Skills** (`plugins/hub/skills/*/SKILL.md`, invoked as `hub:<name>`), one per capability, not per
   endpoint — every skill description sits in the agent's context, so few broad skills beat many narrow
   ones; the per-endpoint mapping lives in the CLI:

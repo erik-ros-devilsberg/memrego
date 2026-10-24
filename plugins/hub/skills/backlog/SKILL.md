@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: Write and shape the backlog in the Central Planning hub - create and edit user stories, create sprints, attach stories, move story and sprint status. Use when the user asks to write a story, shape or plan a sprint, or check what is in the backlog.
+description: Write and shape the backlog in the Memrego hub - create and edit user stories, create sprints, attach stories, move story and sprint status. Use when the user asks to write a story, shape or plan a sprint, or check what is in the backlog.
 user-invocable: true
 allowed-tools:
   - Bash

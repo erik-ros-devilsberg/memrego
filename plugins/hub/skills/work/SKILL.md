@@ -1,6 +1,6 @@
 ---
 name: work
-description: Pick up and report on work packages in the Central Planning hub - find the work packages assigned to me, claim one, mark it in progress, finish it, or hand it back; split a sprint's stories into work packages. Use when the user asks what to work on, to start or finish a work package (or task), or to split a sprint into work packages.
+description: Pick up and report on work packages in the Memrego hub - find the work packages assigned to me, claim one, mark it in progress, finish it, or hand it back; split a sprint's stories into work packages. Use when the user asks what to work on, to start or finish a work package (or task), or to split a sprint into work packages.
 user-invocable: true
 allowed-tools:
   - Bash

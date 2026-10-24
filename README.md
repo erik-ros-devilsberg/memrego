@@ -1,4 +1,4 @@
-# Central Planning
+# Memrego
 
 Backend hub for all Devilsberg activities — project registry, user stories, sprints, dashboards, and an authenticated API for agents. See `CLAUDE.md` for the wider picture.
 
@@ -11,8 +11,8 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
 1. Clone the repo and enter it:
 
    ```sh
-   git clone <repo-url> central-planning
-   cd central-planning
+   git clone <repo-url> memrego
+   cd memrego
    ```
 
 2. Install dependencies:
@@ -25,7 +25,7 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
 3. Create the local database (one time):
 
    ```sh
-   mariadb -uroot -e "CREATE DATABASE central_planning;"
+   mariadb -uroot -e "CREATE DATABASE memrego;"
    ```
 
    Then create a user with access. The committed `.env.example` assumes a user named `root` with no password; adjust to taste.

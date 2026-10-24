@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Check that this repo can talk to the Central Planning hub - config variables set, .env gitignored, token valid and scoped to the project. Use before the first hub call in a repo, or when a hub command fails with exit code 2, 3 or 6.
+description: Check that this repo can talk to the Memrego hub - config variables set, .env gitignored, token valid and scoped to the project. Use before the first hub call in a repo, or when a hub command fails with exit code 2, 3 or 6.
 user-invocable: true
 allowed-tools:
   - Bash

@@ -1,6 +1,6 @@
 ---
 name: requests
-description: Read, file and triage requests (bug reports and feature requests, called submissions in the API) in the Central Planning hub. Use when the user mentions requests, bugs, feature requests or the request queue, or when an agent finds a bug worth reporting.
+description: Read, file and triage requests (bug reports and feature requests, called submissions in the API) in the Memrego hub. Use when the user mentions requests, bugs, feature requests or the request queue, or when an agent finds a bug worth reporting.
 user-invocable: true
 allowed-tools:
   - Bash
