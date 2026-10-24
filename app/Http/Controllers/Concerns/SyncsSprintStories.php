@@ -2,17 +2,19 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Live\LiveChanges;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
-use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 
 /**
  * Sprint ⇄ story linking and the status cascade, shared by the human and agent
  * sprint controllers so both surfaces behave identically. This is a system
- * action: statuses are set directly, without per-story transition checks.
+ * action: statuses are set without per-story transition checks, but each story
+ * is saved through the model, so its requests follow (UserStory's hook) and
+ * the call's one notification lists it after the sprint.
  */
 trait SyncsSprintStories
 {
@@ -22,24 +24,36 @@ trait SyncsSprintStories
      * On a started sprint the change moves the stories too: one added is in the
      * sprint, one removed goes back to the backlog (the plan endpoint does the
      * same for a single story). Done and archived stories keep their status.
+     * Returns the ids of the stories it took out, which left the sprint but
+     * may have moved.
      *
      * @param  array<int, string>|null  $slugs
+     * @return array<int, int>
      */
-    protected function syncStories(Sprint $sprint, Project $project, ?array $slugs): void
+    protected function syncStories(Sprint $sprint, Project $project, ?array $slugs): array
     {
         if ($slugs === null) {
-            return;
+            return [];
         }
 
         $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id');
         $changes = $sprint->stories()->sync($ids);
 
-        if (! in_array($sprint->status, SprintStatus::started(), true)) {
-            return;
+        // Its stories are part of the sprint: changing them changes the sprint.
+        if ($changes['attached'] !== [] || $changes['detached'] !== []) {
+            $sprint->markChanged();
         }
 
-        $this->moveOpenStories($changes['attached'], UserStoryStatus::IN_SPRINT);
-        $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
+        // The stories move with it, but the sprint communicates that: they are
+        // not listed in the notification (fetching the sprint brings them).
+        if (in_array($sprint->status, SprintStatus::started(), true)) {
+            app(LiveChanges::class)->quietly(function () use ($changes) {
+                $this->moveOpenStories($changes['attached'], UserStoryStatus::IN_SPRINT);
+                $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
+            });
+        }
+
+        return $changes['detached'];
     }
 
     /**
@@ -53,13 +67,10 @@ trait SyncsSprintStories
             return;
         }
 
-        $ids = UserStory::whereIn('id', $storyIds)
+        UserStory::whereIn('id', $storyIds)
             ->whereNotIn('status', [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED])
-            ->pluck('id');
-        UserStory::whereIn('id', $ids)->update(['status' => $status]);
-
-        // A mass update fires no model events, so the requests are synced here.
-        Submission::followStories($ids);
+            ->get()
+            ->each(fn (UserStory $story) => $story->update(['status' => $status]));
     }
 
     /**
@@ -78,14 +89,10 @@ trait SyncsSprintStories
     }
 
     /**
-     * Set every linked story to the given status, directly.
+     * Set every linked story to the given status, each through the model.
      */
     protected function moveStoriesTo(Sprint $sprint, string $status): void
     {
-        $storyIds = $sprint->stories()->pluck('user_stories.id');
-        UserStory::whereIn('id', $storyIds)->update(['status' => $status]);
-
-        // A mass update fires no model events, so the requests are synced here.
-        Submission::followStories($storyIds);
+        $sprint->stories()->get()->each(fn (UserStory $story) => $story->update(['status' => $status]));
     }
 }

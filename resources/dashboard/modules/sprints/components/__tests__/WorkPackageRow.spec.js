@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import WorkPackageRow from '../WorkPackageRow.vue';
 import { useAuthStore } from '../../../auth/stores/auth.js';
+import { useWorkPackagesStore } from '../../stores/workPackages.js';
 
 const ME = { id: 5, name: 'Ada' };
 
@@ -28,10 +29,12 @@ function mockApi(respond) {
 
 const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
 
+// The project is selected (the work packages store's) before the sprint page mounts.
 function mountRow(wp, props = {}) {
     useAuthStore().user = ME;
+    useWorkPackagesStore().project = 'kw';
     return mount(WorkPackageRow, {
-        props: { slug: 'kw', sprintSlug: 'w40', workPackage: wp, stories: [], ...props },
+        props: { sprintSlug: 'w40', workPackage: wp, stories: [], ...props },
         attachTo: document.body,
     });
 }

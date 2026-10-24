@@ -2,42 +2,31 @@
 
 namespace App\Observers;
 
-use App\Events\ProjectChanged;
+use App\Live\LiveChanges;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 /**
- * Live updates: pushes every create, update and delete of the models it
+ * Live updates: records every create, update and delete of the models it
  * observes (sprints, stories, work packages, requests), whichever surface made
- * it (the dashboard or an agent). The push waits for the transaction to commit,
- * skips the browser tab that made the change (the X-Socket-ID header), and
- * never fails the write: a push server that is down is reported, not thrown.
- * Mass updates skip model events; they push nothing of their own.
+ * it, for the call's one notification (App\Live\LiveChanges). Mass updates
+ * skip model events, so nothing writes past the model.
  */
 class LiveObserver
 {
+    public function __construct(private LiveChanges $changes) {}
+
     public function created(Model $item): void
     {
-        $this->push($item, 'created');
+        $this->changes->record($item, 'created');
     }
 
     public function updated(Model $item): void
     {
-        $this->push($item, 'updated');
+        $this->changes->record($item, 'updated');
     }
 
     public function deleted(Model $item): void
     {
-        $this->push($item, 'deleted');
-    }
-
-    private function push(Model $item, string $action): void
-    {
-        // Built now, while the model still knows what changed (wasChanged).
-        $event = new ProjectChanged($item, $action);
-        DB::afterCommit(fn () => rescue(function () use ($event) {
-            // A pending broadcast sends when it is destroyed: here, inside rescue.
-            broadcast($event)->toOthers();
-        }));
+        $this->changes->record($item, 'deleted');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Live\LiveChanges;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -11,7 +12,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One collector of live changes per request (the observer and the
+        // middleware share it).
+        $this->app->singleton(LiveChanges::class);
     }
 
     /**

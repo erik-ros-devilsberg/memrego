@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Http\Resources\UserStoryResource;
+use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\UserStory;
@@ -43,6 +44,35 @@ trait PresentsStories
             ->get()
             ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $story->project)))
             ->all();
+    }
+
+    /**
+     * Several stories of the project as story rows, in slug order, and all of
+     * their requests, complete: what a sprint write moved (or a sprint show
+     * holds), for the writer's tab to apply to its stores. Constant in queries.
+     *
+     * @param  array<int, int>  $storyIds
+     * @return array{stories: array<int, array<string, mixed>>, requests: array<int, array<string, mixed>>}
+     */
+    protected function storiesWithRequests(Request $request, Project $project, array $storyIds): array
+    {
+        $stories = $project->stories()
+            ->withRowFor($request->user()->id, $request->user()->can('viewSprints', [Sprint::class, $project]))
+            ->whereKey($storyIds)
+            ->orderBy('slug')
+            ->get()
+            ->each(fn (UserStory $story) => $story->setRelation('project', $project));
+
+        $requests = Submission::whereIn('user_story_id', $storyIds)
+            ->with(['userStory', 'submitter:id,name', 'images'])
+            ->latest()
+            ->get()
+            ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $project)));
+
+        return [
+            'stories' => UserStoryResource::collection($stories)->resolve($request),
+            'requests' => $requests->all(),
+        ];
     }
 
     /** Whether the viewer sees sprints (a stakeholder does not). */

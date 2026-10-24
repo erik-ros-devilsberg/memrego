@@ -23,12 +23,14 @@ class UserStory extends Model
     /**
      * A story's requests follow its status (done -> done, else promoted). This
      * covers single-story saves on both surfaces; mass updates skip model events
-     * and call Submission::followStories themselves (the sprint cascade).
+     * and call Submission::followStories themselves (the sprint cascade). On
+     * `saved`, after the story's own `updated` is recorded, so the story leads
+     * the call's notification and its requests follow it.
      */
     protected static function booted(): void
     {
-        static::updated(function (UserStory $story) {
-            if ($story->wasChanged('status')) {
+        static::saved(function (UserStory $story) {
+            if (! $story->wasRecentlyCreated && $story->wasChanged('status')) {
                 Submission::followStories([$story->id]);
             }
         });

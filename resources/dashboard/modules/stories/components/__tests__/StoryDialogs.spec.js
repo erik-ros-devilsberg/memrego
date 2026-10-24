@@ -25,16 +25,14 @@ function openOn(dialog, row = story()) {
 const later = (overrides) => ({ data: story({ updated_at: '2026-10-02T10:00:00.000000Z', ...overrides }), requests: [] });
 
 // Records every write and answers with `respond(method, url, body)`.
-function mockApi(respond = () => later(), { sprints = [] } = {}) {
+function mockApi(respond = () => later()) {
     const writes = [];
     global.fetch = vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (url.includes('/sanctum/csrf-cookie')) {
             return { ok: true, status: 204, json: async () => null };
         }
-        if (method === 'GET') {
-            return { ok: true, status: 200, json: async () => ({ data: sprints }) };
-        }
+        if (method === 'GET') throw new Error(`unexpected GET ${url}`);
         const body = opts.body ? JSON.parse(opts.body) : null;
         writes.push({ method, url, body });
         const answer = respond(method, url, body);
@@ -143,8 +141,12 @@ describe('StorySprintPicker', () => {
 
     async function mountPicker(props = {}, respond) {
         openOn('sprint', props.story ?? story());
-        const writes = mockApi(respond ?? ((method, url, body) => later({ sprint: body?.sprint ? { slug: body.sprint } : null })), { sprints });
-        const wrapper = mount(StorySprintPicker, { props: { slug: 'kw', story: story(), ...props } });
+        // The sprints are loaded with the project (ProjectDetail), not by the picker.
+        const sprintsStore = useSprintsStore();
+        sprintsStore.project = 'kw';
+        sprints.forEach((row) => sprintsStore.apply(row));
+        const writes = mockApi(respond ?? ((method, url, body) => later({ sprint: body?.sprint ? { slug: body.sprint } : null })));
+        const wrapper = mount(StorySprintPicker, { props: { story: story(), ...props } });
         await flushPromises();
         return { wrapper, writes };
     }
@@ -183,7 +185,7 @@ describe('StorySprintPicker', () => {
 
     it('plans a new sprint with this story', async () => {
         const { wrapper, writes } = await mountPicker({}, (method, url, body) => (method === 'POST'
-            ? { data: { id: 9, slug: 'new-sprint', name: 'New sprint', status: 'proposed' } }
+            ? { data: { id: 9, slug: 'new-sprint', name: 'New sprint', status: 'proposed' }, stories: [], requests: [] }
             : later({ status: 'shaping', sprint: { slug: body.sprint } })));
 
         const planNew = wrapper.findAll('button').find((b) => b.text().includes('Plan a new sprint'));
@@ -204,7 +206,7 @@ describe('StorySprintPicker', () => {
         });
         expect(writes[1]).toEqual({ method: 'PUT', url: '/api/projects/kw/stories/01-first/sprint', body: { sprint: 'new-sprint' } });
         expect(useStoriesStore().find(1).sprint.slug).toBe('new-sprint');
-        expect(useSprintsStore().for('kw').sprints.some((s) => s.slug === 'new-sprint')).toBe(true);
+        expect(useSprintsStore().findBySlug('new-sprint')).not.toBeNull();
     });
 
     it('stays open with the error when planning fails', async () => {

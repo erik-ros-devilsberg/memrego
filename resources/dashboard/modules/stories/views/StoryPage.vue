@@ -1,6 +1,7 @@
 <script setup>
 import RequestPicker from '../../requests/components/RequestPicker.vue';
 import StoryAccept from '../../sprints/components/StoryAccept.vue';
+import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import { computed, inject, onMounted, reactive, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
@@ -13,7 +14,6 @@ import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
-import { useLive } from '../../../shared/live.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import StoryComments from '../components/StoryComments.vue';
 import StoryEditDialog from '../components/StoryEditDialog.vue';
@@ -73,31 +73,25 @@ const seesSprints = computed(() => project?.value?.can?.view_sprints !== false);
 // A product owner accepts a ready story here too, as on the sprint page: in a
 // running or review sprint, once all its work packages are done. Once
 // accepted the button stays, reading Accepted.
+// The work packages of that sprint are the work packages store's, loaded once
+// and kept current by the project's notifications.
 const workPackagesStore = useWorkPackagesStore();
+const sprintsStore = useSprintsStore();
 const acceptSprint = computed(() => (['in_progress', 'review'].includes(story.value?.sprint?.status) ? story.value.sprint.slug : null));
 watch(acceptSprint, (slug) => { if (slug) workPackagesStore.load(props.slug, slug); }, { immediate: true });
 const showAccept = computed(() => {
     if (!story.value?.can?.accept || !acceptSprint.value) return false;
     if (story.value.status === 'done') return true;
-    return isReady(story.value, workPackagesStore.for(props.slug, acceptSprint.value).items);
+    // Ready only once that sprint's work packages are held: none held yet is not "none".
+    const sprintId = sprintsStore.findBySlug(acceptSprint.value)?.id;
+    if (!sprintId || !workPackagesStore.loaded(acceptSprint.value)) return false;
+    return isReady(story.value, workPackagesStore.forSprint(sprintId));
 });
 
 // The story's requests are the requests store's (loaded with the project), so
 // a link, or any change to one of them, shows here without a fetch.
 const submissionsStore = useSubmissionsStore();
 const requests = computed(() => (story.value ? submissionsStore.forStory(story.value.id) : []));
-
-// Live: a change to this story reaches the page through the stories store, a
-// request change through the requests store. A work package change in its
-// sprint reloads those, which decide whether it can be accepted.
-useLive(props.slug, async (event) => {
-    if (event.kind !== 'work_package' || event.sprint !== acceptSprint.value) return;
-    try {
-        await workPackagesStore.load(props.slug, acceptSprint.value, { silent: true });
-    } catch {
-        // The next change tries again.
-    }
-});
 
 const canEdit = computed(() => story.value?.can?.update === true);
 const canArchive = computed(() => story.value?.can?.delete === true);
@@ -183,7 +177,6 @@ const tabs = computed(() => [
                 <div v-if="showAccept || plannable || canArchive || (archived && canEdit)" class="action-group" data-actions>
                     <StoryAccept
                         v-if="showAccept"
-                        :slug="slug"
                         :story="story"
                         :definition-of-done="project?.value?.definition_of_done ?? []"
                     />
@@ -239,7 +232,7 @@ const tabs = computed(() => [
             </section>
 
             <StoryEditDialog v-if="storiesStore.dialog === 'edit'" :story="story" />
-            <StorySprintPicker v-if="storiesStore.dialog === 'sprint'" :slug="slug" :story="story" />
+            <StorySprintPicker v-if="storiesStore.dialog === 'sprint'" :story="story" />
             <StoryArchiveDialog v-if="storiesStore.dialog === 'archive'" :story="story" />
         </template>
     </section>

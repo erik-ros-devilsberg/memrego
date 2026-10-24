@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useAuthStore } from '../../auth/stores/auth.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -11,7 +11,6 @@ import IconButton from '../../../shared/components/IconButton.vue';
 // API refuses in progress without one), delete it (behind ConfirmDialog), and
 // while planning, move it to another story. A stakeholder sees it read-only.
 const props = defineProps({
-    slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
     workPackage: { type: Object, required: true },
     // The sprint's stories, offered when moving a work package while planning.
@@ -40,69 +39,63 @@ const next = computed(() => {
     return step.status === 'in_progress' && !wp.value.assignee ? null : step;
 });
 
-const error = ref(null);
-const busy = ref(false);
+// The row's own state: the text being edited (and its draft), the story
+// select while moving, the delete confirmation, and how the last write went.
+const state = reactive({ editing: false, draft: '', moving: false, deleting: false, busy: false, error: null });
 
 async function save(write) {
-    busy.value = true;
-    error.value = null;
+    state.busy = true;
+    state.error = null;
     try {
         await write();
         return true;
     } catch {
-        error.value = 'Could not save the change. Please try again.';
+        state.error = 'Could not save the change. Please try again.';
         return false;
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 
-const update = (body) => save(() => store.update(props.slug, props.sprintSlug, wp.value.id, body));
-const assign = (userId) => save(() => store.assign(props.slug, props.sprintSlug, wp.value.id, userId));
-
-const editing = ref(false);
-const draft = ref('');
+const update = (body) => save(() => store.update(props.sprintSlug, wp.value.id, body));
+const assign = (userId) => save(() => store.assign(props.sprintSlug, wp.value.id, userId));
 
 function startEdit() {
-    draft.value = wp.value.text;
-    editing.value = true;
+    state.draft = wp.value.text;
+    state.editing = true;
 }
 
 async function saveText() {
-    if (await update({ text: draft.value.trim() })) editing.value = false;
+    if (await update({ text: state.draft.trim() })) state.editing = false;
 }
-
-const moving = ref(false);
 
 async function move(event) {
     if (await update({ story: event.target.value || null })) {
-        moving.value = false;
+        state.moving = false;
     } else {
         event.target.value = wp.value.story?.slug ?? '';
     }
 }
 
-const deleting = ref(false);
-
 async function remove() {
-    deleting.value = false;
-    await save(() => store.remove(props.slug, props.sprintSlug, wp.value.id));
+    state.deleting = false;
+    await save(() => store.destroy(props.sprintSlug, wp.value.id));
 }
 </script>
 
 <template>
     <li class="row" data-work-package>
-        <form v-if="editing" class="inline-form" @submit.prevent="saveText">
+        <form v-if="state.editing" class="inline-form" @submit.prevent="saveText">
             <input
-                v-model="draft"
+                v-model="state.draft"
                 class="field__input field__input--compact"
                 name="text"
                 :aria-label="`Text of ${wp.text}`"
                 required
             />
             <div class="segmented">
-                <button type="button" class="btn" @click="editing = false">Cancel</button>
-                <button type="submit" class="btn btn--primary" :disabled="busy || !draft.trim()">Save</button>
+                <button type="button" class="btn" @click="state.editing = false">Cancel</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.busy || !state.draft.trim()">Save</button>
             </div>
         </form>
         <template v-else>
@@ -113,14 +106,14 @@ async function remove() {
             <!-- Two joined groups, the words and the icons: on a phone each wraps whole. -->
             <div class="row__end">
             <div v-if="next || (can.claim && user) || can.release" class="segmented">
-                <button v-if="next" type="button" class="btn" :disabled="busy" @click="update({ status: next.status })">{{ next.label }}</button>
-                <button v-if="can.claim && user" type="button" class="btn" :disabled="busy" @click="assign(user.id)">Claim</button>
-                <button v-if="can.release" type="button" class="btn" :disabled="busy" @click="assign(null)">Release</button>
+                <button v-if="next" type="button" class="btn" :disabled="state.busy" @click="update({ status: next.status })">{{ next.label }}</button>
+                <button v-if="can.claim && user" type="button" class="btn" :disabled="state.busy" @click="assign(user.id)">Claim</button>
+                <button v-if="can.release" type="button" class="btn" :disabled="state.busy" @click="assign(null)">Release</button>
             </div>
             <div class="segmented">
                 <template v-if="planning && can.update">
                     <select
-                        v-if="moving"
+                        v-if="state.moving"
                         class="field__select field__select--compact"
                         name="story"
                         :value="wp.story?.slug ?? ''"
@@ -130,22 +123,22 @@ async function remove() {
                         <option value="">No story</option>
                         <option v-for="s in stories" :key="s.slug" :value="s.slug">{{ s.title }}</option>
                     </select>
-                    <IconButton v-else icon="link" :label="`Move ${wp.text} to another story`" @click="moving = true" />
+                    <IconButton v-else icon="link" :label="`Move ${wp.text} to another story`" @click="state.moving = true" />
                 </template>
                 <IconButton v-if="can.update" icon="edit" :label="`Edit ${wp.text}`" @click="startEdit" />
-                <IconButton v-if="can.delete" icon="delete" :label="`Delete ${wp.text}`" @click="deleting = true" />
+                <IconButton v-if="can.delete" icon="delete" :label="`Delete ${wp.text}`" @click="state.deleting = true" />
             </div>
             </div>
         </template>
-        <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+        <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
 
         <ConfirmDialog
-            v-if="deleting"
+            v-if="state.deleting"
             title="Delete work package"
             :message="`Delete “${wp.text}”? This cannot be undone.`"
             confirm-label="Delete"
             @confirm="remove"
-            @cancel="deleting = false"
+            @cancel="state.deleting = false"
         />
     </li>
 </template>

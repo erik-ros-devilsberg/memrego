@@ -108,15 +108,18 @@ class DefinitionOfDoneTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('items.0');
     }
 
-    public function test_the_human_sprint_show_carries_the_definition_of_done(): void
+    public function test_the_dashboard_reads_the_definition_of_done_from_the_project_not_the_sprint(): void
     {
         $project = Project::factory()->create(['definition_of_done' => ['Tests pass']]);
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $user = $this->member('developer', $project);
 
-        $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}")
+        $this->actingAs($user)->getJson("/api/projects/{$project->slug}")
             ->assertOk()
             ->assertJsonPath('data.definition_of_done', ['Tests pass']);
+        $this->actingAs($user)->getJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->assertOk()
+            ->assertJsonMissingPath('data.definition_of_done');
     }
 
     public function test_the_agent_sprint_show_carries_the_definition_of_done(): void

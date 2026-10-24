@@ -205,7 +205,7 @@ describe('StoryList.vue changed rows', () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
 
-        useLiveEventsStore().receive({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', title: 'x' });
+        useLiveEventsStore().receive({ project: 'kw', messages: ['x'], changes: [{ type: 'story', id: 1, slug: '01-first', deleted: false }] });
         await flushPromises();
         expect(wrapper.get('[data-story]').classes()).toContain('row--changed');
 

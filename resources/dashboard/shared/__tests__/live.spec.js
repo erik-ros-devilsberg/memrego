@@ -25,16 +25,21 @@ function fakeEcho() {
     return fake;
 }
 
-function host(projectSlug, refresh, kinds) {
+function host(projectSlug, refresh) {
     return mount(defineComponent({
         setup() {
-            useLive(projectSlug, refresh, kinds);
+            useLive(projectSlug, refresh);
             return () => h('div');
         },
     }));
 }
 
-const event = (overrides = {}) => ({ project: 'alpha', kind: 'sprint', action: 'updated', id: 1, ...overrides });
+// A notification: one call's changes in a project.
+const event = ({ project = 'alpha', types = ['sprint'] } = {}) => ({
+    project,
+    messages: ['Something changed'],
+    changes: types.map((type, i) => ({ type, id: i + 1, deleted: false, updated_at: '2026-10-01T10:00:00.000000Z' })),
+});
 
 describe('live updates', () => {
     afterEach(() => stopLive());
@@ -61,19 +66,6 @@ describe('live updates', () => {
         expect(beta).not.toHaveBeenCalled();
     });
 
-    it('only passes the kinds a listener asked for', () => {
-        const echo = fakeEcho();
-        startLive(7, { createEcho: () => echo });
-        const refresh = vi.fn();
-        host('alpha', refresh, ['request']);
-
-        echo.handler(event({ kind: 'sprint' }));
-        echo.handler(event({ kind: 'request' }));
-
-        expect(refresh).toHaveBeenCalledTimes(1);
-        expect(refresh).toHaveBeenCalledWith(event({ kind: 'request' }));
-    });
-
     it('stops handing changes to a listener once it unmounts', () => {
         const echo = fakeEcho();
         startLive(7, { createEcho: () => echo });
@@ -89,7 +81,7 @@ describe('live updates', () => {
         const echo = fakeEcho();
         startLive(7, { createEcho: () => echo });
         const refresh = vi.fn();
-        host('alpha', refresh, ['request']);
+        host('alpha', refresh);
 
         echo.connectionHandler('connected');
         expect(refresh).not.toHaveBeenCalled(); // the first connect missed nothing

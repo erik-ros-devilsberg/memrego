@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, reactive } from 'vue';
+import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
@@ -17,7 +18,8 @@ import WorkPackageRow from './WorkPackageRow.vue';
 // Work packages without a story get their own group. A story whose work
 // packages are all done is ready: the product owner accepts it here, through
 // the Definition of Done check. Each work package is a WorkPackageRow (edit,
-// claim, status, delete as its `can` allows).
+// claim, status, delete as its `can` allows). The work packages are the work
+// packages store's, loaded by the sprint page.
 const props = defineProps({
     slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
@@ -29,12 +31,11 @@ const props = defineProps({
     planning: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['accepted']);
-
 const workPackagesStore = useWorkPackagesStore();
-const bucket = workPackagesStore.for(props.slug, props.sprintSlug);
-
-onMounted(() => workPackagesStore.load(props.slug, props.sprintSlug));
+const sprintsStore = useSprintsStore();
+const items = computed(() => workPackagesStore.forSprint(sprintsStore.findBySlug(props.sprintSlug)?.id));
+const load = computed(() => workPackagesStore.loads[props.sprintSlug]);
+const canCreate = computed(() => !!workPackagesStore.canCreate[props.sprintSlug]);
 
 function progress(items) {
     const done = items.filter((w) => w.status === 'done').length;
@@ -42,19 +43,18 @@ function progress(items) {
 }
 
 const groups = computed(() => {
-    const items = bucket.items;
     const linked = props.stories.map((story) => {
-        const packages = items.filter((w) => w.story?.slug === story.slug);
+        const packages = items.value.filter((w) => w.story?.slug === story.slug);
         return { key: story.slug, story, title: story.title, packages, ...progress(packages) };
     });
     const known = new Set(props.stories.map((s) => s.slug));
-    const loose = items.filter((w) => !w.story || !known.has(w.story.slug));
+    const loose = items.value.filter((w) => !w.story || !known.has(w.story.slug));
     return loose.length
         ? [...linked, { key: '', story: null, title: 'Not linked to a story', packages: loose, ...progress(loose) }]
         : linked;
 });
 
-const totals = computed(() => progress(bucket.items));
+const totals = computed(() => progress(items.value));
 
 // A work package changed by someone else (live.js) tints its story's head
 // while the fold is closed; open, the mark is on the work package itself until
@@ -62,7 +62,7 @@ const totals = computed(() => progress(bucket.items));
 const live = useLiveEventsStore();
 const changedWork = (group) => !isOpen(group) && !!group.story && live.storyHasChangedWork(props.slug, group.key);
 
-const acceptable = (group) => props.canAccept && !!group.story && isReady(group.story, bucket.items);
+const acceptable = (group) => props.canAccept && !!group.story && isReady(group.story, items.value);
 // An accepted story keeps its button, reading Accepted, in place of its pill.
 const accepted = (group) => props.canAccept && group.story?.status === 'done';
 
@@ -77,37 +77,31 @@ function toggle(group, event) {
     openKey.value = isOpen(group) ? null : group.key;
 }
 
-// Which stories show their Details tab instead of their work packages.
-const shown = ref(new Set());
-const showsDetails = (group) => shown.value.has(group.key);
+// The backlog's own state: which stories show their Details tab instead of
+// their work packages (by key), and the work package being added: to which
+// group ('top' from the top form), its draft, the story picked in the top form
+// ('' = not linked) and how the last add went.
+const state = reactive({ details: {}, adding: null, draft: '', topStory: '', addError: null });
+
+const showsDetails = (group) => !!state.details[group.key];
 function showTab(group, details) {
-    const next = new Set(shown.value);
-    details ? next.add(group.key) : next.delete(group.key);
-    shown.value = next;
+    state.details[group.key] = details;
 }
 
-// Adding a work package to a group (a story, or none for the loose group).
-const adding = ref(null);
-const draft = ref('');
-const addError = ref(null);
-
-// The story picked in the add-from-the-top form ('' = not linked).
-const topStory = ref('');
-
 function startAdd(group) {
-    draft.value = '';
-    topStory.value = '';
-    addError.value = null;
-    adding.value = group.key;
+    state.draft = '';
+    state.topStory = '';
+    state.addError = null;
+    state.adding = group.key;
 }
 
 async function add(group) {
-    addError.value = null;
+    state.addError = null;
     try {
-        await workPackagesStore.create(props.slug, props.sprintSlug, { text: draft.value.trim(), story: group.story?.slug ?? null });
-        adding.value = null;
+        await workPackagesStore.create(props.sprintSlug, { text: state.draft.trim(), story: group.story?.slug ?? null });
+        state.adding = null;
     } catch {
-        addError.value = 'Could not add the work package. Please try again.';
+        state.addError = 'Could not add the work package. Please try again.';
     }
 }
 </script>
@@ -118,31 +112,31 @@ async function add(group) {
             <h2 class="section-title">
                 Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
             </h2>
-            <IconButton v-if="bucket.canCreate && adding !== 'top'" icon="add" label="Add a work package" @click="startAdd({ key: 'top' })" />
+            <IconButton v-if="canCreate && state.adding !== 'top'" icon="add" label="Add a work package" @click="startAdd({ key: 'top' })" />
         </div>
         <!-- Add from the top, without opening a story: linked to one or loose. -->
-        <form v-if="adding === 'top'" class="inline-form" data-add-top @submit.prevent="add({ story: topStory ? { slug: topStory } : null })">
+        <form v-if="state.adding === 'top'" class="inline-form" data-add-top @submit.prevent="add({ story: state.topStory ? { slug: state.topStory } : null })">
             <input
-                v-model="draft"
+                v-model="state.draft"
                 class="field__input field__input--compact"
                 name="new-work-package"
                 placeholder="What needs doing"
                 aria-label="New work package"
                 required
             />
-            <select v-model="topStory" class="field__select field__select--compact" name="story" aria-label="Story">
+            <select v-model="state.topStory" class="field__select field__select--compact" name="story" aria-label="Story">
                 <option value="">Not linked to a story</option>
                 <option v-for="story in stories" :key="story.slug" :value="story.slug">{{ story.title }}</option>
             </select>
             <div class="segmented">
-                <button type="button" class="btn" @click="adding = null">Cancel</button>
-                <button type="submit" class="btn btn--primary" :disabled="!draft.trim()">Add</button>
+                <button type="button" class="btn" @click="state.adding = null">Cancel</button>
+                <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()">Add</button>
             </div>
-            <p v-if="addError" class="field__error" role="alert">{{ addError }}</p>
+            <p v-if="state.addError" class="field__error" role="alert">{{ state.addError }}</p>
         </form>
 
-        <p v-if="bucket.loading" class="row__meta">Loading work packages…</p>
-        <p v-else-if="bucket.error" class="field__error">Could not load work packages.</p>
+        <p v-if="load === 'loading'" class="row__meta">Loading work packages…</p>
+        <p v-else-if="load === 'failed'" class="field__error">Could not load work packages.</p>
         <p v-else-if="groups.length === 0" class="row__meta">No stories or work packages yet.</p>
 
         <article
@@ -164,14 +158,12 @@ async function add(group) {
                 <span class="row__main">{{ group.title }}</span>
                 <StoryAccept
                     v-if="acceptable(group) || accepted(group)"
-                    :slug="slug"
                     :story="group.story"
                     :definition-of-done="definitionOfDone"
-                    @accepted="emit('accepted', $event)"
                 />
                 <!-- The status is always last and the same width, so the pills line up. -->
                 <template v-if="group.story">
-                    <span v-if="!accepted(group)" class="badge badge--fixed">{{ storyProgress(group.story, bucket.items) }}</span>
+                    <span v-if="!accepted(group)" class="badge badge--fixed">{{ storyProgress(group.story, items) }}</span>
                 </template>
                 <span v-else class="badge badge--fixed">{{ group.done }} of {{ group.total }} done</span>
             </header>
@@ -216,21 +208,20 @@ async function add(group) {
 
                 <!-- The work packages, ending in an add row that turns into the input. -->
                 <div v-else role="tabpanel">
-                    <ul v-if="group.packages.length || bucket.canCreate" class="rows rows--plain">
+                    <ul v-if="group.packages.length || canCreate" class="rows rows--plain">
                         <WorkPackageRow
                             v-for="wp in group.packages"
                             :key="wp.id"
                             @click="live.seen(slug, `wp:${wp.id}`)"
-                            :slug="slug"
                             :sprint-slug="sprintSlug"
                             :work-package="wp"
                             :stories="stories"
                             :planning="planning"
                         />
-                        <li v-if="bucket.canCreate">
-                            <form v-if="adding === group.key" class="inline-form" data-add @submit.prevent="add(group)">
+                        <li v-if="canCreate">
+                            <form v-if="state.adding === group.key" class="inline-form" data-add @submit.prevent="add(group)">
                                 <input
-                                    v-model="draft"
+                                    v-model="state.draft"
                                     class="field__input field__input--compact"
                                     name="new-work-package"
                                     placeholder="What needs doing"
@@ -238,10 +229,10 @@ async function add(group) {
                                     required
                                 />
                                 <div class="segmented">
-                                    <button type="button" class="btn" @click="adding = null">Cancel</button>
-                                    <button type="submit" class="btn btn--primary" :disabled="!draft.trim()">Add</button>
+                                    <button type="button" class="btn" @click="state.adding = null">Cancel</button>
+                                    <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()">Add</button>
                                 </div>
-                                <p v-if="addError" class="field__error" role="alert">{{ addError }}</p>
+                                <p v-if="state.addError" class="field__error" role="alert">{{ state.addError }}</p>
                             </form>
                             <!-- A quiet placeholder for the next work package, not a call to action. -->
                             <button v-else type="button" class="row row--link" data-add-row @click="startAdd(group)">

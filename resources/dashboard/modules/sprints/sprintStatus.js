@@ -3,12 +3,10 @@
 // other — so this module only carries labels and the dashboard's display
 // grouping. The API remains the source of truth.
 
-export const SPRINT_STATUSES = ['proposed', 'in_progress', 'review', 'done', 'cancelled'];
-
-// Human labels for the status values. Each names what its gate means: a
+// Human labels for the status values (proposed, in_progress, review, done, cancelled). Each names what its gate means: a
 // product owner approving the plan starts the sprint, the developers say it is
 // ready for review.
-export const SPRINT_STATUS_LABELS = {
+const SPRINT_STATUS_LABELS = {
     proposed: 'proposed',
     in_progress: 'running',
     review: 'ready for review',

@@ -1,41 +1,37 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import AcceptStoryDialog from './AcceptStoryDialog.vue';
 
 // Accept on a ready story: the primary button and the Definition of Done check
 // behind it. One flow wherever a story can be accepted (the sprint backlog, the
-// Sprints fold-out, the sign-off dialog); the accepted story is emitted.
+// sign-off dialog, the story page). The stories store takes the accepted story,
+// so wherever it shows, it shows done.
 const props = defineProps({
-    slug: { type: String, required: true },
     story: { type: Object, required: true },
     definitionOfDone: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(['accepted']);
-
 const storiesStore = useStoriesStore();
 
-const checking = ref(false);
-const busy = ref(false);
-const error = ref(null);
+// Whether the check is open, and how the last accept went.
+const state = reactive({ checking: false, busy: false, error: null });
 
 function start() {
-    error.value = null;
-    checking.value = true;
+    state.error = null;
+    state.checking = true;
 }
 
 async function accept() {
-    busy.value = true;
-    error.value = null;
+    state.busy = true;
+    state.error = null;
     try {
-        const accepted = await storiesStore.accept(props.story.slug);
-        checking.value = false;
-        emit('accepted', accepted);
+        await storiesStore.accept(props.story.slug);
+        state.checking = false;
     } catch {
-        error.value = 'Could not accept the story. Please try again.';
+        state.error = 'Could not accept the story. Please try again.';
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 </script>
@@ -46,12 +42,12 @@ async function accept() {
     <!-- Plain: it repeats on every ready story, and the row's ready stripe already marks it. -->
     <button v-else type="button" class="btn" @click="start">Accept</button>
     <AcceptStoryDialog
-        v-if="checking"
+        v-if="state.checking"
         :story="story"
         :items="definitionOfDone"
-        :busy="busy"
-        :error="error"
+        :busy="state.busy"
+        :error="state.error"
         @confirm="accept"
-        @cancel="checking = false"
+        @cancel="state.checking = false"
     />
 </template>

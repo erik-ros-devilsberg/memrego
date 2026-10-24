@@ -10,6 +10,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -120,24 +121,25 @@ trait ManagesWorkPackages
         }
 
         if ($workPackage->assignee_id !== $target?->id) {
-            // Compare-and-set: the write only lands if the assignee is still the
-            // one this request authorised against. Parallel claims are the point
-            // of work packages, so a loser must be told rather than silently overwrite.
-            $changed = WorkPackage::whereKey($workPackage->id)
-                ->where(fn ($q) => $workPackage->assignee_id === null
-                    ? $q->whereNull('assignee_id')
-                    : $q->where('assignee_id', $workPackage->assignee_id))
-                ->update([
+            // The write only lands if the assignee is still the one this request
+            // authorised against: the row is locked and read again in a
+            // transaction, then saved through the model. Parallel claims are the
+            // point of work packages, so a loser must be told rather than
+            // silently overwrite.
+            $authorisedAgainst = $workPackage->assignee_id;
+            $workPackage = DB::transaction(function () use ($workPackage, $authorisedAgainst, $target, $sprint) {
+                $locked = WorkPackage::lockForUpdate()->findOrFail($workPackage->id);
+                if ($locked->assignee_id !== $authorisedAgainst) {
+                    abort(409, 'The work package was reassigned by someone else in the meantime. Reload it and try again.');
+                }
+
+                $locked->setRelation('sprint', $sprint)->update([
                     'assignee_id' => $target?->id,
                     'status' => WorkPackageStatus::OPEN,
-                    'updated_at' => now(),
                 ]);
 
-            if ($changed === 0) {
-                abort(409, 'The work package was reassigned by someone else in the meantime. Reload it and try again.');
-            }
-
-            $workPackage->refresh();
+                return $locked;
+            });
         }
 
         return $workPackage->load('assignee');

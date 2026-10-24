@@ -1,7 +1,8 @@
-// The live events store: every change pushed to the signed-in user (live.js)
-// this session, newest first, for the header's event log; and which items
-// changed and have not been interacted with yet, for the rows' tint and the
-// project menu's counter pills. Kept in memory only: a reload or a new tab
+// The live events store: every notification pushed to the signed-in user
+// (live.js) this session, newest first, for the header's event log (one line
+// per notification: the server's messages, linked to its first item); and
+// which items changed and have not been interacted with yet, for the rows'
+// tint and the project menu's counter pills. Kept in memory only: a reload or a new tab
 // starts empty, and signing out forgets it all.
 //
 // A changed item is marked by project and key: `request:{id}`, `story:{slug}`,
@@ -9,10 +10,10 @@
 // (the sprints list tints it) and remembers its story, whose row on the sprint
 // page is tinted while its fold is closed. A tab's pill counts its own kind;
 // work packages count through their sprint. Interacting with a request also
-// drops its lines from the log: they have been read.
+// drops the lines about it (its notifications that led with it): they have been read.
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { eventLink, eventText } from '../eventText.js';
+import { eventLink } from '../eventText.js';
 
 const TAB_PREFIX = { requests: 'request:', stories: 'story:', sprints: 'sprint:' };
 
@@ -21,31 +22,41 @@ export const useLiveEventsStore = defineStore('liveEvents', () => {
     // `${project}|${key}` -> the story slug of a work package, else true.
     const changed = ref({});
 
-    function keyOf(event) {
-        switch (event.kind) {
-            case 'request': return `request:${event.id}`;
-            case 'work_package': return `wp:${event.id}`;
-            default: return `${event.kind}:${event.slug}`;
+    function keyOf(change) {
+        switch (change.type) {
+            case 'request': return `request:${change.id}`;
+            case 'work_package': return `wp:${change.id}`;
+            default: return `${change.type}:${change.slug}`;
         }
     }
+
+    // The item a log line is about: its notification's first change.
+    const lead = (event) => keyOf(event.changes[0]);
 
     function mark(project, key, value = true) {
         changed.value = { ...changed.value, [`${project}|${key}`]: value };
     }
 
-    function receive(event) {
-        events.value = [{ ...event, text: eventText(event), href: eventLink(event), at: Date.now() }, ...events.value];
-        const key = keyOf(event);
-        if (event.action === 'deleted') {
-            unmark(event.project, key);
-            return;
-        }
-        if (event.kind === 'work_package') {
-            mark(event.project, key, event.story ?? true);
-            mark(event.project, `sprint:${event.sprint}`);
-            return;
-        }
-        mark(event.project, key);
+    function receive(notification) {
+        const { project, changes } = notification;
+        if (!changes?.length) return;
+        events.value = [{
+            ...notification,
+            text: (notification.messages ?? []).join(' · '),
+            href: eventLink(project, changes[0]),
+            at: Date.now(),
+        }, ...events.value];
+        changes.forEach((change) => {
+            const key = keyOf(change);
+            if (change.deleted) {
+                unmark(project, key);
+            } else if (change.type === 'work_package') {
+                mark(project, key, change.story ?? true);
+                mark(project, `sprint:${change.sprint}`);
+            } else {
+                mark(project, key);
+            }
+        });
     }
 
     // Inside a project its own changes; outside one (the Overview) all of them.
@@ -59,8 +70,8 @@ export const useLiveEventsStore = defineStore('liveEvents', () => {
 
     // The item was interacted with (any click in its row, or its page opened).
     function seen(project, key) {
-        if (key.startsWith(TAB_PREFIX.requests) && events.value.some((e) => e.project === project && keyOf(e) === key)) {
-            events.value = events.value.filter((e) => e.project !== project || keyOf(e) !== key);
+        if (key.startsWith(TAB_PREFIX.requests) && events.value.some((e) => e.project === project && lead(e) === key && !e.changes[0].deleted)) {
+            events.value = events.value.filter((e) => e.project !== project || lead(e) !== key || e.changes[0].deleted);
         }
         unmark(project, key);
     }

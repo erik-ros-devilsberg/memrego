@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SPRINT_STATUSES, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
+import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 
 describe('sprintStatus', () => {
     it('names each status by what its gate means', () => {
@@ -11,7 +11,7 @@ describe('sprintStatus', () => {
     });
 
     it('has no approved status: approving the plan starts the sprint', () => {
-        expect(SPRINT_STATUSES).toEqual(['proposed', 'in_progress', 'review', 'done', 'cancelled']);
+        expect(sprintStatusLabel('approved')).toBe('approved'); // no label of its own
         expect(STARTED_STATUSES).toEqual(['in_progress', 'review']);
     });
 });

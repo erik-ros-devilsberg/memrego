@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import StoryPage from '../StoryPage.vue';
+import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useStoriesStore } from '../../stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 import StoryComments from '../../components/StoryComments.vue';
@@ -357,13 +358,18 @@ describe('StoryPage.vue accept', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-    const wp = (status) => ({ id: 1, text: 'Build it', status, story: { slug: '01-first', title: 'x' }, assignee: null, can: {} });
+    const wp = (status) => ({ id: 1, sprint_id: 40, position: 1, text: 'Build it', status, story: { slug: '01-first', title: 'x' }, assignee: null, can: {} });
 
-    async function mountFor(data, wpStatus, accepts = []) {
+    // The project's sprints are held (loaded with the project); the sprint's work packages load with the page.
+    async function mountFor(data, wpStatus, accepts = [], { workPackagesFail = false } = {}) {
         global.fetch = vi.fn(async (url, opts = {}) => {
             const method = opts.method ?? 'GET';
             if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
-            if (url.endsWith('/work-packages')) return { ok: true, status: 200, json: async () => ({ data: [wp(wpStatus)], meta: { can_create: false } }) };
+            if (url.endsWith('/work-packages')) {
+                return workPackagesFail
+                    ? { ok: false, status: 500, json: async () => ({}) }
+                    : { ok: true, status: 200, json: async () => ({ data: [wp(wpStatus)], meta: { can_create: false } }) };
+            }
             if (method === 'PATCH' && url.endsWith('/accept')) {
                 accepts.push(url);
                 return { ok: true, status: 200, json: async () => ({ data: { ...data, status: 'done', updated_at: '2026-10-02T10:00:00.000000Z' }, requests: [] }) };
@@ -371,6 +377,8 @@ describe('StoryPage.vue accept', () => {
             return { ok: true, status: 200, json: async () => ({ data, requests: [] }) };
         });
         selectProject();
+        useSprintsStore().project = 'kw';
+        useSprintsStore().apply({ id: 40, slug: 'w40', name: 'Week 40', status: 'in_progress', stories: [] });
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
             global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role: 'product-owner', definition_of_done: [] } } } },
@@ -399,6 +407,10 @@ describe('StoryPage.vue accept', () => {
     it('offers no Accept while work is open, nor to someone who may not accept', async () => {
         expect(acceptButton(await mountFor(running(), 'open'))).toBeUndefined();
         expect(acceptButton(await mountFor(running({ can: { update: false, delete: false, accept: false } }), 'done'))).toBeUndefined();
+    });
+
+    it('offers no Accept until the sprint\'s work packages are held', async () => {
+        expect(acceptButton(await mountFor(running(), 'done', [], { workPackagesFail: true }))).toBeUndefined();
     });
 });
 
@@ -465,7 +477,10 @@ describe('StoryPage.vue live updates', () => {
         vi.restoreAllMocks();
     });
 
-    const change = (overrides) => ({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', ...overrides });
+    // A notification listing one change.
+    const change = ({ kind = 'story', id = 1, slug = '01-first' } = {}) => ({
+        project: 'kw', messages: ['x'], changes: [{ type: kind, id, slug, deleted: false }],
+    });
 
     it('shows a change to this story as soon as the store takes it, without a fetch of its own', async () => {
         const wrapper = await mountPage();
@@ -508,7 +523,7 @@ describe('StoryPage.vue changed mark', () => {
 
     it('counts opening the story as interacting with it', async () => {
         const live = useLiveEventsStore();
-        live.receive({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', title: 'x' });
+        live.receive({ project: 'kw', messages: ['x'], changes: [{ type: 'story', id: 1, slug: '01-first', deleted: false }] });
 
         await mountPage();
 

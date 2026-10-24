@@ -357,7 +357,7 @@ describe('SubmissionList.vue changed rows', () => {
         const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
         await flushPromises();
 
-        useLiveEventsStore().receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 1, title: 'x' });
+        useLiveEventsStore().receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'request', id: 1, deleted: false }] });
         await flushPromises();
         expect(rows(wrapper)[0].classes()).toContain('row--changed');
 

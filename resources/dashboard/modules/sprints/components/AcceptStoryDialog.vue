@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
 
 // The product owner's acceptance of a finished story, checked against the
 // project's Definition of Done: every item must be ticked before Accept is
@@ -14,8 +14,9 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'cancel']);
 
-const ticked = ref(props.items.map(() => false));
-const complete = computed(() => ticked.value.every(Boolean));
+// The ticks, one per Definition of Done item.
+const state = reactive({ ticked: props.items.map(() => false) });
+const complete = computed(() => state.ticked.every(Boolean));
 
 function onKey(e) {
     if (e.key === 'Escape') {
@@ -38,7 +39,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                 <fieldset class="checklist">
                     <legend class="field__label">Definition of Done</legend>
                     <label v-for="(item, index) in items" :key="index" class="checklist__item">
-                        <input v-model="ticked[index]" type="checkbox" />
+                        <input v-model="state.ticked[index]" type="checkbox" />
                         <span>{{ item }}</span>
                     </label>
                 </fieldset>

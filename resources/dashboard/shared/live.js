@@ -1,11 +1,10 @@
 // Live updates by push. Once someone is signed in, the SPA opens one websocket
-// to Reverb and listens on that user's private channel (`user.{id}`). The
-// server sends a change there only to users the API would show it to, so the
-// payload says what changed ({ project, kind, action, id, slug, title, status,
-// sprint, story }), never the item: a component that shows shared state calls
-// `useLive(projectSlug, refresh, kinds)` and reloads it through the API, with
-// the stores' silent loads, so a list keeps its open item and a half-typed form
-// keeps its text.
+// to Reverb and listens on that user's private channel (`user.{id}`). One API
+// call sends a user at most one notification, listing what it changed that the
+// user may see: { project, messages, changes: [{ type, id, deleted, updated_at,
+// slug | sprint, story }] }, never the items. The project layout listens
+// (`useLive(projectSlug, refresh)`) and hands each change to its store, which
+// fetches what it does not hold yet; pages read the stores.
 //
 // After a dropped connection comes back, every listener gets `{ resync: true }`
 // once: what changed while it was gone was never pushed. The socket id goes on
@@ -87,11 +86,11 @@ export function onLiveEvent(handler) {
     return () => received.delete(handler);
 }
 
-export function useLive(projectSlug, refresh, kinds = null) {
+export function useLive(projectSlug, refresh) {
     const listener = {
-        take(event) {
-            if (event.project === projectSlug && (!kinds || kinds.includes(event.kind))) {
-                refresh(event);
+        take(notification) {
+            if (notification.project === projectSlug) {
+                refresh(notification);
             }
         },
         resync() {

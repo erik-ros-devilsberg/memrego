@@ -35,7 +35,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($this->member('product-owner', $project))
             ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $workPackage)))
-            ->assertNoContent();
+            ->assertOk();
 
         $this->assertDatabaseMissing('work_packages', ['id' => $workPackage->id]);
         $this->assertDatabaseHas('work_packages', ['id' => $keep->id]);
@@ -48,7 +48,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($this->admin())
             ->deleteJson(route('api.projects.sprints.work-packages.destroy', $this->params($project, $sprint, $this->workPackage($sprint))))
-            ->assertNoContent();
+            ->assertOk();
     }
 
     #[DataProvider('nonDeleters')]

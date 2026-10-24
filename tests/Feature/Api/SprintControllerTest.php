@@ -522,8 +522,9 @@ class SprintControllerTest extends TestCase
         $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
             ->assertOk()
             ->assertJsonPath('data.status', SprintStatus::DONE)
-            // The show shape loads the closer, so `closed_by` is the {id, name} relation.
-            ->assertJsonPath('data.closed_by.id', $owner->id);
+            // The row is built from the attributes: `closed_by` is the id, the name beside it.
+            ->assertJsonPath('data.closed_by', $owner->id)
+            ->assertJsonPath('data.closed_by_name', $owner->name);
 
         $this->assertNotNull($sprint->fresh()->closed_at);
         $this->assertSame(UserStoryStatus::DONE, $stories['01-done']->fresh()->status);

@@ -192,18 +192,18 @@ export const useSubmissionsStore = defineStore('submissions', {
             return this.write((base) => apiGet(`${base}/${id}`));
         },
 
-        // A notification (live.js) about a request of this project: fetch the
-        // request it names, unless this version is already held; a deleted one
-        // goes without a fetch. A failed fetch keeps the row.
-        async take(event) {
-            if (event.kind !== 'request' || event.project !== this.project) return;
-            if (event.action === 'deleted') {
-                this.remove(event.id);
+        // A request a notification (live.js) lists as changed in `project`:
+        // fetch it, unless this version is already held; a deleted one goes
+        // without a fetch. A failed fetch keeps the row.
+        async take(project, change) {
+            if (change.type !== 'request' || project !== this.project) return;
+            if (change.deleted) {
+                this.remove(change.id);
                 return;
             }
-            if (event.updated_at && this.find(event.id)?.updated_at === event.updated_at) return;
+            if (change.updated_at && this.find(change.id)?.updated_at === change.updated_at) return;
             try {
-                await this.fetchOne(event.id);
+                await this.fetchOne(change.id);
             } catch {
                 // The next change, or a resync, tries again.
             }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { dateRange } from '../../../shared/dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -12,26 +12,25 @@ import SprintForm from './SprintForm.vue';
 // All of it works on the project's sprints already in the store: switching
 // tabs and searching never ask the server. Each sprint is a card (title, pill,
 // meta, goal and, when running, the thin bar) that links to its sprint page;
-// nothing folds out. A product owner plans a new sprint from the + at the top;
-// the page then opens it.
+// nothing folds out. A product owner plans a new sprint from the + at the top
+// (the sprints store's `new` dialog); the page then opens it.
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
 const emit = defineEmits(['created']);
 
+// The project's sprints are the sprints store's, loaded with the project.
 const sprintsStore = useSprintsStore();
-const bucket = sprintsStore.for(props.slug);
 // A sprint changed by someone else, or its work (live.js), is tinted until its row is clicked.
 const live = useLiveEventsStore();
 
-onMounted(() => sprintsStore.load(props.slug));
-
-const search = ref('');
+// The list's own state: the search and the tab picked (null: the default one).
+const state = reactive({ search: '', chosen: null });
 
 const groups = computed(() => {
-    const q = search.value.trim().toLowerCase();
-    const matching = bucket.sprints.filter((s) => !q || s.name.toLowerCase().includes(q));
+    const q = state.search.trim().toLowerCase();
+    const matching = sprintsStore.items.filter((s) => !q || s.name.toLowerCase().includes(q));
     return SPRINT_GROUPS.map((group) => ({
         ...group,
         sprints: matching.filter((s) => group.statuses.includes(s.status)),
@@ -42,24 +41,20 @@ const groupOf = (status) => SPRINT_GROUPS.find((g) => g.statuses.includes(status
 
 // The tab shown: the one picked, else Running when something runs, else the
 // first with sprints.
-const chosen = ref(null);
 const activeKey = computed(() => {
-    if (chosen.value) return chosen.value;
-    const count = (g) => bucket.sprints.filter((s) => g.statuses.includes(s.status)).length;
+    if (state.chosen) return state.chosen;
+    const count = (g) => sprintsStore.items.filter((s) => g.statuses.includes(s.status)).length;
     if (count(SPRINT_GROUPS.find((g) => g.key === 'active'))) return 'active';
     return SPRINT_GROUPS.find((g) => count(g))?.key ?? SPRINT_GROUPS[0].key;
 });
 const active = computed(() => groups.value.find((g) => g.key === activeKey.value));
 
 function pick(key) {
-    chosen.value = key;
+    state.chosen = key;
 }
 
-const planning = ref(false);
-
 function created(sprint) {
-    planning.value = false;
-    chosen.value = groupOf(sprint.status ?? 'proposed');
+    state.chosen = groupOf(sprint.status ?? 'proposed');
     emit('created', sprint.slug);
 }
 
@@ -89,14 +84,14 @@ function meta(sprint) {
     <div class="sprint-list">
         <div class="page-bar">
             <input
-                v-model="search"
+                v-model="state.search"
                 class="field__input field__input--compact page-bar__fill"
                 type="search"
                 placeholder="Search sprints"
                 aria-label="Search sprints"
             />
             <IconButton icon="search" label="Search" />
-            <IconButton v-if="bucket.canCreate" icon="add" label="Plan a new sprint" class="page-bar__end" @click="planning = true" />
+            <IconButton v-if="sprintsStore.canCreate" icon="add" label="Plan a new sprint" class="page-bar__end" @click="sprintsStore.show('new')" />
         </div>
 
         <nav class="tabs" role="tablist" aria-label="Sprint states">
@@ -111,9 +106,9 @@ function meta(sprint) {
             >{{ group.title }} {{ group.sprints.length }}</button>
         </nav>
 
-        <p v-if="bucket.loading" class="row__meta">Loading sprints…</p>
-        <p v-else-if="bucket.error" class="row__meta">Could not load sprints.</p>
-        <p v-else-if="active.sprints.length === 0 && search.trim()" class="row__meta">No sprints match.</p>
+        <p v-if="sprintsStore.loading" class="row__meta">Loading sprints…</p>
+        <p v-else-if="sprintsStore.error" class="row__meta">Could not load sprints.</p>
+        <p v-else-if="active.sprints.length === 0 && state.search.trim()" class="row__meta">No sprints match.</p>
         <p v-else-if="active.sprints.length === 0" class="row__meta" data-empty>None right now.</p>
         <ul v-else class="rows" role="tabpanel">
             <li v-for="sprint in active.sprints" :key="sprint.slug">
@@ -142,6 +137,6 @@ function meta(sprint) {
             </li>
         </ul>
 
-        <SprintForm v-if="planning" :slug="slug" @created="created" @close="planning = false" />
+        <SprintForm v-if="sprintsStore.dialog === 'new'" @created="created" />
     </div>
 </template>

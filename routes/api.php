@@ -79,6 +79,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         // `assignee` sets, changes or clears who holds the work package.
         Route::get('/projects/{project:slug}/sprints/{sprint:slug}/work-packages', [WorkPackageController::class, 'index'])->name('api.projects.sprints.work-packages.index');
         Route::post('/projects/{project:slug}/sprints/{sprint:slug}/work-packages', [WorkPackageController::class, 'store'])->name('api.projects.sprints.work-packages.store');
+        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'show'])->name('api.projects.sprints.work-packages.show');
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'update'])->name('api.projects.sprints.work-packages.update');
         Route::put('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [WorkPackageController::class, 'assign'])->name('api.projects.sprints.work-packages.assign');
         Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'destroy'])->name('api.projects.sprints.work-packages.destroy');

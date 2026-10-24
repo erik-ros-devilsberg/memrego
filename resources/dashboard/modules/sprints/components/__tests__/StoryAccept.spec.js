@@ -3,20 +3,20 @@ import { flushPromises, mount } from '@vue/test-utils';
 import StoryAccept from '../StoryAccept.vue';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 
-const story = { slug: '41-login', title: 'Login', status: 'in_sprint' };
+const story = { id: 41, slug: '41-login', title: 'Login', status: 'in_sprint' };
 const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 
 function mountAccept(respond, props = {}) {
     global.fetch = vi.fn(async () => respond());
     useStoriesStore().project = 'kw';
-    return mount(StoryAccept, { props: { slug: 'kw', story, definitionOfDone: ['Tests pass'], ...props }, attachTo: document.body });
+    return mount(StoryAccept, { props: { story, definitionOfDone: ['Tests pass'], ...props }, attachTo: document.body });
 }
 
 describe('StoryAccept.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-    it('accepts through the Definition of Done check and reports the accepted story', async () => {
+    it('accepts through the Definition of Done check; the stories store takes the accepted story', async () => {
         const wrapper = mountAccept(() => ({ ok: true, status: 200, json: async () => ({ data: { ...story, status: 'done' } }) }));
 
         const accept = button(wrapper, 'Accept');
@@ -31,7 +31,7 @@ describe('StoryAccept.vue', () => {
         await flushPromises();
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/kw/stories/41-login/accept');
-        expect(wrapper.emitted('accepted')[0][0]).toMatchObject({ slug: '41-login', status: 'done' });
+        expect(useStoriesStore().find(41).status).toBe('done');
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     });
 
@@ -43,7 +43,7 @@ describe('StoryAccept.vue', () => {
         await flushPromises();
 
         expect(wrapper.find('[role="dialog"] [role="alert"]').text()).toBe('Could not accept the story. Please try again.');
-        expect(wrapper.emitted('accepted')).toBeUndefined();
+        expect(useStoriesStore().find(41)).toBeNull();
     });
 });
 
@@ -60,7 +60,7 @@ describe('StoryAccept.vue without a Definition of Done', () => {
         expect(wrapper.find('[role="dialog"]').text()).toContain('Accept Login as done?');
         await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
         await flushPromises();
-        expect(wrapper.emitted('accepted')).toHaveLength(1);
+        expect(useStoriesStore().find(41).status).toBe('done');
     });
 });
 
@@ -83,7 +83,8 @@ describe('StoryAccept.vue once accepted', () => {
         await button(wrapper, 'Accept').trigger('click');
         await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
         await flushPromises();
-        await wrapper.setProps({ story: wrapper.emitted('accepted')[0][0] });
+        // Its parent passes the stories store's row, which the accept updated.
+        await wrapper.setProps({ story: useStoriesStore().find(41) });
 
         expect(wrapper.get('button').text()).toBe('Accepted');
     });

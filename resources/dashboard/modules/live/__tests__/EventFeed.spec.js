@@ -4,7 +4,12 @@ import { nextTick } from 'vue';
 import EventFeed from '../components/EventFeed.vue';
 import { useLiveEventsStore } from '../stores/liveEvents.js';
 
-const change = (n, overrides = {}) => ({ project: 'kw', kind: 'request', action: 'created', id: n, title: `Request ${n}`, ...overrides });
+// A notification about one new request, as the server sends it.
+const change = (n, { project = 'kw' } = {}) => ({
+    project,
+    messages: [`New request: Request ${n}`],
+    changes: [{ type: 'request', id: n, deleted: false, updated_at: '2026-10-01T10:00:00.000000Z' }],
+});
 
 function mountFeed(project = 'kw') {
     return mount(EventFeed, { props: { project }, global: { stubs: { RouterLink: RouterLinkStub } } });

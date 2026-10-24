@@ -356,15 +356,19 @@ describe('submissions store: notifications', () => {
     beforeEach(() => setActivePinia(createPinia()));
     afterEach(() => vi.restoreAllMocks());
 
-    const event = (overrides = {}) => ({ project: 'p', kind: 'request', action: 'updated', id: 7, updated_at: '2026-10-02T10:00:00.000000Z', ...overrides });
+    // A notification for project `project` that lists one change; `kind` and
+    // `action: 'deleted'` read as the change's type and deleted flag.
+    const event = ({ project = 'p', kind = 'request', action = 'updated', ...rest } = {}) => [project, {
+        type: kind, id: 7, deleted: action === 'deleted', updated_at: '2026-10-02T10:00:00.000000Z', ...rest,
+    }];
 
     it('fetches a created or updated request and applies it', async () => {
         mockApi({ index: [submission({ id: 7 })], one: (id) => submission({ id, title: `Fetched ${id}`, updated_at: '2026-10-02T10:00:00.000000Z' }) });
         const store = useSubmissionsStore();
         await store.load('p');
 
-        await store.take(event());
-        await store.take(event({ action: 'created', id: 8 }));
+        await store.take(...event());
+        await store.take(...event({ action: 'created', id: 8 }));
 
         expect(global.fetch.mock.calls.slice(1).map(([url]) => url)).toEqual(['/api/projects/p/submissions/7', '/api/projects/p/submissions/8']);
         expect(store.find(7).title).toBe('Fetched 7');
@@ -376,7 +380,7 @@ describe('submissions store: notifications', () => {
         const store = useSubmissionsStore();
         await store.load('p');
 
-        await store.take(event());
+        await store.take(...event());
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
     });
@@ -386,7 +390,7 @@ describe('submissions store: notifications', () => {
         const store = useSubmissionsStore();
         await store.load('p');
 
-        await store.take(event({ action: 'deleted' }));
+        await store.take(...event({ action: 'deleted' }));
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(store.items).toEqual([]);
@@ -397,8 +401,8 @@ describe('submissions store: notifications', () => {
         const store = useSubmissionsStore();
         await store.load('p');
 
-        await store.take(event({ project: 'other', action: 'deleted' }));
-        await store.take(event({ kind: 'story', action: 'deleted' }));
+        await store.take(...event({ project: 'other', action: 'deleted' }));
+        await store.take(...event({ kind: 'story', action: 'deleted' }));
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(store.items).toHaveLength(1);
@@ -411,7 +415,7 @@ describe('submissions store: notifications', () => {
         const store = useSubmissionsStore();
         await store.load('p');
 
-        await store.take(event());
+        await store.take(...event());
 
         expect(store.find(7).title).toBe('Login broken');
     });

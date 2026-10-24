@@ -6,6 +6,7 @@ use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionStatus;
+use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,7 +17,7 @@ use Tests\TestCase;
 /**
  * Submission::followStories: a request with a story is `done` while that story
  * is done, and `promoted` otherwise. Requests without a story are never touched.
- * Each request is saved through the model, so a change is pushed like any other.
+ * Each request is saved through the model, so its change is recorded like any other.
  */
 class SubmissionFollowsStoriesTest extends TestCase
 {
@@ -80,14 +81,16 @@ class SubmissionFollowsStoriesTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::DONE]);
         $first = Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED]);
         $second = Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED]);
+        // Someone who sees the requests, so there is someone to tell.
+        $project->users()->attach(User::factory()->create()->id, ['role' => 'developer']);
         Event::fake([ProjectChanged::class]);
 
         Submission::followStories([$story->id]);
 
         $notified = Event::dispatched(ProjectChanged::class)
-            ->map(fn ($call) => $call[0]->broadcastWith())
-            ->filter(fn ($payload) => $payload['kind'] === 'request' && $payload['action'] === 'updated')
-            ->pluck('id')->sort()->values()->all();
+            ->flatMap(fn ($call) => $call[0]->broadcastWith()['changes'])
+            ->where('type', 'request')
+            ->pluck('id')->unique()->sort()->values()->all();
         $this->assertSame([$first->id, $second->id], $notified);
     }
 
@@ -109,7 +112,9 @@ class SubmissionFollowsStoriesTest extends TestCase
     public function test_no_mass_update_or_delete_of_requests_remains_in_the_app(): void
     {
         // A query-builder write skips model events, so it is never pushed.
-        $massWrite = '/(Submission|static|self)::(where|whereIn|whereKey|query)\b[^;]*->(update|delete|increment|decrement)\(/s';
+        // The chain stops at a call that loads models (->get()->each(...)
+        // saving each one is fine).
+        $massWrite = '/(Submission|static|self)::(where|whereIn|whereKey|query)\b(?:(?!->(?:get|each|first|find|pluck|cursor|lazy|chunk)\w*\()[^;])*->(update|delete|increment|decrement)\(/s';
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path()));
         foreach ($files as $file) {
             if ($file->getExtension() !== 'php') {

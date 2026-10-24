@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
@@ -7,29 +7,31 @@ import { slugify } from '../../../shared/text.js';
 
 // Plan a new sprint from the Sprints page: name, goal, dates, and optionally
 // stories from the backlog. It is proposed; the product owner approves it,
-// which starts it. The created sprint is emitted so the page opens it.
-const props = defineProps({
-    slug: { type: String, required: true },
-});
-
-const emit = defineEmits(['created', 'close']);
+// which starts it. It is the sprints store's `new` dialog and closes through
+// the store; the created sprint is emitted so the page opens it.
+const emit = defineEmits(['created']);
 
 const sprintsStore = useSprintsStore();
+const close = () => sprintsStore.show(null);
 // The project's stories are the stories store's, loaded with the project.
 const storiesStore = useStoriesStore();
 
 // Only stories nobody has planned yet can join a new sprint.
 const offered = computed(() => storiesStore.items.filter((s) => s.status === 'backlog' || s.status === 'shaping'));
 
-const form = reactive({ name: '', goal: '', start_date: '', end_date: '', stories: [] });
-const busy = ref(false);
-const error = ref(null);
+// The dialog's draft: what is typed and how the last save went.
+const state = reactive({
+    form: { name: '', goal: '', start_date: '', end_date: '', stories: [] },
+    busy: false,
+    error: null,
+});
 
 async function propose() {
-    busy.value = true;
-    error.value = null;
+    const { form } = state;
+    state.busy = true;
+    state.error = null;
     try {
-        const sprint = await sprintsStore.create(props.slug, {
+        const sprint = await sprintsStore.create({
             name: form.name,
             slug: slugify(form.name),
             goal: form.goal,
@@ -37,51 +39,52 @@ async function propose() {
             end_date: form.end_date,
             stories: form.stories,
         });
+        close();
         emit('created', sprint);
     } catch (e) {
         const errors = e instanceof ApiError ? e.body?.errors : null;
-        error.value = errors ? Object.values(errors)[0][0] : 'Could not plan the sprint. Please try again.';
+        state.error = errors ? Object.values(errors)[0][0] : 'Could not plan the sprint. Please try again.';
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('close')">
+    <div class="modal-overlay" @click.self="close">
         <div class="modal" role="dialog" aria-modal="true" aria-label="Plan a new sprint">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
+            <button type="button" class="modal__close" aria-label="Close" @click="close">&times;</button>
             <h3 class="modal__heading">Plan a new sprint</h3>
             <form class="form" @submit.prevent="propose">
                 <label class="field">
                     <span class="field__label">Name</span>
-                    <input v-model="form.name" class="field__input" name="name" required />
+                    <input v-model="state.form.name" class="field__input" name="name" required />
                 </label>
                 <label class="field">
                     <span class="field__label">Goal</span>
-                    <textarea v-model="form.goal" class="field__input" name="goal" rows="3"></textarea>
+                    <textarea v-model="state.form.goal" class="field__input" name="goal" rows="3"></textarea>
                 </label>
                 <div class="columns columns--half">
                     <label class="field">
                         <span class="field__label">Start</span>
-                        <input v-model="form.start_date" class="field__input" type="date" name="start_date" />
+                        <input v-model="state.form.start_date" class="field__input" type="date" name="start_date" />
                     </label>
                     <label class="field">
                         <span class="field__label">End</span>
-                        <input v-model="form.end_date" class="field__input" type="date" name="end_date" />
+                        <input v-model="state.form.end_date" class="field__input" type="date" name="end_date" />
                     </label>
                 </div>
                 <fieldset v-if="offered.length" class="checklist">
                     <legend class="field__label">Stories from the backlog</legend>
                     <label v-for="story in offered" :key="story.slug" class="checklist__item">
-                        <input v-model="form.stories" type="checkbox" :value="story.slug" />
+                        <input v-model="state.form.stories" type="checkbox" :value="story.slug" />
                         {{ story.title }}
                     </label>
                 </fieldset>
-                <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+                <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                 <div class="form__actions">
-                    <button type="button" class="btn" @click="emit('close')">Cancel</button>
-                    <button type="submit" class="btn btn--primary" :disabled="busy">Propose sprint</button>
+                    <button type="button" class="btn" @click="close">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.busy">Propose sprint</button>
                 </div>
             </form>
         </div>

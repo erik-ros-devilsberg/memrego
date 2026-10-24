@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import SprintForm from '../SprintForm.vue';
+import { useSprintsStore } from '../../stores/sprints.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 
 const STORIES = [
@@ -24,10 +25,13 @@ function mockApi(respond) {
     return posts;
 }
 
-// The project's stories are loaded when the project is selected; the form reads them.
+// The project's stories are loaded when the project is selected; the form reads
+// them, and plans the sprint in the sprints store's project.
 async function mountForm() {
     useStoriesStore().load('kw');
-    const wrapper = mount(SprintForm, { props: { slug: 'kw' } });
+    useSprintsStore().project = 'kw';
+    useSprintsStore().show('new');
+    const wrapper = mount(SprintForm);
     await flushPromises();
     return wrapper;
 }
@@ -48,7 +52,7 @@ describe('SprintForm.vue', () => {
     });
 
     it('proposes the sprint with its slug from the name and the picked stories', async () => {
-        const posts = mockApi((body) => ({ ok: true, status: 201, json: async () => ({ data: { id: 9, ...body, status: 'proposed' } }) }));
+        const posts = mockApi((body) => ({ ok: true, status: 201, json: async () => ({ data: { id: 9, ...body, status: 'proposed' }, stories: [], requests: [] }) }));
         const wrapper = await mountForm();
 
         await wrapper.find('input[name="name"]').setValue('Work the Sprint');
@@ -67,6 +71,8 @@ describe('SprintForm.vue', () => {
             },
         }]);
         expect(wrapper.emitted('created')[0][0]).toMatchObject({ slug: 'work-the-sprint' });
+        expect(useSprintsStore().findBySlug('work-the-sprint')).not.toBeNull();
+        expect(useSprintsStore().dialog).toBeNull();
     });
 
     it('shows the first validation error and stays open', async () => {
@@ -79,5 +85,6 @@ describe('SprintForm.vue', () => {
 
         expect(wrapper.find('[role="alert"]').text()).toBe('The end must be after the start.');
         expect(wrapper.emitted('created')).toBeUndefined();
+        expect(useSprintsStore().dialog).toBe('new');
     });
 });

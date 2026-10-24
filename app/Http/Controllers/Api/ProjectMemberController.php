@@ -123,13 +123,15 @@ class ProjectMemberController extends Controller
     /**
      * Hand the user's unfinished work packages on this project back to the pool (open,
      * unassigned); done work packages keep the assignee as a record of who did them.
+     * Each is saved through the model, so the call's notification lists it.
      */
     private function releaseUnfinishedWorkPackages(Project $project, User $user): void
     {
         WorkPackage::where('assignee_id', $user->id)
             ->where('status', '!=', WorkPackageStatus::DONE)
             ->whereHas('sprint', fn ($q) => $q->where('project_id', $project->id))
-            ->update(['assignee_id' => null, 'status' => WorkPackageStatus::OPEN]);
+            ->get()
+            ->each(fn (WorkPackage $workPackage) => $workPackage->update(['assignee_id' => null, 'status' => WorkPackageStatus::OPEN]));
     }
 
     /**

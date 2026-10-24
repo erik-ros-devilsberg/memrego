@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import SprintList from '../SprintList.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import { useSprintsStore } from '../../stores/sprints.js';
@@ -18,13 +19,18 @@ const SPRINTS = [
     sprint({ id: 4, slug: 'triage', name: 'Request Triage', status: 'done', stories_count: 1 }),
 ];
 
+// The sprints are loaded with the project (ProjectDetail); the list reads the
+// store and fetches nothing itself.
 async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
+    setActivePinia(createPinia());
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: sprints, meta: { can_create: canCreate } }) }));
+    await useSprintsStore().load(props.slug ?? 'kw');
+    global.fetch.mockClear();
     const wrapper = mount(SprintList, {
         props: { slug: 'kw', ...props },
         global: { stubs: {
             'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
-            SprintForm: { name: 'SprintForm', props: ['slug'], emits: ['created', 'close'], template: '<div class="form-stub" />' },
+            SprintForm: { name: 'SprintForm', emits: ['created'], template: '<div class="form-stub" />' },
         } },
     });
     await flushPromises();
@@ -51,12 +57,11 @@ describe('SprintList.vue', () => {
 
     it('switches tabs without asking the server', async () => {
         const wrapper = await mountList();
-        const calls = global.fetch.mock.calls.length;
 
         await tab(wrapper, 'Recent').trigger('click');
 
         expect(rows(wrapper)[0].text()).toContain('Request Triage');
-        expect(global.fetch.mock.calls.length).toBe(calls);
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('shows dates, a short count and the status pill on a row', async () => {
@@ -78,14 +83,13 @@ describe('SprintList.vue', () => {
         expect(wrapper.find('.fold__body').exists()).toBe(false);
     });
 
-    it('loads nothing more when a card is clicked', async () => {
+    it('loads nothing when mounted or when a card is clicked', async () => {
         const wrapper = await mountList();
-        const calls = global.fetch.mock.calls.length;
 
         await rows(wrapper)[0].trigger('click');
         await flushPromises();
 
-        expect(global.fetch.mock.calls.length).toBe(calls);
+        expect(global.fetch).not.toHaveBeenCalled();
         expect(wrapper.find('.fold__body').exists()).toBe(false);
     });
 
@@ -121,7 +125,10 @@ describe('SprintList.vue', () => {
 
         const owner = await mountList({ slug: 'b' }, SPRINTS, true);
         await owner.get('[aria-label="Plan a new sprint"]').trigger('click');
+        expect(useSprintsStore().dialog).toBe('new');
         const form = owner.findComponent({ name: 'SprintForm' });
+        // The form closes its dialog through the store, then says what it planned.
+        useSprintsStore().show(null);
         form.vm.$emit('created', { slug: 'next', status: 'proposed' });
         await flushPromises();
 
@@ -169,7 +176,7 @@ describe('SprintList.vue changed rows', () => {
     it('tints a sprint whose work changed until its row is clicked', async () => {
         const wrapper = await mountList();
 
-        useLiveEventsStore().receive({ project: 'kw', kind: 'work_package', action: 'updated', id: 9, sprint: 'members', story: null, title: 'x' });
+        useLiveEventsStore().receive({ project: 'kw', messages: ['x'], changes: [{ type: 'work_package', id: 9, sprint: 'members', story: null, deleted: false }] });
         await flushPromises();
         const row = () => wrapper.findAll('[data-sprint]').find((r) => r.text().includes('Members and Quick Fixes'));
         expect(row().classes()).toContain('row--changed');

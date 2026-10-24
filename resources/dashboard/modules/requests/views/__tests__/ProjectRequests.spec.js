@@ -125,12 +125,12 @@ describe('ProjectRequests.vue', () => {
 
     it('counts opening a request, from a link or the list, as interacting with it', async () => {
         const live = useLiveEventsStore();
-        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 4, title: 'Four' });
-        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'updated', id: 5, title: 'Five' });
+        live.receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'request', id: 4, deleted: false }] });
+        live.receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'request', id: 5, deleted: false }] });
 
         const { wrapper } = await mountAt('/projects/kopplr-werkt/requests?request=4', { items: [{ id: 4 }, { id: 5 }] });
         expect(live.isChanged('kopplr-werkt', 'request:4')).toBe(false);
-        expect(live.events.map((e) => e.id)).toEqual([5]);
+        expect(live.events.map((e) => e.changes[0].id)).toEqual([5]);
 
         list(wrapper).vm.$emit('select', 5);
         await flushPromises();

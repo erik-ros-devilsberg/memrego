@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
+import { ref } from 'vue';
 import SprintDetail from '../SprintDetail.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useWorkPackagesStore } from '../../stores/workPackages.js';
 import { stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
@@ -22,6 +26,8 @@ const OWNER = { update: true, approve: true, close: true, cancel: true };
 const DEVELOPER = { update: true, approve: false, close: false, cancel: true };
 const STAKEHOLDER = { update: false, approve: false, close: false, cancel: false };
 
+// A sprint as the page shows it: its stories written out, and the project's
+// Definition of Done beside it. `reply` turns it into what the API answers.
 function sprint(overrides = {}) {
     return {
         id: 1,
@@ -43,13 +49,36 @@ function sprint(overrides = {}) {
 
 const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
 
+// The sprint response: the row names its stories by id with their outcome, and
+// the stories come beside it, complete (the Definition of Done is the project's).
+function response({ stories = [], definition_of_done: dod, ...row }) {
+    return {
+        data: { ...row, stories: stories.map(({ id, outcome }) => ({ id, outcome: outcome ?? null })) },
+        stories: stories.map(({ outcome, ...story }) => story),
+        requests: [],
+    };
+}
+const reply = (s) => ({ ok: true, status: 200, json: async () => response(s) });
+
+// What the project layout does on selecting the project: the stores belong to it.
+function selectProject() {
+    useSprintsStore().project = 'kopplr-werkt';
+    useStoriesStore().project = 'kopplr-werkt';
+    useSubmissionsStore().project = 'kopplr-werkt';
+}
+
 // Answer the sprint, sprint index and work-package GETs; route the PATCH variants through handlers.
 function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClose } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (method === 'GET' && url.endsWith('/sprints')) return ok([]);
-        if (method === 'GET' && url.endsWith('/work-packages')) return ok(workPackages);
-        if (method === 'GET') return ok(show);
+        // The sprint's work packages, each naming the sprint it is in.
+        if (method === 'GET' && url.endsWith('/work-packages')) return ok(workPackages.map((w) => ({ sprint_id: show?.id ?? 1, ...w })));
+        if (method === 'GET' && /\/work-packages\/\d+$/.test(url)) {
+            const id = Number(url.split('/').pop());
+            return { ok: true, status: 200, json: async () => ({ data: { sprint_id: 1, ...workPackages.find((w) => w.id === id) }, sprint: response(show).data }) };
+        }
+        if (method === 'GET') return reply(show);
         if (method === 'PATCH' && url.endsWith('/approve')) return onApprove(url);
         if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url);
         if (method === 'PATCH' && url.endsWith('/close')) return onClose(url, opts.body);
@@ -62,10 +91,11 @@ function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClos
 // same test is not already known.
 async function mountPage(show, api = {}) {
     setActivePinia(createPinia());
+    selectProject();
     global.fetch = mockApi({ show, ...api });
     const wrapper = mount(SprintDetail, {
         props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' },
-        global: { stubs: routerLinkStub },
+        global: { stubs: routerLinkStub, provide: { project: ref({ definition_of_done: show.definition_of_done ?? [] }) } },
     });
     await flushPromises();
     return wrapper;
@@ -195,7 +225,7 @@ describe('SprintDetail.vue', () => {
         it('lets a product owner accept a ready story on a running sprint, and shows it done', async () => {
             const wrapper = await mountPage(sprint({ status: 'in_progress', definition_of_done: [] }), {
                 workPackages: [{ id: 3, text: 'Build the form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
-                onPatch: vi.fn(async () => ok({ slug: '03-login', title: 'Login flow', status: 'done' })),
+                onPatch: vi.fn(async () => ok({ id: 9, slug: '03-login', title: 'Login flow', status: 'done' })),
             });
 
             await button(wrapper.find('[data-story-group]'), 'Accept').trigger('click');
@@ -243,7 +273,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('approves the plan, which starts the sprint, without reload', async () => {
-            const onApprove = vi.fn(async () => ok(sprint({ status: 'in_progress' })));
+            const onApprove = vi.fn(async () => reply(sprint({ status: 'in_progress' })));
             const wrapper = await mountPage(sprint(), { onApprove });
 
             await button(wrapper, 'Approve plan').trigger('click');
@@ -254,7 +284,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('cancels only after confirmation', async () => {
-            const onCancel = vi.fn(async () => ok(sprint({ status: 'cancelled' })));
+            const onCancel = vi.fn(async () => reply(sprint({ status: 'cancelled' })));
             const wrapper = await mountPage(sprint(), { onCancel });
 
             await button(wrapper, 'Cancel sprint').trigger('click');
@@ -266,7 +296,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('sends a sprint ready for review back to running', async () => {
-            const onPatch = vi.fn(async () => ok(sprint({ status: 'in_progress' })));
+            const onPatch = vi.fn(async () => reply(sprint({ status: 'in_progress' })));
             const wrapper = await mountPage(sprint({ status: 'review' }), { onPatch });
 
             await button(wrapper, 'Send back').trigger('click');
@@ -295,7 +325,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('once the sprint runs: the goal pen disabled, saying why; the header pen saves only the name', async () => {
-            const onPatch = vi.fn(async (url, body) => ok(sprint({ status: 'in_progress', ...body })));
+            const onPatch = vi.fn(async (url, body) => reply(sprint({ status: 'in_progress', ...body })));
             const running = await mountPage(sprint({ status: 'in_progress' }), { onPatch });
             const fixed = 'fixed once the sprint runs';
 
@@ -317,7 +347,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('edits the goal where it is shown and saves only the goal', async () => {
-            const onPatch = vi.fn(async (url, body) => ok(sprint(body)));
+            const onPatch = vi.fn(async (url, body) => reply(sprint(body)));
             const wrapper = await mountPage(sprint(), { onPatch });
 
             await edit(wrapper, 'goal');
@@ -332,7 +362,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('edits the name and both dates together', async () => {
-            const onPatch = vi.fn(async (url, body) => ok(sprint(body)));
+            const onPatch = vi.fn(async (url, body) => reply(sprint(body)));
             const wrapper = await mountPage(sprint(), { onPatch });
 
             await edit(wrapper, 'name and dates');
@@ -346,7 +376,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('edits the risks of a running sprint', async () => {
-            const onPatch = vi.fn(async (url, body) => ok(sprint({ status: 'in_progress', ...body })));
+            const onPatch = vi.fn(async (url, body) => reply(sprint({ status: 'in_progress', ...body })));
             const wrapper = await mountPage(sprint({ status: 'in_progress' }), { onPatch });
 
             await edit(wrapper, 'risks');
@@ -400,13 +430,14 @@ describe('SprintDetail.vue', () => {
             const dialog = wrapper.findComponent({ name: 'SprintCloseDialog' });
             expect(button(dialog, 'Accept')).toBeTruthy();
 
-            dialog.vm.$emit('accepted', { slug: '03-login', status: 'done' });
+            // Accepted there: the stories store takes the story, and the dialog follows.
+            useStoriesStore().apply({ id: 9, slug: '03-login', title: 'Login flow', status: 'done' });
             await flushPromises();
             expect(wrapper.find('[aria-label="Sign off sprint"]').text()).toContain('Every story is accepted.');
         });
 
         it('lists the stories going back to the backlog and closes with no choices', async () => {
-            const onClose = vi.fn(async () => ok(sprint({
+            const onClose = vi.fn(async () => reply(sprint({
                 status: 'done',
                 closed_by_name: 'Olive Owner',
                 closed_at: '2026-10-07T10:00:00Z',
@@ -441,7 +472,7 @@ describe('SprintDetail.vue', () => {
 
         it('closes at once, without a confirmation, when every story is accepted', async () => {
             pushMock.mockClear();
-            const onClose = vi.fn(async () => ok(sprint({ status: 'done' })));
+            const onClose = vi.fn(async () => reply(sprint({ status: 'done' })));
             const wrapper = await mountPage(sprint({
                 status: 'review',
                 stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
@@ -540,48 +571,60 @@ describe('SprintDetail.vue live updates', () => {
         vi.restoreAllMocks();
     });
 
-    const change = (overrides) => ({ project: 'kopplr-werkt', kind: 'sprint', action: 'updated', id: 1, sprint: '01-first-sprint', ...overrides });
+    // A notification listing one change: a sprint by slug, a work package under its sprint.
+    const change = ({ kind = 'sprint', id = 1, sprint = '01-first-sprint' } = {}) => ({
+        project: 'kopplr-werkt',
+        messages: ['x'],
+        changes: [kind === 'sprint' ? { type: kind, id, slug: sprint, deleted: false } : { type: kind, id, sprint, deleted: false }],
+    });
 
-    it('shows a change by someone else as soon as it is pushed', async () => {
+    it('shows a change to the sprint as soon as its store takes it', async () => {
         const wrapper = await mountPage(sprint());
         global.fetch = mockApi({ show: sprint({ goal: 'A sharper goal' }) });
 
-        live.push(change());
+        // The project layout hands the notification to the store (ProjectDetail).
+        await useSprintsStore().take('kopplr-werkt', { type: 'sprint', id: 1, slug: '01-first-sprint', deleted: false });
         await flushPromises();
 
         expect(wrapper.text()).toContain('A sharper goal');
     });
 
-    it('reloads its work packages when one of them changes', async () => {
-        await mountPage(sprint());
-        global.fetch = mockApi({ show: sprint() });
+    it('loads its work packages once, and shows a change to one as soon as its store takes it', async () => {
+        const wp = { id: 3, position: 1, text: 'Build the form', status: 'open', story: { slug: '03-login', title: 'Login flow' }, assignee: null, updated_at: '2026-10-01T10:00:00.000000Z' };
+        const wrapper = await mountPage(sprint({ status: 'in_progress' }), { workPackages: [wp] });
+        expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/sprints/01-first-sprint/work-packages'))).toHaveLength(1);
+        global.fetch = mockApi({ show: sprint({ status: 'in_progress' }), workPackages: [{ ...wp, status: 'done', updated_at: '2026-10-05T10:00:00.000000Z' }] });
 
-        live.push(change({ kind: 'work_package', id: 9 }));
+        // The project layout hands the notification to the store (ProjectDetail).
+        await useWorkPackagesStore().take('kopplr-werkt', { type: 'work_package', id: 3, sprint: '01-first-sprint', deleted: false, updated_at: '2026-10-05T10:00:00.000000Z' });
         await flushPromises();
 
-        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/sprints/01-first-sprint/work-packages'))).toBe(true);
+        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/projects/kopplr-werkt/sprints/01-first-sprint/work-packages/3']);
+        expect(wrapper.find('[data-story-group] .badge').text()).toBe('Ready');
     });
 
-    it('ignores a change to another sprint', async () => {
+    it('fetches nothing itself on a notification: the stores follow it', async () => {
         await mountPage(sprint());
         global.fetch = mockApi({ show: sprint() });
 
-        live.push(change({ sprint: 'another-sprint', id: 2 }));
+        live.push(change());
+        live.push({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'story', id: 9, slug: '03-login', deleted: false }] });
+        live.push(change({ kind: 'work_package', id: 3 }));
         await flushPromises();
 
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('keeps a half-typed edit while the sprint reloads', async () => {
+    it('keeps a half-typed edit when the sprint changes', async () => {
         const wrapper = await mountPage(sprint());
         await wrapper.get('button[aria-label="Edit name and dates"]').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Half typ');
-        global.fetch = mockApi({ show: sprint({ name: 'Renamed elsewhere' }) });
 
-        live.push(change());
+        useSprintsStore().apply(response(sprint({ name: 'Renamed elsewhere', updated_at: '2026-10-09T10:00:00.000000Z' })).data);
         await flushPromises();
 
         expect(wrapper.find('input[name="name"]').element.value).toBe('Half typ');
+        expect(wrapper.get('[data-title] h1').text()).toBe('Renamed elsewhere');
     });
 });
 
@@ -614,6 +657,10 @@ describe('SprintDetail.vue goal and risks', () => {
 });
 
 describe('SprintDetail.vue loading', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        selectProject();
+    });
     afterEach(() => vi.restoreAllMocks());
 
     const showFetches = () => global.fetch.mock.calls.filter(([url, opts]) => (opts?.method ?? 'GET') === 'GET' && url.endsWith('/sprints/01-first-sprint')).length;
@@ -622,10 +669,9 @@ describe('SprintDetail.vue loading', () => {
         global: { stubs: routerLinkStub },
     });
 
-    it('shows a sprint from the loaded list at once, and completes its backlog with one fetch', async () => {
+    it('shows a sprint from the loaded list at once, and fetches it once when a story is not held yet', async () => {
         global.fetch = mockApi({ show: sprint() });
-        const { stories, definition_of_done: dod, ...row } = sprint();
-        useSprintsStore().for('kopplr-werkt').sprints = [row];
+        useSprintsStore().apply(response(sprint()).data);
 
         const wrapper = mountNow();
 
@@ -638,9 +684,11 @@ describe('SprintDetail.vue loading', () => {
         expect(showFetches()).toBe(1);
     });
 
-    it('fetches nothing more for a sprint opened before', async () => {
+    it('fetches nothing more when the sprint and its stories are held', async () => {
         global.fetch = mockApi({ show: sprint() });
-        useSprintsStore().for('kopplr-werkt').sprints = [sprint()];
+        const held = response(sprint());
+        useSprintsStore().apply(held.data);
+        held.stories.forEach((row) => useStoriesStore().apply(row));
 
         const wrapper = mountNow();
         await flushPromises();
@@ -656,7 +704,7 @@ describe('SprintDetail.vue changed mark', () => {
     it('counts opening the sprint as interacting with it', async () => {
         setActivePinia(createPinia());
         const live = useLiveEventsStore();
-        live.receive({ project: 'kopplr-werkt', kind: 'sprint', action: 'updated', id: 1, slug: '01-first-sprint', title: 'x' });
+        live.receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'sprint', id: 1, slug: '01-first-sprint', deleted: false }] });
         global.fetch = mockApi({ show: sprint() });
         mount(SprintDetail, { props: { slug: 'kopplr-werkt', sprintSlug: '01-first-sprint' }, global: { stubs: routerLinkStub } });
         await flushPromises();

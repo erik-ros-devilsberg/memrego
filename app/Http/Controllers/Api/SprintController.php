@@ -2,40 +2,41 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ApproveSprintRequest;
 use App\Http\Requests\CloseSprintRequest;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
+use App\Http\Resources\SprintResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\UserStoryStatus;
-use App\Models\WorkPackageStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class SprintController extends Controller
 {
-    use SyncsSprintStories;
+    use PresentsStories, SyncsSprintStories;
 
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        $sprints = $this->withSummary($project->sprints())
+        $sprints = $project->sprints()
+            ->withRow()
             ->orderBy('slug')
             ->get()
             // Hand every row the already-bound project so the `can` checks don't
             // lazy-load it once per sprint.
-            ->each(fn (Sprint $sprint) => $sprint->setRelation('project', $project))
-            ->map(fn (Sprint $sprint) => $this->present($request, $sprint));
+            ->each(fn (Sprint $sprint) => $sprint->setRelation('project', $project));
 
         return response()->json([
-            'data' => $sprints,
+            'data' => SprintResource::collection($sprints)->resolve($request),
             'meta' => ['can_create' => $request->user()->can('create', [Sprint::class, $project])],
         ]);
     }
@@ -45,7 +46,7 @@ class SprintController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        return response()->json(['data' => $this->detail($request, $project, $sprint)]);
+        return $this->respondWith($request, $project, $sprint);
     }
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
@@ -60,8 +61,8 @@ class SprintController extends Controller
         $this->syncStories($sprint, $project, $request->input('stories'));
         $this->cascadeStoryStatuses($sprint);
 
-        // Reload so the DB default (status `proposed`) is reflected in the response.
-        return response()->json(['data' => $sprint->fresh()->load('stories')], 201);
+        // Fresh, so the DB default (status `proposed`) is reflected in the response.
+        return $this->respondWith($request, $project, $sprint->fresh(), status: 201);
     }
 
     public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
@@ -71,68 +72,13 @@ class SprintController extends Controller
 
         $sprint->update($request->safe()->except('stories'));
 
-        if ($request->has('stories')) {
-            $this->syncStories($sprint, $project, $request->input('stories'));
-        }
+        $removed = $request->has('stories')
+            ? $this->syncStories($sprint, $project, $request->input('stories'))
+            : [];
 
         $this->cascadeStoryStatuses($sprint);
 
-        return response()->json(['data' => $sprint->fresh()->load('stories')]);
-    }
-
-    /**
-     * The list and show shape: the sprint plus who shaped and closed it, its work
-     * package counts, and what the viewer may do with it.
-     *
-     * @return array<string, mixed>
-     */
-    private function present(Request $request, Sprint $sprint): array
-    {
-        $user = $request->user();
-
-        return $sprint->toArray() + [
-            'shaped_by_name' => $sprint->shapedBy?->name,
-            'closed_by_name' => $sprint->closedBy?->name,
-            'can' => [
-                'update' => $user->can('update', $sprint),
-                'approve' => $user->can('approve', $sprint),
-                'close' => $user->can('close', $sprint),
-                // The cancel endpoint is gated by `update`.
-                'cancel' => $user->can('update', $sprint),
-            ],
-        ];
-    }
-
-    /**
-     * The show shape: the summary row plus its stories (each with its close
-     * outcome) and the project's Definition of Done.
-     *
-     * @return array<string, mixed>
-     */
-    private function detail(Request $request, Project $project, Sprint $sprint): array
-    {
-        $summary = $this->withSummary($project->sprints())->with('stories')->findOrFail($sprint->id);
-
-        return [
-            'stories' => $summary->stories->map(fn ($story) => $story->toArray() + [
-                'outcome' => $story->pivot->outcome,
-            ])->values(),
-            'definition_of_done' => $project->definition_of_done ?? [],
-        ] + $this->present($request, $summary);
-    }
-
-    /**
-     * Eager-load what present() reads, so a list costs a fixed number of queries.
-     */
-    private function withSummary($query)
-    {
-        return $query
-            ->with(['shapedBy:id,name', 'closedBy:id,name'])
-            ->withCount([
-                'stories',
-                'workPackages',
-                'workPackages as work_packages_done_count' => fn ($q) => $q->where('status', WorkPackageStatus::DONE),
-            ]);
+        return $this->respondWith($request, $project, $sprint, $removed);
     }
 
     /**
@@ -150,7 +96,7 @@ class SprintController extends Controller
 
         $this->moveStoriesTo($sprint, UserStoryStatus::IN_SPRINT);
 
-        return response()->json(['data' => $sprint->fresh()->load('stories')]);
+        return $this->respondWith($request, $project, $sprint);
     }
 
     /**
@@ -163,6 +109,13 @@ class SprintController extends Controller
     public function close(CloseSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
         DB::transaction(function () use ($request, $sprint) {
+            // The sprint first, so it leads the call's notification.
+            $sprint->update([
+                'status' => SprintStatus::DONE,
+                'closed_by' => $request->user()->id,
+                'closed_at' => now(),
+            ]);
+
             foreach ($sprint->stories as $story) {
                 $accepted = $story->status === UserStoryStatus::DONE;
 
@@ -174,15 +127,9 @@ class SprintController extends Controller
                     'outcome' => $accepted ? Sprint::OUTCOME_ACCEPTED : Sprint::OUTCOME_RETURNED,
                 ]);
             }
-
-            $sprint->update([
-                'status' => SprintStatus::DONE,
-                'closed_by' => $request->user()->id,
-                'closed_at' => now(),
-            ]);
         });
 
-        return response()->json(['data' => $this->detail($request, $project, $sprint)]);
+        return $this->respondWith($request, $project, $sprint);
     }
 
     public function cancel(Request $request, Project $project, Sprint $sprint): JsonResponse
@@ -194,7 +141,25 @@ class SprintController extends Controller
 
         $this->cascadeStoryStatuses($sprint);
 
-        return response()->json(['data' => $sprint->fresh()->load('stories')]);
+        return $this->respondWith($request, $project, $sprint);
+    }
+
+    /**
+     * The sprint row plus its stories, and any it took out ($removed), complete
+     * with their requests: every sprint response but the index has this shape,
+     * so the SPA applies the row to its sprints store, the stories to its
+     * stories store and the requests to its requests store.
+     *
+     * @param  array<int, int>  $removed
+     */
+    private function respondWith(Request $request, Project $project, Sprint $sprint, array $removed = [], int $status = 200): JsonResponse
+    {
+        $sprint->setRelation('project', $project)->loadRow();
+
+        return response()->json([
+            'data' => (new SprintResource($sprint))->resolve($request),
+            ...$this->storiesWithRequests($request, $project, [...$sprint->stories->modelKeys(), ...$removed]),
+        ], $status);
     }
 
     /**

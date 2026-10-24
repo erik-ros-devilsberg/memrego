@@ -1,149 +1,192 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useWorkPackagesStore } from '../workPackages.js';
+import { useSprintsStore } from '../sprints.js';
 
 function workPackage(overrides = {}) {
     return {
-        id: 3,
-        sprint_id: 1,
-        position: 1,
-        text: 'Build the form',
-        status: 'open',
-        story: null,
-        assignee: null,
-        can: { update: true, delete: false, change_status: true },
-        ...overrides,
+        id: 1, sprint_id: 4, position: 1, text: 'Build it', status: 'open', story: null, assignee: null,
+        updated_at: '2026-10-01T10:00:00.000000Z', can: { update: true }, ...overrides,
     };
 }
 
-describe('work packages store', () => {
+function sprintRow(overrides = {}) {
+    return { id: 4, slug: 's', name: 'S', status: 'in_progress', work_packages_count: 1, work_packages_done_count: 0, stories: [], updated_at: '2026-10-05T10:00:00.000000Z', ...overrides };
+}
+
+const ok = (data, status = 200) => ({ ok: true, status, json: async () => data });
+
+// Route fetch by URL + method: the work-packages GET answers the list, a GET of
+// one answers `one(id)`, and every write answers `write({ url, method, body })`.
+function mockApi({ index = [], meta = { can_create: true }, one, write } = {}) {
+    const sent = [];
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        const method = opts.method ?? 'GET';
+        if (url.includes('/sanctum/csrf-cookie')) return ok(null, 204);
+        if (method === 'GET' && url.endsWith('/work-packages')) return ok({ data: index, meta });
+        if (method === 'GET') return ok(one(Number(url.split('/').pop())));
+        const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body ?? null;
+        sent.push({ url, method, body });
+        return ok(write({ url, method, body }));
+    });
+    return sent;
+}
+
+describe('work packages store: loading', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('loads a sprint\'s work packages once, with whether the viewer may add one', async () => {
+        mockApi({ index: [workPackage({ id: 2, position: 2 }), workPackage({ id: 1, position: 1 })] });
+        const store = useWorkPackagesStore();
+
+        await Promise.all([store.load('p', 's'), store.load('p', 's')]);
+        await store.load('p', 's');
+
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/p/sprints/s/work-packages');
+        expect(store.forSprint(4).map((w) => w.id)).toEqual([1, 2]);
+        expect(store.loaded('s')).toBe(true);
+        expect(store.canCreate.s).toBe(true);
+    });
+
+    it('holds each sprint\'s work packages beside the others, and replaces them all for another project', async () => {
+        mockApi({ index: [workPackage({ id: 1, sprint_id: 4 })] });
+        const store = useWorkPackagesStore();
+        await store.load('p', 's');
+        mockApi({ index: [workPackage({ id: 2, sprint_id: 5 })] });
+        await store.load('p', 't');
+
+        expect(store.forSprint(4).map((w) => w.id)).toEqual([1]);
+        expect(store.forSprint(5).map((w) => w.id)).toEqual([2]);
+
+        mockApi({ index: [] });
+        const pending = store.load('other', 's');
+        expect(store.find(1)).toBeNull();
+        expect(store.loaded('t')).toBe(false);
+        await pending;
+    });
+
+    it('marks a failed load', async () => {
+        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+        const store = useWorkPackagesStore();
+
+        await store.load('p', 's');
+
+        expect(store.loads.s).toBe('failed');
+        expect(store.loaded('s')).toBe(false);
+    });
+
+    it('apply never lets an older version overwrite a newer one', () => {
+        const store = useWorkPackagesStore();
+
+        store.apply(workPackage({ status: 'done', updated_at: '2026-10-05T10:00:00.000000Z' }));
+        store.apply(workPackage({ status: 'open' }));
+
+        expect(store.find(1).status).toBe('done');
+    });
+});
+
+describe('work packages store: writes', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         document.cookie = 'XSRF-TOKEN=test-token';
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads a sprint bucket once, keyed by project and sprint', async () => {
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
+    async function loaded() {
+        mockApi({ index: [workPackage()] });
         const store = useWorkPackagesStore();
-
-        await store.load('kopplr-werkt', 'week-40');
-        await store.load('kopplr-werkt', 'week-40');
-
-        expect(global.fetch).toHaveBeenCalledTimes(1);
-        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/kopplr-werkt/sprints/week-40/work-packages');
-        expect(store.for('kopplr-werkt', 'week-40').items).toHaveLength(1);
-        expect(store.for('kopplr-werkt', 'week-41').items).toHaveLength(0);
-    });
-
-    it('sets error on a failed load', async () => {
-        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-        const store = useWorkPackagesStore();
-
-        await store.load('kopplr-werkt', 'week-40');
-
-        expect(store.for('kopplr-werkt', 'week-40').error).toBe(true);
-    });
-
-    it('update PATCHes the work package and replaces it in the bucket', async () => {
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
-        const store = useWorkPackagesStore();
-        await store.load('kopplr-werkt', 'week-40');
-        const calls = [];
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
-            calls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
-            return { ok: true, status: 200, json: async () => ({ data: workPackage({ story: { slug: '41-login', title: 'Login' } }) }) };
-        });
-
-        await store.update('kopplr-werkt', 'week-40', 3, { story: '41-login' });
-
-        expect(calls).toEqual([{
-            url: '/api/projects/kopplr-werkt/sprints/week-40/work-packages/3',
-            method: 'PATCH',
-            body: { story: '41-login' },
-        }]);
-        expect(store.for('kopplr-werkt', 'week-40').items[0].story.slug).toBe('41-login');
-    });
-
-    // Load one work package, then answer every write with `respond(url, method, body)`.
-    async function loaded(respond) {
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()], meta: { can_create: true } }) }));
-        const store = useWorkPackagesStore();
-        await store.load('kw', 'w40');
-        const calls = [];
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
-            const body = opts.body ? JSON.parse(opts.body) : null;
-            calls.push({ url, method: opts.method, body });
-            return respond(url, opts.method, body);
-        });
-        return { store, calls, bucket: store.for('kw', 'w40') };
+        await store.load('p', 's');
+        const sprints = useSprintsStore();
+        sprints.project = 'p';
+        sprints.apply(sprintRow({ updated_at: '2026-10-01T10:00:00.000000Z' }));
+        return store;
     }
 
-    it('keeps whether the viewer may add work packages', async () => {
-        const { bucket } = await loaded(() => null);
-        expect(bucket.canCreate).toBe(true);
+    it('each write sends to its endpoint and applies the work package and its sprint row', async () => {
+        const store = await loaded();
+        const sent = mockApi({
+            write: ({ method }) => (method === 'DELETE'
+                ? { sprint: sprintRow({ work_packages_count: 0, updated_at: '2026-10-09T10:00:00.000000Z' }) }
+                : { data: workPackage({ id: 1, status: 'done', updated_at: '2026-10-05T10:00:00.000000Z' }), sprint: sprintRow({ work_packages_done_count: 1 }) }),
+        });
+
+        await store.create('s', { text: 'More', story: null });
+        await store.update('s', 1, { status: 'done' });
+        await store.assign('s', 1, 7);
+        expect(store.find(1).status).toBe('done');
+        expect(useSprintsStore().find(4).work_packages_done_count).toBe(1);
+
+        await store.destroy('s', 1);
+
+        expect(sent.map((s) => `${s.method} ${s.url}`)).toEqual([
+            'POST /api/projects/p/sprints/s/work-packages',
+            'PATCH /api/projects/p/sprints/s/work-packages/1',
+            'PUT /api/projects/p/sprints/s/work-packages/1/assignee',
+            'DELETE /api/projects/p/sprints/s/work-packages/1',
+        ]);
+        expect(sent[2].body).toEqual({ user_id: 7 });
+        expect(store.find(1)).toBeNull();
+        expect(useSprintsStore().find(4).work_packages_count).toBe(0);
     });
 
-    it('create POSTs a work package and adds it to the bucket', async () => {
-        const { store, calls, bucket } = await loaded(() => ({
-            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, text: 'New' }) }),
-        }));
+    it('a failed write throws and changes nothing', async () => {
+        const store = await loaded();
+        global.fetch = vi.fn(async (url) => (url.includes('csrf') ? ok(null, 204) : { ok: false, status: 409, json: async () => ({ message: 'taken' }) }));
 
-        await store.create('kw', 'w40', { text: 'New', story: '41-login' });
-
-        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages', method: 'POST', body: { text: 'New', story: '41-login' } }]);
-        expect(bucket.items.map((w) => w.id)).toEqual([3, 9]);
-    });
-
-    it('assign PUTs the assignee (null releases) and replaces the work package', async () => {
-        const { store, calls, bucket } = await loaded(() => ({
-            ok: true, status: 200, json: async () => ({ data: workPackage({ assignee: { id: 5, name: 'Ada' } }) }),
-        }));
-
-        await store.assign('kw', 'w40', 3, 5);
-
-        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages/3/assignee', method: 'PUT', body: { user_id: 5 } }]);
-        expect(bucket.items[0].assignee.name).toBe('Ada');
-    });
-
-    it('remove DELETEs the work package and drops it from the bucket', async () => {
-        const { store, calls, bucket } = await loaded(() => ({ ok: true, status: 204, json: async () => null }));
-
-        await store.remove('kw', 'w40', 3);
-
-        expect(calls).toEqual([{ url: '/api/projects/kw/sprints/w40/work-packages/3', method: 'DELETE', body: null }]);
-        expect(bucket.items).toEqual([]);
+        await expect(store.assign('s', 1, 7)).rejects.toMatchObject({ status: 409 });
+        expect(store.find(1).assignee).toBeNull();
     });
 });
 
-describe('work packages store silent refresh', () => {
+describe('work packages store: notifications', () => {
     beforeEach(() => setActivePinia(createPinia()));
     afterEach(() => vi.restoreAllMocks());
 
-    it('refetches a loaded sprint without flagging loading', async () => {
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
+    async function loaded() {
+        mockApi({ index: [workPackage()] });
         const store = useWorkPackagesStore();
         await store.load('p', 's');
+        useSprintsStore().project = 'p';
+        return store;
+    }
 
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage({ status: 'done' })] }) }));
-        const pending = store.load('p', 's', { silent: true });
-        expect(store.for('p', 's').loading).toBe(false);
-        await pending;
+    const change = (overrides) => ({ type: 'work_package', id: 1, sprint: 's', story: null, deleted: false, updated_at: '2026-10-05T10:00:00.000000Z', ...overrides });
 
-        expect(store.for('p', 's').items[0].status).toBe('done');
+    it('take fetches a changed work package of a held sprint, with its sprint', async () => {
+        const store = await loaded();
+        mockApi({ one: (id) => ({ data: workPackage({ id, status: 'done', updated_at: '2026-10-05T10:00:00.000000Z' }), sprint: sprintRow() }) });
+
+        await store.take('p', change());
+
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/p/sprints/s/work-packages/1');
+        expect(store.find(1).status).toBe('done');
+        expect(useSprintsStore().find(4)).not.toBeNull();
     });
 
-    it('keeps the items and shows no error when a silent refresh fails', async () => {
-        global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [workPackage()] }) }));
-        const store = useWorkPackagesStore();
-        await store.load('p', 's');
+    it('take fetches nothing for a version already held, a sprint not held, another type or project', async () => {
+        const store = await loaded();
+        mockApi({ one: () => { throw new Error('no fetch expected'); } });
 
-        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-        await store.load('p', 's', { silent: true });
+        await store.take('p', change({ updated_at: '2026-10-01T10:00:00.000000Z' }));
+        await store.take('p', change({ id: 9, sprint: 'not-opened' }));
+        await store.take('p', change({ type: 'sprint' }));
+        await store.take('other', change());
 
-        expect(store.for('p', 's').items).toHaveLength(1);
-        expect(store.for('p', 's').error).toBe(false);
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(store.find(9)).toBeNull();
+    });
+
+    it('take removes a deleted work package without a fetch, and a failed fetch keeps the row', async () => {
+        const store = await loaded();
+        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+
+        await store.take('p', change({ updated_at: '2026-10-09T10:00:00.000000Z' }));
+        expect(store.find(1).status).toBe('open');
+
+        await store.take('p', change({ deleted: true }));
+        expect(store.find(1)).toBeNull();
+        expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 });

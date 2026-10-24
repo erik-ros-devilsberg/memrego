@@ -217,7 +217,13 @@ story-status rules; other plain status writes leave stories alone. Changing a **
 `stories` list moves the stories too: one added goes to `in_sprint`, one removed to `backlog` (done and
 archived ones keep their status); on a proposed sprint the list changes no story status. Sprint↔story
 sync, the cancel cascade and `moveStoriesTo()` (used by approve) live in the `SyncsSprintStories` trait,
-shared by human and agent controllers. A data migration moved sprints that were `approved` to `in_progress`.
+shared by human and agent controllers. **Every story a sprint moves is saved through the model** (never a
+mass update; `SprintCascadeTest` fails on one), so its requests follow. A sprint state move (approve,
+cancel, close) lists the stories it moved after the sprint. A change of the stories list is a change of
+the sprint only: `markChanged()` touches the sprint and records it itself (a `touch()` in the second of
+the last save saves nothing; gotcha: `updated_at` has second precision), and the stories a running
+sprint moves with it are saved inside `LiveChanges::quietly()`, so they are not listed; fetching the
+sprint brings them. A data migration moved sprints that were `approved` to `in_progress`.
 **Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
 (against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
 each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
@@ -251,12 +257,16 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   The assignee must be a developer or product-owner of the project; that is a controller 422, not a
   policy rule, and it holds for an **admin too** (the message says so). What an admin is gets revisited
   with multi-tenancy.
-- **Assignment is compare-and-set.** The write only lands if the assignee is still the one the request
-  authorised against, and otherwise it is a 409. This stops two parallel claims from silently overwriting
-  each other. Two agents of the *same* human are not a conflict, because a repeat claim is a no-op.
+- **Assignment has one winner.** In a transaction the row is read again under `lockForUpdate`; the write
+  only lands (saved through the model) if the assignee is still the one the request authorised against,
+  and otherwise it is a 409. This stops two parallel claims from silently overwriting each other. Two
+  agents of the *same* human are not a conflict, because a repeat claim is a no-op.
 - Work packages are released (unassigned and reopened; done ones keep their assignee) when the member is
-  **removed** from the project or **demoted to stakeholder**. A deleted user's are nulled by the FK,
-  and in-progress ones are reopened by a `User::deleting` hook.
+  **removed** from the project or **demoted to stakeholder**. A deleted user's are unassigned (in-progress
+  ones reopened) by a `User::deleting` hook, so the FK has nothing left to null. Each is saved.
+- **Nothing writes work packages past the model** (`ThroughTheModelTest` fails on a mass update or
+  delete). A work package change does not change its sprint: the notification lists the work package
+  only, and the SPA marks its sprint itself (the event log's changed marks).
 - All reads and writes go through the `Concerns\ManagesWorkPackages` trait, shared by the human and agent
   controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two created at the same
   instant can tie. That is accepted as cosmetic.
@@ -398,23 +408,28 @@ Two surfaces, strictly separated by auth mechanism.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
   (gated by `update`). `store` stamps `shaped_by`, accepts a `stories` slug array.
-  Index and show rows carry `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
-  `work_packages_done_count` and `can:{update,approve,close,cancel}`; the index adds `meta.can_create`
-  (product owner). Show (and the close response) adds
-  `stories[].outcome` and the project's `definition_of_done`; there `closed_by` is the loaded
-  `{id,name}` relation, not the id (gotcha). The other writes return the plain sprint with `stories`,
-  which the SPA store merges over the row.
+  **The sprint row** (`SprintResource`) is one shape on index, show and every write: the attributes
+  (`closed_by` is the id), `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
+  `work_packages_done_count`, `stories:[{id, outcome}]` (by slug; the stories themselves are not copied)
+  and `can:{update,approve,close,cancel}`. Hydrate with `Sprint::scopeWithRow()` / `loadRow()`; the
+  index stays constant in queries and adds `meta.can_create` (product owner). Show and every write answer
+  `{data: row, stories: [...], requests: [...]}`: the sprint's stories (and any a stories change took
+  out) as complete story rows, and their requests in the requests endpoint's shape
+  (`PresentsStories::storiesWithRequests`), so the SPA applies each to its own store. The Definition of
+  Done is the project's row, not the sprint's. The agent sprint endpoints keep their own shape.
 - `PUT /api/projects/{project:slug}/definition-of-done {items: string[]}` — replaces the project's
   Definition of Done (`present` list, so `[]` clears it); product owner or admin (project `update`
   policy), 404 for a non-member. Returns the project. The agent sprint show carries `definition_of_done`
   too; there is no agent write.
-- `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `POST` (appended,
-  open, unassigned; `text`, optional `story`), `PATCH …/work-packages/{workPackage}` (`text`, `story`
-  and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
-  {user_id|null}` (409 on a lost race), and `DELETE` (204). `{workPackage}` is scoped to the sprint's
-  `workPackages()`. Returns `WorkPackageResource` with `can:{update,delete,change_status,claim,release}`
+- `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `GET
+  …/work-packages/{workPackage}` (one, gated like the index: a stakeholder 403, a non-member 404), `POST`
+  (appended, open, unassigned; `text`, optional `story`), `PATCH …/work-packages/{workPackage}` (`text`,
+  `story` and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
+  {user_id|null}` (409 on a lost race), and `DELETE`. `{workPackage}` is scoped to the sprint's
+  `workPackages()`. Rows are `WorkPackageResource` with `can:{update,delete,change_status,claim,release}`
   (claim: take it yourself while unassigned; release: unassign; other hand-overs depend on the target and
-  are not flagged); the index adds `meta.can_create` (product owner or developer).
+  are not flagged); the index adds `meta.can_create` (product owner or developer). Show and every write
+  answer `{data: row, sprint: sprint row}` (its counts moved); `DELETE` answers `{sprint: row}` (200).
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Every member sees the
   whole queue (`SubmissionPolicy::view`: any member; a non-member gets 404). `?status=` (a status, or `active` = `new` + `promoted`,
   `SubmissionStatus::active()`), `?type=` and `?q=` (case-insensitive match on title or
@@ -542,22 +557,29 @@ scaling stays off (one Reverb process).
   sprint or work package changes); the server picks the recipients per change instead. Channel auth is
   `POST /api/broadcasting/auth` (`bootstrap/app.php` `withBroadcasting`, middleware `api`,
   `auth:sanctum`, `authvia:session`): humans with a session only, agent tokens get 403.
+- **One API call sends each user at most one notification** (`App\Live\LiveChanges`). `LiveObserver`
+  (`#[ObservedBy]` on `Sprint`, `UserStory`, `WorkPackage`, `Submission`) records every create, update and
+  delete, from the dashboard or an agent, taking its snapshot at once (while `wasChanged` still answers);
+  the `LiveChangesPerRequest` middleware (`bootstrap/app.php`) collects them for the call and sends them
+  once, after a successful response and the transaction's commit. Each item is listed once, in the order
+  first changed, so the call's root leads and what moved with it follows (a sprint's stories and their
+  requests, a story's requests). A save outside a request (console, a test) is
+  sent on its own.
 - **`ProjectChanged`** (`app/Events`, `ShouldBroadcastNow`, as `project.changed`) goes to `user.{id}` of
-  every project member and admin the API would show the item to — the same policies (`view`; a work
-  package is gated by its sprint, so stakeholders get none). The payload says what changed, never the
-  item: `{ project, kind (sprint|story|work_package|request), action (created|updated|deleted), id, slug,
-  title, status, status_changed, sprint, story, updated_at }`. The SPA fetches through the API; a tab that
-  already holds the item at that `updated_at` skips the fetch (two changes within one second can cross:
-  accepted).
-- **`LiveObserver`** (`#[ObservedBy]` on `Sprint`, `UserStory`, `WorkPackage`, `Submission`) pushes every
-  create, update and delete, from the dashboard or an agent. It builds the event at once (while
-  `wasChanged` still answers), sends it after the transaction commits, skips the tab that made the change
-  (`toOthers`, the `X-Socket-ID` header: it has the response, and a notification would race it), and **never fails the write**: the send runs inside `rescue()`,
-  so a push server that is down is reported, not thrown. Gotcha: a pending broadcast sends when it is
-  destroyed, so it must die inside the `rescue` closure (no arrow function returning it).
-- **Mass updates push nothing** (they skip model events): the sprint cascades that move stories and
-  requests along are covered by the sprint's own event (the SPA reloads stories and requests on it).
-  Bulk-deleting requests deletes them one by one so each is pushed.
+  every project member and admin, with only the items the API would show them (the same `view` policies;
+  a work package is gated by its sprint, so stakeholders get none, and no notification when nothing is
+  visible). Users who see the same items share one broadcast. The payload says what changed, never the
+  item: `{ project, messages, changes: [{ type (sprint|story|work_package|request), id, deleted,
+  updated_at, slug | sprint, story }] }`. `messages` are the event log's readable lines
+  (`LiveMessages`: same-type changes that read the same are told together, "2 requests moved to done").
+- The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
+  response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
+  reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
+  `rescue` closure (no arrow function returning it).
+- **Nothing writes past the model**: a mass update skips model events, so it would be neither hooked nor
+  notified. Bulk-deleting requests deletes them one by one; sprints save each story they move; work
+  packages are claimed and released per model. Tests scan `app/` for mass writes of requests, stories and
+  work packages.
 - **Sprint ready for review** (`SprintReviewObserver`): product owners in the app see it pushed like any
   change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
   their own channel, asked of Reverb's channel API once the change commits (`App\Live\Presence`); a push
@@ -625,13 +647,13 @@ once loaded) and de-dupes concurrent calls into one request, and `create`/`updat
 the project layout and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
-…meta }`), backs the per-project entities that have not moved to the new data layer yet: **sprints**
-(`stores/sprints.js`), **members** (`stores/members.js`), and **agent tokens** (`stores/tokens.js`). A
+…meta }`), backs the per-project entities that have not moved to the new data layer yet: **members**
+(`stores/members.js`) and **agent tokens** (`stores/tokens.js`). A
 store owns all its API writes, so its list and any detail/edit view stay in sync without a reload; the
 list component holds no mutation logic of its own.
 
 **The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
-requests (story 63) and followed by stories (story 66); sprints, work packages and projects follow (60-62). It is a Pinia **options store**
+requests (story 63) and followed by stories (66), sprints (67) and work packages (68); projects follow. It is a Pinia **options store**
 (`state`/`getters`/`actions`, as in crew-craft planner), the form every store takes as its type is
 reworked: the structure keeps writes in actions, there is no `ref`/`reactive` choice to get wrong, and
 `$reset()` clears it on a project switch. No shared builder: each type's store is written out.
@@ -654,10 +676,7 @@ reworked: the structure keeps writes in actions, there is no `ref`/`reactive` ch
   failed action (`failure`; `fail()`). A dialog's draft (what is typed, busy, field errors) stays in the
   dialog as one `reactive` `state`, so closing it discards the draft. The lightbox is controlled: it shows
   the `index` it is given and asks for another with `view`.
-- `load(slug, { silent: true })` still reloads them all on a sprint notification and on a resync: a sprint
-  moves its stories by a mass update (`SyncsSprintStories`), so their requests follow without each story
-  being saved, until the sprints get the same layer. A story's own status move saves each request that
-  follows (`followStories`), so those are notified one by one.
+- `load(slug, { silent: true })` reloads them all on a resync only.
 
 **The stories store (`modules/stories/stores/stories.js`)** is built the same way, and the requests
 store is its reference: the open project's stories once, by id (`project`, `byId`), loaded once by
@@ -682,37 +701,56 @@ no longer selected is dropped.
   by hand. `StoryComments` reloads the comments (`load(…, { reload: true })`) when the story row's
   `comment_count` no longer matches what it shows: another member commented.
 
-Two stores carry a wrinkle. The **sprints** store merges by id (`upsert`) because index and show return
-different shapes — the summary has `stories_count`/`shaped_by_name`, the detail has `stories` — so neither
-write drops the other's fields. The **agent-token** plaintext is returned once on create; the store keeps
-only metadata and hands the secret to the component for a single ephemeral reveal.
+**The sprints store (`modules/sprints/stores/sprints.js`)** is built the same way: the open project's
+sprints once, by id, loaded once by `ProjectDetail` for who sees sprints; `apply`/`remove` the only
+writers; `take` for a sprint notification. A row names its stories by id (with their outcome); the sprint
+page reads them from the stories store.
+- Every sprint response is `{data: row, stories, requests}`: `write()` applies the row and hands the stories
+  and requests to their stores, so approving, cancelling, closing or changing the stories shows them all
+  current in the writer's tab. Writes: `create`, `update` (also a plain status move), `approve`, `cancel`,
+  `close`; `fetchOne(slug)` for a sprint (or its stories) not held yet. Calls take the sprint slug only.
+- Getters: `items` (by slug), `find(id)`, `findBySlug(slug)`. `SprintList` and `StorySprintPicker` read
+  `items`; the sprint page `findBySlug`; none of them loads the list.
+- The sprint pages' state: the open dialog (`dialog`: `new` (plan a sprint),
+  `header`/`goal`/`risks` (the field edited in place), `cancel`, `close`; `show()`) and the last failed
+  action (`failure`; shown in the sign-off dialog while it is open, else by the actions).
+
+**The work packages store (`modules/sprints/stores/workPackages.js`)** holds the open project's work
+packages once, by id, but is **not loaded with the project**: a sprint's work packages load once
+(`load(project, sprint)`, `loads[sprint]`), when the sprint page or a story page whose story runs in that
+sprint first needs them; nothing reloads them but a resync. Getters: `forSprint(sprintId)` (position
+order), `find(id)`, `loaded(sprintSlug)`; `canCreate[sprintSlug]` from the
+index's meta. Every write (`create`, `update`, `assign`, `destroy`) applies the work package and hands
+the sprint row to the sprints store (its counts). `take` fetches a changed work package (with its
+sprint) only when its sprint's work packages are held.
+
+The **agent-token** plaintext is returned once on create; the store keeps only metadata and hands the
+secret to the component for a single ephemeral reveal.
 
 **Live updates — by push (`shared/live.js`).** `App.vue` opens one Echo connection (Reverb, `pusher-js`)
 while someone is signed in and listens on that user's private channel `user.{id}` for `.project.changed`.
-A component that shows shared state calls **`useLive(projectSlug, refresh, kinds?)`**; a pushed change of
-that project (and kind) calls `refresh(event)`. After a dropped connection comes back every listener gets
-`{ resync: true }` once (nothing was pushed while it was gone). `api.js` sends the socket id as
+The project layout calls **`useLive(projectSlug, refresh)`**; a notification for that project calls
+`refresh(notification)`. After a dropped connection comes back every listener gets `{ resync: true }`
+once (nothing was pushed while it was gone). `api.js` sends the socket id as
 `X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back
 (it has the write's response); the same user's other tabs do. Who listens:
-- **The project layout (`ProjectDetail`)** hands a request notification to the requests store's `take`
-  and a story notification to the stories store's `take`: `created`/`updated` fetches that one item and
-  applies it, unless the store already holds it with the notification's `updated_at`, and `deleted`
-  removes it without a fetch. A story notification reloads no list but the sprints (until they move to
-  the stores' way). Other kinds reload the project's stores: a sprint → sprints, stories, requests (it
-  moves its stories by mass update); a work package → sprints; the summary on each of those; everything
-  on a resync. The lists (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
-- **The sprint page** reloads its sprint and work packages on a change to that sprint, its work packages
-  or any story. **The story page** reads its story and requests from the stores and only reloads its
-  sprint's work packages on a work package change there (they decide Accept).
-Reloads use the stores' **`load(…, { silent: true })`** (requests, stories, sprints, work packages,
-summary): always refetches, never flags `loading` or `error`, keeps the old items on failure — so a list
-never flashes "Loading…", an open item (kept by slug/id) stays open, and a half-typed form keeps its text.
-The sprint page refreshes the sprint behind a field being edited in place without touching its value.
+- **The project layout (`ProjectDetail`) is the only listener.** It hands each change, in order, to its
+  store's `take` (requests, stories, sprints, work packages): a changed item is fetched and applied
+  unless the store holds it at that `updated_at`, a deleted one removed without a fetch. The first change
+  is fetched with what moved along with it (a sprint brings its stories and their requests, a story its
+  requests, a work package its sprint row), so the later ones are already held and are not fetched again. No
+  list reloads; the dashboard's numbers reload once (silently, until the projects module moves). On a
+  resync every store reloads silently (`load(…, { silent: true })`: never flags loading, keeps the rows on
+  failure), the work packages of each sprint held too.
+- **Pages only read the stores**: lists, the sprint page and the story page follow their rows, so an
+  open item stays open and a half-typed edit keeps its text (a field's draft is copied when its edit
+  starts, never refreshed under it). Two changes in the same second can cross (`updated_at` has second
+  precision): accepted.
 
 **Event log and changed marks (`modules/live`).** `App.vue` feeds every pushed change into the
-`liveEvents` store (memory only: a reload starts empty, sign-out clears it). `eventText`/`eventLink`
-turn a change into "Sprint "X" moved to ready for review" and the page that shows it (a deleted item
-leads to its list). The store also marks changed items not interacted with yet, by project and key
+`liveEvents` store (memory only: a reload starts empty, sign-out clears it). A line is a notification's
+`messages` (written on the server), linked by `eventLink` to the page that shows its first item (a
+deleted item leads to its list). The store also marks changed items not interacted with yet, by project and key
 (`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`; a work package change also marks its sprint
 and remembers its story). **Interacted with** = any click in the item's row, or opening its page (sprint
 and story pages clear their own mark; a request opens through `?request=`, so a link counts too). A deleted
@@ -874,7 +912,8 @@ bell's list steps back a page when its page empties.
   requests store's `attachStory`, so it shows at once); everyone else sees the list read-only. With `can.accept` (the
   story resource carries it) a story in a running or review sprint shows Accept in its toolbar once all its
   work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted (it loads
-  the sprint's work packages only to know that). **No work packages on the story page**: they belong to
+  the sprint's work packages into the work packages store only to know that, and shows no Accept until
+  they are held). **No work packages on the story page**: they belong to
   the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
   criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
@@ -930,7 +969,7 @@ bell's list steps back a page when its page empties.
     change (once the sprint runs the header form shows the dates disabled and saves only the name). Once the sprint runs the goal's pen
     shows disabled, labelled "(fixed once the sprint runs)" (the API locks goal and dates); an empty date is left out, since the API refuses to clear one. "Saved."
     shows in the actions row.
-  - **`SprintBacklog`** (backed by `stores/workPackages.js`, keyed by **project + sprint slug**): a centred
+  - **`SprintBacklog`** (the sprint's work packages from the work packages store, loaded by the page): a centred
     list column (`.list-page`, so a row's left and right stay connected). Every story is **folded** to its
     head at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
     closes it again; Accept inside the head does not fold. The open story is remembered for the session
@@ -950,13 +989,14 @@ bell's list steps back a page when its page empties.
     wraps whole.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
-    `StoryAccept`, the one Accept flow used on the sprint page, the Sprints fold-out and the sign-off
+    `StoryAccept`, the one Accept flow used in the sprint backlog, on the story page and in the sign-off
     dialog: a primary Accept that opens `AcceptStoryDialog` (the Definition of Done as checkboxes, Accept
     disabled until all are ticked; plain confirmation when the list is empty; ticks are not stored, and
     the server does not check them). The accepted story shows Done in place.
   - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
-    `SprintCloseDialog`, listing those stories with Accept on each ready one ("Accept the ready ones first
-    to keep them"); accepting there updates the page, so an accepted story leaves the list. A refused
+    `SprintCloseDialog` (the store's `close` dialog), listing those stories with Accept on each ready one
+    ("Accept the ready ones first to keep them"); an accepted story is the stories store's, so it leaves
+    the list. A refused
     close keeps it open with the error. With every
     story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).

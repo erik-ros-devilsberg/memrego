@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Live\LiveChanges;
 use App\Observers\LiveObserver;
 use App\Observers\SprintReviewObserver;
 use Database\Factories\SprintFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -54,6 +56,58 @@ class Sprint extends Model
     public function workPackages(): HasMany
     {
         return $this->hasMany(WorkPackage::class);
+    }
+
+    /**
+     * Touch the sprint and list it in the call's notification: its stories
+     * changed. touch() saves nothing within the second the sprint was last
+     * saved (updated_at is not dirty), so the sprint is recorded here too.
+     */
+    public function markChanged(): void
+    {
+        $this->touch();
+        app(LiveChanges::class)->record($this, 'updated');
+    }
+
+    /**
+     * Everything the sprint row (SprintResource) reads, batched so a list costs
+     * a fixed number of queries.
+     */
+    public function scopeWithRow(Builder $query): void
+    {
+        $query->with($this->rowRelations())->withCount($this->rowCounts());
+    }
+
+    /**
+     * The single-model equivalent of {@see scopeWithRow}.
+     */
+    public function loadRow(): static
+    {
+        return $this->load($this->rowRelations())->loadCount($this->rowCounts());
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function rowRelations(): array
+    {
+        return [
+            'shapedBy:id,name',
+            'closedBy:id,name',
+            'stories' => fn ($q) => $q->select('user_stories.id')->orderBy('user_stories.slug'),
+        ];
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function rowCounts(): array
+    {
+        return [
+            'stories',
+            'workPackages',
+            'workPackages as work_packages_done_count' => fn ($q) => $q->where('status', WorkPackageStatus::DONE),
+        ];
     }
 
     public function shapedBy(): BelongsTo

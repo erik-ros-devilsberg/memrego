@@ -247,9 +247,11 @@ describe('stories store: notifications', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    const event = (overrides = {}) => ({
-        project: 'p', kind: 'story', action: 'updated', id: 1, slug: '1-login', updated_at: '2026-10-02T10:00:00.000000Z', ...overrides,
-    });
+    // A notification for project `project` that lists one change; `kind` and
+    // `action: 'deleted'` read as the change's type and deleted flag.
+    const event = ({ project = 'p', kind = 'story', action = 'updated', ...rest } = {}) => [project, {
+        type: kind, id: 1, slug: '1-login', deleted: action === 'deleted', updated_at: '2026-10-02T10:00:00.000000Z', ...rest,
+    }];
 
     async function holding(row = story()) {
         const store = useStoriesStore();
@@ -262,7 +264,7 @@ describe('stories store: notifications', () => {
         const store = await holding();
         mockApi({ one: () => ({ data: story({ title: 'Pushed', updated_at: '2026-10-02T10:00:00.000000Z' }), requests: [] }) });
 
-        await store.take(event());
+        await store.take(...event());
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/p/stories/1-login');
         expect(store.find(1).title).toBe('Pushed');
@@ -272,7 +274,7 @@ describe('stories store: notifications', () => {
         const store = await holding(story({ updated_at: '2026-10-02T10:00:00.000000Z' }));
         global.fetch = vi.fn();
 
-        await store.take(event());
+        await store.take(...event());
 
         expect(global.fetch).not.toHaveBeenCalled();
     });
@@ -281,7 +283,7 @@ describe('stories store: notifications', () => {
         const store = await holding();
         global.fetch = vi.fn();
 
-        await store.take(event({ action: 'deleted' }));
+        await store.take(...event({ action: 'deleted' }));
 
         expect(global.fetch).not.toHaveBeenCalled();
         expect(store.find(1)).toBeNull();
@@ -290,12 +292,12 @@ describe('stories store: notifications', () => {
     it('ignores other kinds, other projects, and keeps the row when the fetch fails', async () => {
         const store = await holding();
         global.fetch = vi.fn();
-        await store.take(event({ kind: 'request' }));
-        await store.take(event({ project: 'other' }));
+        await store.take(...event({ kind: 'request' }));
+        await store.take(...event({ project: 'other' }));
         expect(global.fetch).not.toHaveBeenCalled();
 
         global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-        await store.take(event());
+        await store.take(...event());
         expect(store.find(1).title).toBe('Login');
     });
 });

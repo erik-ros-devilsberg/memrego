@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { dateRange } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
@@ -12,20 +12,17 @@ import { slugify } from '../../../shared/text.js';
 // takes it out of any other open sprint and sets its status); the stories
 // store applies the story it returns and the dialog closes.
 const props = defineProps({
-    slug: { type: String, required: true },
     story: { type: Object, required: true },
 });
 
 const PICKABLE = ['proposed', 'in_progress'];
 
+// The project's sprints are the sprints store's, loaded with the project.
 const sprintsStore = useSprintsStore();
 const storiesStore = useStoriesStore();
-const bucket = sprintsStore.for(props.slug);
-
-onMounted(() => sprintsStore.load(props.slug));
 
 const sprints = computed(() =>
-    bucket.sprints
+    sprintsStore.items
         .filter((s) => PICKABLE.includes(s.status))
         .sort((a, b) => PICKABLE.indexOf(a.status) - PICKABLE.indexOf(b.status)),
 );
@@ -65,7 +62,7 @@ function plan(sprintSlug) {
 function proposeSprint() {
     const { form } = state;
     save(async () => {
-        const sprint = await sprintsStore.create(props.slug, { ...form, slug: slugify(form.name) });
+        const sprint = await sprintsStore.create({ ...form, slug: slugify(form.name) });
         await storiesStore.plan(props.story.slug, sprint.slug);
     });
 }
@@ -84,7 +81,7 @@ function meta(sprint) {
             <button type="button" class="modal__close" aria-label="Close" @click="storiesStore.show(null)">&times;</button>
             <h3 class="modal__heading">Add to sprint</h3>
 
-            <p v-if="bucket.loading" class="row__meta">Loading sprints…</p>
+            <p v-if="sprintsStore.loading" class="row__meta">Loading sprints…</p>
             <ul class="rows modal__list">
                 <li v-for="sprint in sprints" :key="sprint.id">
                     <button

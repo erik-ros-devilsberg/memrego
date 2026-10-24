@@ -4,9 +4,9 @@ namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -160,8 +160,10 @@ class WorkPackageControllerTest extends TestCase
         };
 
         $this->workPackage($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
-        // Warm-up: Sanctum stamps `last_used_at` on a token's first use only,
-        // which would otherwise skew the first measurement.
+        // Sanctum stamps `last_used_at` whenever the clock has moved on since
+        // the last use: a frozen clock and a warm-up call keep that out of the
+        // measurements.
+        $this->freezeTime();
         $count();
         $withOne = $count();
         foreach (range(1, 3) as $i) {

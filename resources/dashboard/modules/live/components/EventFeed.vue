@@ -113,7 +113,7 @@ onBeforeUnmount(close);
             <div v-if="isOpen" class="card menu account-menu__panel event-feed__panel" role="menu" aria-label="Latest events">
                 <router-link
                     v-for="event in page"
-                    :key="`${event.at}-${event.kind}-${event.id}`"
+                    :key="`${event.at}-${event.changes[0].type}-${event.changes[0].id}`"
                     class="menu__item event-feed__item"
                     role="menuitem"
                     :to="event.href"

@@ -132,18 +132,18 @@ export const useStoriesStore = defineStore('stories', {
             return this.write((base) => apiGet(`${base}/${storySlug}`));
         },
 
-        // A notification (live.js) about a story of this project: fetch the
-        // story it names, unless this version is already held; a deleted one
-        // goes without a fetch. A failed fetch keeps the row.
-        async take(event) {
-            if (event.kind !== 'story' || event.project !== this.project) return;
-            if (event.action === 'deleted') {
-                this.remove(event.id);
+        // A story a notification (live.js) lists as changed in `project`: fetch
+        // it (its requests come along), unless this version is already held; a
+        // deleted one goes without a fetch. A failed fetch keeps the row.
+        async take(project, change) {
+            if (change.type !== 'story' || project !== this.project) return;
+            if (change.deleted) {
+                this.remove(change.id);
                 return;
             }
-            if (event.updated_at && this.find(event.id)?.updated_at === event.updated_at) return;
+            if (change.updated_at && this.find(change.id)?.updated_at === change.updated_at) return;
             try {
-                await this.fetchOne(event.slug);
+                await this.fetchOne(change.slug);
             } catch {
                 // The next change, or a resync, tries again.
             }

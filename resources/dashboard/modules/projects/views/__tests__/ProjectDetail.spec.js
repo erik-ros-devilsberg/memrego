@@ -4,6 +4,8 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import { routes } from '../../../../shared/router.js';
 import { startLive, stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { useSprintsStore } from '../../../sprints/stores/sprints.js';
+import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
@@ -40,7 +42,10 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
             return json({ data: [], meta: { can_create: false } });
         }
         if (url.endsWith('/stories/01-first')) {
-            return json({ data: { id: 1, slug: '01-first', title: 'First', status: 'backlog', updated_at: '2026-10-02T10:00:00.000000Z', can: {} }, requests: [] });
+            return json({
+                data: { id: 1, slug: '01-first', title: 'First', status: 'done', updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+                requests: [{ id: 6, title: 'A request', status: 'done', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' }],
+            });
         }
         if (/\/submissions\/\d+$/.test(url)) {
             return json({ data: { id: Number(url.split('/').pop()), title: 'A request', status: 'new', updated_at: '2026-10-02T10:00:00.000000Z' } });
@@ -53,8 +58,18 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
                 running_sprint: null,
             } });
         }
+        if (url.endsWith('/sprints/s1/work-packages/3')) {
+            return json({
+                data: { id: 3, sprint_id: 1, position: 1, text: 'Build it', status: 'done', story: null, updated_at: '2026-10-02T10:00:00.000000Z' },
+                sprint: { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', stories: [], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+            });
+        }
         if (url.endsWith('/sprints/s1')) {
-            return json({ data: { id: 1, slug: 's1', name: 'Sprint one', status: 'proposed', stories: [], acceptance_criteria: [], can: {} } });
+            return json({
+                data: { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+                stories: [{ id: 1, slug: '01-first', title: 'First', status: 'in_sprint', updated_at: '2026-10-02T10:00:00.000000Z', can: {} }],
+                requests: [{ id: 6, title: 'A request', status: 'promoted', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' }],
+            });
         }
         return json({ data: [], meta: {} });
     });
@@ -277,7 +292,9 @@ describe('ProjectDetail.vue (live updates)', () => {
     });
 
     const fetched = (pattern) => global.fetch.mock.calls.filter(([url]) => pattern.test(url)).length;
-    const change = (overrides) => ({ project: 'kopplr-werkt', action: 'updated', id: 1, ...overrides });
+    // A notification: one call's changes in a project.
+    const change = (overrides) => ({ id: 1, deleted: false, updated_at: '2026-10-02T10:00:00.000000Z', ...overrides });
+    const notification = (changes, project = 'kopplr-werkt') => ({ project, messages: ['Something changed'], changes });
 
     async function pushed(event) {
         global.fetch.mockClear();
@@ -289,68 +306,96 @@ describe('ProjectDetail.vue (live updates)', () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/requests');
 
-        await pushed(change({ kind: 'request', id: 6, updated_at: '2026-10-02T10:00:00.000000Z' }));
+        await pushed(notification([change({ type: 'request', id: 6 })]));
 
-        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/projects/kopplr-werkt/submissions/6']);
+        expect(global.fetch.mock.calls.map(([url]) => url).filter((url) => !url.endsWith('/summary'))).toEqual(['/api/projects/kopplr-werkt/submissions/6']);
         expect(useSubmissionsStore().find(6).title).toBe('A request');
     });
 
-    it('fetches only the story a notification names; the requests list stays (they are notified on their own)', async () => {
+    it('fetches the story first; the requests that came with it are not fetched again', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/stories');
 
-        await pushed(change({ kind: 'story', slug: '01-first', updated_at: '2026-10-02T10:00:00.000000Z' }));
+        await pushed(notification([
+            change({ type: 'story', slug: '01-first' }),
+            change({ type: 'request', id: 6 }),
+        ]));
 
         expect(fetched(/\/stories\/01-first$/)).toBe(1);
-        expect(fetched(/\/stories$/)).toBe(0);
-        expect(fetched(/\/submissions$/)).toBe(0);
+        expect(fetched(/\/submissions\/6$/)).toBe(0);
+        expect(fetched(/\/(stories|submissions)$/)).toBe(0);
         expect(useStoriesStore().findBySlug('01-first').title).toBe('First');
+        expect(useSubmissionsStore().find(6).status).toBe('done');
     });
 
-    it('still reloads the sprints on a story change, until the sprints move to the new layer', async () => {
+    it('removes what a notification lists as deleted, without a fetch', async () => {
         global.fetch = mockApi();
-        await mountAt('/projects/kopplr-werkt/stories');
+        await mountAt('/projects/kopplr-werkt/requests');
+        const requests = useSubmissionsStore();
+        requests.apply({ id: 6, title: 'Six', updated_at: '2026-10-01T10:00:00.000000Z' });
+        requests.apply({ id: 7, title: 'Seven', updated_at: '2026-10-01T10:00:00.000000Z' });
 
-        await pushed(change({ kind: 'story', slug: '01-first' }));
+        await pushed(notification([change({ type: 'request', id: 6, deleted: true }), change({ type: 'request', id: 7, deleted: true })]));
 
-        expect(fetched(/\/sprints$/)).toBe(1);
+        expect(requests.find(6)).toBeNull();
+        expect(requests.find(7)).toBeNull();
+        expect(fetched(/\/submissions/)).toBe(0);
     });
 
-    it('reloads stories, requests and sprints when a sprint changes (it moves its stories by mass update)', async () => {
-        global.fetch = mockApi();
-        await mountAt('/projects/kopplr-werkt/sprints');
-
-        await pushed(change({ kind: 'sprint', sprint: 's1' }));
-
-        expect(fetched(/\/stories$/)).toBe(1);
-        expect(fetched(/\/submissions$/)).toBe(1);
-        expect(fetched(/\/sprints$/)).toBe(1);
-    });
-
-    it('reloads the sprints when a work package changes', async () => {
+    it('fetches the sprint first; the stories and requests that came with it are not fetched again', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/sprints');
 
-        await pushed(change({ kind: 'work_package', sprint: 's1' }));
+        await pushed(notification([
+            change({ type: 'sprint', slug: 's1' }),
+            change({ type: 'story', slug: '01-first' }),
+            change({ type: 'request', id: 6 }),
+        ]));
 
-        expect(fetched(/\/sprints$/)).toBe(1);
-        expect(fetched(/\/submissions$/)).toBe(0);
+        expect(fetched(/\/sprints\/s1$/)).toBe(1);
+        expect(fetched(/\/stories\/01-first$/)).toBe(0);
+        expect(fetched(/\/submissions\/6$/)).toBe(0);
+        expect(fetched(/\/(stories|submissions|sprints)$/)).toBe(0);
+        expect(useSprintsStore().findBySlug('s1').status).toBe('in_progress');
+        expect(useStoriesStore().findBySlug('01-first').status).toBe('in_sprint');
+        expect(useSubmissionsStore().find(6).status).toBe('promoted');
+    });
+
+    it('fetches a changed work package of a sprint whose work packages are held, and reloads no list', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/sprints');
+        await useWorkPackagesStore().load('kopplr-werkt', 's1');
+
+        await pushed(notification([change({ type: 'work_package', id: 3, sprint: 's1' })]));
+
+        expect(fetched(/\/sprints\/s1\/work-packages\/3$/)).toBe(1);
+        expect(fetched(/\/(stories|submissions|sprints|work-packages)$/)).toBe(0);
+        expect(useWorkPackagesStore().find(3).status).toBe('done');
+    });
+
+    it('leaves a work package alone whose sprint was not opened', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/sprints');
+
+        await pushed(notification([change({ type: 'work_package', id: 3, sprint: 'other' })]));
+
+        expect(fetched(/work-packages/)).toBe(0);
     });
 
     it('leaves sprints alone for a viewer who may not see them', async () => {
         global.fetch = mockApi({ projectOverrides: { can: { view_sprints: false } } });
         await mountAt('/projects/kopplr-werkt/stories');
 
-        await pushed(change({ kind: 'story', slug: '01-first' }));
+        await pushed(notification([change({ type: 'story', slug: '01-first' })]));
 
         expect(fetched(/\/sprints$/)).toBe(0);
     });
 
-    it('ignores a change in another project', async () => {
+    it('ignores a notification for another project', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/requests');
 
-        await pushed(change({ project: 'elsewhere', kind: 'request' }));
+        await pushed(notification([change({ type: 'request' })], 'elsewhere'));
 
         expect(global.fetch).not.toHaveBeenCalled();
     });
@@ -383,9 +428,9 @@ describe('ProjectDetail.vue (counter pills)', () => {
         const live = useLiveEventsStore();
 
         expect(pill(wrapper, 'Requests').exists()).toBe(false);
-        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'created', id: 6, title: 'x' });
-        live.receive({ project: 'kopplr-werkt', kind: 'request', action: 'created', id: 7, title: 'y' });
-        live.receive({ project: 'elsewhere', kind: 'story', action: 'created', slug: 'z', title: 'z' });
+        const told = (project, changes) => live.receive({ project, messages: ['x'], changes });
+        told('kopplr-werkt', [{ type: 'request', id: 6, deleted: false }, { type: 'request', id: 7, deleted: false }]);
+        told('elsewhere', [{ type: 'story', id: 1, slug: 'z', deleted: false }]);
         await flushPromises();
 
         expect(pill(wrapper, 'Requests').text()).toBe('2');

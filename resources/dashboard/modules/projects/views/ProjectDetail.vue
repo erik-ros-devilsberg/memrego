@@ -6,6 +6,7 @@ import { useSummaryStore } from '../stores/summary.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
+import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 import { useLive } from '../../../shared/live.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -110,6 +111,7 @@ const summaryStore = useSummaryStore();
 const submissionsStore = useSubmissionsStore();
 const storiesStore = useStoriesStore();
 const sprintsStore = useSprintsStore();
+const workPackagesStore = useWorkPackagesStore();
 watch(() => (noAccess.value ? null : project.value), (loaded) => {
     if (!loaded) return;
     summaryStore.load(loaded.slug);
@@ -118,30 +120,34 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
 }, { immediate: true });
 
-// Live: a request or story notification goes to its store, which fetches that
-// one item (or drops a deleted one); a story's requests are notified on their
-// own. Other changes (live.js) still reload, silently, the project data they
-// touch: a sprint moves its stories along by a mass update, so it reloads
-// stories and requests too, and the sprints list still reloads on a story
-// change until the sprints move to the stores' way. The dashboard's other
-// numbers count them. After a dropped connection everything reloads once.
-const TOUCHES = {
-    sprint: ['sprints', 'stories', 'submissions'],
-    work_package: ['sprints'],
-};
-useLive(props.slug, (event) => {
+// Live: one notification per call, listing what it changed (live.js). Each
+// changed sprint, request or story goes to its store, in order: the first one
+// is fetched with what moved along with it (a sprint brings its stories and
+// their requests, a story its requests, a work package its sprint row), so a later
+// one already held at that version is not fetched again; a deleted one is
+// removed. The dashboard's numbers reload once. After a dropped connection
+// everything reloads once, the work packages of each sprint held too.
+useLive(props.slug, async (event) => {
     const loaded = project.value;
     if (!loaded || noAccess.value) return;
-    if (event.kind === 'request') {
-        submissionsStore.take(event);
+    summaryStore.load(loaded.slug, { silent: true });
+    if (event.resync) {
+        submissionsStore.load(loaded.slug, { silent: true });
+        storiesStore.load(loaded.slug, { silent: true });
+        if (loaded.can?.view_sprints) {
+            sprintsStore.load(loaded.slug, { silent: true });
+            Object.keys(workPackagesStore.loads)
+                .filter((sprintSlug) => workPackagesStore.loaded(sprintSlug))
+                .forEach((sprintSlug) => workPackagesStore.load(loaded.slug, sprintSlug, { silent: true }));
+        }
         return;
     }
-    if (event.kind === 'story') storiesStore.take(event);
-    const touched = event.resync ? ['submissions', 'stories', 'sprints'] : event.kind === 'story' ? ['sprints'] : TOUCHES[event.kind] ?? [];
-    summaryStore.load(loaded.slug, { silent: true });
-    if (touched.includes('submissions')) submissionsStore.load(loaded.slug, { silent: true });
-    if (touched.includes('stories')) storiesStore.load(loaded.slug, { silent: true });
-    if (touched.includes('sprints') && loaded.can?.view_sprints) sprintsStore.load(loaded.slug, { silent: true });
+    for (const change of event.changes) {
+        if (change.type === 'request') await submissionsStore.take(event.project, change);
+        else if (change.type === 'story') await storiesStore.take(event.project, change);
+        else if (change.type === 'sprint') await sprintsStore.take(event.project, change);
+        else if (change.type === 'work_package') await workPackagesStore.take(event.project, change);
+    }
 });
 </script>
 

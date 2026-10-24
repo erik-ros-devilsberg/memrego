@@ -3,12 +3,15 @@ import { flushPromises, mount } from '@vue/test-utils';
 import SprintBacklog from '../SprintBacklog.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { useSprintsStore } from '../../stores/sprints.js';
+import { useWorkPackagesStore } from '../../stores/workPackages.js';
 
 const routerLinkStub = { 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' } };
 
 function workPackage(overrides = {}) {
     return {
         id: 3,
+        sprint_id: 40,
         position: 1,
         text: 'Build the form',
         status: 'open',
@@ -19,7 +22,7 @@ function workPackage(overrides = {}) {
     };
 }
 
-const login = { slug: '41-login', title: 'Login', description: 'People sign in.', acceptance_criteria: '- A form\n- An error' };
+const login = { id: 41, slug: '41-login', title: 'Login', description: 'People sign in.', acceptance_criteria: '- A form\n- An error' };
 const signup = { slug: '42-signup', title: 'Signup' };
 
 // Answer the work-package GET with `index`; PATCHes go to `onPatch`.
@@ -31,13 +34,18 @@ function mockApi({ index = [], onPatch, canCreate = false } = {}) {
     });
 }
 
-// The project is selected (its stories store) by the layout before a page mounts.
+// Before the backlog mounts, the layout selects the project (its stores) and
+// the sprint page holds the sprint and loads its work packages once.
 function mountBacklog(props = {}) {
+    const sprintSlug = props.sprintSlug ?? 'week-40';
     useStoriesStore().project = 'kopplr-werkt';
+    useSprintsStore().project = 'kopplr-werkt';
+    useSprintsStore().apply({ id: Number(sprintSlug.split('-')[1]), slug: sprintSlug, stories: [] });
+    useWorkPackagesStore().load('kopplr-werkt', sprintSlug);
     return mount(SprintBacklog, {
         props: {
             slug: 'kopplr-werkt',
-            sprintSlug: 'week-40',
+            sprintSlug,
             stories: [
                 { ...login, status: 'in_sprint' },
                 { ...signup, status: 'in_sprint' },
@@ -181,7 +189,7 @@ describe('SprintBacklog.vue', () => {
         expect(group(done, 'Login').find('.badge').exists()).toBe(false);
     });
 
-    it('accepts through the Definition of Done check and reports the accepted story', async () => {
+    it('accepts through the Definition of Done check; the stories store takes the accepted story', async () => {
         const onPatch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: { ...login, status: 'done' } }) }));
         global.fetch = mockApi({ index: [workPackage({ id: 1, status: 'done', story: login })], onPatch });
         const wrapper = mountBacklog({ definitionOfDone: ['Tests pass'] });
@@ -197,7 +205,7 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/stories/41-login/accept', {});
-        expect(wrapper.emitted('accepted')[0][0]).toMatchObject({ slug: '41-login', status: 'done' });
+        expect(useStoriesStore().find(41).status).toBe('done');
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     });
 
@@ -212,7 +220,7 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         expect(wrapper.find('[role="dialog"] [role="alert"]').text()).toBe('Could not accept the story. Please try again.');
-        expect(wrapper.emitted('accepted')).toBeUndefined();
+        expect(useStoriesStore().find(41)).toBeNull();
     });
 
     it('shows plain work package rows in a running sprint, with no story select', async () => {
@@ -458,7 +466,7 @@ describe('SprintBacklog.vue changed work', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        useLiveEventsStore().receive({ project: 'kopplr-werkt', kind: 'work_package', action: 'updated', id: 1, sprint: 'week-40', story: '41-login', title: 'Form' });
+        useLiveEventsStore().receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'work_package', id: 1, sprint: 'week-40', story: '41-login', deleted: false }] });
         await flushPromises();
         expect(head(wrapper, 'Login').classes()).toContain('row--changed');
         expect(head(wrapper, 'Signup').classes()).not.toContain('row--changed');
