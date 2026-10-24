@@ -1,229 +1,327 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useStoriesStore } from '../stories.js';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 function story(overrides = {}) {
     return {
-        id: 1,
-        slug: '01-first',
-        title: 'First story',
-        description: 'Body',
-        acceptance_criteria: '- works',
-        status: 'backlog',
-        can: { update: true, delete: true },
-        ...overrides,
+        id: 1, slug: '1-login', title: 'Login', description: null, status: 'backlog', comment_count: 0,
+        up_votes: 0, down_votes: 0, my_vote: null, sprint: null, created_by_name: 'Ann',
+        updated_at: '2026-10-01T10:00:00.000000Z', can: { update: true }, ...overrides,
     };
 }
 
-// Route by URL + method: index GET, single GET, POST (echo body), PATCH (merge
-// onto the target), DELETE (return the archived story).
-function mockApi({ index = [], write } = {}) {
-    global.fetch = vi.fn(async (url, opts = {}) => {
-        const method = opts.method ?? 'GET';
-        if (method === 'GET' && url.endsWith('/stories')) {
-            return { ok: true, status: 200, json: async () => ({ data: index, meta: { can_create: true } }) };
-        }
-        if (method === 'GET') {
-            const slug = url.split('/').pop();
-            return { ok: true, status: 200, json: async () => ({ data: index.find((s) => s.slug === slug) ?? story({ id: 9, slug }) }) };
-        }
-        if (url.includes('/sanctum/csrf-cookie')) {
-            return { ok: true, status: 204, json: async () => null };
-        }
-        const body = opts.body ? JSON.parse(opts.body) : null;
-        if (write) write({ url, method, body });
-        if (method === 'POST') {
-            return { ok: true, status: 201, json: async () => ({ data: story({ id: 42, ...body }) }) };
-        }
-        if (method === 'PATCH') {
-            const slug = url.split('/').pop();
-            const base = index.find((s) => s.slug === slug) ?? story({ slug });
-            return { ok: true, status: 200, json: async () => ({ data: { ...base, ...body } }) };
-        }
-        // DELETE — soft-archive returns the archived story.
-        const slug = url.split('/').pop();
-        const base = index.find((s) => s.slug === slug) ?? story({ slug });
-        return { ok: true, status: 200, json: async () => ({ data: { ...base, status: 'archived' } }) };
-    });
+function request(overrides = {}) {
+    return { id: 7, title: 'Asked', status: 'promoted', user_story_id: 1, created_at: '2026-10-01T10:00:00.000000Z', updated_at: '2026-10-01T10:00:00.000000Z', ...overrides };
 }
 
-describe('stories store', () => {
+const ok = (data, status = 200) => ({ ok: true, status, json: async () => data });
+
+// Route fetch by URL + method: the /stories GET answers the list, a GET of one
+// story answers `one(slug)`, and every write answers `write({ url, method, body })`.
+function mockApi({ index = [], meta = { can_create: true }, one, write } = {}) {
+    const sent = [];
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        const method = opts.method ?? 'GET';
+        if (url.includes('/sanctum/csrf-cookie')) return ok(null, 204);
+        if (method === 'GET' && url.endsWith('/stories')) return ok({ data: index, meta });
+        if (method === 'GET') return ok(one(url.split('/').pop()));
+        const body = typeof opts.body === 'string' ? JSON.parse(opts.body) : opts.body ?? null;
+        sent.push({ url, method, body });
+        return ok(write({ url, method, body }));
+    });
+    return sent;
+}
+
+describe('stories store: loading', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         document.cookie = 'XSRF-TOKEN=test-token';
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads a project bucket with items and can_create, cached per slug', async () => {
-        mockApi({ index: [story()] });
+    it('loads the project\'s stories once, by slug, with the can meta', async () => {
+        mockApi({ index: [story({ id: 2, slug: '2-b' }), story({ id: 1, slug: '1-a' })] });
         const store = useStoriesStore();
 
-        await store.load('kopplr-werkt');
-        await store.load('kopplr-werkt');
+        await store.load('p');
+        await store.load('p');
 
-        expect(store.for('kopplr-werkt').items).toHaveLength(1);
-        expect(store.for('kopplr-werkt').canCreate).toBe(true);
         expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/p/stories');
+        expect(store.items.map((s) => s.slug)).toEqual(['1-a', '2-b']);
+        expect(store.canCreate).toBe(true);
+        expect(store.loaded).toBe(true);
     });
 
-    it('keeps buckets independent per project slug', async () => {
-        mockApi({ index: [story()] });
+    it('replaces the stories and the page state when another project is selected', async () => {
+        mockApi({ index: [story({ id: 1 })] });
+        const store = useStoriesStore();
+        await store.load('one');
+        store.show('edit');
+
+        mockApi({ index: [story({ id: 5, slug: '5-other' })] });
+        const pending = store.load('two');
+        expect(store.items).toEqual([]);
+        expect(store.dialog).toBeNull();
+        await pending;
+
+        expect(store.project).toBe('two');
+        expect(store.items.map((s) => s.id)).toEqual([5]);
+    });
+
+    it('drops a load for a project that is no longer selected', async () => {
+        let releaseSlow;
+        global.fetch = vi.fn(async (url) => {
+            if (url.includes('/one/')) {
+                await new Promise((resolve) => { releaseSlow = resolve; });
+                return ok({ data: [story({ id: 1 })], meta: {} });
+            }
+            return ok({ data: [story({ id: 5 })], meta: {} });
+        });
         const store = useStoriesStore();
 
-        await store.load('one');
+        const slow = store.load('one');
         await store.load('two');
+        releaseSlow();
+        await slow;
 
-        expect(store.for('one')).not.toBe(store.for('two'));
-        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(store.items.map((s) => s.id)).toEqual([5]);
     });
 
     it('sets error on a failed load', async () => {
         global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
         const store = useStoriesStore();
 
-        await store.load('kopplr-werkt');
+        await store.load('p');
 
-        expect(store.for('kopplr-werkt').error).toBe(true);
+        expect(store.error).toBe(true);
     });
 
-    it('create posts and appends the new story', async () => {
-        mockApi({ index: [story({ id: 1, slug: '01-a', title: 'Existing' })] });
+    it('a silent reload takes the server\'s list without flagging loading, and keeps it on failure', async () => {
+        mockApi({ index: [story({ id: 1 }), story({ id: 2, slug: '2-b' })] });
         const store = useStoriesStore();
-        await store.load('kopplr-werkt');
+        await store.load('p');
 
-        const created = await store.create('kopplr-werkt', { slug: '02-b', title: 'Brand new' });
+        mockApi({ index: [story({ id: 1, status: 'in_sprint', updated_at: '2026-10-05T10:00:00.000000Z' })] });
+        const pending = store.load('p', { silent: true });
+        expect(store.loading).toBe(false);
+        await pending;
+        expect(store.items.map((s) => [s.id, s.status])).toEqual([[1, 'in_sprint']]);
 
-        expect(created.title).toBe('Brand new');
-        expect(store.for('kopplr-werkt').items.map((s) => s.title)).toEqual(['Existing', 'Brand new']);
+        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await store.load('p', { silent: true });
+        expect(store.items.map((s) => s.id)).toEqual([1]);
+        expect(store.error).toBe(false);
     });
+});
 
-    it('accept PATCHes the accept action and folds the done story into the cached list', async () => {
-        let sent = null;
-        mockApi({ index: [story({ id: 1, slug: '01-first', status: 'in_sprint' })] });
+describe('stories store: one row per story', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+
+    it('apply puts a story in or replaces it; remove takes it out', () => {
         const store = useStoriesStore();
-        await store.load('kopplr-werkt');
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
-            sent = { url, method: opts.method };
-            return { ok: true, status: 200, json: async () => ({ data: story({ id: 1, slug: '01-first', status: 'done' }) }) };
-        });
 
-        const accepted = await store.accept('kopplr-werkt', '01-first');
+        store.apply(story());
+        store.apply(story({ title: 'Sign in', updated_at: '2026-10-02T10:00:00.000000Z' }));
 
-        expect(sent).toEqual({ url: '/api/projects/kopplr-werkt/stories/01-first/accept', method: 'PATCH' });
-        expect(accepted.status).toBe('done');
-        expect(store.for('kopplr-werkt').items[0].status).toBe('done');
+        expect(store.items).toHaveLength(1);
+        expect(store.find(1).title).toBe('Sign in');
+        expect(store.findBySlug('1-login').id).toBe(1);
+
+        store.remove(1);
+        expect(store.items).toEqual([]);
+        expect(store.findBySlug('1-login')).toBeNull();
     });
 
-    it('update patches and replaces the story in place (status change)', async () => {
-        let sent = null;
-        mockApi({ index: [story({ id: 1, slug: '01-first', status: 'backlog' })], write: (w) => { sent = w; } });
+    it('never lets an older version overwrite a newer one', () => {
         const store = useStoriesStore();
-        await store.load('kopplr-werkt');
+        store.apply(story({ title: 'New', updated_at: '2026-10-02T10:00:00.000000Z' }));
 
-        const updated = await store.update('kopplr-werkt', '01-first', { status: 'shaping' });
+        store.apply(story({ title: 'Old', updated_at: '2026-10-01T10:00:00.000000Z' }));
 
-        expect(sent).toEqual({ url: '/api/projects/kopplr-werkt/stories/01-first', method: 'PATCH', body: { status: 'shaping' } });
-        expect(updated.status).toBe('shaping');
-        expect(store.for('kopplr-werkt').items).toHaveLength(1);
-        expect(store.for('kopplr-werkt').items[0].status).toBe('shaping');
+        expect(store.find(1).title).toBe('New');
     });
+});
 
-    it('findStory returns a cached story; fetchOne folds in a cold one', async () => {
-        mockApi({ index: [story({ id: 1, slug: '01-first' })] });
+describe('stories store: writes apply their response', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    async function loaded(index = [story()]) {
         const store = useStoriesStore();
-        await store.load('kopplr-werkt');
-
-        expect(store.findStory('kopplr-werkt', '01-first').title).toBe('First story');
-        expect(store.findStory('kopplr-werkt', 'missing')).toBeNull();
-
-        const one = await store.fetchOne('kopplr-werkt', '09-cold');
-        expect(one.slug).toBe('09-cold');
-        expect(store.findStory('kopplr-werkt', '09-cold')).not.toBeNull();
-    });
-
-    it('remove archives the story and reflects it in the cached list', async () => {
-        mockApi({ index: [story({ id: 1, slug: '01-first', status: 'backlog' })] });
-        const store = useStoriesStore();
-        await store.load('kopplr-werkt');
-
-        const archived = await store.remove('kopplr-werkt', '01-first');
-
-        expect(archived.status).toBe('archived');
-        expect(store.for('kopplr-werkt').items[0].status).toBe('archived');
-    });
-
-    // A fetch mock for the vote endpoints: PUT /vote echoes the direction back as
-    // fresh counts + my_vote; DELETE /vote clears them. Both return the full story
-    // so the store's upsert-by-id folds them into the cached list.
-    function mockVoteApi({ base }) {
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            const method = opts.method ?? 'GET';
-            if (url.includes('/sanctum/csrf-cookie')) {
-                return { ok: true, status: 204, json: async () => null };
-            }
-            if (method === 'PUT' && url.endsWith('/vote')) {
-                const { direction } = JSON.parse(opts.body);
-                return { ok: true, status: 200, json: async () => ({ data: { ...base, up_votes: direction === 'up' ? 1 : 0, down_votes: direction === 'down' ? 1 : 0, my_vote: direction } }) };
-            }
-            if (method === 'DELETE' && url.endsWith('/vote')) {
-                return { ok: true, status: 200, json: async () => ({ data: { ...base, up_votes: 0, down_votes: 0, my_vote: null } }) };
-            }
-            throw new Error(`unexpected ${method} ${url}`);
-        });
+        mockApi({ index });
+        await store.load('p');
+        return store;
     }
 
-    it('vote PUTs the direction and folds the fresh tally into the cached list', async () => {
-        const base = story({ id: 1, slug: '01-first', up_votes: 0, down_votes: 0, my_vote: null });
-        mockVoteApi({ base });
-        const store = useStoriesStore();
-        store.for('kopplr-werkt').items = [base];
-
-        const updated = await store.vote('kopplr-werkt', '01-first', 'up');
-
-        expect(global.fetch).toHaveBeenCalledWith(
-            '/api/projects/kopplr-werkt/stories/01-first/vote',
-            expect.objectContaining({ method: 'PUT', body: JSON.stringify({ direction: 'up' }) }),
-        );
-        expect(updated.up_votes).toBe(1);
-        expect(updated.my_vote).toBe('up');
-        expect(store.for('kopplr-werkt').items[0].up_votes).toBe(1);
-        expect(store.for('kopplr-werkt').items[0].my_vote).toBe('up');
-    });
-
-    it('withdrawVote DELETEs and clears the viewer vote in the cached list', async () => {
-        const base = story({ id: 1, slug: '01-first', up_votes: 1, down_votes: 0, my_vote: 'up' });
-        mockVoteApi({ base });
-        const store = useStoriesStore();
-        store.for('kopplr-werkt').items = [base];
-
-        const updated = await store.withdrawVote('kopplr-werkt', '01-first');
-
-        expect(global.fetch).toHaveBeenCalledWith(
-            '/api/projects/kopplr-werkt/stories/01-first/vote',
-            expect.objectContaining({ method: 'DELETE' }),
-        );
-        expect(updated.my_vote).toBeNull();
-        expect(store.for('kopplr-werkt').items[0].up_votes).toBe(0);
-        expect(store.for('kopplr-werkt').items[0].my_vote).toBeNull();
-    });
-
-    it('plan PUTs the sprint and folds the replanned story in', async () => {
-        const calls = [];
-        global.fetch = vi.fn(async (url, opts = {}) => {
-            if (url.includes('/sanctum/csrf-cookie')) {
-                return { ok: true, status: 204, json: async () => null };
-            }
-            calls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
-            return { ok: true, status: 200, json: async () => ({ data: story({ status: 'shaping', sprint: { slug: 'next' } }) }) };
+    it('each write sends its call and applies the story it returns', async () => {
+        const store = await loaded();
+        let n = 0;
+        const sent = mockApi({
+            write: () => ({ data: story({ title: `v${++n}`, updated_at: `2026-10-0${n + 1}T10:00:00.000000Z` }), requests: [] }),
         });
+
+        await store.create({ title: 'Login', slug: '1-login' });
+        await store.update('1-login', { title: 'v2' });
+        await store.accept('1-login');
+        await store.archive('1-login');
+        await store.plan('1-login', 'week-1');
+        await store.vote('1-login', 'up');
+        await store.withdrawVote('1-login');
+
+        expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
+            ['POST', '/api/projects/p/stories', { title: 'Login', slug: '1-login' }],
+            ['PATCH', '/api/projects/p/stories/1-login', { title: 'v2' }],
+            ['PATCH', '/api/projects/p/stories/1-login/accept', null],
+            ['DELETE', '/api/projects/p/stories/1-login', null],
+            ['PUT', '/api/projects/p/stories/1-login/sprint', { sprint: 'week-1' }],
+            ['PUT', '/api/projects/p/stories/1-login/vote', { direction: 'up' }],
+            ['DELETE', '/api/projects/p/stories/1-login/vote', null],
+        ]);
+        expect(store.items).toHaveLength(1);
+        expect(store.find(1).title).toBe('v7');
+    });
+
+    it('accepting applies the requests that followed the story to the requests store', async () => {
+        const store = await loaded([story({ status: 'in_sprint' })]);
+        const requests = useSubmissionsStore();
+        requests.project = 'p';
+        requests.apply(request());
+        mockApi({
+            write: () => ({
+                data: story({ status: 'done', updated_at: '2026-10-02T10:00:00.000000Z' }),
+                requests: [request({ status: 'done', updated_at: '2026-10-02T10:00:00.000000Z' })],
+            }),
+        });
+
+        const accepted = await store.accept('1-login');
+
+        expect(accepted.status).toBe('done');
+        expect(store.find(1).status).toBe('done');
+        expect(requests.find(7).status).toBe('done');
+    });
+
+    it('drops a response for a project that is no longer selected', async () => {
+        const store = await loaded();
+        let release;
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/')) return ok(null, 204);
+            if ((opts.method ?? 'GET') === 'GET') return ok({ data: [], meta: {} });
+            await new Promise((resolve) => { release = resolve; });
+            return ok({ data: story({ title: 'Late', updated_at: '2026-10-09T10:00:00.000000Z' }), requests: [] });
+        });
+
+        const pending = store.update('1-login', { title: 'Late' });
+        await new Promise((resolve) => setTimeout(resolve));
+        await store.load('other');
+        release();
+        await pending;
+
+        expect(store.find(1)).toBeNull();
+    });
+
+    it('fetches one story and applies it with its requests', async () => {
         const store = useStoriesStore();
-        store.for('kw').items = [story()];
+        store.project = 'p';
+        const requests = useSubmissionsStore();
+        requests.project = 'p';
+        mockApi({ one: (slug) => ({ data: story({ slug }), requests: [request()] }) });
 
-        const planned = await store.plan('kw', '01-first', 'next');
+        const fetched = await store.fetchOne('1-login');
 
-        expect(calls).toEqual([{ url: '/api/projects/kw/stories/01-first/sprint', method: 'PUT', body: { sprint: 'next' } }]);
-        expect(planned.sprint.slug).toBe('next');
-        expect(store.for('kw').items[0].status).toBe('shaping');
+        expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/p/stories/1-login');
+        expect(fetched.slug).toBe('1-login');
+        expect(store.findBySlug('1-login')).not.toBeNull();
+        expect(requests.find(7)).not.toBeNull();
+    });
+});
+
+describe('stories store: notifications', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    const event = (overrides = {}) => ({
+        project: 'p', kind: 'story', action: 'updated', id: 1, slug: '1-login', updated_at: '2026-10-02T10:00:00.000000Z', ...overrides,
+    });
+
+    async function holding(row = story()) {
+        const store = useStoriesStore();
+        mockApi({ index: [row] });
+        await store.load('p');
+        return store;
+    }
+
+    it('a created or updated story is fetched and applied', async () => {
+        const store = await holding();
+        mockApi({ one: () => ({ data: story({ title: 'Pushed', updated_at: '2026-10-02T10:00:00.000000Z' }), requests: [] }) });
+
+        await store.take(event());
+
+        expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/p/stories/1-login');
+        expect(store.find(1).title).toBe('Pushed');
+    });
+
+    it('fetches nothing when the store already holds that version', async () => {
+        const store = await holding(story({ updated_at: '2026-10-02T10:00:00.000000Z' }));
+        global.fetch = vi.fn();
+
+        await store.take(event());
+
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('a deleted story is removed without a fetch', async () => {
+        const store = await holding();
+        global.fetch = vi.fn();
+
+        await store.take(event({ action: 'deleted' }));
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(store.find(1)).toBeNull();
+    });
+
+    it('ignores other kinds, other projects, and keeps the row when the fetch fails', async () => {
+        const store = await holding();
+        global.fetch = vi.fn();
+        await store.take(event({ kind: 'request' }));
+        await store.take(event({ project: 'other' }));
+        expect(global.fetch).not.toHaveBeenCalled();
+
+        global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+        await store.take(event());
+        expect(store.find(1).title).toBe('Login');
+    });
+});
+
+describe('stories store: the story pages', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+
+    it('opening a story closes the last one\'s dialog and failure', () => {
+        const store = useStoriesStore();
+        store.show('edit');
+        store.fail('Could not restore the story.');
+
+        store.open('2-other');
+
+        expect(store.openSlug).toBe('2-other');
+        expect(store.dialog).toBeNull();
+        expect(store.failure).toBeNull();
+    });
+
+    it('showing a dialog clears the last failure', () => {
+        const store = useStoriesStore();
+        store.fail('Nope');
+
+        store.show('sprint');
+
+        expect(store.dialog).toBe('sprint');
+        expect(store.failure).toBeNull();
     });
 });

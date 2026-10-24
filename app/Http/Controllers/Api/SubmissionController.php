@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
+use App\Http\Controllers\Concerns\PresentsRequests;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
@@ -23,7 +24,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubmissionController extends Controller
 {
-    use ManagesSubmissionImages, PagesOnRequest, TriagesSubmissions;
+    use ManagesSubmissionImages, PagesOnRequest, PresentsRequests, TriagesSubmissions;
 
     /**
      * Delete several requests of the project at once (POST, ids in the body).
@@ -57,7 +58,7 @@ class SubmissionController extends Controller
         $submissions->each(fn (Submission $submission) => $submission->setRelation('project', $project));
 
         return response()->json([
-            'data' => $submissions->map(fn (Submission $s) => $this->present($request, $s)),
+            'data' => $submissions->map(fn (Submission $s) => $this->presentRequest($request, $s)),
             'meta' => [
                 'can_create' => $user->can('create', [Submission::class, $project]),
                 'can_delete' => $user->can('deleteMany', [Submission::class, $project]),
@@ -76,7 +77,7 @@ class SubmissionController extends Controller
             abort(404);
         }
 
-        return response()->json(['data' => $this->present($request, $submission)]);
+        return response()->json(['data' => $this->presentRequest($request, $submission)]);
     }
 
     public function store(StoreSubmissionRequest $request, Project $project): JsonResponse
@@ -89,7 +90,7 @@ class SubmissionController extends Controller
             'status' => SubmissionStatus::NEW,
         ]);
 
-        return response()->json(['data' => $this->present($request, $submission)], 201);
+        return response()->json(['data' => $this->presentRequest($request, $submission)], 201);
     }
 
     public function update(UpdateSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
@@ -100,7 +101,7 @@ class SubmissionController extends Controller
 
         $submission->update($request->validated());
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     /**
@@ -114,7 +115,7 @@ class SubmissionController extends Controller
 
         $this->addImage($request, $submission);
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())], 201);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())], 201);
     }
 
     public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
@@ -135,7 +136,7 @@ class SubmissionController extends Controller
 
         $this->removeImage($submission, $image);
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
@@ -145,7 +146,7 @@ class SubmissionController extends Controller
 
         $this->promoteWithStory($submission, $request->integer('user_story_id'));
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     public function detachStory(Request $request, Project $project, Submission $submission): JsonResponse
@@ -155,7 +156,7 @@ class SubmissionController extends Controller
 
         $this->demoteWithoutStory($submission);
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
@@ -165,7 +166,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     public function reopen(Request $request, Project $project, Submission $submission): JsonResponse
@@ -175,7 +176,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::NEW);
 
-        return response()->json(['data' => $this->present($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }
 
     /**
@@ -187,36 +188,5 @@ class SubmissionController extends Controller
         if (! $request->user()->can('view', $project)) {
             abort(404);
         }
-    }
-
-    /**
-     * Serialise a submission with a `can` block so the SPA can render read-only
-     * vs editable views from the policy rather than re-deriving permissions, plus
-     * the covering story as a lean nested block so the SPA can link straight to
-     * it. array_merge (not `+`) so that block replaces the full relation
-     * `toArray()` would otherwise emit.
-     *
-     * @return array<string, mixed>
-     */
-    private function present(Request $request, Submission $submission): array
-    {
-        $story = $submission->loadMissing('userStory')->userStory;
-        $filer = $submission->loadMissing('submitter:id,name')->submitter;
-
-        return array_merge(collect($submission->toArray())->except(['submitter', 'images'])->all(), [
-            // Each through its endpoint, gated by the request's `view`.
-            'images' => $this->presentImages($submission, 'api.projects.submissions.images.show'),
-            // Who filed it: name only, never the email.
-            'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
-            'user_story' => $story === null ? null : [
-                'slug' => $story->slug,
-                'title' => $story->title,
-                'status' => $story->status,
-            ],
-            'can' => [
-                'update' => $request->user()->can('update', $submission),
-                'triage' => $request->user()->can('triage', $submission),
-            ],
-        ]);
     }
 }

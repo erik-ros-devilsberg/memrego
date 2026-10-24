@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
@@ -15,13 +15,11 @@ const props = defineProps({
 const emit = defineEmits(['created', 'close']);
 
 const sprintsStore = useSprintsStore();
+// The project's stories are the stories store's, loaded with the project.
 const storiesStore = useStoriesStore();
-const stories = storiesStore.for(props.slug);
-
-onMounted(() => storiesStore.load(props.slug));
 
 // Only stories nobody has planned yet can join a new sprint.
-const offered = computed(() => stories.items.filter((s) => s.status === 'backlog' || s.status === 'shaping'));
+const offered = computed(() => storiesStore.items.filter((s) => s.status === 'backlog' || s.status === 'shaping'));
 
 const form = reactive({ name: '', goal: '', start_date: '', end_date: '', stories: [] });
 const busy = ref(false);

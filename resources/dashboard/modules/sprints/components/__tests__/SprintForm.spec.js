@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import SprintForm from '../SprintForm.vue';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
 
 const STORIES = [
     { id: 1, slug: '01-login', title: 'Login', status: 'backlog' },
@@ -23,7 +24,9 @@ function mockApi(respond) {
     return posts;
 }
 
+// The project's stories are loaded when the project is selected; the form reads them.
 async function mountForm() {
+    useStoriesStore().load('kw');
     const wrapper = mount(SprintForm, { props: { slug: 'kw' } });
     await flushPromises();
     return wrapper;

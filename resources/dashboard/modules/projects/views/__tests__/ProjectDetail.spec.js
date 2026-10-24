@@ -4,6 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import { routes } from '../../../../shared/router.js';
 import { startLive, stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 const PROJECT_URL = '/api/projects/kopplr-werkt';
@@ -39,7 +40,7 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
             return json({ data: [], meta: { can_create: false } });
         }
         if (url.endsWith('/stories/01-first')) {
-            return json({ data: { id: 1, slug: '01-first', title: 'First', status: 'backlog', can: {} } });
+            return json({ data: { id: 1, slug: '01-first', title: 'First', status: 'backlog', updated_at: '2026-10-02T10:00:00.000000Z', can: {} }, requests: [] });
         }
         if (/\/submissions\/\d+$/.test(url)) {
             return json({ data: { id: Number(url.split('/').pop()), title: 'A request', status: 'new', updated_at: '2026-10-02T10:00:00.000000Z' } });
@@ -294,11 +295,32 @@ describe('ProjectDetail.vue (live updates)', () => {
         expect(useSubmissionsStore().find(6).title).toBe('A request');
     });
 
-    it('reloads stories, requests and sprints when a story changes (requests follow its status)', async () => {
+    it('fetches only the story a notification names; the requests list stays (they are notified on their own)', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/stories');
 
-        await pushed(change({ kind: 'story' }));
+        await pushed(change({ kind: 'story', slug: '01-first', updated_at: '2026-10-02T10:00:00.000000Z' }));
+
+        expect(fetched(/\/stories\/01-first$/)).toBe(1);
+        expect(fetched(/\/stories$/)).toBe(0);
+        expect(fetched(/\/submissions$/)).toBe(0);
+        expect(useStoriesStore().findBySlug('01-first').title).toBe('First');
+    });
+
+    it('still reloads the sprints on a story change, until the sprints move to the new layer', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/stories');
+
+        await pushed(change({ kind: 'story', slug: '01-first' }));
+
+        expect(fetched(/\/sprints$/)).toBe(1);
+    });
+
+    it('reloads stories, requests and sprints when a sprint changes (it moves its stories by mass update)', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/sprints');
+
+        await pushed(change({ kind: 'sprint', sprint: 's1' }));
 
         expect(fetched(/\/stories$/)).toBe(1);
         expect(fetched(/\/submissions$/)).toBe(1);
@@ -319,7 +341,7 @@ describe('ProjectDetail.vue (live updates)', () => {
         global.fetch = mockApi({ projectOverrides: { can: { view_sprints: false } } });
         await mountAt('/projects/kopplr-werkt/stories');
 
-        await pushed(change({ kind: 'story' }));
+        await pushed(change({ kind: 'story', slug: '01-first' }));
 
         expect(fetched(/\/sprints$/)).toBe(0);
     });

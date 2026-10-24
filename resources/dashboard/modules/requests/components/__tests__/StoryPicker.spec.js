@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import StoryPicker from '../StoryPicker.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
 
 const stories = [
     { id: 12, slug: 'dark-mode', title: 'Dark mode', status: 'backlog' },
@@ -42,7 +43,9 @@ function mockApi({ fail = false, list = stories } = {}) {
     });
 }
 
+// The project's stories are loaded when the project is selected; the picker reads them.
 function mountPicker(overrides = {}) {
+    useStoriesStore().load('kopplr-werkt');
     return mount(StoryPicker, { props: { slug: 'kopplr-werkt', submission: submission(overrides) } });
 }
 
@@ -53,7 +56,7 @@ const writes = () => global.fetch.mock.calls
 
 // Many open stories, numbered so a page's first and last are easy to name.
 const many = (count) => Array.from({ length: count }, (_, i) => ({
-    id: 100 + i, slug: `story-${i + 1}`, title: `Story ${String(i + 1).padStart(2, '0')}`, status: 'backlog',
+    id: 100 + i, slug: `story-${String(i + 1).padStart(2, '0')}`, title: `Story ${String(i + 1).padStart(2, '0')}`, status: 'backlog',
 }));
 const titles = (wrapper) => wrapper.findAll('.modal__list .row__title').map((t) => t.text()).filter((t) => t.startsWith('Story '));
 const pageButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}"]`);
@@ -198,7 +201,7 @@ describe('StoryPicker.vue', () => {
 
     it('keeps Create a new story and Remove from story on every page', async () => {
         global.fetch = mockApi({ list: many(23) });
-        const wrapper = mountPicker({ user_story_id: 100, user_story: { slug: 'story-1', title: 'Story 01', status: 'backlog' } });
+        const wrapper = mountPicker({ user_story_id: 100, user_story: { slug: 'story-01', title: 'Story 01', status: 'backlog' } });
         await flushPromises();
 
         for (let page = 1; page <= 3; page += 1) {

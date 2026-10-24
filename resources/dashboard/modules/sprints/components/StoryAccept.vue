@@ -29,7 +29,7 @@ async function accept() {
     busy.value = true;
     error.value = null;
     try {
-        const accepted = await storiesStore.accept(props.slug, props.story.slug);
+        const accepted = await storiesStore.accept(props.story.slug);
         checking.value = false;
         emit('accepted', accepted);
     } catch {

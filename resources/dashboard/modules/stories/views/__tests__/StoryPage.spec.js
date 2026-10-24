@@ -26,7 +26,7 @@ function story(overrides = {}) {
         created_at: '2026-09-26T10:00:00Z',
         created_by_name: 'Erik',
         sprint: null,
-        requests: [{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted' }],
+        updated_at: '2026-10-01T10:00:00.000000Z',
         can: { update: true, delete: true },
         ...overrides,
     };
@@ -40,8 +40,17 @@ function mockApi(show) {
         if (show === null) {
             return { ok: false, status: 404, json: async () => ({}) };
         }
-        return { ok: true, status: 200, json: async () => ({ data: show }) };
+        return { ok: true, status: 200, json: async () => ({ data: show, requests: [] }) };
     });
+}
+
+// The project layout selects the project (its stories store) before the page
+// mounts; `rows` are the stories it already holds.
+function selectProject(rows = []) {
+    const store = useStoriesStore();
+    store.project = 'kw';
+    rows.forEach((row) => store.apply(row));
+    return store;
 }
 
 // The project's requests, as the project layout loads them into the store.
@@ -54,6 +63,7 @@ function holdRequests(rows) {
 
 async function mountPage(data = story()) {
     mockApi(data);
+    selectProject();
     const wrapper = mount(StoryPage, {
         props: { slug: 'kw', storySlug: '01-first' },
         global: { stubs: { RouterLink: RouterLinkStub } },
@@ -73,9 +83,10 @@ describe('StoryPage.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('always loads the story fresh, for its sprint and requests', async () => {
+    it('fetches the story once when the store does not hold it yet', async () => {
         await mountPage();
         expect(global.fetch).toHaveBeenCalledWith('/api/projects/kw/stories/01-first', expect.anything());
+        expect(useStoriesStore().findBySlug('01-first')).not.toBeNull();
     });
 
     it('reads the description as text and the criteria as a list, with no preview boxes', async () => {
@@ -148,6 +159,7 @@ describe('StoryPage.vue', () => {
         const wrapper = await mountPage();
 
         await wrapper.get('button[aria-label="Edit story"]').trigger('click');
+        expect(useStoriesStore().dialog).toBe('edit');
         expect(wrapper.findComponent(StoryEditDialog).exists()).toBe(true);
     });
 
@@ -166,16 +178,30 @@ describe('StoryPage.vue', () => {
         expect(wrapper.findAll('button').some((b) => b.text() === 'Change sprint')).toBe(true);
     });
 
-    it('takes the planned story the picker returns', async () => {
+    it('shows the story as the store holds it: a planned story and a closed picker', async () => {
         const wrapper = await mountPage();
         await wrapper.findAll('button').find((b) => b.text() === 'Add to sprint').trigger('click');
 
-        wrapper.findComponent(StorySprintPicker).vm.$emit('saved', story({ status: 'shaping', sprint: { slug: 'next', name: 'Next', status: 'proposed' } }));
+        const store = useStoriesStore();
+        store.apply(story({ status: 'shaping', sprint: { slug: 'next', name: 'Next', status: 'proposed' }, updated_at: '2026-10-02T10:00:00.000000Z' }));
+        store.show(null);
         await flushPromises();
 
         expect(facts(wrapper).text()).toContain('Shaping');
         expect(facts(wrapper).text()).toContain('Next');
         expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(false);
+    });
+
+    it('restores an archived story through the store, and says so when it fails', async () => {
+        const wrapper = await mountPage(story({ status: 'archived' }));
+        global.fetch = vi.fn(async (url) => (url.includes('/sanctum/')
+            ? { ok: true, status: 204, json: async () => null }
+            : { ok: false, status: 500, json: async () => ({}) }));
+
+        await wrapper.findAll('button').find((b) => b.text() === 'Restore').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Could not restore the story.');
     });
 
     it('a read-only viewer gets no pen and no actions', async () => {
@@ -274,9 +300,10 @@ describe('StoryPage.vue linking requests', () => {
                 puts.push({ url, body: JSON.parse(opts.body) });
                 return { ok: true, status: 200, json: async () => ({ data: { ...open, status: 'promoted', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' } }) };
             }
-            return { ok: true, status: 200, json: async () => ({ data: story({ requests: [] }) }) };
+            return { ok: true, status: 200, json: async () => ({ data: story(), requests: [] }) };
         });
         holdRequests([open]);
+        selectProject();
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
             global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role } } } },
@@ -339,10 +366,11 @@ describe('StoryPage.vue accept', () => {
             if (url.endsWith('/work-packages')) return { ok: true, status: 200, json: async () => ({ data: [wp(wpStatus)], meta: { can_create: false } }) };
             if (method === 'PATCH' && url.endsWith('/accept')) {
                 accepts.push(url);
-                return { ok: true, status: 200, json: async () => ({ data: { ...data, status: 'done' } }) };
+                return { ok: true, status: 200, json: async () => ({ data: { ...data, status: 'done', updated_at: '2026-10-02T10:00:00.000000Z' }, requests: [] }) };
             }
-            return { ok: true, status: 200, json: async () => ({ data }) };
+            return { ok: true, status: 200, json: async () => ({ data, requests: [] }) };
         });
+        selectProject();
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
             global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role: 'product-owner', definition_of_done: [] } } } },
@@ -379,6 +407,7 @@ describe('StoryPage.vue for a viewer who sees no sprints', () => {
 
     it('leaves the sprint out of the line under the title', async () => {
         mockApi(story({ status: 'in_sprint', sprint: null }));
+        selectProject();
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
             global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role: 'stakeholder', can: { view_sprints: false } } } } },
@@ -400,25 +429,22 @@ describe('StoryPage.vue loading', () => {
         global: { stubs: { RouterLink: RouterLinkStub } },
     });
 
-    it('shows a story from the loaded list at once, and completes its details with one fetch', async () => {
-        mockApi(story({ sprint: { slug: 's1', name: 'Sprint one', status: 'in_progress' } }));
-        const { sprint, requests, created_by_name: by, ...row } = story();
-        useStoriesStore().for('kw').items = [row];
+    it('shows a story the store holds at once, and fetches nothing', async () => {
+        mockApi(story());
+        selectProject([story({ sprint: { slug: 's1', name: 'Sprint one', status: 'in_progress' } })]);
 
         const wrapper = mountNow();
 
         expect(wrapper.text()).not.toContain('Loading story');
         expect(wrapper.get('[data-title]').text()).toContain('First story');
-        // Nothing that only the details know shows a wrong value meanwhile.
-        expect(facts(wrapper).text()).not.toContain('Not planned');
-
-        await flushPromises();
         expect(facts(wrapper).text()).toContain('Sprint one');
-        expect(showFetches()).toBe(1);
+        await flushPromises();
+        expect(showFetches()).toBe(0);
     });
 
     it('waits for the project\'s requests before counting them', async () => {
         mockApi(story());
+        selectProject();
         const wrapper = mountNow();
         await flushPromises();
 
@@ -428,17 +454,6 @@ describe('StoryPage.vue loading', () => {
         holdRequests([{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 }]);
         await flushPromises();
         expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
-    });
-
-    it('fetches nothing more for a story opened before', async () => {
-        mockApi(story());
-        useStoriesStore().for('kw').items = [story()];
-
-        const wrapper = mountNow();
-        await flushPromises();
-
-        expect(facts(wrapper).text()).toContain('Not planned');
-        expect(showFetches()).toBe(0);
     });
 });
 
@@ -452,14 +467,16 @@ describe('StoryPage.vue live updates', () => {
 
     const change = (overrides) => ({ project: 'kw', kind: 'story', action: 'updated', id: 1, slug: '01-first', ...overrides });
 
-    it('shows a change to this story as soon as it is pushed', async () => {
+    it('shows a change to this story as soon as the store takes it, without a fetch of its own', async () => {
         const wrapper = await mountPage();
-        mockApi(story({ title: 'Renamed elsewhere' }));
+        mockApi(story());
 
         live.push(change());
+        useStoriesStore().apply(story({ title: 'Renamed elsewhere', updated_at: '2026-10-02T10:00:00.000000Z' }));
         await flushPromises();
 
         expect(wrapper.text()).toContain('Renamed elsewhere');
+        expect(global.fetch.mock.calls.some(([url]) => url.endsWith('/stories/01-first'))).toBe(false);
     });
 
     it('does not refetch the story when a request changes, and shows the changed request from the store', async () => {

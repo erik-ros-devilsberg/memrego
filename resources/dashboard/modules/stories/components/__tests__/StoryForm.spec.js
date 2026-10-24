@@ -1,11 +1,24 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import StoryForm from '../StoryForm.vue';
+import { useStoriesStore } from '../../stores/stories.js';
 
-const mountOpts = { props: { slug: 'kopplr-werkt' } };
+const mountOpts = {};
+
+// The stories list holds the project's stories with the `new` dialog open.
+function openNew() {
+    const store = useStoriesStore();
+    store.project = 'kopplr-werkt';
+    store.show('new');
+    return store;
+}
 
 describe('StoryForm.vue', () => {
-    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    let store;
+    beforeEach(() => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        store = openNew();
+    });
     afterEach(() => vi.restoreAllMocks());
 
     it('auto-suggests the slug from the title until the slug is edited by hand', async () => {
@@ -20,7 +33,7 @@ describe('StoryForm.vue', () => {
         expect(wrapper.find('input[name="slug"]').element.value).toBe('custom-slug');
     });
 
-    it('POSTs the form and emits created + close on success', async () => {
+    it('POSTs the form, applies the story, emits created and closes', async () => {
         const created = { id: 7, slug: 'my-story', title: 'My story', status: 'backlog' };
         const fetchMock = vi.fn().mockResolvedValue({
             ok: true, status: 201, json: async () => ({ data: created }),
@@ -39,7 +52,8 @@ describe('StoryForm.vue', () => {
         expect(body).toMatchObject({ title: 'My story', slug: 'my-story', description: 'Body', status: 'backlog' });
 
         expect(wrapper.emitted().created[0]).toEqual([created]);
-        expect(wrapper.emitted().close).toBeTruthy();
+        expect(store.find(7)).toEqual(created);
+        expect(store.dialog).toBeNull();
     });
 
     it('has no status field: a new story starts in the backlog', () => {
@@ -60,6 +74,6 @@ describe('StoryForm.vue', () => {
 
         expect(wrapper.find('.field__error').text()).toContain('already been taken');
         expect(wrapper.emitted().created).toBeUndefined();
-        expect(wrapper.emitted().close).toBeUndefined();
+        expect(store.dialog).toBe('new');
     });
 });

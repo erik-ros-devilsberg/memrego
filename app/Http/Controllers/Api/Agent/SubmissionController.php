@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
+use App\Http\Controllers\Concerns\PresentsRequests;
 use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
@@ -30,7 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class SubmissionController extends Controller
 {
-    use ManagesSubmissionImages, PagesOnRequest, TriagesSubmissions;
+    use ManagesSubmissionImages, PagesOnRequest, PresentsRequests, TriagesSubmissions;
 
     public function index(Request $request, Project $project): JsonResponse
     {

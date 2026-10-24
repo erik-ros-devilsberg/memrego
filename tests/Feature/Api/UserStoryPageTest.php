@@ -88,14 +88,14 @@ class UserStoryPageTest extends TestCase
         Submission::factory()->for($this->project)->create(['user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED, 'title' => 'Mine', 'user_id' => $developer->id]);
         Submission::factory()->for($this->project)->create(['user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED, 'title' => 'Theirs']);
 
-        $this->show($story)->assertOk()->assertJsonCount(2, 'data.requests');
+        $this->show($story)->assertOk()->assertJsonCount(2, 'requests');
 
         $this->show($story, $developer)
             ->assertOk()
-            ->assertJsonCount(2, 'data.requests')
-            ->assertJsonStructure(['data' => ['requests' => [['id', 'title', 'type', 'status']]]]);
+            ->assertJsonCount(2, 'requests')
+            ->assertJsonStructure(['requests' => [['id', 'title', 'type', 'status', 'body', 'filed_by', 'images', 'can']]]);
 
-        $this->show($story, $this->member('stakeholder'))->assertOk()->assertJsonCount(2, 'data.requests');
+        $this->show($story, $this->member('stakeholder'))->assertOk()->assertJsonCount(2, 'requests');
     }
 
     public function test_adding_to_a_proposed_sprint_links_it_and_shapes_the_story(): void

@@ -1,12 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import StoryAccept from '../StoryAccept.vue';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
 
 const story = { slug: '41-login', title: 'Login', status: 'in_sprint' };
 const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 
 function mountAccept(respond, props = {}) {
     global.fetch = vi.fn(async () => respond());
+    useStoriesStore().project = 'kw';
     return mount(StoryAccept, { props: { slug: 'kw', story, definitionOfDone: ['Tests pass'], ...props }, attachTo: document.body });
 }
 

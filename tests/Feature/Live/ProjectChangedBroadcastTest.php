@@ -220,6 +220,38 @@ class ProjectChangedBroadcastTest extends TestCase
         $this->assertSame(['deleted'], $actions);
     }
 
+    public function test_a_vote_tells_its_story(): void
+    {
+        $story = UserStory::factory()->create(['project_id' => $this->project->id]);
+        $votes = "/api/projects/{$this->project->slug}/stories/{$story->slug}/vote";
+
+        foreach (['cast' => fn () => $this->putJson($votes, ['direction' => 'up']), 'withdrawn' => fn () => $this->deleteJson($votes)] as $what => $write) {
+            Event::fake([ProjectChanged::class]);
+            $this->travel(2)->seconds();
+            $this->actingAs($this->developer);
+            $write()->assertOk();
+
+            $payload = $this->lastEvent()->broadcastWith();
+            $this->assertSame(['story', 'updated', $story->id], [$payload['kind'], $payload['action'], $payload['id']], $what);
+        }
+    }
+
+    public function test_adding_or_removing_a_comment_tells_its_story(): void
+    {
+        $story = UserStory::factory()->create(['project_id' => $this->project->id]);
+        $comments = "/api/projects/{$this->project->slug}/stories/{$story->slug}/comments";
+
+        Event::fake([ProjectChanged::class]);
+        $this->travel(2)->seconds();
+        $id = $this->actingAs($this->developer)->postJson($comments, ['body' => 'A thought'])->assertCreated()->json('data.id');
+        $this->assertSame(['story', $story->id], [$this->lastEvent()->broadcastWith()['kind'], $this->lastEvent()->broadcastWith()['id']]);
+
+        Event::fake([ProjectChanged::class]);
+        $this->travel(2)->seconds();
+        $this->actingAs($this->developer)->deleteJson("{$comments}/{$id}")->assertOk();
+        $this->assertSame(['story', $story->id], [$this->lastEvent()->broadcastWith()['kind'], $this->lastEvent()->broadcastWith()['id']]);
+    }
+
     public function test_a_notification_carries_the_items_updated_at(): void
     {
         Event::fake([ProjectChanged::class]);

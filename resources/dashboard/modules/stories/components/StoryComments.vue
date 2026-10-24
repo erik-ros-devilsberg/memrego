@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useCommentsStore } from '../stores/comments.js';
+import { useStoriesStore } from '../stores/stories.js';
 import { shortDate } from '../../../shared/dates.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -18,26 +19,36 @@ const props = defineProps({
 const MAX_LENGTH = 2000;
 
 const commentsStore = useCommentsStore();
-const bucket = computed(() => commentsStore.for(props.slug, props.storySlug));
+const storiesStore = useStoriesStore();
 
-const draft = ref('');
-const adding = ref(false);
-const addError = ref(null);
-
-const editingId = ref(null);
-const editDraft = ref('');
-const editError = ref(null);
-const saving = ref(false);
-
-// The comment waiting on the delete confirmation, or null.
-const pendingDelete = ref(null);
-const deleteError = ref(null);
+// The panel's own state: the comment being written, the one being edited, the
+// one waiting on the delete confirmation, and how the last action went.
+const state = reactive({
+    draft: '',
+    adding: false,
+    addError: null,
+    editingId: null,
+    editDraft: '',
+    editError: null,
+    saving: false,
+    pendingDelete: null,
+    deleteError: null,
+});
 
 onMounted(() => commentsStore.load(props.slug, props.storySlug));
 
+// Another member's comment moves the story's count (its row is notified);
+// when it no longer matches what shows, the comments are fetched again.
+const count = computed(() => storiesStore.findBySlug(props.storySlug)?.comment_count);
+watch(count, (n) => {
+    if (n !== undefined && commentsStore.loaded && n !== commentsStore.items.length) {
+        commentsStore.load(props.slug, props.storySlug, { reload: true });
+    }
+});
+
 // The store keeps the API's newest-first order; the page reads oldest first,
 // like a conversation, with the box at the bottom.
-const conversation = computed(() => [...bucket.value.items].reverse());
+const conversation = computed(() => [...commentsStore.items].reverse());
 
 // Prefer the server's validation message; fall back to a generic one.
 function messageFrom(e, fallback) {
@@ -48,71 +59,71 @@ function messageFrom(e, fallback) {
 }
 
 async function add() {
-    const body = draft.value.trim();
-    if (!body || adding.value) {
+    const body = state.draft.trim();
+    if (!body || state.adding) {
         return;
     }
-    adding.value = true;
-    addError.value = null;
+    state.adding = true;
+    state.addError = null;
     try {
-        await commentsStore.add(props.slug, props.storySlug, body);
-        draft.value = '';
+        await commentsStore.add(body);
+        state.draft = '';
     } catch (e) {
-        addError.value = messageFrom(e, 'Could not post the comment. Please try again.');
+        state.addError = messageFrom(e, 'Could not post the comment. Please try again.');
     } finally {
-        adding.value = false;
+        state.adding = false;
     }
 }
 
 function startEdit(comment) {
-    editingId.value = comment.id;
-    editDraft.value = comment.body;
-    editError.value = null;
+    state.editingId = comment.id;
+    state.editDraft = comment.body;
+    state.editError = null;
 }
 
 function cancelEdit() {
-    editingId.value = null;
-    editError.value = null;
+    state.editingId = null;
+    state.editError = null;
 }
 
 async function saveEdit() {
-    const body = editDraft.value.trim();
-    if (!body || saving.value) {
+    const body = state.editDraft.trim();
+    if (!body || state.saving) {
         return;
     }
-    saving.value = true;
-    editError.value = null;
+    state.saving = true;
+    state.editError = null;
     try {
-        await commentsStore.edit(props.slug, props.storySlug, editingId.value, body);
-        editingId.value = null;
+        await commentsStore.edit(state.editingId, body);
+        state.editingId = null;
     } catch (e) {
-        editError.value = messageFrom(e, 'Could not save the comment. Please try again.');
+        state.editError = messageFrom(e, 'Could not save the comment. Please try again.');
     } finally {
-        saving.value = false;
+        state.saving = false;
     }
 }
 
 async function confirmDelete() {
-    const comment = pendingDelete.value;
-    pendingDelete.value = null;
-    deleteError.value = null;
+    const comment = state.pendingDelete;
+    state.pendingDelete = null;
+    state.deleteError = null;
     try {
-        await commentsStore.remove(props.slug, props.storySlug, comment.id);
+        await commentsStore.remove(comment.id);
     } catch {
-        deleteError.value = 'Could not delete the comment. Please try again.';
+        state.deleteError = 'Could not delete the comment. Please try again.';
     }
 }
 </script>
 
 <template>
     <section class="card">
-        <p v-if="deleteError" class="field__error">{{ deleteError }}</p>
+        <p v-if="state.deleteError" class="field__error">{{ state.deleteError }}</p>
 
         <!-- "Loading" until the first load settles, so the empty state never
              flashes before the fetch has even started. -->
-        <p v-if="bucket.loading || (!bucket.loaded && !bucket.error)" class="row__meta">Loading comments…</p>
-        <p v-else-if="bucket.error" class="field__error">Could not load comments.</p>
-        <p v-else-if="bucket.items.length === 0" class="row__meta">No comments yet.</p>
+        <p v-if="commentsStore.loading || (!commentsStore.loaded && !commentsStore.error)" class="row__meta">Loading comments…</p>
+        <p v-else-if="commentsStore.error" class="field__error">Could not load comments.</p>
+        <p v-else-if="commentsStore.items.length === 0" class="row__meta">No comments yet.</p>
 
         <ul v-else class="rows">
             <li v-for="comment in conversation" :key="comment.id" class="row row--stack">
@@ -121,27 +132,27 @@ async function confirmDelete() {
                         {{ comment.author?.name ?? 'Deleted user' }} · {{ shortDate(comment.created_at) }}
                         <template v-if="comment.edited"> · edited</template>
                     </span>
-                    <div v-if="editingId !== comment.id && (comment.can?.update || comment.can?.delete)" class="segmented">
+                    <div v-if="state.editingId !== comment.id && (comment.can?.update || comment.can?.delete)" class="segmented">
                         <IconButton v-if="comment.can?.update" icon="edit" label="Edit comment" @click="startEdit(comment)" />
-                        <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" @click="pendingDelete = comment" />
+                        <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" @click="state.pendingDelete = comment" />
                     </div>
                 </div>
 
-                <template v-if="editingId === comment.id">
+                <template v-if="state.editingId === comment.id">
                     <textarea
                         class="field__input"
                         rows="3"
                         :maxlength="MAX_LENGTH"
-                        v-model="editDraft"
+                        v-model="state.editDraft"
                         aria-label="Edit comment"
                     ></textarea>
-                    <span v-if="editError" class="field__error">{{ editError }}</span>
+                    <span v-if="state.editError" class="field__error">{{ state.editError }}</span>
                     <div class="form__actions">
                         <button type="button" class="btn" @click="cancelEdit">Cancel</button>
                         <button
                             type="button"
                             class="btn btn--primary"
-                            :disabled="saving || !editDraft.trim()"
+                            :disabled="state.saving || !state.editDraft.trim()"
                             @click="saveEdit"
                         >Save</button>
                     </div>
@@ -159,21 +170,21 @@ async function confirmDelete() {
                 placeholder="Add a comment"
                 aria-label="Add a comment"
                 :maxlength="MAX_LENGTH"
-                v-model="draft"
+                v-model="state.draft"
             ></textarea>
-            <span v-if="addError" class="field__error">{{ addError }}</span>
+            <span v-if="state.addError" class="field__error">{{ state.addError }}</span>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="adding || !draft.trim()">Comment</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.adding || !state.draft.trim()">Comment</button>
             </div>
         </form>
 
         <ConfirmDialog
-            v-if="pendingDelete"
+            v-if="state.pendingDelete"
             title="Delete comment"
             message="This comment will be removed for everyone. This cannot be undone."
             confirm-label="Delete"
             @confirm="confirmDelete"
-            @cancel="pendingDelete = null"
+            @cancel="state.pendingDelete = null"
         />
     </section>
 </template>

@@ -48,18 +48,6 @@ trait ManagesSubmissionImages
         ]);
     }
 
-    /**
-     * The request's images, each linked to its endpoint on the caller's surface.
-     *
-     * @return array<int, array<string, mixed>>
-     */
-    protected function presentImages(Submission $submission, string $route): array
-    {
-        return $submission->loadMissing('images')->images
-            ->map(fn (SubmissionImage $image) => $image->present(route($route, [$submission->project, $submission, $image])))
-            ->all();
-    }
-
     protected function removeImage(Submission $submission, SubmissionImage $image): void
     {
         $image->delete();

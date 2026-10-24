@@ -4,6 +4,7 @@ import StoryList from '../StoryList.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import StoryForm from '../StoryForm.vue';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useStoriesStore } from '../../stores/stories.js';
 
 function story(overrides = {}) {
     return {
@@ -13,7 +14,6 @@ function story(overrides = {}) {
         status: 'backlog',
         up_votes: 0,
         comment_count: 0,
-        request_count: 0,
         can: { update: true, delete: true },
         ...overrides,
     };
@@ -29,14 +29,17 @@ function mockApi({ items = [], canCreate = true } = {}) {
         }
         if ((opts.method ?? 'GET') === 'POST') {
             const body = JSON.parse(opts.body);
-            return { ok: true, status: 201, json: async () => ({ data: story({ id: 99, ...body }) }) };
+            return { ok: true, status: 201, json: async () => ({ data: story({ id: 99, ...body }), requests: [] }) };
         }
         return { ok: true, status: 200, json: async () => ({ data: items, meta: { can_create: canCreate } }) };
     });
     return urls;
 }
 
+// The project's stories are loaded when the project is selected (ProjectDetail);
+// the list only reads them.
 async function mountList(filters = { status: 'active', q: '', page: 1 }) {
+    await useStoriesStore().load('kw');
     const wrapper = mount(StoryList, {
         props: { slug: 'kw', filters },
         global: { stubs: { RouterLink: RouterLinkStub } },
@@ -49,7 +52,7 @@ describe('StoryList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads the project\'s stories once; filters, search and paging never ask the server', async () => {
+    it('reads the stories store: mounting, filters, search and paging never ask the server', async () => {
         const urls = mockApi({ items: [story()] });
         const wrapper = await mountList();
 
@@ -173,6 +176,7 @@ describe('StoryList.vue', () => {
 
         const form = wrapper.findComponent(StoryForm);
         expect(form.exists()).toBe(true);
+        expect(useStoriesStore().dialog).toBe('new');
         form.vm.$emit('created', story({ slug: '02-new' }));
         expect(wrapper.emitted('created')[0][0].slug).toBe('02-new');
     });

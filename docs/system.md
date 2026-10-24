@@ -304,9 +304,11 @@ leaves a `promoted` request without a story; nothing corrects that automatically
 **The status follows the story.** Attaching a story promotes the request (from `new` or `declined`),
 or makes it `done` if the story already is; detaching returns it to `new`. `promoted` and `done` are
 never set by hand. `Submission::followStories($ids)` is the one sync (`done` while the story is done,
-else `promoted`). It runs from a `UserStory` `updated` hook (single-story edits and archives, both
-surfaces) and explicitly from the sprint cascade, whose mass update fires no model events; any new
-mass update of story status must call it too. Archiving a done story therefore sends its requests
+else `promoted`). It saves each request through the model, so every request that changes is notified
+and one already in line is not saved at all (`SubmissionFollowsStoriesTest` also fails on any mass
+update or delete of submissions in `app/`). It runs from a `UserStory` `updated` hook (single-story
+edits and archives, both surfaces) and explicitly from the sprint cascade, whose mass update of story
+status fires no model events; any new mass update of story status must call it too. Archiving a done story therefore sends its requests
 back to `promoted` (archiving semantics are still to be decided). Decline and reopen (`new` ⇄
 `declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
 A decline may carry an optional `reason` (`DeclineSubmissionRequest`, at most 1000 characters), stored as
@@ -333,11 +335,14 @@ story, whatever its status.
   inferred from `updated_at`, which has only second precision.
 - `StoryCommentPolicy`: **update is author-only, with no admin bypass** (moderators remove comments, they
   never rewrite them). **Delete** is allowed for the author, the project's product-owner, or an admin.
+- **A vote or a comment is a change to its story.** Casting or withdrawing a vote and adding or deleting a
+  comment `touch()` the story (as an image change touches its request), so its `updated_at` moves and
+  every other tab is notified of the new tally or count. Editing a comment does not.
 - Story payloads carry `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and
   `comment_count`. They come from `UserStory::scopeWithEngagementFor($userId)` for lists and
   `loadEngagementFor()` for a single story: count sub-queries plus the viewer's own vote, loaded under a
-  user-constrained `votes` relation, so there is no N+1. Every endpoint that returns a story must
-  hydrate through one of these, or the SPA's cached row loses its counts.
+  user-constrained `votes` relation, so there is no N+1. `scopeWithRowFor`/`loadRowFor` add the rest of
+  the story row ("REST API") on top.
 - Votes are **advisory** — nothing sorts or filters on them; they exist so a product owner can read
   priority sentiment.
 
@@ -351,14 +356,22 @@ Two surfaces, strictly separated by auth mechanism.
 - `/api/projects` — index (admin all, else attached), show (404 if not attached), store (admin only;
   attaches creator as `product-owner` in a transaction), `PATCH` (product-owner writes, others read),
   destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block.
-- `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; rows carry
-  `can:{update,delete}` and `request_count` (how many requests the story answers), index adds
+- **The story row** (`UserStoryResource`) is one shape on every human endpoint that returns a story
+  (index, show, every write, votes, comments), so the SPA's store replaces a row with any response. It
+  is built from the attributes only (no loaded relation leaks in) plus the engagement,
+  `created_by_name`, `sprint:{slug,name,status}|null` (an open sprint over the closed history; null for a
+  stakeholder, whose rows load no sprints) and `can:{update,delete,accept}`. Hydrate with
+  `UserStory::scopeWithRowFor($userId, $seesSprints)` for lists, or `PresentsStories::storyRow()` (which
+  uses `loadRowFor`) for one story; the index stays constant in queries.
+- `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; index adds
   `meta.can_create`. The index takes `?status=` (a status, or `active` = backlog, shaping, in sprint,
   `UserStoryStatus::active()`) and `?q=` (title, slug or description; `%`/`_` literal) from the shared
   `UserStory::filtered` scope, which the agent index uses too, and pages on request (`PagesOnRequest`,
-  as submissions). Single-story responses (show and every write on this controller) add what the story
-  page needs: `created_by_name`, `sprint:{slug,name,status}|null` (an open sprint over the closed
-  history) and `requests:[{id,title,type,status}]` (every linked request; every member sees them). `store` stamps `created_by`; destroy archives.
+  as submissions). Show and every write on this controller answer `{data: row, requests: [...]}`:
+  `requests` is every linked request **complete, in the requests endpoint's shape**
+  (`PresentsRequests::presentRequest`; every member sees them), because a status move makes them follow
+  (`followStories`) and the writer's tab takes them from the response. `store` stamps `created_by`;
+  destroy archives. The agent story endpoints keep their own lean shape.
   `PATCH …/stories/{story:slug}/accept` (product owner; no agent route) sets `done`.
   `PUT …/stories/{story:slug}/sprint {sprint: slug|null}` (product owner, `update` policy; no agent
   route) plans a story in one transaction: it leaves any other open sprint (closed sprints keep it as
@@ -366,13 +379,14 @@ Two surfaces, strictly separated by auth mechanism.
   started one, `backlog` with null. Only an open sprint of the project is valid (`SprintStatus::open()`,
   422 otherwise); a done or archived story is a 422.
 - `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
-  it. Session-only (an agent token is rejected by `authvia:session`). Both return the full story with
-  fresh counts, so a client folds one response back into its cache. Voting is idempotent; withdrawing
+  it. Session-only (an agent token is rejected by `authvia:session`). Both return the story row
+  (`{data: row}`) with fresh counts. Voting is idempotent; withdrawing
   when you have not voted is a no-op.
 - `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
   `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
-  Returns `StoryCommentResource` (`author{id,name}|null`, `edited`, `can:{update,delete}`). `DELETE`
-  returns 204.
+  `POST` and `PATCH` return `{data: StoryCommentResource, story: row}` (`author{id,name}|null`,
+  `edited`, `can:{update,delete}`); `DELETE` returns `{story: row}` (200). The story row carries the new
+  `comment_count`, so the SPA applies it instead of counting by hand.
 - `GET /api/projects/{project:slug}/summary` (`ProjectSummaryController`) — the project dashboard's numbers,
   counted in the database: `requests` (`to_decide` = new, with `bugs`/`features` and `oldest_at`;
   `in_progress` = promoted; `done_this_week`; `can_triage`), over the whole queue like the
@@ -611,13 +625,13 @@ once loaded) and de-dupes concurrent calls into one request, and `create`/`updat
 the project layout and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
 
 The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
-…meta }`), backs the per-project entities: **user stories** (`stores/stories.js`), **sprints**
+…meta }`), backs the per-project entities that have not moved to the new data layer yet: **sprints**
 (`stores/sprints.js`), **members** (`stores/members.js`), and **agent tokens** (`stores/tokens.js`). A
 store owns all its API writes, so its list and any detail/edit view stay in sync without a reload; the
 list component holds no mutation logic of its own.
 
 **The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
-requests before the other types follow (stories 60-62). It is a Pinia **options store**
+requests (story 63) and followed by stories (story 66); sprints, work packages and projects follow (60-62). It is a Pinia **options store**
 (`state`/`getters`/`actions`, as in crew-craft planner), the form every store takes as its type is
 reworked: the structure keeps writes in actions, there is no `ref`/`reactive` choice to get wrong, and
 `$reset()` clears it on a project switch. No shared builder: each type's store is written out.
@@ -640,9 +654,33 @@ reworked: the structure keeps writes in actions, there is no `ref`/`reactive` ch
   failed action (`failure`; `fail()`). A dialog's draft (what is typed, busy, field errors) stays in the
   dialog as one `reactive` `state`, so closing it discards the draft. The lightbox is controlled: it shows
   the `index` it is given and asks for another with `view`.
-- `load(slug, { silent: true })` still reloads them all on a story or sprint notification and on a resync:
-  requests follow their story's status through `Submission::followStories`, a mass update that notifies
-  nothing, until the stories get the same layer.
+- `load(slug, { silent: true })` still reloads them all on a sprint notification and on a resync: a sprint
+  moves its stories by a mass update (`SyncsSprintStories`), so their requests follow without each story
+  being saved, until the sprints get the same layer. A story's own status move saves each request that
+  follows (`followStories`), so those are notified one by one.
+
+**The stories store (`modules/stories/stores/stories.js`)** is built the same way, and the requests
+store is its reference: the open project's stories once, by id (`project`, `byId`), loaded once by
+`ProjectDetail`; `apply`/`remove` the only writers; `take(event)` for a story notification (fetch that
+one story by its slug unless the same `updated_at` is held; `deleted` removes); a response for a project
+no longer selected is dropped.
+- Every story response is `{data: row, requests?}` (see REST API): `write()` applies the row and hands
+  `requests` to the requests store's `apply`, so accepting or moving a story shows its requests' new
+  status in the writer's tab at once. Writes: `create`, `update` (also a status move or a restore),
+  `accept`, `archive` (the API's delete), `plan`, `vote`, `withdrawVote`; `fetchOne(slug)` for a story the
+  store does not hold. Calls take the story slug only: the store knows its project.
+- Getters: `items` (by slug, as the API lists them), `find(id)`, `findBySlug(slug)`. `StoryList`,
+  `StoryPicker` (requests) and `SprintForm` read `items`; the story page reads `findBySlug`; none of them
+  loads the list.
+- The story pages' state: the open story (`openSlug`; `open()` also closes the last one's dialog), the open
+  dialog (`dialog`: `new`, `edit`, `sprint`, `archive`; `show()`) and the last failed action (`failure`;
+  `fail()`). A dialog closes itself with `show(null)` once its write is applied; its draft stays in the
+  dialog as one `reactive` `state`.
+- **The comments store (`stores/comments.js`)** holds the open story's comments (`project`, `storySlug`,
+  `byId`; newest first by id); opening another story replaces them. `add`/`edit`/`remove` apply the
+  comment and hand the returned story (its new `comment_count`) to the stories store, so no count is kept
+  by hand. `StoryComments` reloads the comments (`load(…, { reload: true })`) when the story row's
+  `comment_count` no longer matches what it shows: another member commented.
 
 Two stores carry a wrinkle. The **sprints** store merges by id (`upsert`) because index and show return
 different shapes — the summary has `stories_count`/`shaped_by_name`, the detail has `stories` — so neither
@@ -656,16 +694,17 @@ that project (and kind) calls `refresh(event)`. After a dropped connection comes
 `{ resync: true }` once (nothing was pushed while it was gone). `api.js` sends the socket id as
 `X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back
 (it has the write's response); the same user's other tabs do. Who listens:
-- **The project layout (`ProjectDetail`)** hands a request notification to the requests store's `take`:
-  `created`/`updated` fetches that one request and applies it, unless the store already holds it with the
-  notification's `updated_at`, and `deleted` removes it without a fetch. Other kinds
-  reload the project's stores: a story → stories, requests (they follow its status), sprints; a sprint →
-  sprints, stories, requests; a work package → sprints; the summary on each of those; everything on a
-  resync. The lists (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
+- **The project layout (`ProjectDetail`)** hands a request notification to the requests store's `take`
+  and a story notification to the stories store's `take`: `created`/`updated` fetches that one item and
+  applies it, unless the store already holds it with the notification's `updated_at`, and `deleted`
+  removes it without a fetch. A story notification reloads no list but the sprints (until they move to
+  the stores' way). Other kinds reload the project's stores: a sprint → sprints, stories, requests (it
+  moves its stories by mass update); a work package → sprints; the summary on each of those; everything
+  on a resync. The lists (`SubmissionList`, `StoryList`, `SprintList`) only read their stores.
 - **The sprint page** reloads its sprint and work packages on a change to that sprint, its work packages
-  or any story. **The story page** reloads its story on a change to it or any sprint, and its sprint's
-  work packages on a work package change there (they decide Accept); its requests come from the store.
-Reloads use the stores' **`load(…, { silent: true })`** (submissions, stories, sprints, work packages,
+  or any story. **The story page** reads its story and requests from the stores and only reloads its
+  sprint's work packages on a work package change there (they decide Accept).
+Reloads use the stores' **`load(…, { silent: true })`** (requests, stories, sprints, work packages,
 summary): always refetches, never flags `loading` or `error`, keeps the old items on failure — so a list
 never flashes "Loading…", an open item (kept by slug/id) stays open, and a half-typed form keeps its text.
 The sprint page refreshes the sprint behind a field being edited in place without touching its value.
@@ -817,14 +856,14 @@ bell's list steps back a page when its page empties.
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
   (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
   story starts in the backlog); a created story opens its page.
-- **Story page** (`StoryPage`) — shows at once from the stories store; only single-story responses carry
-  `sprint`, `created_by_name` and `requests`, so it fetches the story once when the store lacks them
-  (a list row). Until then the sprint fact, the sprint button and the Requests count stay out and the
-  Requests tab says it is loading: nothing shows a guess. Laid out as the sprint page, in the 48rem column: a breadcrumb
+- **Story page** (`StoryPage`) — the story is the stories store's row (`findBySlug`), so it shows at once
+  and every write or notification shows on it; a story the store does not hold yet is fetched once into
+  it, and one that cannot be fetched shows "No access". The Requests count waits for the requests store.
+  Laid out as the sprint page, in the 48rem column: a breadcrumb
   (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
   the sprint link ("Not planned" when none; left out for a viewer who sees no sprints) and the votes at
   the far end; then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
-  n** (counts as `.badge--count`; comments counted from the comments store, so a new one counts at once)
+  n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
   **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (`listItems` reads a markdown
   list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
@@ -841,14 +880,12 @@ bell's list steps back a page when its page empties.
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
-  archived story offers Restore (back to the backlog). A vote answers with the plain story shape, so the
-  page merges it over its copy to keep the details.
-- **Comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js`, which is keyed by
-  **project + story slug** (not project alone). The heading carries the count; comments read oldest first
-  (the store keeps the API's newest-first order) with author and short date, edit and delete as icon
-  buttons gated on each comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at
-  the bottom. Adding or deleting a comment calls the stories store's `adjustCommentCount`, so the list count
-  updates without a refetch. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
+  archived story offers Restore (back to the backlog; a failure shows as the store's `failure`). The dialogs
+  open and close through the stories store's `dialog`.
+- **Comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js` (the open story's
+  comments). The tab carries the count; comments read oldest first (the store keeps the API's newest-first
+  order) with author and short date, edit and delete as icon buttons gated on each comment's `can` (delete
+  behind `ConfirmDialog`), inline edit, and the add box at the bottom. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
   own direction) writes through the store; clicking the active direction withdraws.
 - **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to

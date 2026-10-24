@@ -81,7 +81,7 @@ class CommentCountTest extends TestCase
 
         $this->actingAs($member)
             ->deleteJson(route('api.projects.stories.comments.destroy', $this->params($project, $story) + ['comment' => $id]))
-            ->assertNoContent();
+            ->assertOk();
         $this->actingAs($member)->getJson($show)->assertJsonPath('data.comment_count', 1);
     }
 

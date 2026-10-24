@@ -3,7 +3,6 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Project;
-use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -95,18 +94,6 @@ class UserStoryIndexFilterTest extends TestCase
             ->assertJsonPath('meta.last_page', 3)
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonPath('meta.can_create', true);
-    }
-
-    public function test_stories_carry_their_request_count(): void
-    {
-        $story = $this->story(UserStoryStatus::BACKLOG);
-        Submission::factory()->for($this->project)->count(2)->create(['user_story_id' => $story->id, 'status' => 'promoted']);
-
-        $this->index()->assertOk()->assertJsonPath('data.0.request_count', 2);
-        $this->actingAs($this->owner)
-            ->getJson(route('projects.stories.show', [$this->project, $story]))
-            ->assertOk()
-            ->assertJsonPath('data.request_count', 2);
     }
 
     public function test_the_agent_index_filters_the_same_way(): void

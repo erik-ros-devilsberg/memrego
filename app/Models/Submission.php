@@ -65,6 +65,9 @@ class Submission extends Model
      * while the story is done, `promoted` otherwise. Call it after any change to
      * a story's status, including mass updates that skip model events.
      *
+     * Each request is saved through the model, so every one that changes is
+     * pushed (and one already in line is not saved at all).
+     *
      * @param  iterable<int>  $storyIds
      */
     public static function followStories(iterable $storyIds): void
@@ -76,8 +79,10 @@ class Submission extends Model
 
         $done = UserStory::whereIn('id', $storyIds)->where('status', UserStoryStatus::DONE)->pluck('id');
 
-        static::whereIn('user_story_id', $done)->update(['status' => SubmissionStatus::DONE]);
-        static::whereIn('user_story_id', $storyIds->diff($done))->update(['status' => SubmissionStatus::PROMOTED]);
+        static::whereIn('user_story_id', $storyIds)->get()->each(function (Submission $request) use ($done) {
+            $request->status = $done->contains($request->user_story_id) ? SubmissionStatus::DONE : SubmissionStatus::PROMOTED;
+            $request->save();
+        });
     }
 
     /**

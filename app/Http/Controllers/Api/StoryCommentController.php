@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StoryCommentResource;
 use App\Models\Project;
@@ -9,7 +10,6 @@ use App\Models\StoryComment;
 use App\Models\UserStory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 
 /**
  * Comments on a user story. Human-only by construction: these routes live on the
@@ -19,6 +19,8 @@ use Illuminate\Http\Response;
  */
 class StoryCommentController extends Controller
 {
+    use PresentsStories;
+
     /**
      * Newest first. The bound story (and its project) is attached to each comment
      * so the policy's delete check does not reload them per row.
@@ -47,8 +49,10 @@ class StoryCommentController extends Controller
         $comment = $story->comments()->create($this->validated($request) + [
             'user_id' => $request->user()->id,
         ]);
+        // The comment count is part of the story: touching it notifies the story.
+        $story->touch();
 
-        return $this->respondWith($comment, $project, $story, 201);
+        return $this->respondWith($request, $comment, $project, $story, 201);
     }
 
     public function update(Request $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
@@ -58,10 +62,13 @@ class StoryCommentController extends Controller
 
         $comment->update($this->validated($request) + ['edited_at' => now()]);
 
-        return $this->respondWith($comment, $project, $story);
+        return $this->respondWith($request, $comment, $project, $story);
     }
 
-    public function destroy(Request $request, Project $project, UserStory $story, StoryComment $comment): Response
+    /**
+     * Returns the story, whose comment count moved, as `story`.
+     */
+    public function destroy(Request $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
         $story->setRelation('project', $project);
@@ -69,8 +76,9 @@ class StoryCommentController extends Controller
         $this->authorize('delete', $comment);
 
         $comment->delete();
+        $story->touch();
 
-        return response()->noContent();
+        return response()->json(['story' => $this->storyRow($request, $story)]);
     }
 
     /**
@@ -97,11 +105,18 @@ class StoryCommentController extends Controller
         }
     }
 
-    private function respondWith(StoryComment $comment, Project $project, UserStory $story, int $status = 200): JsonResponse
+    /**
+     * The comment, plus the story row as `story`: a new comment moves the
+     * story's comment count, so the SPA applies the story from the response.
+     */
+    private function respondWith(Request $request, StoryComment $comment, Project $project, UserStory $story, int $status = 200): JsonResponse
     {
         $story->setRelation('project', $project);
         $comment->setRelation('userStory', $story)->load('author');
 
-        return (new StoryCommentResource($comment))->response()->setStatusCode($status);
+        return response()->json([
+            'data' => (new StoryCommentResource($comment))->resolve($request),
+            'story' => $this->storyRow($request, $story),
+        ], $status);
     }
 }

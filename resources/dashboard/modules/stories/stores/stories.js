@@ -1,150 +1,185 @@
-// The user-stories store — a per-project source of truth shared by the story
-// list (`StoryList`), the new-story form (`StoryForm`), and the single-story
-// edit view (`StoryEdit`). Before this, each fetched/mutated stories on its own,
-// so a status change, edit, or delete in one surface did not reflect in another
-// without a reload.
+// The stories store: the open project's stories, each held once, by id. It
+// loads once when the project is selected (ProjectDetail), and selecting
+// another project replaces it. Everything shown about stories anywhere (the
+// stories list, a story page, the story pickers, a new sprint's backlog) is a
+// getter over these rows, never a copy or a fetch of its own; filtering,
+// search and paging happen in the components.
 //
-// Follows the projects/submissions store pattern, keyed by project slug: each
-// project gets a bucket of { items, loading, error, loaded, canCreate }. Because
-// the index and show endpoints return the same full story shape (`toArray()` +
-// `can`), the edit view can resolve a story straight from the cached list.
-// api.js stays the transport; the resource's `can`/`meta` are preserved.
+// Rows come in one way, `apply`, and leave one way, `remove`: from the load,
+// from every write's response, and from the story a notification names
+// (`take`). An older version of a row never overwrites a newer one. A story
+// response also carries the story's requests, complete (a status move makes
+// them follow); they go to the requests store through its own `apply`.
+//
+// It also holds the story pages' state: the open story (from the URL), the
+// dialog open on the page and the last failed action. A dialog's draft (what is
+// typed in it) stays in the dialog, so closing it discards the draft.
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import { apiGet, apiPost, apiPut, apiPatch, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
+import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 
-export const useStoriesStore = defineStore('stories', () => {
-    const bySlug = ref({});
-    const inflight = {};
+// The load in flight, so concurrent callers share one request.
+let inflight = null;
 
-    function forSlug(projectSlug) {
-        if (!bySlug.value[projectSlug]) {
-            bySlug.value[projectSlug] = { items: [], loading: false, error: false, loaded: false, canCreate: false };
-        }
-        return bySlug.value[projectSlug];
-    }
+export const useStoriesStore = defineStore('stories', {
+    state: () => ({
+        project: null, // the slug the rows belong to
+        byId: {},
+        openSlug: null, // the story open on its page (from its URL)
+        dialog: null, // 'new' | 'edit' | 'sprint' | 'archive' | null
+        failure: null, // what the last action on a story page could not do
+        loading: false,
+        error: false,
+        loaded: false,
+        canCreate: false,
+    }),
 
-    // `silent` is the live refresh (live.js): it always refetches, never
-    // flags loading, and a failure keeps the list as it was.
-    async function load(projectSlug, { force = false, silent = false } = {}) {
-        const bucket = forSlug(projectSlug);
-        if (!force && !silent && bucket.loaded) {
-            return;
-        }
-        if (inflight[projectSlug]) {
-            return inflight[projectSlug];
-        }
-        if (!silent) {
-            bucket.loading = true;
-            bucket.error = false;
-        }
-        inflight[projectSlug] = (async () => {
-            try {
-                const payload = await apiGet(`/api/projects/${projectSlug}/stories`);
-                bucket.items = Array.isArray(payload.data) ? payload.data : [];
-                bucket.canCreate = payload.meta?.can_create ?? false;
-                bucket.loaded = true;
-                bucket.error = false;
-            } catch {
-                if (!silent) {
-                    bucket.error = true;
-                }
-            } finally {
-                if (!silent) {
-                    bucket.loading = false;
-                }
-                delete inflight[projectSlug];
+    getters: {
+        // By slug, as the API lists them.
+        items: (state) => Object.values(state.byId).sort((a, b) => a.slug.localeCompare(b.slug)),
+
+        find: (state) => (id) => state.byId[id] ?? null,
+
+        findBySlug() {
+            return (slug) => this.items.find((s) => s.slug === slug) ?? null;
+        },
+    },
+
+    actions: {
+        apply(row) {
+            const held = this.byId[row.id];
+            if (held && (held.updated_at ?? '') > (row.updated_at ?? '')) {
+                return held;
             }
-        })();
-        return inflight[projectSlug];
-    }
+            this.byId[row.id] = row;
+            return row;
+        },
 
-    // Replace a story by id, or append it when new.
-    function upsert(bucket, story) {
-        const i = bucket.items.findIndex((s) => s.id === story.id);
-        bucket.items = i === -1
-            ? [...bucket.items, story]
-            : bucket.items.map((s) => (s.id === story.id ? story : s));
-    }
+        remove(id) {
+            delete this.byId[id];
+        },
 
-    function findStory(projectSlug, storySlug) {
-        return forSlug(projectSlug).items.find((s) => s.slug === storySlug) ?? null;
-    }
+        // Opening another story (or none) closes what belonged to the last one.
+        open(slug) {
+            this.openSlug = slug;
+            this.dialog = null;
+            this.failure = null;
+        },
 
-    // Fetch one story for a cold deep-link the list has not loaded.
-    async function fetchOne(projectSlug, storySlug) {
-        const payload = await apiGet(`/api/projects/${projectSlug}/stories/${storySlug}`);
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        show(dialog) {
+            this.dialog = dialog;
+            this.failure = null;
+        },
 
-    async function create(projectSlug, body) {
-        const payload = await apiPost(`/api/projects/${projectSlug}/stories`, body);
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        fail(message) {
+            this.failure = message;
+        },
 
-    // One PATCH action for both the list's status-only change and the edit view's
-    // full save (which may carry `reopen`). Throws on failure so callers render
-    // the server's inline 422 (e.g. an illegal transition).
-    async function update(projectSlug, storySlug, body) {
-        const payload = await apiPatch(`/api/projects/${projectSlug}/stories/${storySlug}`, body);
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        // Load the project's stories; a no-op once they are held. Another slug
+        // replaces the rows. `silent` reloads them all (a cascade from a sprint
+        // change, or a resync): it never flags loading, and a failure keeps the
+        // rows as they were.
+        async load(slug, { silent = false } = {}) {
+            if (this.project !== slug) {
+                this.$reset();
+                this.project = slug;
+                inflight = null;
+            } else if (!silent && (this.loaded || inflight)) {
+                return inflight ?? undefined;
+            }
+            if (!silent) {
+                this.loading = true;
+                this.error = false;
+            }
+            const request = (async () => {
+                try {
+                    const payload = await apiGet(`/api/projects/${slug}/stories`);
+                    if (this.project !== slug) return; // another project was selected meanwhile
+                    const rows = Array.isArray(payload.data) ? payload.data : [];
+                    const listed = new Set(rows.map((row) => row.id));
+                    Object.keys(this.byId).filter((id) => !listed.has(Number(id))).forEach((id) => this.remove(id));
+                    rows.forEach((row) => this.apply(row));
+                    this.canCreate = payload.meta?.can_create ?? false;
+                    this.loaded = true;
+                    this.error = false;
+                } catch {
+                    if (!silent && this.project === slug) this.error = true;
+                } finally {
+                    if (!silent && this.project === slug) this.loading = false;
+                    if (inflight === request) inflight = null;
+                }
+            })();
+            if (!silent) inflight = request;
+            return request;
+        },
 
-    // The product owner's acceptance: the story becomes done. Human-only and
-    // enforced server-side; a refusal throws for the caller to show.
-    async function accept(projectSlug, storySlug) {
-        const payload = await apiPatch(`/api/projects/${projectSlug}/stories/${storySlug}/accept`);
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        // A story response: the story row, plus its requests when the endpoint
+        // sends them. Dropped when another project was selected meanwhile.
+        applyResponse(slug, payload) {
+            if (slug !== this.project) return payload.data;
+            const requests = useSubmissionsStore();
+            if (requests.project === slug) (payload.requests ?? []).forEach((row) => requests.apply(row));
+            return this.apply(payload.data);
+        },
 
-    // Delete soft-archives server-side and returns the archived story; fold it
-    // back in so a cached list hides it (archived is hidden by default).
-    async function remove(projectSlug, storySlug) {
-        const payload = await apiDelete(`/api/projects/${projectSlug}/stories/${storySlug}`);
-        if (payload?.data) {
-            upsert(forSlug(projectSlug), payload.data);
-        }
-        return payload?.data ?? null;
-    }
+        // Send a write and apply what it returns.
+        async write(call) {
+            const slug = this.project;
+            return this.applyResponse(slug, await call(`/api/projects/${slug}/stories`));
+        },
 
-    // Plan the story into an open sprint (slug), or back to the backlog (null).
-    // The response carries the story page's details (sprint, requests).
-    async function plan(projectSlug, storySlug, sprintSlug) {
-        const payload = await apiPut(`/api/projects/${projectSlug}/stories/${storySlug}/sprint`, { sprint: sprintSlug });
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        fetchOne(storySlug) {
+            return this.write((base) => apiGet(`${base}/${storySlug}`));
+        },
 
-    // Cast/switch the viewer's up or down vote. The server returns the full story
-    // with fresh up/down counts and my_vote; fold it in so every surface (list
-    // rows, detail) reflects the new tally without a reload.
-    async function vote(projectSlug, storySlug, direction) {
-        const payload = await apiPut(`/api/projects/${projectSlug}/stories/${storySlug}/vote`, { direction });
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        // A notification (live.js) about a story of this project: fetch the
+        // story it names, unless this version is already held; a deleted one
+        // goes without a fetch. A failed fetch keeps the row.
+        async take(event) {
+            if (event.kind !== 'story' || event.project !== this.project) return;
+            if (event.action === 'deleted') {
+                this.remove(event.id);
+                return;
+            }
+            if (event.updated_at && this.find(event.id)?.updated_at === event.updated_at) return;
+            try {
+                await this.fetchOne(event.slug);
+            } catch {
+                // The next change, or a resync, tries again.
+            }
+        },
 
-    // Withdraw the viewer's vote; the returned story carries the recomputed tally.
-    async function withdrawVote(projectSlug, storySlug) {
-        const payload = await apiDelete(`/api/projects/${projectSlug}/stories/${storySlug}/vote`);
-        upsert(forSlug(projectSlug), payload.data);
-        return payload.data;
-    }
+        create(body) {
+            return this.write((base) => apiPost(base, body));
+        },
 
-    // Nudge a cached story's comment_count after the comments store adds or
-    // removes one, so the list shows the new count without refetching. A no-op
-    // when the story is not cached.
-    function adjustCommentCount(projectSlug, storySlug, delta) {
-        const bucket = forSlug(projectSlug);
-        const story = findStory(projectSlug, storySlug);
-        if (story) {
-            upsert(bucket, { ...story, comment_count: Math.max(0, (story.comment_count ?? 0) + delta) });
-        }
-    }
+        // A status-only change or a full edit (which may carry `reopen`). Throws
+        // on failure so callers render the server's inline 422.
+        update(storySlug, body) {
+            return this.write((base) => apiPatch(`${base}/${storySlug}`, body));
+        },
 
-    return { for: forSlug, load, findStory, fetchOne, create, update, accept, remove, plan, vote, withdrawVote, adjustCommentCount };
+        // The product owner's acceptance: the story becomes done, its requests follow.
+        accept(storySlug) {
+            return this.write((base) => apiPatch(`${base}/${storySlug}/accept`));
+        },
+
+        // Archiving is the API's delete; it returns the archived story.
+        archive(storySlug) {
+            return this.write((base) => apiDelete(`${base}/${storySlug}`));
+        },
+
+        // Into an open sprint (slug), or back to the backlog (null).
+        plan(storySlug, sprintSlug) {
+            return this.write((base) => apiPut(`${base}/${storySlug}/sprint`, { sprint: sprintSlug }));
+        },
+
+        vote(storySlug, direction) {
+            return this.write((base) => apiPut(`${base}/${storySlug}/vote`, { direction }));
+        },
+
+        withdrawVote(storySlug) {
+            return this.write((base) => apiDelete(`${base}/${storySlug}/vote`));
+        },
+    },
 });

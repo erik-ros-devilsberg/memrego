@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Http\Controllers\Concerns;
+
+use App\Models\Submission;
+use App\Models\SubmissionImage;
+use Illuminate\Http\Request;
+
+/**
+ * The read shape of a request. The dashboard's shape (`presentRequest`) is one
+ * row everywhere it is returned: the requests endpoints and every story write
+ * that changed the story's requests, so the SPA's store takes either.
+ */
+trait PresentsRequests
+{
+    /**
+     * A request with a `can` block so the SPA can render read-only vs editable
+     * views from the policy rather than re-deriving permissions, plus the
+     * covering story as a lean nested block so the SPA can link straight to it.
+     * array_merge (not `+`) so that block replaces the full relation `toArray()`
+     * would otherwise emit.
+     *
+     * @return array<string, mixed>
+     */
+    protected function presentRequest(Request $request, Submission $submission): array
+    {
+        $story = $submission->loadMissing('userStory')->userStory;
+        $filer = $submission->loadMissing('submitter:id,name')->submitter;
+
+        return array_merge(collect($submission->toArray())->except(['submitter', 'images'])->all(), [
+            // Each through its endpoint, gated by the request's `view`.
+            'images' => $this->presentImages($submission, 'api.projects.submissions.images.show'),
+            // Who filed it: name only, never the email.
+            'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
+            'user_story' => $story === null ? null : [
+                'slug' => $story->slug,
+                'title' => $story->title,
+                'status' => $story->status,
+            ],
+            'can' => [
+                'update' => $request->user()->can('update', $submission),
+                'triage' => $request->user()->can('triage', $submission),
+            ],
+        ]);
+    }
+
+    /**
+     * The request's images, each linked to its endpoint on the caller's surface.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function presentImages(Submission $submission, string $route): array
+    {
+        return $submission->loadMissing('images')->images
+            ->map(fn (SubmissionImage $image) => $image->present(route($route, [$submission->project, $submission, $image])))
+            ->all();
+    }
+}

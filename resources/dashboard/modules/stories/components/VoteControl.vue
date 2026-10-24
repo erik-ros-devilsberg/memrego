@@ -1,36 +1,34 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
 
-// A compact up/down vote control shared by the story list rows and the story
-// detail view. It owns its writes through the stories store (which folds the
-// fresh tally back into the cached list) and emits the returned story so a
-// parent holding a local copy — the detail view — can re-hydrate.
+// A compact up/down vote control on the story page. It writes through the
+// stories store, which applies the fresh tally to the story row, so the page
+// (which reads that row) shows it at once.
 const props = defineProps({
-    slug: { type: String, required: true },
     story: { type: Object, required: true },
 });
-const emit = defineEmits(['updated']);
 
 const storiesStore = useStoriesStore();
-const busy = ref(false);
+const state = reactive({ busy: false });
 
 // Clicking the already-active direction withdraws the vote; any other click
 // casts (or switches to) that direction. A vote is low-stakes, so no confirm.
 async function cast(direction) {
-    if (busy.value) {
+    if (state.busy) {
         return;
     }
-    busy.value = true;
+    state.busy = true;
     try {
-        const fresh = props.story.my_vote === direction
-            ? await storiesStore.withdrawVote(props.slug, props.story.slug)
-            : await storiesStore.vote(props.slug, props.story.slug, direction);
-        emit('updated', fresh);
+        if (props.story.my_vote === direction) {
+            await storiesStore.withdrawVote(props.story.slug);
+        } else {
+            await storiesStore.vote(props.story.slug, direction);
+        }
     } catch {
         // Non-critical: leave the current tally in place; the next load reconciles.
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 </script>
@@ -42,7 +40,7 @@ async function cast(direction) {
             class="vote-control__btn vote-control__btn--up"
             :class="{ 'vote-control__btn--active': story.my_vote === 'up' }"
             :aria-pressed="story.my_vote === 'up'"
-            :disabled="busy"
+            :disabled="state.busy"
             aria-label="Vote up"
             title="Vote up"
             @click="cast('up')"
@@ -55,7 +53,7 @@ async function cast(direction) {
             class="vote-control__btn vote-control__btn--down"
             :class="{ 'vote-control__btn--active': story.my_vote === 'down' }"
             :aria-pressed="story.my_vote === 'down'"
-            :disabled="busy"
+            :disabled="state.busy"
             aria-label="Vote down"
             title="Vote down"
             @click="cast('down')"

@@ -8,8 +8,9 @@ import { useSubmissionsStore } from '../stores/submissions.js';
 
 // "Add to story": attach the request to the story that covers it (which
 // promotes it), start a new story from the request, or remove the story it has.
-// One modal for all three; it closes once the change is saved. The stories load
-// once and page here, ten at a time, so the dialog stays within the screen.
+// One modal for all three; it closes once the change is saved. The stories are
+// the stories store's (loaded with the project) and page here, ten at a time,
+// so the dialog stays within the screen.
 const props = defineProps({
     slug: { type: String, required: true },
     submission: { type: Object, required: true },
@@ -22,8 +23,6 @@ const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
 const submissionsStore = useSubmissionsStore();
-const stories = storiesStore.for(props.slug);
-storiesStore.load(props.slug);
 
 // The dialog's draft: the search, the page, the new story being written and
 // how the last save went.
@@ -43,7 +42,7 @@ const state = reactive({
 
 const choices = computed(() => {
     const needle = state.find.trim().toLowerCase();
-    return stories.items
+    return storiesStore.items
         .filter((story) => OPEN.includes(story.status))
         .filter((story) => !needle || story.title.toLowerCase().includes(needle));
 });
@@ -85,7 +84,7 @@ function remove() {
 function createAndAdd() {
     const { draft } = state;
     save(async () => {
-        const story = await storiesStore.create(props.slug, {
+        const story = await storiesStore.create({
             title: draft.title,
             slug: slugify(draft.title),
             description: draft.description,
@@ -114,7 +113,7 @@ const firstError = computed(() => Object.values(state.errors)[0]?.[0] ?? state.e
                     aria-label="Find a story"
                     @input="search($event.target.value)"
                 />
-                <p v-if="stories.loading" class="row__meta">Loading stories…</p>
+                <p v-if="storiesStore.loading" class="row__meta">Loading stories…</p>
                 <ul class="rows modal__list">
                     <li v-for="story in shown" :key="story.id">
                         <button type="button" class="row row--link" :disabled="state.busy" @click="pick(story)">

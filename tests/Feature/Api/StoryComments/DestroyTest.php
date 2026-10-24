@@ -42,7 +42,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($author)
             ->deleteJson(route('api.projects.stories.comments.destroy', $this->params($project, $story, $comment)))
-            ->assertNoContent();
+            ->assertOk();
 
         // Only the addressed comment goes.
         $this->assertDatabaseMissing('story_comments', ['id' => $comment->id]);
@@ -57,7 +57,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($this->member('product-owner', $project))
             ->deleteJson(route('api.projects.stories.comments.destroy', $this->params($project, $story, $comment)))
-            ->assertNoContent();
+            ->assertOk();
 
         $this->assertDatabaseCount('story_comments', 0);
     }
@@ -72,7 +72,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($this->member('product-owner', $project))
             ->deleteJson(route('api.projects.stories.comments.destroy', $this->params($project, $story, $comment)))
-            ->assertNoContent();
+            ->assertOk();
 
         $this->assertDatabaseCount('story_comments', 0);
     }
@@ -85,7 +85,7 @@ class DestroyTest extends TestCase
 
         $this->actingAs($this->admin())
             ->deleteJson(route('api.projects.stories.comments.destroy', $this->params($project, $story, $comment)))
-            ->assertNoContent();
+            ->assertOk();
 
         $this->assertDatabaseCount('story_comments', 0);
     }

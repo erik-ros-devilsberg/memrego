@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { dateRange } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
@@ -9,14 +9,12 @@ import { slugify } from '../../../shared/text.js';
 
 // Plan a story: pick a proposed or running sprint, plan a new sprint with it,
 // or send it back to the backlog. One PUT on the story does the move (the API
-// takes it out of any other open sprint and sets its status), so a save emits
-// the fresh story with its new sprint.
+// takes it out of any other open sprint and sets its status); the stories
+// store applies the story it returns and the dialog closes.
 const props = defineProps({
     slug: { type: String, required: true },
     story: { type: Object, required: true },
 });
-
-const emit = defineEmits(['saved', 'close']);
 
 const PICKABLE = ['proposed', 'in_progress'];
 
@@ -32,41 +30,44 @@ const sprints = computed(() =>
         .sort((a, b) => PICKABLE.indexOf(a.status) - PICKABLE.indexOf(b.status)),
 );
 
-const busy = ref(false);
-const error = ref(null);
+// The dialog's draft: which step shows, the new sprint being written and how
+// the last save went.
+const state = reactive({
+    planning: false,
+    form: { name: '', goal: '', start_date: '', end_date: '' },
+    busy: false,
+    error: null,
+});
 
 function messageFrom(e) {
     const errors = e instanceof ApiError ? e.body?.errors : null;
     return errors ? Object.values(errors)[0][0] : 'Could not plan the story. Please try again.';
 }
 
-async function plan(sprintSlug) {
-    busy.value = true;
-    error.value = null;
+async function save(write) {
+    state.busy = true;
+    state.error = null;
     try {
-        emit('saved', await storiesStore.plan(props.slug, props.story.slug, sprintSlug));
+        await write();
+        storiesStore.show(null);
     } catch (e) {
-        error.value = messageFrom(e);
+        state.error = messageFrom(e);
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 
-// "Plan a new sprint": propose one, then put the story in it.
-const planning = ref(false);
-const form = reactive({ name: '', goal: '', start_date: '', end_date: '' });
+function plan(sprintSlug) {
+    save(() => storiesStore.plan(props.story.slug, sprintSlug));
+}
 
-async function proposeSprint() {
-    busy.value = true;
-    error.value = null;
-    try {
+// "Plan a new sprint": propose one, then put the story in it.
+function proposeSprint() {
+    const { form } = state;
+    save(async () => {
         const sprint = await sprintsStore.create(props.slug, { ...form, slug: slugify(form.name) });
-        emit('saved', await storiesStore.plan(props.slug, props.story.slug, sprint.slug));
-    } catch (e) {
-        error.value = messageFrom(e);
-    } finally {
-        busy.value = false;
-    }
+        await storiesStore.plan(props.story.slug, sprint.slug);
+    });
 }
 
 function meta(sprint) {
@@ -78,9 +79,9 @@ function meta(sprint) {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('close')">
-        <div v-if="!planning" class="modal" role="dialog" aria-modal="true" aria-label="Add to sprint">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
+    <div class="modal-overlay" @click.self="storiesStore.show(null)">
+        <div v-if="!state.planning" class="modal" role="dialog" aria-modal="true" aria-label="Add to sprint">
+            <button type="button" class="modal__close" aria-label="Close" @click="storiesStore.show(null)">&times;</button>
             <h3 class="modal__heading">Add to sprint</h3>
 
             <p v-if="bucket.loading" class="row__meta">Loading sprints…</p>
@@ -90,7 +91,7 @@ function meta(sprint) {
                         type="button"
                         :class="['row', 'row--link', { 'row--selected': story.sprint?.slug === sprint.slug }]"
                         :aria-current="story.sprint?.slug === sprint.slug ? 'true' : undefined"
-                        :disabled="busy"
+                        :disabled="state.busy"
                         data-sprint
                         @click="plan(sprint.slug)"
                     >
@@ -101,47 +102,47 @@ function meta(sprint) {
                     </button>
                 </li>
                 <li>
-                    <button type="button" class="row row--link row--add" @click="planning = true">
+                    <button type="button" class="row row--link row--add" @click="state.planning = true">
                         <span class="row__title">Plan a new sprint</span>
                     </button>
                 </li>
             </ul>
 
-            <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+            <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions form__actions--split">
-                <button v-if="story.sprint" type="button" class="btn" :disabled="busy" @click="plan(null)">Back to the backlog</button>
+                <button v-if="story.sprint" type="button" class="btn" :disabled="state.busy" @click="plan(null)">Back to the backlog</button>
                 <div class="form__actions__right">
-                    <button type="button" class="btn" @click="emit('close')">Cancel</button>
+                    <button type="button" class="btn" @click="storiesStore.show(null)">Cancel</button>
                 </div>
             </div>
         </div>
 
         <div v-else class="modal" role="dialog" aria-modal="true" aria-label="Plan a new sprint">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
+            <button type="button" class="modal__close" aria-label="Close" @click="storiesStore.show(null)">&times;</button>
             <h3 class="modal__heading">Plan a new sprint</h3>
             <form class="form" @submit.prevent="proposeSprint">
                 <label class="field">
                     <span class="field__label">Name</span>
-                    <input v-model="form.name" class="field__input" name="name" required />
+                    <input v-model="state.form.name" class="field__input" name="name" required />
                 </label>
                 <label class="field">
                     <span class="field__label">Goal</span>
-                    <textarea v-model="form.goal" class="field__input" name="goal" rows="3"></textarea>
+                    <textarea v-model="state.form.goal" class="field__input" name="goal" rows="3"></textarea>
                 </label>
                 <div class="columns columns--half">
                     <label class="field">
                         <span class="field__label">Start</span>
-                        <input v-model="form.start_date" class="field__input" type="date" name="start_date" required />
+                        <input v-model="state.form.start_date" class="field__input" type="date" name="start_date" required />
                     </label>
                     <label class="field">
                         <span class="field__label">End</span>
-                        <input v-model="form.end_date" class="field__input" type="date" name="end_date" required />
+                        <input v-model="state.form.end_date" class="field__input" type="date" name="end_date" required />
                     </label>
                 </div>
-                <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+                <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                 <div class="form__actions">
-                    <button type="button" class="btn" @click="planning = false">Back</button>
-                    <button type="submit" class="btn btn--primary" :disabled="busy">Propose sprint</button>
+                    <button type="button" class="btn" @click="state.planning = false">Back</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.busy">Propose sprint</button>
                 </div>
             </form>
         </div>

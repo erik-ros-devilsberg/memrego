@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SprintBacklog from '../SprintBacklog.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
 
 const routerLinkStub = { 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' } };
 
@@ -30,7 +31,9 @@ function mockApi({ index = [], onPatch, canCreate = false } = {}) {
     });
 }
 
+// The project is selected (its stories store) by the layout before a page mounts.
 function mountBacklog(props = {}) {
+    useStoriesStore().project = 'kopplr-werkt';
     return mount(SprintBacklog, {
         props: {
             slug: 'kopplr-werkt',

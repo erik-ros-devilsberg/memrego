@@ -16,7 +16,7 @@ function story(overrides = {}) {
 }
 
 const mountOpts = (storyProps = {}) => ({
-    props: { slug: 'kopplr-werkt', story: story(storyProps) },
+    props: { story: story(storyProps) },
 });
 
 // The two vote buttons in DOM order: [up, down].
@@ -38,7 +38,7 @@ describe('VoteControl.vue', () => {
         await upBtn(wrapper).trigger('click');
         await flushPromises();
 
-        expect(vote).toHaveBeenCalledWith('kopplr-werkt', '01-first', 'up');
+        expect(vote).toHaveBeenCalledWith('01-first', 'up');
     });
 
     it('votes down when down is clicked and the viewer has no vote', async () => {
@@ -49,7 +49,7 @@ describe('VoteControl.vue', () => {
         await downBtn(wrapper).trigger('click');
         await flushPromises();
 
-        expect(vote).toHaveBeenCalledWith('kopplr-werkt', '01-first', 'down');
+        expect(vote).toHaveBeenCalledWith('01-first', 'down');
     });
 
     it('withdraws when the already-active direction is clicked again', async () => {
@@ -61,7 +61,7 @@ describe('VoteControl.vue', () => {
         await upBtn(wrapper).trigger('click');
         await flushPromises();
 
-        expect(withdraw).toHaveBeenCalledWith('kopplr-werkt', '01-first');
+        expect(withdraw).toHaveBeenCalledWith('01-first');
         expect(vote).not.toHaveBeenCalled();
     });
 
@@ -74,19 +74,22 @@ describe('VoteControl.vue', () => {
         await downBtn(wrapper).trigger('click');
         await flushPromises();
 
-        expect(vote).toHaveBeenCalledWith('kopplr-werkt', '01-first', 'down');
+        expect(vote).toHaveBeenCalledWith('01-first', 'down');
         expect(withdraw).not.toHaveBeenCalled();
     });
 
-    it('emits the fresh story so a parent holding a local copy can re-hydrate', async () => {
+    it('ignores a click while a vote is on its way', async () => {
         const store = useStoriesStore();
-        const fresh = story({ up_votes: 1, my_vote: 'up' });
-        vi.spyOn(store, 'vote').mockResolvedValue(fresh);
+        let release;
+        const vote = vi.spyOn(store, 'vote').mockImplementation(() => new Promise((resolve) => { release = resolve; }));
 
         const wrapper = mount(VoteControl, mountOpts());
         await upBtn(wrapper).trigger('click');
+        await upBtn(wrapper).trigger('click');
+        release(story());
         await flushPromises();
 
-        expect(wrapper.emitted('updated')?.[0]?.[0]).toEqual(fresh);
+        expect(vote).toHaveBeenCalledTimes(1);
+        expect(wrapper.emitted()).not.toHaveProperty('updated');
     });
 });

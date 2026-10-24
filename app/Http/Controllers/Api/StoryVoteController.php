@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\UserStoryResource;
 use App\Models\Project;
 use App\Models\StoryVote;
 use App\Models\UserStory;
@@ -19,6 +19,8 @@ use Illuminate\Validation\Rule;
  */
 class StoryVoteController extends Controller
 {
+    use PresentsStories;
+
     /**
      * Cast or change the viewer's vote. Idempotent per direction; the unique
      * (story, user) index means a re-vote replaces rather than duplicates.
@@ -65,10 +67,15 @@ class StoryVoteController extends Controller
     /**
      * Return the story with fresh vote data, matching the story index/show shape.
      */
+    /**
+     * The story row, the same as every other story response. A vote is part of
+     * its story: touching it saves the story, so the new tally is notified.
+     */
     private function respondWith(Request $request, UserStory $story): JsonResponse
     {
-        $story->loadEngagementFor($request->user()->id);
+        $story->touch();
+        $story->setRelation('project', $request->route('project'));
 
-        return (new UserStoryResource($story))->response();
+        return response()->json(['data' => $this->storyRow($request, $story)]);
     }
 }

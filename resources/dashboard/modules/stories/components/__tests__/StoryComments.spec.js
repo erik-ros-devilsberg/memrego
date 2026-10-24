@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import StoryComments from '../StoryComments.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 import { useCommentsStore } from '../../stores/comments.js';
+import { useStoriesStore } from '../../stores/stories.js';
 import { ApiError } from '../../../../shared/api.js';
 
 function comment(overrides = {}) {
@@ -18,12 +19,13 @@ function comment(overrides = {}) {
     };
 }
 
-// Seed the store bucket directly and stub load, so the panel renders a known list.
+// Seed the store directly and stub load, so the panel renders a known list.
 function seed(items) {
     const store = useCommentsStore();
-    const bucket = store.for('kopplr-werkt', '01-first');
-    bucket.items = items;
-    bucket.loaded = true;
+    store.project = 'kopplr-werkt';
+    store.storySlug = '01-first';
+    store.byId = Object.fromEntries(items.map((c) => [c.id, c]));
+    store.loaded = true;
     vi.spyOn(store, 'load').mockResolvedValue();
     return store;
 }
@@ -81,7 +83,7 @@ describe('StoryComments.vue', () => {
     });
 
     it('marks edited comments', async () => {
-        seed([comment({ id: 1, edited: true }), comment({ id: 2, edited: false })]);
+        seed([comment({ id: 2, edited: true }), comment({ id: 1, edited: false })]);
         const wrapper = mount(StoryComments, mountOpts);
         await flushPromises();
 
@@ -92,9 +94,9 @@ describe('StoryComments.vue', () => {
 
     it('offers edit and delete only where the comment allows it', async () => {
         seed([
-            comment({ id: 1, can: { update: true, delete: true } }),
+            comment({ id: 3, can: { update: true, delete: true } }),
             comment({ id: 2, can: { update: false, delete: true } }),
-            comment({ id: 3, can: { update: false, delete: false } }),
+            comment({ id: 1, can: { update: false, delete: false } }),
         ]);
         const wrapper = mount(StoryComments, mountOpts);
         await flushPromises();
@@ -116,7 +118,7 @@ describe('StoryComments.vue', () => {
         await wrapper.find('form').trigger('submit');
         await flushPromises();
 
-        expect(add).toHaveBeenCalledWith('kopplr-werkt', '01-first', 'Hello there');
+        expect(add).toHaveBeenCalledWith('Hello there');
         expect(wrapper.find('textarea[name="body"]').element.value).toBe('');
     });
 
@@ -161,7 +163,7 @@ describe('StoryComments.vue', () => {
         await buttonsLabelled(wrapper, 'Save')[0].trigger('click');
         await flushPromises();
 
-        expect(edit).toHaveBeenCalledWith('kopplr-werkt', '01-first', 4, 'New');
+        expect(edit).toHaveBeenCalledWith(4, 'New');
         expect(wrapper.find('li textarea').exists()).toBe(false);
     });
 
@@ -280,7 +282,22 @@ describe('StoryComments.vue', () => {
         wrapper.findComponent(ConfirmDialog).vm.$emit('confirm');
         await flushPromises();
 
-        expect(remove).toHaveBeenCalledWith('kopplr-werkt', '01-first', 5);
+        expect(remove).toHaveBeenCalledWith(5);
         expect(wrapper.findComponent(ConfirmDialog).exists()).toBe(false);
+    });
+
+    it('reloads the comments when the story\'s count moves past what shows (another member commented)', async () => {
+        const store = seed([comment({ id: 1 })]);
+        const stories = useStoriesStore();
+        stories.project = 'kopplr-werkt';
+        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-01T10:00:00.000000Z' });
+        mount(StoryComments, mountOpts);
+        await flushPromises();
+        store.load.mockClear();
+
+        stories.apply({ id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' });
+        await flushPromises();
+
+        expect(store.load).toHaveBeenCalledWith('kopplr-werkt', '01-first', { reload: true });
     });
 });

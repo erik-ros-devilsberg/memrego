@@ -7,14 +7,17 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The read shape of a user story, shared by the story index/show and the vote
- * endpoints so every surface returns the same object. Carries a `can` block so
+ * The story row: one shape on every surface that returns a story (index, show,
+ * every write, votes, comments), so the SPA's store replaces a row with any
+ * response. Built from the attributes only, so no loaded relation leaks in. Carries a `can` block so
  * the SPA renders read-only vs editable from the policy, plus the vote tally
  * (`up_votes`/`down_votes`), the viewer's own `my_vote`, and `comment_count`.
  *
- * The engagement fields default to a clean zero/null when the model was not
- * hydrated with {@see UserStory::scopeWithEngagementFor()} / loadEngagementFor(), so any caller is
- * safe; the story controllers hydrate before presenting.
+ * The engagement fields, the creator's name and the sprint default to a clean
+ * zero/null when the model was not hydrated with {@see UserStory::scopeWithRowFor()} /
+ * loadRowFor(), so any caller is safe; the story controllers hydrate before
+ * presenting. `sprint` is null for a viewer who does not see sprints (the
+ * controller then loads none).
  *
  * @mixin UserStory
  */
@@ -27,18 +30,15 @@ class UserStoryResource extends JsonResource
     {
         $user = $request->user();
 
-        $data = $this->resource->toArray();
-        // The `votes` relation is loaded constrained to the viewer only, purely
-        // to derive `my_vote` — it is not part of the payload.
-        unset($data['votes']);
+        $sprint = $this->resource->shownSprint();
 
-        return $data + [
+        return $this->resource->attributesToArray() + [
+            'created_by_name' => $this->resource->relationLoaded('creator') ? $this->creator?->name : null,
+            'sprint' => $sprint?->only(['slug', 'name', 'status']),
             'up_votes' => (int) ($this->up_votes ?? 0),
             'down_votes' => (int) ($this->down_votes ?? 0),
             'my_vote' => $this->myVoteDirection(),
             'comment_count' => (int) ($this->comment_count ?? 0),
-            // How many requests this story answers.
-            'request_count' => (int) ($this->request_count ?? 0),
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 'delete' => (bool) $user?->can('delete', $this->resource),

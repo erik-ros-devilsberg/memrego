@@ -86,7 +86,6 @@ class UserStory extends Model
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
             'comments as comment_count',
-            'submissions as request_count',
         ])->with(['votes' => fn ($q) => $q->where('user_id', $userId)]);
     }
 
@@ -100,8 +99,55 @@ class UserStory extends Model
             'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
             'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
             'comments as comment_count',
-            'submissions as request_count',
         ])->load(['votes' => fn ($q) => $q->where('user_id', $userId)]);
+    }
+
+    /**
+     * Everything the story row needs, without an N+1 across a list: the
+     * engagement, the creator's name and, for a viewer who sees sprints, the
+     * sprints (the row shows the open one, else the latest).
+     *
+     * @param  Builder<UserStory>  $query
+     */
+    public function scopeWithRowFor(Builder $query, int $userId, bool $withSprints): void
+    {
+        $query->withEngagementFor($userId)->with($this->rowRelations($withSprints));
+    }
+
+    /**
+     * The single-model equivalent of {@see scopeWithRowFor}.
+     */
+    public function loadRowFor(int $userId, bool $withSprints): static
+    {
+        return $this->loadEngagementFor($userId)->load($this->rowRelations($withSprints));
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function rowRelations(bool $withSprints): array
+    {
+        $relations = ['creator:id,name'];
+        if ($withSprints) {
+            $relations['sprints'] = fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.name', 'sprints.status');
+        }
+
+        return $relations;
+    }
+
+    /**
+     * The sprint the row shows, from the loaded sprints: an open one over the
+     * closed history, the latest first. Null when the sprints are not loaded.
+     */
+    public function shownSprint(): ?Sprint
+    {
+        if (! $this->relationLoaded('sprints')) {
+            return null;
+        }
+
+        return $this->sprints
+            ->sortByDesc(fn (Sprint $sprint) => [in_array($sprint->status, SprintStatus::open(), true), $sprint->id])
+            ->first();
     }
 
     /**

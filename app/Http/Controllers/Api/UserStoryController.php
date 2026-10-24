@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\PagesOnRequest;
+use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\PlanUserStoryRequest;
 use App\Http\Requests\StoreUserStoryRequest;
@@ -20,16 +21,16 @@ use Illuminate\Validation\ValidationException;
 
 class UserStoryController extends Controller
 {
-    use PagesOnRequest;
+    use PagesOnRequest, PresentsStories;
 
     public function index(Request $request, Project $project): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
 
-        // Batch the vote/comment aggregates + the viewer's own vote so the list carries
-        // up/down counts, `comment_count` and `my_vote` without an N+1.
+        // Batch everything the row needs (engagement, creator, sprints for who
+        // sees them) so the list carries it without an N+1.
         $query = $project->stories()
-            ->withEngagementFor($request->user()->id)
+            ->withRowFor($request->user()->id, $request->user()->can('viewSprints', [Sprint::class, $project]))
             ->filtered($request->only(['status', 'q']))
             ->orderBy('slug');
 
@@ -65,7 +66,7 @@ class UserStoryController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        return $this->respondWith($request, $story, 201);
+        return $this->respondWith($request, $story->fresh(), 201);
     }
 
     public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
@@ -171,40 +172,17 @@ class UserStoryController extends Controller
     }
 
     /**
-     * Hydrate the story's vote data for the viewer and wrap it in the shared
-     * resource, so a single story response matches the index shape exactly.
+     * The story row plus the story's requests, complete: every story response
+     * (show and each write) has this shape, so the SPA applies the row to its
+     * stories store and the requests to its requests store.
      */
     private function respondWith(Request $request, UserStory $story, int $status = 200): JsonResponse
     {
-        $story->loadEngagementFor($request->user()->id);
+        $story->setRelation('project', $request->route('project'));
 
         return response()->json([
-            'data' => (new UserStoryResource($story))->resolve($request) + $this->details($request, $story),
+            'data' => $this->storyRow($request, $story),
+            'requests' => $this->storyRequests($request, $story),
         ], $status);
-    }
-
-    /**
-     * What the story page shows beyond the list row: who wrote it, the sprint
-     * it is planned in (an open one over the closed history), and the requests
-     * it answers (every member sees them all).
-     *
-     * @return array<string, mixed>
-     */
-    private function details(Request $request, UserStory $story): array
-    {
-        $user = $request->user();
-        $sprint = $story->sprints()
-            ->orderByRaw('status in ('.implode(',', array_fill(0, count(SprintStatus::open()), '?')).') desc', SprintStatus::open())
-            ->latest('sprints.id')
-            ->first(['sprints.slug', 'sprints.name', 'sprints.status']);
-
-        return [
-            'created_by_name' => $story->creator?->name,
-            // A stakeholder sees no sprint (SprintPolicy::viewSprints).
-            'sprint' => $sprint === null || ! $user->can('viewSprints', [Sprint::class, $story->project]) ? null : $sprint->only(['slug', 'name', 'status']),
-            'requests' => $story->submissions()
-                ->latest()
-                ->get(['id', 'title', 'type', 'status']),
-        ];
     }
 }

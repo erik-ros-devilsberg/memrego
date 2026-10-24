@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, watch } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -22,7 +22,6 @@ const emit = defineEmits(['update:filters', 'update:page', 'created']);
 const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
-const bucket = storiesStore.for(props.slug);
 // A story changed by someone else (live.js) is tinted until its row is clicked.
 const live = useLiveEventsStore();
 
@@ -32,21 +31,19 @@ const current = computed(() => ({
 }));
 const narrowed = computed(() => current.value.status !== DEFAULT_STORY_STATUS || current.value.q);
 
-// All of the project's stories load once (usually already when the project
-// was selected); status, search and paging happen here in the browser, so
-// changing them never asks the server. `all` is the UI's word for "no status
-// filter"; `active` is backlog, shaping and in sprint, as the API reads it.
-// Search looks in the title, the slug and the description.
-storiesStore.load(props.slug);
+// The project's stories are the stories store's, loaded when the project was
+// selected; status, search and paging happen here in the browser, so changing
+// them never asks the server. `all` is the UI's word for "no status filter";
+// `active` is backlog, shaping and in sprint, as the API reads it. Search looks
+// in the title, the slug and the description.
 
 const ACTIVE = ['backlog', 'shaping', 'in_sprint'];
 const filtered = computed(() => {
     const { status, q } = current.value;
     const needle = q.trim().toLowerCase();
-    return bucket.items
+    return storiesStore.items
         .filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
-            && (!needle || `${s.title} ${s.slug} ${s.description ?? ''}`.toLowerCase().includes(needle)))
-        .sort((a, b) => a.slug.localeCompare(b.slug));
+            && (!needle || `${s.title} ${s.slug} ${s.description ?? ''}`.toLowerCase().includes(needle)));
 });
 
 let searchTimer = null;
@@ -60,11 +57,12 @@ function resetFilters() {
     emit('update:filters', { status: DEFAULT_STORY_STATUS, q: '' });
 }
 
-// Search fires 300 ms after typing stops, or at once with the search button.
-const search = ref(current.value.q);
-watch(() => current.value.q, (q) => { search.value = q; });
+// The list's own state: the search being typed (it fires 300 ms after typing
+// stops, or at once with the search button).
+const state = reactive({ search: current.value.q });
+watch(() => current.value.q, (q) => { state.search = q; });
 function onSearch(value) {
-    search.value = value;
+    state.search = value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => setFilter('q', value), 300);
 }
@@ -104,8 +102,6 @@ function meta(story) {
         count(submissionsStore.forStory(story.id).length, 'request'),
     ].filter(Boolean).join(' · ');
 }
-
-const showForm = ref(false);
 </script>
 
 <template>
@@ -126,24 +122,24 @@ const showForm = ref(false);
                 type="search"
                 placeholder="Search stories"
                 aria-label="Search stories"
-                :value="search"
+                :value="state.search"
                 @input="onSearch($event.target.value)"
-                @keydown.enter.prevent="setFilter('q', search)"
+                @keydown.enter.prevent="setFilter('q', state.search)"
             />
-            <IconButton icon="search" label="Search" @click="setFilter('q', search)" />
+            <IconButton icon="search" label="Search" @click="setFilter('q', state.search)" />
             <!-- Writing a story: a + at the top, right of the filters. -->
-            <IconButton v-if="bucket.canCreate" icon="add" label="New story" class="page-bar__end" @click="showForm = true" />
+            <IconButton v-if="storiesStore.canCreate" icon="add" label="New story" class="page-bar__end" @click="storiesStore.show('new')" />
         </div>
 
-        <p v-if="bucket.loading" class="row__meta">Loading stories…</p>
-        <p v-else-if="bucket.error" class="row__meta">Could not load stories.</p>
+        <p v-if="storiesStore.loading" class="row__meta">Loading stories…</p>
+        <p v-else-if="storiesStore.error" class="row__meta">Could not load stories.</p>
         <p v-else-if="filtered.length === 0 && narrowed" class="row__meta">
             No stories match.
             <button type="button" class="btn" @click="resetFilters">Reset filters</button>
         </p>
-        <p v-else-if="bucket.items.length === 0 && !bucket.canCreate" class="row__meta">No user stories yet.</p>
+        <p v-else-if="storiesStore.items.length === 0 && !storiesStore.canCreate" class="row__meta">No user stories yet.</p>
 
-        <ul v-if="!bucket.loading && !bucket.error" class="rows">
+        <ul v-if="!storiesStore.loading && !storiesStore.error" class="rows">
             <li v-for="story in pageItems" :key="story.id">
                 <router-link
                     :to="`/projects/${slug}/stories/${story.slug}`"
@@ -178,6 +174,6 @@ const showForm = ref(false);
             </div>
         </div>
 
-        <StoryForm v-if="showForm" :slug="slug" @created="emit('created', $event)" @close="showForm = false" />
+        <StoryForm v-if="storiesStore.dialog === 'new'" @created="emit('created', $event)" />
     </div>
 </template>
