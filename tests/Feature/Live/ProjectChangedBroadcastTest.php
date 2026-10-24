@@ -19,7 +19,7 @@ use Tests\TestCase;
 // Live updates: one API call sends at most one notification to each user who
 // may see something it changed, after the call. It lists every changed item
 // that user may see (type, id, deleted, updated_at, plus what addresses it) and
-// readable messages. A save outside a request (console, a test) sends its own.
+// readable messages.
 class ProjectChangedBroadcastTest extends TestCase
 {
     use RefreshDatabase;
@@ -103,10 +103,11 @@ class ProjectChangedBroadcastTest extends TestCase
 
     public function test_a_sprint_change_reaches_those_who_see_sprints(): void
     {
-        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'name' => 'Week 40']);
+        $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'name' => 'Week 40'])->fresh();
         Event::fake([ProjectChanged::class]);
 
         $sprint->update(['status' => 'in_progress']);
+        ProjectChanged::send($this->project, $sprint);
 
         $event = $this->lastEvent();
         $this->assertSame($this->ids($this->owner, $this->developer, $this->admin), $this->recipients($event));
@@ -131,6 +132,7 @@ class ProjectChangedBroadcastTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $workPackage = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id, 'text' => 'Build it']);
+        ProjectChanged::send($this->project, $workPackage);
 
         $event = $this->lastEvent();
         $this->assertSame($this->ids($this->owner, $this->developer, $this->admin), $this->recipients($event));
@@ -148,10 +150,11 @@ class ProjectChangedBroadcastTest extends TestCase
 
     public function test_a_story_change_reaches_every_member(): void
     {
-        $story = UserStory::factory()->create(['project_id' => $this->project->id]);
+        $story = UserStory::factory()->create(['project_id' => $this->project->id])->fresh();
         Event::fake([ProjectChanged::class]);
 
         $story->update(['title' => 'A better title']);
+        ProjectChanged::send($this->project, $story);
 
         $event = $this->lastEvent();
         $this->assertSame(
@@ -167,6 +170,7 @@ class ProjectChangedBroadcastTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id, 'title' => 'Dark mode']);
+        ProjectChanged::send($this->project, $request);
 
         $event = $this->lastEvent();
         $this->assertSame(
@@ -275,6 +279,7 @@ class ProjectChangedBroadcastTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
+        ProjectChanged::send($this->project, $request);
 
         $this->assertSame($request->fresh()->updated_at->toJSON(), $this->lastEvent()->broadcastWith()['changes'][0]['updated_at']);
     }
@@ -311,6 +316,7 @@ class ProjectChangedBroadcastTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $story->delete();
+        ProjectChanged::send($this->project, $story);
 
         $event = $this->lastEvent();
         $this->assertSame([['story', $story->id, true]], $this->changes($event->broadcastWith()));

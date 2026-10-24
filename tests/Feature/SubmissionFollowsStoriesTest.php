@@ -2,22 +2,19 @@
 
 namespace Tests\Feature;
 
-use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionStatus;
-use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 /**
  * Submission::followStories: a request with a story is `done` while that story
  * is done, and `promoted` otherwise. Requests without a story are never touched.
- * Each request is saved through the model, so its change is recorded like any other.
+ * It returns the requests that changed, for the caller's notification.
  */
 class SubmissionFollowsStoriesTest extends TestCase
 {
@@ -75,59 +72,27 @@ class SubmissionFollowsStoriesTest extends TestCase
         DB::disableQueryLog();
     }
 
-    public function test_each_request_that_follows_is_notified(): void
+    public function test_it_returns_each_request_that_followed(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::DONE]);
         $first = Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED]);
         $second = Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED]);
-        // Someone who sees the requests, so there is someone to tell.
-        $project->users()->attach(User::factory()->create()->id, ['role' => 'developer']);
-        Event::fake([ProjectChanged::class]);
 
-        Submission::followStories([$story->id]);
+        $followed = Submission::followStories([$story->id]);
 
-        $notified = Event::dispatched(ProjectChanged::class)
-            ->flatMap(fn ($call) => $call[0]->broadcastWith()['changes'])
-            ->where('type', 'request')
-            ->pluck('id')->unique()->sort()->values()->all();
-        $this->assertSame([$first->id, $second->id], $notified);
+        $this->assertSame([$first->id, $second->id], $followed->modelKeys());
     }
 
-    public function test_a_request_already_in_line_is_not_saved_or_notified(): void
+    public function test_a_request_already_in_line_is_not_saved_or_returned(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
         $request = Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'status' => SubmissionStatus::PROMOTED]);
         $before = $request->fresh()->updated_at;
-        Event::fake([ProjectChanged::class]);
         $this->travel(5)->minutes();
 
-        Submission::followStories([$story->id]);
-
-        Event::assertNotDispatched(ProjectChanged::class);
+        $this->assertTrue(Submission::followStories([$story->id])->isEmpty());
         $this->assertEquals($before, $request->fresh()->updated_at);
-    }
-
-    public function test_no_mass_update_or_delete_of_requests_remains_in_the_app(): void
-    {
-        // A query-builder write skips model events, so it is never pushed.
-        // The chain stops at a call that loads models (->get()->each(...)
-        // saving each one is fine).
-        $massWrite = '/(Submission|static|self)::(where|whereIn|whereKey|query)\b(?:(?!->(?:get|each|first|find|pluck|cursor|lazy|chunk)\w*\()[^;])*->(update|delete|increment|decrement)\(/s';
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path()));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-            $source = file_get_contents($file->getPathname());
-            if (str_contains($file->getPathname(), 'Submission') || str_contains($source, 'Submission::')) {
-                $this->assertDoesNotMatchRegularExpression(
-                    $file->getFilename() === 'Submission.php' ? $massWrite : str_replace('|static|self', '', $massWrite),
-                    $source,
-                    $file->getPathname(),
-                );
-            }
-        }
     }
 }

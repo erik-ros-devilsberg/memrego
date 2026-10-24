@@ -32,21 +32,6 @@ class User extends Authenticatable
         ];
     }
 
-    protected static function booted(): void
-    {
-        // A deleted user's work packages are unassigned (the FK would too, past
-        // the model), and any they were working on reopens so nothing sits "in
-        // progress" with nobody on it. Each is saved, so each change is notified.
-        static::deleting(function (User $user) {
-            WorkPackage::where('assignee_id', $user->id)
-                ->get()
-                ->each(fn (WorkPackage $workPackage) => $workPackage->update([
-                    'assignee_id' => null,
-                    'status' => $workPackage->status === WorkPackageStatus::IN_PROGRESS ? WorkPackageStatus::OPEN : $workPackage->status,
-                ]));
-        });
-    }
-
     public function projects(): BelongsToMany
     {
         return $this->belongsToMany(Project::class)

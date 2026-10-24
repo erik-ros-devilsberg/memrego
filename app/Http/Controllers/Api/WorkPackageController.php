@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\SprintResource;
@@ -80,6 +81,7 @@ class WorkPackageController extends Controller
         $this->authorize('delete', $workPackage);
 
         $workPackage->delete();
+        ProjectChanged::send($project, $workPackage);
 
         return $this->respondWith($request, $project, $sprint);
     }

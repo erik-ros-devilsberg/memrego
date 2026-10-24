@@ -2,10 +2,8 @@
 
 namespace App\Models;
 
-use App\Observers\LiveObserver;
 use Database\Factories\UserStoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,28 +11,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[ObservedBy(LiveObserver::class)]
 #[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
 class UserStory extends Model
 {
     /** @use HasFactory<UserStoryFactory> */
     use HasFactory;
-
-    /**
-     * A story's requests follow its status (done -> done, else promoted). This
-     * covers single-story saves on both surfaces; mass updates skip model events
-     * and call Submission::followStories themselves (the sprint cascade). On
-     * `saved`, after the story's own `updated` is recorded, so the story leads
-     * the call's notification and its requests follow it.
-     */
-    protected static function booted(): void
-    {
-        static::saved(function (UserStory $story) {
-            if (! $story->wasRecentlyCreated && $story->wasChanged('status')) {
-                Submission::followStories([$story->id]);
-            }
-        });
-    }
 
     public function project(): BelongsTo
     {

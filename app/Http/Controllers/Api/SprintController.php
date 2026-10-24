@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
@@ -13,6 +14,7 @@ use App\Http\Resources\SprintResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
+use App\Models\Submission;
 use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -59,7 +61,7 @@ class SprintController extends Controller
         );
 
         $this->syncStories($sprint, $project, $request->input('stories'));
-        $this->cascadeStoryStatuses($sprint);
+        ProjectChanged::send($project, $sprint);
 
         // Fresh, so the DB default (status `proposed`) is reflected in the response.
         return $this->respondWith($request, $project, $sprint->fresh(), status: 201);
@@ -76,7 +78,9 @@ class SprintController extends Controller
             ? $this->syncStories($sprint, $project, $request->input('stories'))
             : [];
 
-        $this->cascadeStoryStatuses($sprint);
+        $moved = $this->cascadeStoryStatuses($sprint);
+        $this->tellOwnersWhenReadyForReview($sprint);
+        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
 
         return $this->respondWith($request, $project, $sprint, $removed);
     }
@@ -94,7 +98,8 @@ class SprintController extends Controller
             'approved_at' => now(),
         ]);
 
-        $this->moveStoriesTo($sprint, UserStoryStatus::IN_SPRINT);
+        $moved = $this->moveStoriesTo($sprint, UserStoryStatus::IN_SPRINT);
+        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
 
         return $this->respondWith($request, $project, $sprint);
     }
@@ -102,31 +107,34 @@ class SprintController extends Controller
     /**
      * The product owner closes the sprint. No choices: a story already accepted
      * is recorded as `accepted`, every other story goes back to the backlog and
-     * is recorded as `returned`, and work packages stay as they are. Per-story
-     * updates so the story's requests follow (model hook). The closed sprint
-     * keeps its story links as history.
+     * is recorded as `returned`, and work packages stay as they are. The
+     * closed sprint keeps its story links as history.
      */
     public function close(CloseSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
-        DB::transaction(function () use ($request, $sprint) {
-            // The sprint first, so it leads the call's notification.
+        DB::transaction(function () use ($request, $project, $sprint) {
             $sprint->update([
                 'status' => SprintStatus::DONE,
                 'closed_by' => $request->user()->id,
                 'closed_at' => now(),
             ]);
 
+            $returned = [];
             foreach ($sprint->stories as $story) {
                 $accepted = $story->status === UserStoryStatus::DONE;
 
                 if (! $accepted) {
                     $story->update(['status' => UserStoryStatus::BACKLOG]);
+                    $returned[] = $story;
                 }
 
                 $sprint->stories()->updateExistingPivot($story->id, [
                     'outcome' => $accepted ? Sprint::OUTCOME_ACCEPTED : Sprint::OUTCOME_RETURNED,
                 ]);
             }
+
+            $requests = Submission::followStories(array_map(fn ($story) => $story->id, $returned));
+            ProjectChanged::send($project, $sprint, $returned, $requests);
         });
 
         return $this->respondWith($request, $project, $sprint);
@@ -139,7 +147,8 @@ class SprintController extends Controller
 
         $sprint->update(['status' => SprintStatus::CANCELLED]);
 
-        $this->cascadeStoryStatuses($sprint);
+        $moved = $this->cascadeStoryStatuses($sprint);
+        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
 
         return $this->respondWith($request, $project, $sprint);
     }

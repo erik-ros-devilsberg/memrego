@@ -217,13 +217,11 @@ story-status rules; other plain status writes leave stories alone. Changing a **
 `stories` list moves the stories too: one added goes to `in_sprint`, one removed to `backlog` (done and
 archived ones keep their status); on a proposed sprint the list changes no story status. Sprint↔story
 sync, the cancel cascade and `moveStoriesTo()` (used by approve) live in the `SyncsSprintStories` trait,
-shared by human and agent controllers. **Every story a sprint moves is saved through the model** (never a
-mass update; `SprintCascadeTest` fails on one), so its requests follow. A sprint state move (approve,
-cancel, close) lists the stories it moved after the sprint. A change of the stories list is a change of
-the sprint only: `markChanged()` touches the sprint and records it itself (a `touch()` in the second of
-the last save saves nothing; gotcha: `updated_at` has second precision), and the stories a running
-sprint moves with it are saved inside `LiveChanges::quietly()`, so they are not listed; fetching the
-sprint brings them. A data migration moved sprints that were `approved` to `in_progress`.
+shared by human and agent controllers. A sprint state move (approve, cancel, close) returns the stories
+it moved; the controller lets their requests follow (`followStories`) and lists both after the sprint.
+A change of the stories list is a change of the sprint only: it touches the sprint, and the stories a
+running sprint moves with it are not listed (no request follows: done and archived stories keep their
+status); fetching the sprint brings them. A data migration moved sprints that were `approved` to `in_progress`.
 **Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
 (against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
 each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
@@ -262,11 +260,10 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   and otherwise it is a 409. This stops two parallel claims from silently overwriting each other. Two
   agents of the *same* human are not a conflict, because a repeat claim is a no-op.
 - Work packages are released (unassigned and reopened; done ones keep their assignee) when the member is
-  **removed** from the project or **demoted to stakeholder**. A deleted user's are unassigned (in-progress
-  ones reopened) by a `User::deleting` hook, so the FK has nothing left to null. Each is saved.
-- **Nothing writes work packages past the model** (`ThroughTheModelTest` fails on a mass update or
-  delete). A work package change does not change its sprint: the notification lists the work package
-  only, and the SPA marks its sprint itself (the event log's changed marks).
+  **removed** from the project or **demoted to stakeholder**, and the notification lists each one. A
+  deleted user's are unassigned by the FK (no endpoint deletes users).
+- A work package change does not change its sprint: the notification lists the work package only, and
+  the SPA marks its sprint itself (the event log's changed marks).
 - All reads and writes go through the `Concerns\ManagesWorkPackages` trait, shared by the human and agent
   controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two created at the same
   instant can tie. That is accepted as cosmetic.
@@ -314,11 +311,9 @@ leaves a `promoted` request without a story; nothing corrects that automatically
 **The status follows the story.** Attaching a story promotes the request (from `new` or `declined`),
 or makes it `done` if the story already is; detaching returns it to `new`. `promoted` and `done` are
 never set by hand. `Submission::followStories($ids)` is the one sync (`done` while the story is done,
-else `promoted`). It saves each request through the model, so every request that changes is notified
-and one already in line is not saved at all (`SubmissionFollowsStoriesTest` also fails on any mass
-update or delete of submissions in `app/`). It runs from a `UserStory` `updated` hook (single-story
-edits and archives, both surfaces) and explicitly from the sprint cascade, whose mass update of story
-status fires no model events; any new mass update of story status must call it too. Archiving a done story therefore sends its requests
+else `promoted`). It returns the requests that changed (one already in line is not saved), for the
+notification. Every endpoint that changes a story's status calls it: story update, accept, plan and
+archive (both surfaces), and the sprint approve, cancel and close. Archiving a done story therefore sends its requests
 back to `promoted` (archiving semantics are still to be decided). Decline and reopen (`new` ⇄
 `declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
 A decline may carry an optional `reason` (`DeclineSubmissionRequest`, at most 1000 characters), stored as
@@ -557,14 +552,13 @@ scaling stays off (one Reverb process).
   sprint or work package changes); the server picks the recipients per change instead. Channel auth is
   `POST /api/broadcasting/auth` (`bootstrap/app.php` `withBroadcasting`, middleware `api`,
   `auth:sanctum`, `authvia:session`): humans with a session only, agent tokens get 403.
-- **One API call sends each user at most one notification** (`App\Live\LiveChanges`). `LiveObserver`
-  (`#[ObservedBy]` on `Sprint`, `UserStory`, `WorkPackage`, `Submission`) records every create, update and
-  delete, from the dashboard or an agent, taking its snapshot at once (while `wasChanged` still answers);
-  the `LiveChangesPerRequest` middleware (`bootstrap/app.php`) collects them for the call and sends them
-  once, after a successful response and the transaction's commit. Each item is listed once, in the order
-  first changed, so the call's root leads and what moved with it follows (a sprint's stories and their
-  requests, a story's requests). A save outside a request (console, a test) is
-  sent on its own.
+- **Each write endpoint sends its own notification**, once, after its saves:
+  `ProjectChanged::send($project, $sprint, $movedStories, $requests)`. It lists the items it changed, the
+  root first; lists and collections are flattened and an item listed twice counts once. Pass each model
+  as it was saved or deleted: whether it was created (`wasRecentlyCreated`), deleted (`! exists`) or had
+  its status changed (`wasChanged`) is read at once, for the messages. It is sent after the surrounding
+  transaction commits. No observer, hook or middleware sends anything: a write that does not call
+  `send` tells nobody (`EveryWriteTellsTest` pins what each endpoint tells).
 - **`ProjectChanged`** (`app/Events`, `ShouldBroadcastNow`, as `project.changed`) goes to `user.{id}` of
   every project member and admin, with only the items the API would show them (the same `view` policies;
   a work package is gated by its sprint, so stakeholders get none, and no notification when nothing is
@@ -576,11 +570,8 @@ scaling stays off (one Reverb process).
   response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
   reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
   `rescue` closure (no arrow function returning it).
-- **Nothing writes past the model**: a mass update skips model events, so it would be neither hooked nor
-  notified. Bulk-deleting requests deletes them one by one; sprints save each story they move; work
-  packages are claimed and released per model. Tests scan `app/` for mass writes of requests, stories and
-  work packages.
-- **Sprint ready for review** (`SprintReviewObserver`): product owners in the app see it pushed like any
+- **Sprint ready for review** (`tellOwnersWhenReadyForReview` in `SyncsSprintStories`, called by both
+  sprint update endpoints): product owners in the app see it pushed like any
   change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
   their own channel, asked of Reverb's channel API once the change commits (`App\Live\Presence`); a push
   server that cannot be asked counts nobody as online, so the notice falls back to email.

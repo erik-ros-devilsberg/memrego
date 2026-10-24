@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Events\ProjectChanged;
 use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Models\Submission;
 use App\Models\SubmissionImage;
@@ -30,8 +31,9 @@ trait ManagesSubmissionImages
         SubmissionImage::disk()->put($path, $webp['data']);
 
         $image = $submission->images()->create(['path' => $path] + collect($webp)->except('data')->all());
-        // An image is part of its request: touching it saves the request, so it is notified.
+        // An image is part of its request: adding one changes the request.
         $submission->touch();
+        ProjectChanged::send($submission->project, $submission);
 
         return $image;
     }
@@ -52,5 +54,6 @@ trait ManagesSubmissionImages
     {
         $image->delete();
         $submission->touch();
+        ProjectChanged::send($submission->project, $submission);
     }
 }

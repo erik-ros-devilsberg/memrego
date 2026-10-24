@@ -2,16 +2,26 @@
 
 namespace App\Events;
 
+use App\Live\LiveMessages;
+use App\Models\Project;
+use App\Models\Sprint;
+use App\Models\Submission;
+use App\Models\User;
+use App\Models\UserStory;
+use App\Models\WorkPackage;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Live updates: what one call changed in a project, as one recipient group may
- * see it (built by App\Live\LiveChanges). It goes to the private channel
- * (`user.{id}`) of each user in the group. The payload lists the changed items
- * (type, id, deleted, updated_at and what addresses them) and readable
- * messages, never the items: the SPA fetches what it does not hold yet.
+ * Live updates: what one API call changed in a project. Each write endpoint
+ * calls `send` once, after its saves, with the items it changed, the root
+ * first. Every user who may see some of them (by the same policies as the
+ * API) gets one notification on their private channel (`user.{id}`) listing
+ * those items (type, id, deleted, updated_at and what addresses them) and
+ * readable messages, never the items: the SPA fetches what it does not hold.
  */
 class ProjectChanged implements ShouldBroadcastNow
 {
@@ -22,6 +32,109 @@ class ProjectChanged implements ShouldBroadcastNow
      * @param  array<string, mixed>  $payload
      */
     public function __construct(private array $recipients, private array $payload) {}
+
+    /**
+     * Tell who may see them that these items changed. Pass each model as it
+     * was saved (or deleted), so it still knows what changed; lists and
+     * collections are flattened, and an item listed twice counts once. Sent
+     * after the surrounding transaction commits.
+     *
+     * @param  Model|iterable<Model>  ...$items
+     */
+    public static function send(Project $project, Model|iterable ...$items): void
+    {
+        $changes = [];
+        foreach (collect($items)->flatten() as $item) {
+            $change = self::change($item);
+            $changes[$change['key']] ??= $change;
+        }
+        if ($changes === []) {
+            return;
+        }
+
+        DB::afterCommit(fn () => self::broadcastTo($project, array_values($changes)));
+    }
+
+    /**
+     * One notification per user, with what that user may see. Users who see
+     * the same items share one broadcast.
+     *
+     * @param  array<int, array<string, mixed>>  $changes
+     */
+    private static function broadcastTo(Project $project, array $changes): void
+    {
+        $users = $project->users()->get()
+            ->merge(User::where('is_admin', true)->get())
+            ->unique('id');
+
+        $groups = [];
+        foreach ($users as $user) {
+            $visible = array_values(array_filter($changes, fn ($change) => $user->can('view', $change['gate'])));
+            if ($visible === []) {
+                continue;
+            }
+            $key = implode(',', array_column($visible, 'key'));
+            $groups[$key]['users'][] = $user->id;
+            $groups[$key]['changes'] = $visible;
+        }
+
+        foreach ($groups as $group) {
+            $event = new self($group['users'], [
+                'project' => $project->slug,
+                'messages' => LiveMessages::for($group['changes']),
+                'changes' => array_column($group['changes'], 'wire'),
+            ]);
+            // A pending broadcast sends when it is destroyed: here, inside
+            // rescue, so a push server that is down never fails the write.
+            rescue(function () use ($event) {
+                broadcast($event)->toOthers();
+            });
+        }
+    }
+
+    /**
+     * What a saved item tells: taken now, while the model still knows whether
+     * it was created, deleted or had its status changed.
+     *
+     * @return array<string, mixed>
+     */
+    private static function change(Model $item): array
+    {
+        $type = match (true) {
+            $item instanceof Sprint => 'sprint',
+            $item instanceof UserStory => 'story',
+            $item instanceof WorkPackage => 'work_package',
+            $item instanceof Submission => 'request',
+        };
+        $action = match (true) {
+            ! $item->exists => 'deleted',
+            $item->wasRecentlyCreated => 'created',
+            default => 'updated',
+        };
+
+        // What addresses the item in the SPA: a story or sprint by slug, a work
+        // package under its sprint (and its story, whose row the sprint page marks).
+        $wire = ['type' => $type, 'id' => $item->id] + match ($type) {
+            'story', 'sprint' => ['slug' => $item->slug],
+            'work_package' => ['sprint' => $item->sprint->slug, 'story' => $item->story?->slug],
+            default => [],
+        } + [
+            'deleted' => $action === 'deleted',
+            'updated_at' => $item->updated_at?->toJSON(),
+        ];
+
+        return [
+            'key' => "{$type}:{$item->id}",
+            'type' => $type,
+            'action' => $action,
+            'title' => $item instanceof Sprint ? $item->name : ($item instanceof WorkPackage ? $item->text : $item->title),
+            'status' => $item->status,
+            'status_changed' => $action === 'updated' && $item->wasChanged('status'),
+            // Who may see a work package is who may see its sprint (stakeholders do not).
+            'gate' => $item instanceof WorkPackage ? $item->sprint : $item,
+            'wire' => $wire,
+        ];
+    }
 
     public function broadcastOn(): array
     {

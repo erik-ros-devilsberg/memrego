@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\Submission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -57,7 +59,7 @@ class SprintController extends Controller
         );
 
         $this->syncStories($sprint, $project, $request->input('stories'));
-        $this->cascadeStoryStatuses($sprint);
+        ProjectChanged::send($project, $sprint);
 
         // Reload so the DB default (status `proposed`) is reflected in the response.
         return response()->json(['data' => $sprint->fresh()->load('stories')], 201);
@@ -74,7 +76,9 @@ class SprintController extends Controller
             $this->syncStories($sprint, $project, $request->input('stories'));
         }
 
-        $this->cascadeStoryStatuses($sprint);
+        $moved = $this->cascadeStoryStatuses($sprint);
+        $this->tellOwnersWhenReadyForReview($sprint);
+        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }
@@ -86,6 +90,7 @@ class SprintController extends Controller
 
         // Full delete — unlike the human surface, which has no sprint destroy.
         $sprint->delete();
+        ProjectChanged::send($project, $sprint);
 
         return response()->noContent();
     }

@@ -58,7 +58,9 @@ class SprintReviewNoticeTest extends TestCase
         $developer = $this->member('developer');
         $this->presence->online = [$here->id];
 
-        $this->sprint->update(['status' => 'review']);
+        $this->actingAs($developer)
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$this->sprint->slug}", ['status' => 'review'])
+            ->assertOk();
 
         Notification::assertSentTo($away, SprintReadyForReview::class, function (SprintReadyForReview $notice) use ($away) {
             $mail = $notice->toMail($away);
@@ -74,8 +76,10 @@ class SprintReviewNoticeTest extends TestCase
     {
         $this->member('product-owner');
 
-        $this->sprint->update(['status' => 'cancelled']);
-        $this->sprint->update(['name' => 'Renamed']);
+        $developer = $this->member('developer');
+        $sprint = "/api/projects/{$this->project->slug}/sprints/{$this->sprint->slug}";
+        $this->actingAs($developer)->patchJson($sprint, ['name' => 'Renamed'])->assertOk();
+        $this->actingAs($developer)->patchJson($sprint, ['status' => 'cancelled'])->assertOk();
 
         Notification::assertNothingSent();
     }

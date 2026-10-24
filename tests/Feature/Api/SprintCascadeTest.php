@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
 
 /**
- * A sprint moves its stories through the model, so their hooks run (their
- * requests follow) and the one notification of the call lists the sprint
- * first, then every story it moved and every request that followed.
+ * A sprint moves its stories, their requests follow, and the one notification
+ * of the call lists the sprint first, then every story it moved and every
+ * request that followed.
  */
 class SprintCascadeTest extends TestCase
 {
@@ -129,27 +129,5 @@ class SprintCascadeTest extends TestCase
         $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/close")->assertOk();
 
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->told());
-    }
-
-    public function test_no_mass_update_or_delete_of_stories_remains_in_the_app(): void
-    {
-        // A query-builder write skips model events: no hooks, nothing recorded.
-        // The chain stops at a call that loads models (->get()->each(...)
-        // saving each one is fine).
-        $massWrite = '/(UserStory|static|self)::(where|whereIn|whereKey|query)\b(?:(?!->(?:get|each|first|find|pluck|cursor|lazy|chunk)\w*\()[^;])*->(update|delete|increment|decrement)\(/s';
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(app_path()));
-        foreach ($files as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-            $source = file_get_contents($file->getPathname());
-            if ($file->getFilename() === 'UserStory.php' || str_contains($source, 'UserStory::')) {
-                $this->assertDoesNotMatchRegularExpression(
-                    $file->getFilename() === 'UserStory.php' ? $massWrite : str_replace('|static|self', '', $massWrite),
-                    $source,
-                    $file->getPathname(),
-                );
-            }
-        }
     }
 }

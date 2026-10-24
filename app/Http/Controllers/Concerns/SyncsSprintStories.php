@@ -2,19 +2,22 @@
 
 namespace App\Http\Controllers\Concerns;
 
-use App\Live\LiveChanges;
+use App\Live\Presence;
 use App\Models\Project;
+use App\Models\ProjectRole;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Notifications\SprintReadyForReview;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Sprint ⇄ story linking and the status cascade, shared by the human and agent
  * sprint controllers so both surfaces behave identically. This is a system
- * action: statuses are set without per-story transition checks, but each story
- * is saved through the model, so its requests follow (UserStory's hook) and
- * the call's one notification lists it after the sprint.
+ * action: statuses are set without per-story transition checks. The caller
+ * tells what moved (ProjectChanged) and lets the requests follow.
  */
 trait SyncsSprintStories
 {
@@ -23,9 +26,9 @@ trait SyncsSprintStories
      * from another project can't be attached. Null leaves the links untouched.
      * On a started sprint the change moves the stories too: one added is in the
      * sprint, one removed goes back to the backlog (the plan endpoint does the
-     * same for a single story). Done and archived stories keep their status.
-     * Returns the ids of the stories it took out, which left the sprint but
-     * may have moved.
+     * same for a single story). Done and archived stories keep their status, so
+     * no request has to follow. The sprint tells it: its response brings them.
+     * Returns the ids of the stories it took out.
      *
      * @param  array<int, string>|null  $slugs
      * @return array<int, int>
@@ -41,16 +44,12 @@ trait SyncsSprintStories
 
         // Its stories are part of the sprint: changing them changes the sprint.
         if ($changes['attached'] !== [] || $changes['detached'] !== []) {
-            $sprint->markChanged();
+            $sprint->touch();
         }
 
-        // The stories move with it, but the sprint communicates that: they are
-        // not listed in the notification (fetching the sprint brings them).
         if (in_array($sprint->status, SprintStatus::started(), true)) {
-            app(LiveChanges::class)->quietly(function () use ($changes) {
-                $this->moveOpenStories($changes['attached'], UserStoryStatus::IN_SPRINT);
-                $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
-            });
+            $this->moveOpenStories($changes['attached'], UserStoryStatus::IN_SPRINT);
+            $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
         }
 
         return $changes['detached'];
@@ -69,8 +68,7 @@ trait SyncsSprintStories
 
         UserStory::whereIn('id', $storyIds)
             ->whereNotIn('status', [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED])
-            ->get()
-            ->each(fn (UserStory $story) => $story->update(['status' => $status]));
+            ->update(['status' => $status]);
     }
 
     /**
@@ -79,20 +77,49 @@ trait SyncsSprintStories
      * they are. Approving moves them to in_sprint itself (moveStoriesTo), since
      * a plain write to in progress (review back to running) must not. `done`
      * has none either: closing decides per story, and stories become done only
-     * when the product owner accepts them.
+     * when the product owner accepts them. Returns the stories it moved.
+     *
+     * @return Collection<int, UserStory>
      */
-    protected function cascadeStoryStatuses(Sprint $sprint): void
+    protected function cascadeStoryStatuses(Sprint $sprint): Collection
     {
-        if ($sprint->status === SprintStatus::CANCELLED) {
-            $this->moveStoriesTo($sprint, UserStoryStatus::BACKLOG);
-        }
+        return $sprint->status === SprintStatus::CANCELLED
+            ? $this->moveStoriesTo($sprint, UserStoryStatus::BACKLOG)
+            : new Collection;
     }
 
     /**
      * Set every linked story to the given status, each through the model.
+     * Returns the stories whose status changed.
+     *
+     * @return Collection<int, UserStory>
      */
-    protected function moveStoriesTo(Sprint $sprint, string $status): void
+    protected function moveStoriesTo(Sprint $sprint, string $status): Collection
     {
-        $sprint->stories()->get()->each(fn (UserStory $story) => $story->update(['status' => $status]));
+        return $sprint->stories()->get()
+            ->each(fn (UserStory $story) => $story->update(['status' => $status]))
+            ->filter(fn (UserStory $story) => $story->wasChanged('status'))
+            ->values();
+    }
+
+    /**
+     * A sprint just moved to review is for its product owners to accept. Those
+     * in the app (Presence, asked once the change is committed) see it live;
+     * the others get an email instead.
+     */
+    protected function tellOwnersWhenReadyForReview(Sprint $sprint): void
+    {
+        if (! $sprint->wasChanged('status') || $sprint->status !== SprintStatus::REVIEW) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($sprint) {
+            $presence = app(Presence::class);
+            $sprint->project->users()
+                ->wherePivot('role', ProjectRole::PRODUCT_OWNER)
+                ->get()
+                ->reject(fn ($owner) => $presence->isOnline($owner))
+                ->each(fn ($owner) => $owner->notify(new SprintReadyForReview($sprint)));
+        });
     }
 }

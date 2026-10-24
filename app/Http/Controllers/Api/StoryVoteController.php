@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
@@ -73,8 +74,10 @@ class StoryVoteController extends Controller
      */
     private function respondWith(Request $request, UserStory $story): JsonResponse
     {
+        // The vote count is part of the story: a vote changes the story.
         $story->touch();
         $story->setRelation('project', $request->route('project'));
+        ProjectChanged::send($story->project, $story);
 
         return response()->json(['data' => $this->storyRow($request, $story)]);
     }

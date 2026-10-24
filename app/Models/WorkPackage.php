@@ -2,10 +2,8 @@
 
 namespace App\Models;
 
-use App\Observers\LiveObserver;
 use Database\Factories\WorkPackageFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,7 +14,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * delivers. Assignment, status and link rules live in WorkPackagePolicy and the
  * ManagesWorkPackages trait.
  */
-#[ObservedBy(LiveObserver::class)]
 #[Fillable(['sprint_id', 'user_story_id', 'position', 'text', 'status', 'assignee_id'])]
 class WorkPackage extends Model
 {

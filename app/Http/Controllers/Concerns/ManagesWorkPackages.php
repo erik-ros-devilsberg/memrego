@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\ProjectRole;
 use App\Models\Sprint;
@@ -58,8 +59,10 @@ trait ManagesWorkPackages
             'position' => (int) $sprint->workPackages()->max('position') + 1,
             'status' => WorkPackageStatus::OPEN,
         ]);
+        $this->withContext($workPackage, $project, $sprint);
+        ProjectChanged::send($project, $workPackage);
 
-        return $this->withContext($workPackage, $project, $sprint);
+        return $workPackage;
     }
 
     /**
@@ -95,8 +98,9 @@ trait ManagesWorkPackages
         }
 
         $workPackage->update($data);
+        ProjectChanged::send($project, $workPackage->load('story'));
 
-        return $workPackage->load('story');
+        return $workPackage;
     }
 
     /**
@@ -140,6 +144,7 @@ trait ManagesWorkPackages
 
                 return $locked;
             });
+            ProjectChanged::send($project, $workPackage);
         }
 
         return $workPackage->load('assignee');

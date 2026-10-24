@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\PresentsRequests;
@@ -35,8 +36,9 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('deleteMany', [Submission::class, $project]);
 
-        // One by one, so each deletion is pushed live (a mass delete skips model events).
-        $project->submissions()->whereIn('id', $request->validated('ids'))->get()->each->delete();
+        // One by one, so each request's images go with it (Submission's deleting hook).
+        $deleted = $project->submissions()->whereIn('id', $request->validated('ids'))->get()->each->delete();
+        ProjectChanged::send($project, $deleted);
 
         return response()->noContent();
     }
@@ -89,6 +91,7 @@ class SubmissionController extends Controller
             'user_id' => $request->user()->id,
             'status' => SubmissionStatus::NEW,
         ]);
+        ProjectChanged::send($project, $submission);
 
         return response()->json(['data' => $this->presentRequest($request, $submission)], 201);
     }
@@ -100,6 +103,7 @@ class SubmissionController extends Controller
         $this->authorize('update', $submission);
 
         $submission->update($request->validated());
+        ProjectChanged::send($project, $submission);
 
         return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }

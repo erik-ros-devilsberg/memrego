@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectMemberRequest;
 use App\Http\Requests\UpdateProjectMemberRequest;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
 use App\Notifications\ProjectInvitation;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -95,7 +97,7 @@ class ProjectMemberController extends Controller
         // A stakeholder can't hold or progress work packages, so hand their unfinished
         // work back to the pool rather than leave it stuck on them.
         if ($request->input('role') === ProjectRole::STAKEHOLDER) {
-            $this->releaseUnfinishedWorkPackages($project, $user);
+            ProjectChanged::send($project, $this->releaseUnfinishedWorkPackages($project, $user));
         }
 
         return (new MemberResource($this->member($project, $user->id)))->response();
@@ -115,7 +117,7 @@ class ProjectMemberController extends Controller
 
         $project->users()->detach($user->id);
 
-        $this->releaseUnfinishedWorkPackages($project, $user);
+        ProjectChanged::send($project, $this->releaseUnfinishedWorkPackages($project, $user));
 
         return response()->noContent();
     }
@@ -125,9 +127,12 @@ class ProjectMemberController extends Controller
      * unassigned); done work packages keep the assignee as a record of who did them.
      * Each is saved through the model, so the call's notification lists it.
      */
-    private function releaseUnfinishedWorkPackages(Project $project, User $user): void
+    /**
+     * @return Collection<int, WorkPackage>
+     */
+    private function releaseUnfinishedWorkPackages(Project $project, User $user): Collection
     {
-        WorkPackage::where('assignee_id', $user->id)
+        return WorkPackage::where('assignee_id', $user->id)
             ->where('status', '!=', WorkPackageStatus::DONE)
             ->whereHas('sprint', fn ($q) => $q->where('project_id', $project->id))
             ->get()

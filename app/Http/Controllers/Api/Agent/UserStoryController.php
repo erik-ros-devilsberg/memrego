@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
 use App\Models\Project;
+use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +49,7 @@ class UserStoryController extends Controller
             // The token's owning human is recorded as the author.
             'created_by' => $request->user()->id,
         ]);
+        ProjectChanged::send($project, $story);
 
         return response()->json(['data' => $story], 201);
     }
@@ -71,6 +74,7 @@ class UserStoryController extends Controller
         }
 
         $story->update($request->safe()->except('reopen'));
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return response()->json(['data' => $story->fresh()]);
     }
@@ -82,6 +86,7 @@ class UserStoryController extends Controller
 
         // Mirror the human surface: destroy is a soft archive, not a hard delete.
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return response()->json(['data' => $story->fresh()]);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
 use App\Models\Project;
@@ -96,6 +97,7 @@ class WorkPackageController extends Controller
         $this->authorize('delete', $workPackage);
 
         $workPackage->delete();
+        ProjectChanged::send($project, $workPackage);
 
         return response()->noContent();
     }

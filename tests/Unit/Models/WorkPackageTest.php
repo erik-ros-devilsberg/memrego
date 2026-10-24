@@ -37,7 +37,8 @@ class WorkPackageTest extends TestCase
         $this->assertDatabaseCount('work_packages', 0);
     }
 
-    public function test_deleting_the_assignee_unassigns_and_reopens_in_progress_work_packages(): void
+    // The foreign key does it; no endpoint deletes users.
+    public function test_deleting_the_assignee_unassigns_their_work_packages(): void
     {
         $user = User::factory()->create();
         $working = WorkPackage::factory()->create(['assignee_id' => $user->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
@@ -46,7 +47,6 @@ class WorkPackageTest extends TestCase
         $user->delete();
 
         $this->assertNull($working->fresh()->assignee_id);
-        $this->assertSame(WorkPackageStatus::OPEN, $working->fresh()->status);
         $this->assertNull($finished->fresh()->assignee_id);
         $this->assertSame(WorkPackageStatus::DONE, $finished->fresh()->status);
     }

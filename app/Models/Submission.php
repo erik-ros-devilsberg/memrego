@@ -2,11 +2,10 @@
 
 namespace App\Models;
 
-use App\Observers\LiveObserver;
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,7 +18,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * triages it (attach a story, decline), and from then on its status follows the
  * attached story.
  */
-#[ObservedBy(LiveObserver::class)]
 #[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status', 'decline_reason'])]
 class Submission extends Model
 {
@@ -62,27 +60,29 @@ class Submission extends Model
 
     /**
      * Bring the requests attached to these stories in line with them: `done`
-     * while the story is done, `promoted` otherwise. Call it after any change to
-     * a story's status, including mass updates that skip model events.
-     *
-     * Each request is saved through the model, so every one that changes is
-     * pushed (and one already in line is not saved at all).
+     * while the story is done, `promoted` otherwise. Call it after changing a
+     * story's status. Returns the requests that changed, saved one by one, for
+     * the call's notification.
      *
      * @param  iterable<int>  $storyIds
+     * @return Collection<int, Submission>
      */
-    public static function followStories(iterable $storyIds): void
+    public static function followStories(iterable $storyIds): Collection
     {
         $storyIds = collect($storyIds)->unique()->values();
         if ($storyIds->isEmpty()) {
-            return;
+            return new Collection;
         }
 
         $done = UserStory::whereIn('id', $storyIds)->where('status', UserStoryStatus::DONE)->pluck('id');
 
-        static::whereIn('user_story_id', $storyIds)->get()->each(function (Submission $request) use ($done) {
-            $request->status = $done->contains($request->user_story_id) ? SubmissionStatus::DONE : SubmissionStatus::PROMOTED;
-            $request->save();
-        });
+        return static::whereIn('user_story_id', $storyIds)->get()
+            ->each(function (Submission $request) use ($done) {
+                $request->status = $done->contains($request->user_story_id) ? SubmissionStatus::DONE : SubmissionStatus::PROMOTED;
+                $request->save();
+            })
+            ->filter(fn (Submission $request) => $request->wasChanged('status'))
+            ->values();
     }
 
     /**

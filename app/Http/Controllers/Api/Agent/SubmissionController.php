@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesSubmissionImages;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\PresentsRequests;
@@ -75,6 +76,7 @@ class SubmissionController extends Controller
             'user_id' => $request->user()->id,
             'status' => SubmissionStatus::NEW,
         ]);
+        ProjectChanged::send($project, $submission);
 
         return response()->json(['data' => $this->present($submission)], 201);
     }
@@ -86,6 +88,7 @@ class SubmissionController extends Controller
         $this->authorize('update', $submission);
 
         $submission->update($request->validated());
+        ProjectChanged::send($project, $submission);
 
         return response()->json(['data' => $this->present($submission->fresh())]);
     }
@@ -169,6 +172,7 @@ class SubmissionController extends Controller
 
         // Hard delete — the agent surface can purge the intake queue.
         $submission->delete();
+        ProjectChanged::send($project, $submission);
 
         return response()->noContent();
     }

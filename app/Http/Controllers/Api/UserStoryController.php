@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
@@ -12,6 +13,7 @@ use App\Http\Resources\UserStoryResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
+use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
@@ -65,6 +67,7 @@ class UserStoryController extends Controller
             'status' => $request->input('status', UserStoryStatus::BACKLOG),
             'created_by' => $request->user()->id,
         ]);
+        ProjectChanged::send($project, $story);
 
         return $this->respondWith($request, $story->fresh(), 201);
     }
@@ -87,13 +90,14 @@ class UserStoryController extends Controller
         }
 
         $story->update($request->safe()->except('reopen'));
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return $this->respondWith($request, $story->fresh());
     }
 
     /**
      * The product owner accepts a story in a sprint: it becomes done and its
-     * requests follow (through the model's updated hook).
+     * requests follow.
      */
     public function accept(Request $request, Project $project, UserStory $story): JsonResponse
     {
@@ -107,6 +111,7 @@ class UserStoryController extends Controller
         }
 
         $story->update(['status' => UserStoryStatus::DONE]);
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return $this->respondWith($request, $story->fresh());
     }
@@ -147,6 +152,7 @@ class UserStoryController extends Controller
                 ? UserStoryStatus::SHAPING
                 : UserStoryStatus::IN_SPRINT]);
         });
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return $this->respondWith($request, $story->fresh());
     }
@@ -157,6 +163,7 @@ class UserStoryController extends Controller
         $this->authorize('delete', $story);
 
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
+        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return $this->respondWith($request, $story->fresh());
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StoryCommentResource;
@@ -49,8 +50,9 @@ class StoryCommentController extends Controller
         $comment = $story->comments()->create($this->validated($request) + [
             'user_id' => $request->user()->id,
         ]);
-        // The comment count is part of the story: touching it notifies the story.
+        // The comment count is part of the story: a comment changes the story.
         $story->touch();
+        ProjectChanged::send($project, $story);
 
         return $this->respondWith($request, $comment, $project, $story, 201);
     }
@@ -77,6 +79,7 @@ class StoryCommentController extends Controller
 
         $comment->delete();
         $story->touch();
+        ProjectChanged::send($project, $story);
 
         return response()->json(['story' => $this->storyRow($request, $story)]);
     }

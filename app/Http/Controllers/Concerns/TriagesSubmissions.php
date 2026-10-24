@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Events\ProjectChanged;
 use App\Models\Submission;
 use App\Models\SubmissionStatus;
+use App\Models\UserStory;
+use App\Models\UserStoryStatus;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -16,11 +19,19 @@ use Illuminate\Validation\ValidationException;
  */
 trait TriagesSubmissions
 {
+    /**
+     * Promote the request under the story; it follows the story's status
+     * (done while the story is done).
+     */
     protected function promoteWithStory(Submission $submission, int $storyId): void
     {
-        $submission->update(['user_story_id' => $storyId, 'decline_reason' => null]);
-
-        Submission::followStories([$storyId]);
+        $done = UserStory::whereKey($storyId)->where('status', UserStoryStatus::DONE)->exists();
+        $submission->update([
+            'user_story_id' => $storyId,
+            'status' => $done ? SubmissionStatus::DONE : SubmissionStatus::PROMOTED,
+            'decline_reason' => null,
+        ]);
+        ProjectChanged::send($submission->project, $submission);
     }
 
     protected function demoteWithoutStory(Submission $submission): void
@@ -29,6 +40,7 @@ trait TriagesSubmissions
             'user_story_id' => null,
             'status' => SubmissionStatus::NEW,
         ]);
+        ProjectChanged::send($submission->project, $submission);
     }
 
     /**
@@ -48,5 +60,6 @@ trait TriagesSubmissions
             'status' => $status,
             'decline_reason' => $status === SubmissionStatus::DECLINED ? $reason : null,
         ]);
+        ProjectChanged::send($submission->project, $submission);
     }
 }

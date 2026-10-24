@@ -2,12 +2,8 @@
 
 namespace App\Models;
 
-use App\Live\LiveChanges;
-use App\Observers\LiveObserver;
-use App\Observers\SprintReviewObserver;
 use Database\Factories\SprintFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,7 +11,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[ObservedBy([LiveObserver::class, SprintReviewObserver::class])]
 #[Fillable(['project_id', 'slug', 'name', 'goal', 'start_date', 'end_date', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'closed_by', 'closed_at'])]
 class Sprint extends Model
 {
@@ -56,17 +51,6 @@ class Sprint extends Model
     public function workPackages(): HasMany
     {
         return $this->hasMany(WorkPackage::class);
-    }
-
-    /**
-     * Touch the sprint and list it in the call's notification: its stories
-     * changed. touch() saves nothing within the second the sprint was last
-     * saved (updated_at is not dirty), so the sprint is recorded here too.
-     */
-    public function markChanged(): void
-    {
-        $this->touch();
-        app(LiveChanges::class)->record($this, 'updated');
     }
 
     /**
