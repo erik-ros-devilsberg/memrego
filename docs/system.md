@@ -18,12 +18,42 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 - `SpaController` serves one HTML entry for every UI GET (`/{path}` except `api/`, `sanctum/`, `up`,
   and any path ending in a file extension: a static file the web server did not serve 404s instead of
   getting the page, since an icon answered with HTML shows no icon): the Vite asset tags (Laravel's `Vite`
-  helper, so dev HMR and the built manifest both work), the favicon and touch-icon links, an empty
-  `#app`, **no user data**, and `Cache-Control: no-store` so the browser never shows a stored copy
+  helper, so dev HMR and the built manifest both work), the favicon, the PWA tags (see "Install as an
+  app"), an empty `#app`, **no user data**, and `Cache-Control: no-store` so the browser never shows a stored copy
   (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
   `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
   resolve those names. Old `/dashboard/...` links redirect to `/...`.
 - The public marketing site is a separate repo — not coupled here.
+
+## Install as an app (PWA)
+
+The dashboard is an installable Progressive Web App; it is **online-only**, with no offline data.
+
+- `public/manifest.webmanifest`: name and short name Memrego, `start_url`/`scope`/`id` `/`, standalone,
+  theme and background `#fbfbfa` (the page colour). Icons in `public/icons/`: 192 and 512 (the
+  transparent-cornered mark, `any`), a 512 `maskable` and a 180 `apple-touch-icon` on opaque white (a
+  maskable icon is cropped to the platform's shape and iOS fills transparency with black). The shell
+  links the manifest and carries `theme-color` (kept equal to the manifest's, pinned by
+  `SpaShellTest`), `mobile-web-app-capable`, `apple-mobile-web-app-capable` and
+  `apple-mobile-web-app-title`.
+- `public/sw.js` is hand-written and **deliberately minimal**. It answers page navigations only:
+  navigation preload or the network, and `/offline.html` only when that fails. Build assets, API,
+  Sanctum, auth and writes never reach it, so it caches no app code and nothing signed-in; repeat loads
+  are fast through ordinary HTTP caching of the hashed `/build` files. Its one cache
+  (`memrego-offline-vN`) holds only `offline.html`, which inlines its styles and logo (a data URI)
+  because nothing else is answered offline. Activate deletes older `memrego-` caches and nothing else.
+- **Why minimal:** a cache-first worker that also caches the shell (as in coevta) needs a cache-name
+  bump on every deploy, or installed apps keep the old bundle. Here the shell stays `no-store` and
+  points at the current hashed build, so a deploy needs nothing. Bump `CACHE` only when `offline.html`
+  or the precache list changes; `addAll` is atomic, so a missing file means no install.
+- `shared/pwa.js` registers `/sw.js` (scope `/`) after the page `load`, in production builds only
+  (`import.meta.env.PROD`): the Vite dev server and tests never meet a worker. No support or a failed
+  registration is silent: it costs installability and the offline page, not the app.
+- **Kill switch:** to remove the worker from every browser, ship an `sw.js` that calls
+  `self.registration.unregister()` on activate.
+- Tests: `PwaManifestTest` (manifest and icon files), `sw.spec.js` (runs `public/sw.js` against a fake
+  worker scope), `pwa.spec.js` (registration). Installability and the offline page were checked in
+  headless Chromium against a build (`Page.getInstallabilityErrors` empty).
 
 ## Human auth
 

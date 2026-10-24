@@ -90,9 +90,31 @@ class SpaShellTest extends TestCase
         $this->get('/')->assertSee('<link rel="icon" href="/favicon.ico"', false);
     }
 
+    #[DataProvider('uiRoutes')]
+    public function test_every_shell_page_makes_the_app_installable(string $path): void
+    {
+        $this->get($path)
+            ->assertSee('<link rel="manifest" href="/manifest.webmanifest">', false)
+            ->assertSee('<meta name="theme-color" content="#fbfbfa">', false)
+            ->assertSee('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">', false)
+            ->assertSee('<meta name="apple-mobile-web-app-capable" content="yes">', false)
+            ->assertSee('<meta name="mobile-web-app-capable" content="yes">', false)
+            ->assertSee('<meta name="apple-mobile-web-app-title" content="Memrego">', false);
+    }
+
+    public function test_the_shell_theme_colour_matches_the_manifest(): void
+    {
+        $manifest = json_decode(file_get_contents(public_path('manifest.webmanifest')), true);
+
+        $this->get('/')->assertSee('<meta name="theme-color" content="'.$manifest['theme_color'].'">', false);
+    }
+
     public static function assetPaths(): array
     {
-        return [['/favicon.ico'], ['/robots.txt'], ['/logo/missing.webp'], ['/build/missing.js'], ['/fonts/missing.woff2']];
+        return [
+            ['/favicon.ico'], ['/robots.txt'], ['/logo/missing.webp'], ['/build/missing.js'], ['/fonts/missing.woff2'],
+            ['/manifest.webmanifest'], ['/sw.js'], ['/offline.html'], ['/icons/missing.png'],
+        ];
     }
 
     // A static file the web server did not serve is a 404, never the SPA page

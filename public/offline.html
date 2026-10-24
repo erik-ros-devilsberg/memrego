@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#fbfbfa">
+    <title>Offline - Memrego</title>
+    <!-- Shown by the service worker when a page cannot be reached. It is the only
+         page in its cache, so it carries its own styles and its logo inline: it loads nothing else. -->
+    <style>
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #fbfbfa;
+            color: #14110f;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            line-height: 1.5;
+        }
+        main {
+            max-width: 22rem;
+            padding: 1.5rem;
+            text-align: center;
+        }
+        img {
+            width: 96px;
+            height: 96px;
+        }
+        h1 {
+            font-size: 1.25rem;
+            margin: 1rem 0 0.5rem;
+        }
+        p {
+            margin: 0 0 1.5rem;
+            color: rgba(20, 17, 15, 0.64);
+        }
+        button {
+            font: inherit;
+            padding: 0.5rem 1.25rem;
+            border: 0;
+            border-radius: 6px;
+            background: #6b4f3a;
+            color: #ffffff;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <main>
+        <img src="data:image/webp;base64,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" alt="Memrego">
+        <h1>You are offline</h1>
+        <p>Memrego needs a connection. Your work is safe on the hub; try again once you are back online.</p>
+        <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+</body>
+</html>
