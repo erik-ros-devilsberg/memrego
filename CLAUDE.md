@@ -30,7 +30,10 @@ request.
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
    the project's Definition of Done applies to every story.
 3. **Execute** work package by work package, tests first (red, then green), keeping the work packages
-   up to date and `docs/system.md` current. When all work packages are done, report it and **stop**:
+   up to date and `docs/system.md` current. Update the hub **as you go**, one work package at a time:
+   claim it and set it `in_progress` when you start it, `done` when its tests pass, then the next. Never
+   catch up in a batch afterwards: the hub is how others follow the work, and a claim followed at once
+   by `done` leaves their pages stale. When all work packages are done, report it and **stop**:
    never change the sprint's status yourself. The human developer verifies the work (and may add work
    that serves the sprint goal), then sets the sprint to `review`. The human accepts each finished
    story against the Definition of Done and closes the sprint in the dashboard (stories not accepted
