@@ -13,7 +13,9 @@ function workPackage(overrides = {}) {
         id: 3,
         sprint_id: 40,
         position: 1,
-        text: 'Build the form',
+        title: 'Build the form',
+        checklist: [],
+        comment_count: 0,
         status: 'open',
         story: null,
         assignee: null,
@@ -72,16 +74,16 @@ describe('SprintBacklog.vue', () => {
 
     it('nests each work package under its story with the story progress', async () => {
         global.fetch = mockApi({ index: [
-            workPackage({ id: 1, text: 'Form', status: 'done', story: login }),
-            workPackage({ id: 2, text: 'API', status: 'in_progress', story: login, assignee: { id: 5, name: 'Ada' } }),
-            workPackage({ id: 3, text: 'Page', story: signup }),
+            workPackage({ id: 1, title: 'Form', status: 'done', story: login }),
+            workPackage({ id: 2, title: 'API', status: 'in_progress', story: login, assignee: { id: 5, name: 'Ada' } }),
+            workPackage({ id: 3, title: 'Page', story: signup }),
         ] });
         const wrapper = mountBacklog();
         await flushPromises();
 
         const loginGroup = group(wrapper, 'Login');
         expect(loginGroup.text()).toContain('1 of 2 done');
-        expect(loginGroup.findAll('[data-work-package]').map((r) => r.find('[data-text]').text())).toEqual(['Form', 'API']);
+        expect(loginGroup.findAll('[data-work-package]').map((r) => r.find('[data-title]').text())).toEqual(['Form', 'API']);
         expect(loginGroup.text()).toContain('In progress · Ada');
         expect(group(wrapper, 'Signup').text()).toContain('0 of 1 done');
         expect(group(wrapper, 'Signup').text()).toContain('Page');
@@ -89,7 +91,7 @@ describe('SprintBacklog.vue', () => {
     });
 
     it('shows each story as two tabs: its details first, its work packages selected', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 1, title: 'Form', story: login })] });
         const wrapper = mountBacklog();
         await flushPromises();
 
@@ -115,7 +117,7 @@ describe('SprintBacklog.vue', () => {
     });
 
     it('remembers the open story of this sprint for the session', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login }), workPackage({ id: 3, text: 'Page', story: signup })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 1, title: 'Form', story: login }), workPackage({ id: 3, title: 'Page', story: signup })] });
         const first = mountBacklog();
         await flushPromises();
         await head(first, 'Signup').trigger('click');
@@ -132,7 +134,7 @@ describe('SprintBacklog.vue', () => {
     });
 
     it('gathers work packages without a story in their own group', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 4, text: 'Chore' })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })] });
         const wrapper = mountBacklog();
         await flushPromises();
 
@@ -224,7 +226,7 @@ describe('SprintBacklog.vue', () => {
     });
 
     it('shows plain work package rows in a running sprint, with no story select', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 4, text: 'Chore' }), workPackage({ id: 5, story: login })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' }), workPackage({ id: 5, story: login })] });
         const wrapper = mountBacklog();
         await flushPromises();
 
@@ -234,9 +236,9 @@ describe('SprintBacklog.vue', () => {
 
     it('moves a work package to another story of a proposed sprint, behind a row action', async () => {
         const onPatch = vi.fn(async (url, body) => ({
-            ok: true, status: 200, json: async () => ({ data: workPackage({ id: 4, text: 'Chore', story: body.story ? signup : null }) }),
+            ok: true, status: 200, json: async () => ({ data: workPackage({ id: 4, title: 'Chore', story: body.story ? signup : null }) }),
         }));
-        global.fetch = mockApi({ index: [workPackage({ id: 4, text: 'Chore' })], onPatch });
+        global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })], onPatch });
         const wrapper = mountBacklog({ planning: true, canAccept: false });
         await flushPromises();
 
@@ -252,22 +254,42 @@ describe('SprintBacklog.vue', () => {
         expect(group(wrapper, 'Signup').text()).toContain('Chore');
     });
 
-    it('adds a work package to the open story', async () => {
+    it('adds a work package to the open story through the work package dialog', async () => {
         const onPatch = vi.fn(async (url, body) => ({
-            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, text: body.text, story: login }) }),
+            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, title: body.title, story: login }) }),
         }));
         global.fetch = mockApi({ index: [], onPatch, canCreate: true });
         const wrapper = mountBacklog();
         await flushPromises();
 
         await addRow(group(wrapper, 'Login')).trigger('click');
-        await group(wrapper, 'Login').find('input[name="new-work-package"]').setValue('Write the tests');
-        await group(wrapper, 'Login').find('form[data-add]').trigger('submit');
+        expect(useWorkPackagesStore().dialog).toEqual({ id: null, story: '41-login' });
+        const dialog = wrapper.get('[role="dialog"]');
+        await dialog.get('input[name="title"]').setValue('Write the tests');
+        await dialog.get('form').trigger('submit');
         await flushPromises();
 
-        expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/week-40/work-packages', { text: 'Write the tests', story: '41-login' });
+        expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/week-40/work-packages', {
+            title: 'Write the tests', description: null, module: null, checklist: [], story: '41-login',
+        });
         expect(group(wrapper, 'Login').text()).toContain('Write the tests');
-        expect(group(wrapper, 'Login').find('input[name="new-work-package"]').exists()).toBe(false);
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    });
+
+    it('pages a story with many work packages, ten at a time', async () => {
+        const index = Array.from({ length: 12 }, (_, i) => workPackage({ id: i + 1, position: i + 1, title: `WP ${i + 1}`, story: login }));
+        global.fetch = mockApi({ index });
+        const wrapper = mountBacklog();
+        await flushPromises();
+
+        const loginGroup = () => group(wrapper, 'Login');
+        expect(loginGroup().findAll('[data-work-package]')).toHaveLength(10);
+        expect(loginGroup().text()).toContain('1–10 of 12');
+        expect(loginGroup().find('button[aria-label="Previous page"]').exists()).toBe(false);
+
+        await loginGroup().get('button[aria-label="Next page"]').trigger('click');
+        expect(loginGroup().findAll('[data-work-package]').map((w) => w.get('[data-title]').text())).toEqual(['WP 11', 'WP 12']);
+        expect(loginGroup().text()).toContain('11–12 of 12');
     });
 
     it('offers no add to a viewer who may not add work packages', async () => {
@@ -292,23 +314,24 @@ describe('SprintBacklog.vue add from the top', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('adds a work package without opening a story, linked to a chosen story or loose', async () => {
+    it('opens the work package dialog unlinked, with the sprint stories to choose from', async () => {
         const onPatch = vi.fn(async (url, body) => ({
-            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, text: body.text, story: body.story ? { slug: body.story, title: 'Signup' } : null }) }),
+            ok: true, status: 201, json: async () => ({ data: workPackage({ id: 9, title: body.title, story: body.story ? { slug: body.story, title: 'Signup' } : null }) }),
         }));
         global.fetch = mockApi({ canCreate: true, onPatch });
         const wrapper = mountBacklog();
         await flushPromises();
 
         await wrapper.get('[data-backlog] > .title-row button[aria-label="Add a work package"]').trigger('click');
-        await wrapper.get('input[name="new-work-package"]').setValue('Wire the API');
-        expect(wrapper.findAll('select[name="story"] option').map((o) => o.text())).toEqual(['Not linked to a story', 'Login', 'Signup']);
-        await wrapper.get('select[name="story"]').setValue('42-signup');
-        await wrapper.get('form[data-add-top]').trigger('submit');
+        const dialog = wrapper.get('[role="dialog"]');
+        await dialog.get('input[name="title"]').setValue('Wire the API');
+        expect(dialog.findAll('select[name="story"] option').map((o) => o.text())).toEqual(['Not linked to a story', 'Login', 'Signup']);
+        await dialog.get('select[name="story"]').setValue('42-signup');
+        await dialog.get('form').trigger('submit');
         await flushPromises();
 
-        expect(onPatch).toHaveBeenCalledWith(expect.stringMatching(/\/work-packages$/), { text: 'Wire the API', story: '42-signup' });
-        expect(wrapper.find('form[data-add-top]').exists()).toBe(false);
+        expect(onPatch).toHaveBeenCalledWith(expect.stringMatching(/\/work-packages$/), expect.objectContaining({ title: 'Wire the API', story: '42-signup' }));
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     });
 
     it('offers no add for someone who may not create', async () => {
@@ -410,7 +433,7 @@ describe('SprintBacklog.vue layout', () => {
     });
 
     it('ends the work packages with an add row in place of a + by the tabs', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login })], canCreate: true });
+        global.fetch = mockApi({ index: [workPackage({ id: 1, title: 'Form', story: login })], canCreate: true });
         const wrapper = mountBacklog();
         await flushPromises();
 
@@ -419,11 +442,6 @@ describe('SprintBacklog.vue layout', () => {
         const items = loginGroup().findAll('.rows > li');
         expect(items.at(-1).find('[data-add-row]').exists()).toBe(true);
         expect(addRow(loginGroup()).text()).toBe('Add a work package');
-
-        // Clicking it puts the input where it was.
-        await addRow(loginGroup()).trigger('click');
-        expect(addRow(loginGroup()).exists()).toBe(false);
-        expect(loginGroup().findAll('.rows > li').at(-1).find('input[name="new-work-package"]').exists()).toBe(true);
 
         await details(wrapper, 'Login');
         expect(addRow(loginGroup()).exists()).toBe(false);
@@ -438,7 +456,7 @@ describe('SprintBacklog.vue layout', () => {
     });
 
     it('gives a group without a story only its work packages tab', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 4, text: 'Chore' })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })] });
         const wrapper = mountBacklog();
         await flushPromises();
 
@@ -462,7 +480,7 @@ describe('SprintBacklog.vue changed work', () => {
     const head = (wrapper, title) => wrapper.findAll('[data-story-head]').find((h) => h.text().includes(title));
 
     it('tints a closed story whose work package changed, not the open one, until that work package is clicked', async () => {
-        global.fetch = mockApi({ index: [workPackage({ id: 1, text: 'Form', story: login })] });
+        global.fetch = mockApi({ index: [workPackage({ id: 1, title: 'Form', story: login })] });
         const wrapper = mountBacklog();
         await flushPromises();
 

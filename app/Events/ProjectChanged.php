@@ -127,7 +127,7 @@ class ProjectChanged implements ShouldBroadcastNow
             'key' => "{$type}:{$item->id}",
             'type' => $type,
             'action' => $action,
-            'title' => $item instanceof Sprint ? $item->name : ($item instanceof WorkPackage ? $item->text : $item->title),
+            'title' => $item instanceof Sprint ? $item->name : $item->title,
             'status' => $item->status,
             'status_changed' => $action === 'updated' && $item->wasChanged('status'),
             // Who may see a work package is who may see its sprint (stakeholders do not).

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Work package</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<!-- Proposal for story 73: a work package has a title, a description, a checklist,
+     a module tag and comments, and opens in the shared dialog. The sprint backlog
+     row shows the title, status, assignee, tag and checklist progress; clicking the
+     title opens the dialog. Static: nothing is saved. -->
+<div class="dashboard-shell"><main class="dashboard-shell__main">
+<section class="list-page">
+    <p class="section-title">Sprint backlog (story folded open, Work packages tab)</p>
+    <ul class="rows">
+        <li class="row" data-work-package>
+            <span class="row__main">
+                <button type="button" class="row__title" data-open>Work package modal: title, description and checklist</button>
+                <span class="row__meta">In progress · Erik Ros · sprints · 3/5 · 2 comments</span>
+            </span>
+            <div class="row__end">
+                <div class="segmented"><button type="button" class="btn">Done</button><button type="button" class="btn">Release</button></div>
+                <div class="segmented"><button type="button" class="btn btn--icon" aria-label="Delete">&#x1F5D1;&#xFE0E;</button></div>
+            </div>
+        </li>
+        <li class="row" data-work-package>
+            <span class="row__main">
+                <button type="button" class="row__title" data-open>Ownership rules: done needs an assignee</button>
+                <span class="row__meta">Open · Unassigned · api</span>
+            </span>
+            <div class="row__end">
+                <div class="segmented"><button type="button" class="btn">Claim</button></div>
+                <div class="segmented"><button type="button" class="btn btn--icon" aria-label="Delete">&#x1F5D1;&#xFE0E;</button></div>
+            </div>
+        </li>
+        <li class="row" data-work-package>
+            <span class="row__main">
+                <button type="button" class="row__title" data-open>Migration: split the old text into title and description</button>
+                <span class="row__meta">Done · Agent of Erik · data · 4/4</span>
+            </span>
+            <div class="row__end">
+                <div class="segmented"><button type="button" class="btn">Reopen</button></div>
+            </div>
+        </li>
+    </ul>
+    <p class="row__meta">The pen leaves the row: the title opens the dialog, which is where a work package is read and edited. "+" opens the same dialog empty (title required, the rest optional).</p>
+</section>
+</main></div>
+
+<div class="modal-overlay" id="dialog">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Work package">
+        <button type="button" class="modal__close" aria-label="Close" data-close>&times;</button>
+        <h3 class="modal__heading">Work package</h3>
+        <p class="row__meta">In progress · Erik Ros · Story: Work packages that hold their work</p>
+
+        <div class="tabs" role="tablist">
+            <button type="button" class="tabs__tab tabs__tab--active" data-tab="details">Details</button>
+            <button type="button" class="tabs__tab" data-tab="comments">Comments <span class="badge badge--count">2</span></button>
+        </div>
+
+        <form class="form" data-panel="details">
+            <label class="field">
+                <span class="field__label">Title</span>
+                <input class="field__input" name="title" value="Work package modal: title, description and checklist">
+            </label>
+            <label class="field">
+                <span class="field__label">Description</span>
+                <textarea class="field__input" name="description" rows="5">Replace the inline text edit with the shared dialog.
+
+Keep the row short: the title, then status, assignee, tag and checklist progress.</textarea>
+            </label>
+            <label class="field">
+                <span class="field__label">Module</span>
+                <select class="field__select" name="module">
+                    <option value="">No module</option>
+                    <option>api</option>
+                    <option>data</option>
+                    <option selected>sprints</option>
+                    <option>settings</option>
+                </select>
+            </label>
+            <fieldset class="checklist">
+                <legend class="field__label">Checklist (3 of 5)</legend>
+                <div class="checklist__item"><input type="checkbox" checked aria-label="Done"><input type="text" class="checklist__text field__input" value="Dialog opens from the row title"><div class="segmented"><button type="button" class="btn btn--icon" aria-label="Move up" title="Move up">&uarr;</button><button type="button" class="btn btn--icon" aria-label="Remove" title="Remove">&times;</button></div></div>
+                <div class="checklist__item"><input type="checkbox" checked aria-label="Done"><input type="text" class="checklist__text field__input" value="Title required, 422 under the field"><div class="segmented"><button type="button" class="btn btn--icon" aria-label="Move up" title="Move up">&uarr;</button><button type="button" class="btn btn--icon" aria-label="Remove" title="Remove">&times;</button></div></div>
+                <div class="checklist__item"><input type="checkbox" checked aria-label="Done"><input type="text" class="checklist__text field__input" value="Row shows 3/5"><div class="segmented"><button type="button" class="btn btn--icon" aria-label="Move up" title="Move up">&uarr;</button><button type="button" class="btn btn--icon" aria-label="Remove" title="Remove">&times;</button></div></div>
+                <div class="checklist__item"><input type="checkbox" aria-label="Done"><input type="text" class="checklist__text field__input" value="Reorder with the arrow buttons"><div class="segmented"><button type="button" class="btn btn--icon" aria-label="Move up" title="Move up">&uarr;</button><button type="button" class="btn btn--icon" aria-label="Remove" title="Remove">&times;</button></div></div>
+                <div class="checklist__item"><input type="checkbox" aria-label="Done"><input type="text" class="checklist__text field__input" value="Phone width checked"><div class="segmented"><button type="button" class="btn btn--icon" aria-label="Move up" title="Move up">&uarr;</button><button type="button" class="btn btn--icon" aria-label="Remove" title="Remove">&times;</button></div></div>
+                <button type="button" class="btn checklist__add">Add item</button>
+            </fieldset>
+            <div class="form__actions">
+                <button type="button" class="btn" data-close>Cancel</button>
+                <button type="button" class="btn btn--primary">Save</button>
+            </div>
+        </form>
+
+        <section data-panel="comments" hidden>
+            <ul class="rows">
+                <li class="row row--stack">
+                    <span class="row__meta">Agent of Erik · 25 Oct</span>
+                    <p class="row__body">The API takes checklist as [{text, done}], in order. Position is the index.</p>
+                </li>
+                <li class="row row--stack">
+                    <span class="row__meta">Erik Ros · 25 Oct</span>
+                    <p class="row__body">Fine. Ticking an item saves at once, no Save needed.</p>
+                </li>
+            </ul>
+            <form class="form">
+                <textarea class="field__input" rows="3" placeholder="Add a comment" aria-label="Add a comment"></textarea>
+                <div class="form__actions"><button type="button" class="btn btn--primary">Comment</button></div>
+            </form>
+        </section>
+    </div>
+</div>
+
+<script>
+    const dialog = document.getElementById('dialog');
+    document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => { dialog.hidden = false; }));
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { dialog.hidden = true; }));
+    document.querySelectorAll('[data-tab]').forEach((tab) => tab.addEventListener('click', () => {
+        document.querySelectorAll('[data-tab]').forEach((t) => t.classList.toggle('tabs__tab--active', t === tab));
+        document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+    }));
+</script>
+</body>
+</html>

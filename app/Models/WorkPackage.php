@@ -7,23 +7,31 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One unit of work in a sprint, assignable to a developer or product-owner so a
  * sprint can be worked in parallel, optionally linked to the sprint story it
- * delivers. Assignment, status and link rules live in WorkPackagePolicy and the
+ * delivers. It carries a title, a markdown description, a checklist of
+ * {text, done} items, one of its project's module tags and comments. Assignment, status and link rules live in WorkPackagePolicy and the
  * ManagesWorkPackages trait.
  */
-#[Fillable(['sprint_id', 'user_story_id', 'position', 'text', 'status', 'assignee_id'])]
+#[Fillable(['sprint_id', 'user_story_id', 'position', 'title', 'description', 'checklist', 'module', 'status', 'assignee_id'])]
 class WorkPackage extends Model
 {
     /** @use HasFactory<WorkPackageFactory> */
     use HasFactory;
 
+    // A JSON column takes no default in MariaDB.
+    protected $attributes = [
+        'checklist' => '[]',
+    ];
+
     protected function casts(): array
     {
         return [
             'position' => 'integer',
+            'checklist' => 'array',
         ];
     }
 
@@ -40,5 +48,10 @@ class WorkPackage extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(WorkPackageComment::class);
     }
 }

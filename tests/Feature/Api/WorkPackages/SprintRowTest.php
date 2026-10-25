@@ -58,9 +58,9 @@ class SprintRowTest extends TestCase
 
     public function test_creating_answers_the_work_package_and_the_sprint_with_its_new_count(): void
     {
-        $this->actingAs($this->developer)->postJson($this->route('store'), ['text' => 'Build it'])
+        $this->actingAs($this->developer)->postJson($this->route('store'), ['title' => 'Build it'])
             ->assertCreated()
-            ->assertJsonPath('data.text', 'Build it')
+            ->assertJsonPath('data.title', 'Build it')
             ->assertJsonPath('sprint.id', $this->sprintModel->id)
             ->assertJsonPath('sprint.work_packages_count', 1)
             ->assertJsonPath('sprint.work_packages_done_count', 0);
@@ -103,7 +103,7 @@ class SprintRowTest extends TestCase
         $workPackage = $this->workPackage($this->sprintModel);
         Event::fake([ProjectChanged::class]);
 
-        $this->actingAs($this->developer)->patchJson($this->route('update', $workPackage->id), ['text' => 'Sharper'])->assertOk();
+        $this->actingAs($this->developer)->patchJson($this->route('update', $workPackage->id), ['title' => 'Sharper'])->assertOk();
 
         $this->assertSame([['work_package', $workPackage->id]], $this->told($owner));
     }
@@ -126,7 +126,7 @@ class SprintRowTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $this->withToken($this->bearer($this->developer, $this->project))
-            ->patchJson("/api/agent/projects/{$this->project->slug}/sprints/{$this->sprintModel->slug}/work-packages/{$workPackage->id}", ['text' => 'Agent edit'])
+            ->patchJson("/api/agent/projects/{$this->project->slug}/sprints/{$this->sprintModel->slug}/work-packages/{$workPackage->id}", ['title' => 'Agent edit'])
             ->assertOk()
             ->assertJsonMissingPath('sprint');
 

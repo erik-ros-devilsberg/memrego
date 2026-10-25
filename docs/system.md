@@ -147,11 +147,12 @@ sprints, and submissions hang off a project.
   `can('create', [Sprint::class, $project])` — the argument's type picks the policy.
 
 **Projects** — `projects(slug unique, name, description, status, repo_url?, goals?, priorities?,
-definition_of_done json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
+definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
 column for per-project tweaks. `definition_of_done` is the team's **Definition of Done**: an ordered
 list of strings (`[]` by default; MariaDB gives a JSON column no default, so the model's `$attributes`
 does). It replaced sprint-level criteria: stories carry their own acceptance criteria, and the
-Definition of Done applies to every story the product owner accepts. Archive (status → `archived`), never hard-delete. `project_user(project_id,
+Definition of Done applies to every story the product owner accepts. `module_tags` is the same kind of
+list (`[]` by default): the names a work package can carry (below). Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
 
 **Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
@@ -234,21 +235,34 @@ before it existed. The gates (404 for a non-visible project, then the `close` po
 
 **Work packages** — the unit of **parallel work** within a sprint, created by the developers (humans or
 agents) at planning and during the sprint; no product-owner gate. `work_packages(sprint_id,
-user_story_id?, position, text, status, assignee_id?, ...)`. Work packages are deleted with their
+user_story_id?, position, title, description?, checklist json, module?, status, assignee_id?, ...)`. Work packages are deleted with their
 sprint. **A work package belongs to a sprint and, optionally, to one of that sprint's stories**: it is
 added on the sprint page (linked or loose) or on the story page (linked to that story).
+- **Details**: `title` (required; the old `text` column, renamed: existing work packages kept their text as
+  the title), a markdown `description`, a `checklist` of `{text, done}` items in order (`[]` by default,
+  replaced whole on write) and a `module`: one of the project's `module_tags`, by name (a 422 otherwise).
+  **Gotcha:** removing a tag from the project leaves it on the work packages that carry it; the dialog still
+  shows it. Writes still accept `text` as the title, for hub CLIs older than 0.3.0.
 - **Story link**: optional, and only to a story of the **same sprint**. Writes send `story` (a slug, or
   null to clear); anything else is a 422 on `story`. Setting it needs the `update` (text) right. The FK
   nulls on story delete, but removing a story from the sprint does **not** clear links to it (gotcha).
   Human payloads carry `story:{slug,title}|null`, agent payloads the slug.
-- `WorkPackageStatus` is `open|in_progress|done` and free to move, with two rules. Only an **assigned**
+- `WorkPackageStatus` is `open|in_progress|done` and free to move, with these rules. Only an **assigned**
   work package can be `in_progress` (422). **Any change of assignee resets it to `open`**, and re-assigning
   the same person is a no-op. Finishing work packages never finishes the story: the product owner accepts it.
+- **A done work package names who did it** (request #80: done work packages without an owner skewed who
+  did what). Setting `done` on an unassigned one needs `assignee_id` in the same PATCH (422 otherwise),
+  authorised like an assignment, so a developer names only themselves; `assignee_id` is refused on any
+  other PATCH. A done work package cannot be claimed, handed over or released (422 on `user_id`); a
+  product-owner (`WorkPackagePolicy::reassign`) corrects its assignee and it stays `done`, the one
+  assignee change that does not reopen.
 - `WorkPackagePolicy`:
   - any member reads;
-  - product-owner and developer create and edit text;
+  - product-owner and developer create and edit;
   - product-owner deletes;
   - status changes by the assignee or a product-owner;
+  - `reassign` (correct who did a done one): product-owner;
+  - `comment`: product-owner and developer;
   - assignment: a product-owner assigns anyone; a developer **claims** an unassigned work package for
     themselves only, and **hands over or releases** their own;
   - admins bypass via `before()`.
@@ -267,6 +281,12 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
 - All reads and writes go through the `Concerns\ManagesWorkPackages` trait, shared by the human and agent
   controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two created at the same
   instant can tie. That is accepted as cosmetic.
+- **Comments** — `work_package_comments(work_package_id, user_id?, body)`, plain text up to 2000
+  characters, cascading with the work package; a deleted author nulls `user_id`. On **both surfaces**
+  (agents coordinate through them), unlike story comments. Read by whoever sees sprints, added under
+  `WorkPackagePolicy::comment`, deleted by the author, a product-owner or an admin
+  (`WorkPackageCommentPolicy`); never edited. Adding or deleting one `touch()`es the work package and
+  notifies it, so its `comment_count` moves. Both controllers share `ManagesWorkPackageComments`.
 - The data migration `move_sprint_tasks_json_to_table` converted the old JSON checklists into
   `sprint_tasks` rows. It is history now: it can't run against the renamed table, and its test was removed.
 
@@ -416,15 +436,22 @@ Two surfaces, strictly separated by auth mechanism.
   Definition of Done (`present` list, so `[]` clears it); product owner or admin (project `update`
   policy), 404 for a non-member. Returns the project. The agent sprint show carries `definition_of_done`
   too; there is no agent write.
+- `PUT /api/projects/{project:slug}/module-tags {items: string[]}` — replaces the module tags the same way
+  (distinct, at most 100 characters each; `UpdateModuleTagsRequest`). It notifies nothing, as the
+  Definition of Done.
 - `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `GET
   …/work-packages/{workPackage}` (one, gated like the index: a stakeholder 403, a non-member 404), `POST`
-  (appended, open, unassigned; `text`, optional `story`), `PATCH …/work-packages/{workPackage}` (`text`,
-  `story` and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
+  (appended, open, unassigned; `title`, optional details and `story`), `PATCH …/work-packages/{workPackage}`
+  (the details, `story` and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
   {user_id|null}` (409 on a lost race), and `DELETE`. `{workPackage}` is scoped to the sprint's
-  `workPackages()`. Rows are `WorkPackageResource` with `can:{update,delete,change_status,claim,release}`
-  (claim: take it yourself while unassigned; release: unassign; other hand-overs depend on the target and
-  are not flagged); the index adds `meta.can_create` (product owner or developer). Show and every write
+  `workPackages()`. Rows are `WorkPackageResource` (the details and `comment_count`) with
+  `can:{update,delete,change_status,claim,release,reassign,comment}` (claim: take it yourself while
+  unassigned and not done; release: unassign, not when done; reassign: pick anyone, a done one included;
+  other hand-overs depend on the target and are not flagged); the index adds `meta.can_create` (product owner or developer). Show and every write
   answer `{data: row, sprint: sprint row}` (its counts moved); `DELETE` answers `{sprint: row}` (200).
+  Comments: `GET …/work-packages/{workPackage}/comments` (oldest first, `can:{delete}` each), `POST`
+  (`{data: comment, work_package: row}`, 201) and `DELETE …/comments/{comment}` (`{work_package: row}`);
+  `{comment}` is scoped to the work package.
 - `/api/projects/{project:slug}/submissions` — explicit routes (no destroy). Every member sees the
   whole queue (`SubmissionPolicy::view`: any member; a non-member gets 404). `?status=` (a status, or `active` = `new` + `promoted`,
   `SubmissionStatus::active()`), `?type=` and `?q=` (case-insensitive match on title or
@@ -475,7 +502,8 @@ the human requests, so starting a sprint and `done` are rejected 422.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
-  sprint and story slugs.
+  sprint and story slugs. Comments: list and add (no delete). `GET`/`PUT /api/agent/projects/{p}/module-tags`
+  read (any member) and replace (product owner) the module tags.
 - An out-of-scope token is refused with **403** by `project.scope` on every agent route. A non-visible
   project is 404.
 
@@ -505,8 +533,9 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
     sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
     instead); approving, accepting and closing are human-only. A finished sprint goes to `review` by the
     agent only when `whoami` says `human_sends_to_review: false`; otherwise the agent reports and stops.
-  - `work` — the work-package loop: `--mine`, claim, `in_progress`, `done`, hand back; splitting stories
-    into work packages linked with `--story`.
+  - `work` — the work-package loop: `--mine`, claim, `in_progress`, `done` (naming who did it when
+    nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
+    `--module`, with a description and checklist; comments; the module tags.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
 - `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
@@ -517,7 +546,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
   `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
-  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`), each registering its
+  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`), each registering its
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
   first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
@@ -530,7 +559,9 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;
   sprints have no criteria options (`sprints show` returns the Definition of Done). `stories list` takes `--status` and `--search`, as
   `submissions list` does. `work-packages assign --me` calls `whoami`
-  first for the user id; `work-packages update --no-story` sends `story: null`. Enum values are not checked client-side — the API's 422 is the source of truth.
+  first for the user id; `work-packages update --no-story` sends `story: null`; `--item`/`--done-item` build the
+  checklist in the order given (replacing it on update), `--no-description`/`--no-checklist`/`--no-module`
+  clear, and `--done-by-me`/`--assignee` send `assignee_id` with `--status done`. Enum values are not checked client-side — the API's 422 is the source of truth.
 - **`routes.json` is the CLI↔API contract**: one entry per agent route (method, Laravel URI, example
   argv). `tests/test_manifest.py` runs every example against a fake opener and asserts it hits that route,
   and that every CLI command appears in an example. `tests/Feature/AgentCliRouteManifestTest.php` matches
@@ -713,7 +744,11 @@ sprint first needs them; nothing reloads them but a resync. Getters: `forSprint(
 order), `find(id)`, `loaded(sprintSlug)`; `canCreate[sprintSlug]` from the
 index's meta. Every write (`create`, `update`, `assign`, `destroy`) applies the work package and hands
 the sprint row to the sprints store (its counts). `take` fetches a changed work package (with its
-sprint) only when its sprint's work packages are held.
+sprint) only when its sprint's work packages are held. It also holds the open work package dialog
+(`dialog`: `{ id }` to read and edit one, `{ id: null, story }` to add one; `show()`).
+**The work package comments store (`stores/workPackageComments.js`)** holds the comments of the work
+package open in the dialog (oldest first), loaded each time the dialog shows them; a write hands the
+returned work package row to the work packages store (its `comment_count`).
 
 The **agent-token** plaintext is returned once on create; the store keeps only metadata and hands the
 secret to the component for a single ephemeral reveal.
@@ -847,11 +882,12 @@ bell's list steps back a page when its page empties.
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
   - **`ProjectSettings.vue`** is the Settings page, in the same centred column as the list pages
-    (`.list-page`): a `Project | Definition of Done | Authorisation | Agent
+    (`.list-page`): a `Project | Definition of Done | Module tags | Authorisation | Agent
     tokens` tab bar ("Saved." sits beside the Save button, in `ProjectForm` and `DefinitionOfDone`), and a `router.replace` to `/projects/<new>/settings` on a slug
     rename. `DefinitionOfDone.vue` edits the list (text rows with Remove, "Add item", Save; empty rows are
     dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
-    read-only list.
+    read-only list. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
+    repeated tags dropped).
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug) as rows
   (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
   the shared `ConfirmDialog`, and "Invite member" (`can_manage`) opening a modal (email, optional name, role)
@@ -912,7 +948,7 @@ bell's list steps back a page when its page empties.
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
   archived story offers Restore (back to the backlog; a failure shows as the store's `failure`). The dialogs
   open and close through the stories store's `dialog`.
-- **Comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js` (the open story's
+- **Story comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js` (the open story's
   comments). The tab carries the count; comments read oldest first (the store keeps the API's newest-first
   order) with author and short date, edit and delete as icon buttons gated on each comment's `can` (delete
   behind `ConfirmDialog`), inline edit, and the add box at the bottom. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
@@ -969,15 +1005,23 @@ bell's list steps back a page when its page empties.
     progress pill (`storyProgress`, `.badge--fixed`) last. The body is two tabs (`.tabs`, in a
     `.title-row` with the "+" beside them): **Details** (first: the description and criteria read-only,
     plus Open story; the sprint links to the same story records, so a story is edited only on its own
-    page) and **Work packages** (selected at first, with its count; "+" adds one, `meta.can_create`, an
-    inline input).
+    page) and **Work packages** (selected at first, with its count, paged ten at a time in the browser
+    with the requests' foot; an add row at the end, `meta.can_create`, opens the dialog).
     A "+" at the top of the backlog adds a work package linked to a chosen story or loose. Work packages
     with no story (or a story no longer in the sprint) form "Not linked to a story". Each work package is a
-    **`WorkPackageRow`**: text and "status · assignee", then two joined groups (`.row__end`): the words
-    (Start / Done / Reopen, Claim / Release; a done work package offers no Release, `can.release` is false,
-    since releasing would reopen it) and the icons (edit in place, delete through `ConfirmDialog`; on a
-    proposed sprint (`planning`) a link icon reveals the story select to move it); on a phone each group
-    wraps whole.
+    **`WorkPackageRow`**: its title (a `button.row__title` that opens the dialog) and "status · assignee ·
+    module · ticked/items · n comments", then two joined groups (`.row__end`): the words
+    (Start / Done / Reopen, Claim / Release; a done work package offers neither Claim nor Release) and the
+    icons (delete through `ConfirmDialog`; on a proposed sprint (`planning`) a link icon reveals the story
+    select to move it); on a phone each group wraps whole. No pen: a work package is edited in its dialog.
+  - **`WorkPackageDialog`** (mockup `mockups/work-package.html`): the shared modal, opened by the store's
+    `dialog` from a row's title or any add. **Details**: title, description, the story (new only), the
+    module (the project's tags; a removed tag still shows) and the checklist (tick, edit, move up, remove,
+    "Add item"; empty items dropped), saved together with Save. A product owner (`can.reassign`) also picks
+    the assignee from the project's developers and product owners (the members store); on a done work
+    package there is no Unassigned. Without `can.update` it reads only. **Comments n** (existing ones only):
+    `WorkPackageComments`, oldest first, delete behind `ConfirmDialog`, the add box for `can.comment`; it
+    loads again when the row's `comment_count` moves.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the one Accept flow used in the sprint backlog, on the story page and in the sign-off
@@ -1072,7 +1116,7 @@ self-contained.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead; a disabled one is faded with a not-allowed cursor. `.btn--icon` is a square icon button (use
     `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
-    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, reopen). `.btn--label` carries a name on
+    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, up, reopen). `.btn--label` carries a name on
     one line with an ellipsis.
   - `rows.css`: `.row` (wraps its trailing part under the main part when there is no room) plus `--link`
     (whole row clickable), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`

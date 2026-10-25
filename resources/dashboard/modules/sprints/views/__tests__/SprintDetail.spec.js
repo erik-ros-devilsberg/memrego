@@ -203,7 +203,7 @@ describe('SprintDetail.vue', () => {
     describe('sprint backlog', () => {
         it('nests the work packages under their story', async () => {
             const wrapper = await mountPage(sprint({ status: 'in_progress' }), {
-                workPackages: [{ id: 3, text: 'Build the form', status: 'open', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
+                workPackages: [{ id: 3, title: 'Build the form', status: 'open', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
             });
 
             const story = wrapper.find('[data-story-group]');
@@ -213,7 +213,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('lets work packages move between stories only while the sprint is proposed', async () => {
-            const workPackages = [{ id: 3, text: 'Form', status: 'open', story: null, assignee: null, can: { update: true } }];
+            const workPackages = [{ id: 3, title: 'Form', status: 'open', story: null, assignee: null, can: { update: true } }];
 
             const proposed = await mountPage(sprint(), { workPackages });
             expect(proposed.find('[aria-label="Move Form to another story"]').exists()).toBe(true);
@@ -224,7 +224,7 @@ describe('SprintDetail.vue', () => {
 
         it('lets a product owner accept a ready story on a running sprint, and shows it done', async () => {
             const wrapper = await mountPage(sprint({ status: 'in_progress', definition_of_done: [] }), {
-                workPackages: [{ id: 3, text: 'Build the form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
+                workPackages: [{ id: 3, title: 'Build the form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
                 onPatch: vi.fn(async () => ok({ id: 9, slug: '03-login', title: 'Login flow', status: 'done' })),
             });
 
@@ -236,7 +236,7 @@ describe('SprintDetail.vue', () => {
         });
 
         it('offers no Accept on a proposed sprint or to a developer', async () => {
-            const workPackages = [{ id: 3, text: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }];
+            const workPackages = [{ id: 3, title: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }];
 
             const proposed = await mountPage(sprint(), { workPackages });
             expect(button(proposed.find('[data-story-group]'), 'Accept')).toBeUndefined();
@@ -422,7 +422,7 @@ describe('SprintDetail.vue', () => {
                 definition_of_done: [],
                 stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint', outcome: null }],
             }), {
-                workPackages: [{ id: 3, text: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
+                workPackages: [{ id: 3, title: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
             });
 
             await button(wrapper, 'Sign off').trigger('click');
@@ -590,7 +590,7 @@ describe('SprintDetail.vue live updates', () => {
     });
 
     it('loads its work packages once, and shows a change to one as soon as its store takes it', async () => {
-        const wp = { id: 3, position: 1, text: 'Build the form', status: 'open', story: { slug: '03-login', title: 'Login flow' }, assignee: null, updated_at: '2026-10-01T10:00:00.000000Z' };
+        const wp = { id: 3, position: 1, title: 'Build the form', status: 'open', story: { slug: '03-login', title: 'Login flow' }, assignee: null, updated_at: '2026-10-01T10:00:00.000000Z' };
         const wrapper = await mountPage(sprint({ status: 'in_progress' }), { workPackages: [wp] });
         expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/sprints/01-first-sprint/work-packages'))).toHaveLength(1);
         global.fetch = mockApi({ show: sprint({ status: 'in_progress' }), workPackages: [{ ...wp, status: 'done', updated_at: '2026-10-05T10:00:00.000000Z' }] });

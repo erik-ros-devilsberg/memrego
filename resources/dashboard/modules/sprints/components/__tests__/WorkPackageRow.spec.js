@@ -9,7 +9,7 @@ const ME = { id: 5, name: 'Ada' };
 
 function workPackage(overrides = {}) {
     return {
-        id: 3, text: 'Build the form', status: 'open', story: null, assignee: null,
+        id: 3, title: 'Build the form', checklist: [], comment_count: 0, status: 'open', story: null, assignee: null,
         can: { update: true, delete: true, change_status: true, claim: true, release: false },
         ...overrides,
     };
@@ -54,22 +54,33 @@ describe('WorkPackageRow.vue', () => {
 
         expect(wrapper.text()).toContain('Build the form');
         expect(wrapper.text()).toContain('In progress · Bo');
-        expect(wrapper.findAll('button')).toHaveLength(0);
+        // Only the title, which opens the dialog to read it.
+        expect(wrapper.findAll('button')).toHaveLength(1);
     });
 
-    it('edits the text in place', async () => {
-        const writes = mockApi((m, u, body) => ok(workPackage(body)));
+    it('opens the work package dialog from its title', async () => {
         const wrapper = mountRow(workPackage());
 
-        await button(wrapper, 'Edit Build the form').trigger('click');
-        const input = wrapper.find('input[name="text"]');
-        expect(input.element.value).toBe('Build the form');
-        await input.setValue('Build the login form');
-        await wrapper.find('form').trigger('submit');
-        await flushPromises();
+        await wrapper.get('[data-title]').trigger('click');
 
-        expect(writes).toEqual([{ method: 'PATCH', url: URL, body: { text: 'Build the login form' } }]);
-        expect(wrapper.find('input[name="text"]').exists()).toBe(false);
+        expect(useWorkPackagesStore().dialog).toEqual({ id: 3 });
+    });
+
+    it('says its module, checklist progress and comments after the status and assignee', () => {
+        const wrapper = mountRow(workPackage({
+            assignee: ME,
+            module: 'api',
+            checklist: [{ text: 'A', done: true }, { text: 'B', done: false }],
+            comment_count: 2,
+        }));
+
+        expect(wrapper.get('.row__meta').text()).toBe('Open · Ada · api · 1/2 · 2 comments');
+    });
+
+    it('has no pen: the details are edited in the dialog', () => {
+        const wrapper = mountRow(workPackage());
+
+        expect(button(wrapper, 'Edit Build the form')).toBeUndefined();
     });
 
     it('claims an unassigned work package for me, and releases mine', async () => {

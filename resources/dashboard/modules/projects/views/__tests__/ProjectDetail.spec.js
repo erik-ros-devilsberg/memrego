@@ -60,7 +60,7 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
         }
         if (url.endsWith('/sprints/s1/work-packages/3')) {
             return json({
-                data: { id: 3, sprint_id: 1, position: 1, text: 'Build it', status: 'done', story: null, updated_at: '2026-10-02T10:00:00.000000Z' },
+                data: { id: 3, sprint_id: 1, position: 1, title: 'Build it', status: 'done', story: null, updated_at: '2026-10-02T10:00:00.000000Z' },
                 sprint: { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', stories: [], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
             });
         }

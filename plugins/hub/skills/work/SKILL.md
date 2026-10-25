@@ -47,6 +47,12 @@ overrides). Output is the API's JSON.
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --status done
    ```
+   A done work package always names who did it. If nobody holds it, say so in the same call
+   (`--done-by-me`, or `--assignee <user id>`; 422 otherwise). A done work package cannot be claimed,
+   handed over or released; only a product owner corrects its assignee.
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --status done --done-by-me
+   ```
    Finishing a work package does not finish its story: the product owner accepts the story in the
    dashboard. When the last work package of the sprint is done, `whoami` says what comes next:
    with `human_sends_to_review: true` (the default) report the sprint's work as done and stop, as a
@@ -62,10 +68,25 @@ overrides). Output is the API's JSON.
 
 Link each work package to the sprint story it delivers (`--story`, a story of that sprint; 422
 otherwise). Keep them small and along module lines, so parallel agents don't get in each other's way:
+tag each with one of the project's module tags (`--module`; `module-tags list` shows them, a product
+owner sets them with `module-tags set --tag api --tag ui`). A short title; the detail goes in
+`--description` and the steps in the checklist (`--item` and `--done-item`, in order; on update they
+replace the whole checklist, `--no-checklist` clears it):
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages create week-40 --text "Login form: validation and error states" --story 41-login
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --text "Login form: validation only"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" module-tags list
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages create week-40 --title "Login form: validation and error states" --story 41-login --module ui --description "Errors show under each field." --item "Red test" --item "Green"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --title "Login form: validation only"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --done-item "Red test" --item "Green"
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages update week-40 3 --no-story
+```
+
+## Comments
+
+Coordinate on a work package with comments (e.g. the shape of an endpoint another agent depends on).
+Read them before starting work someone else touches:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comments week-40 3
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comment week-40 3 --body "The endpoint takes the story slug."
 ```
 
 `work-packages delete <sprint> <id>` removes a work package: confirm with the human first.

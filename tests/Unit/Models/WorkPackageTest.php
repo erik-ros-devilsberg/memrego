@@ -20,10 +20,10 @@ class WorkPackageTest extends TestCase
     public function test_a_sprint_has_its_work_packages_in_position_order(): void
     {
         $sprint = Sprint::factory()->create();
-        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 2, 'text' => 'B']);
-        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 1, 'text' => 'A']);
+        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 2, 'title' => 'B']);
+        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 1, 'title' => 'A']);
 
-        $this->assertSame(['A', 'B'], $sprint->workPackages->pluck('text')->all());
+        $this->assertSame(['A', 'B'], $sprint->workPackages->pluck('title')->all());
         $this->assertTrue($sprint->workPackages->first()->sprint->is($sprint));
     }
 

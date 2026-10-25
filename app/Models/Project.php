@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done'])]
+#[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
 {
     /** @use HasFactory<ProjectFactory> */
@@ -18,6 +18,7 @@ class Project extends Model
     /** A new project starts with an empty Definition of Done. */
     protected $attributes = [
         'definition_of_done' => '[]',
+        'module_tags' => '[]',
     ];
 
     public function getRouteKeyName(): string
@@ -30,6 +31,7 @@ class Project extends Model
         return [
             'config' => 'array',
             'definition_of_done' => 'array',
+            'module_tags' => 'array',
         ];
     }
 

@@ -2,12 +2,13 @@
 import { inject, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import DefinitionOfDone from '../components/DefinitionOfDone.vue';
+import ModuleTags from '../components/ModuleTags.vue';
 import ProjectForm from '../../projects/components/ProjectForm.vue';
 import ProjectMembers from '../components/ProjectMembers.vue';
 import ProjectTokens from '../components/ProjectTokens.vue';
 
 // The project's Settings page: the project form, the team's Definition of Done,
-// its members, and its agent tokens. The project comes from the layout, which has already loaded it.
+// the module tags for work packages, its members, and its agent tokens. The project comes from the layout, which has already loaded it.
 const props = defineProps({
     slug: { type: String, required: true },
 });
@@ -16,7 +17,7 @@ const router = useRouter();
 
 const project = inject('project');
 
-const tabs = ['Project', 'Definition of Done', 'Authorisation', 'Agent tokens'];
+const tabs = ['Project', 'Definition of Done', 'Module tags', 'Authorisation', 'Agent tokens'];
 const activeTab = ref('Project');
 function onSaved(updated) {
     // The slug is part of the URL; after a rename, move to the new address
@@ -47,6 +48,8 @@ function onSaved(updated) {
         </template>
 
         <DefinitionOfDone v-else-if="activeTab === 'Definition of Done'" :project="project" />
+
+        <ModuleTags v-else-if="activeTab === 'Module tags'" :project="project" />
 
         <ProjectMembers v-else-if="activeTab === 'Authorisation'" :slug="slug" />
 

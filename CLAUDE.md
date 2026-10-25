@@ -41,6 +41,19 @@ request.
 relevant topic section in place; when a decision is reversed, rewrite the section and delete the old
 prose. Record only how things work plus non-obvious decisions and gotchas.
 
+## Estimating: sprint benchmarks
+
+Measured wall-clock time from sprint approval to sprint end (agent build plus the human's first
+check). Use them to size sprints when shaping; record start and end of every sprint and add a row.
+
+| Date | Sprint | Scope | Build | Total |
+|---|---|---|---|---|
+| 2026-10-25 | `work-packages-modal` | 1 story, 5 requests, 11 work packages: 3 migrations, API rules on both surfaces, comments, module tags, hub CLI + skill, Vue dialog, paging, settings tab, docs; ~45 files changed, 15 new | 33 min | 40 min |
+
+- Rough rate: ~3 min build per work package of this size; one design round with the human (mockup
+  approval, open questions) is included.
+- Not included: running migrations, `npm run shots`, review and acceptance.
+
 ## Hard rules
 
 - **Never touch the dev database** with migrations or artisan DB commands — the human runs those.

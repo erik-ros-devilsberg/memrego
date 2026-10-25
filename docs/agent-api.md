@@ -265,8 +265,10 @@ ignored, and responses don't include one. The work lives in work packages (below
 Work packages are how a sprint is worked in parallel. The developers (humans or
 agents) create them at sprint planning, splitting the sprint's stories, and may
 add or split them during the sprint; there is no approval step. Each has a
-`text`, a `position` within its sprint, a `status`, an optional `assignee`, and
-an optional `story`: the sprint story it delivers. An agent acts as its human, so
+`title`, an optional markdown `description`, a `checklist` (an ordered list of
+`{ "text": "...", "done": false }`), an optional `module` (one of the project's
+module tags), a `position` within its sprint, a `status`, an optional `assignee`,
+an optional `story` (the sprint story it delivers) and a `comment_count`. An agent acts as its human, so
 **"my work packages" means the ones assigned to the token's owner**. How a
 developer splits those between their own agents is up to them, and `in_progress`
 is the signal that one of them has started.
@@ -275,19 +277,34 @@ is the signal that one of them has started.
 clear it. It must be a story **of the same sprint** (otherwise `422` on `story`).
 Finishing work packages doesn't finish the story: the product owner accepts it.
 
+**Details:** `title` is required on create (older clients may still send it as
+`text`). `description` and `module` take `null` to clear; `checklist` replaces the
+whole list (`[]` clears it; at most 100 items of at most 500 characters). `module`
+must be one of the project's module tags (otherwise `422`).
+
 **Status flow:** `open → in_progress → done`, and they may move back. Only an
-**assigned** work package can be `in_progress` (otherwise `422`). **Any change of
-assignee resets it to `open`**; re-assigning the same person is a no-op.
+**assigned** work package can be `in_progress` (otherwise `422`). **A done work
+package names who did it**: marking an unassigned one `done` needs `assignee_id` in
+the same `PATCH` (judged like an assignment: a developer names only themselves;
+otherwise `422` on `assignee_id`). **Any change of assignee resets it to `open`**,
+except on a done work package: nobody claims, hands over or releases one (`422` on
+`user_id`), and only a product-owner corrects its assignee, which leaves it `done`.
+Re-assigning the same person is a no-op.
 
 **Rules** (the owner's live role, the same as the dashboard):
 
 | Action | Who |
 |---|---|
 | Read | any member |
-| Create, edit text or story link | product-owner, developer |
+| Create, edit details or story link | product-owner, developer |
 | Delete | product-owner |
 | Change status | the work package's assignee, or a product-owner |
 | Assign anyone / reassign / unassign | product-owner |
+| Correct who did a done one | product-owner |
+| Read comments | any member who sees sprints |
+| Add a comment | product-owner, developer |
+| Read module tags | any member |
+| Set module tags | product-owner |
 | Claim an unassigned one (for themselves only) | developer |
 | Hand over or release one assigned to them | developer |
 
@@ -305,10 +322,14 @@ loser gets **`409`** and the winner keeps it. Reload and pick another.
 |---|---|
 | `GET /projects/{slug}/work-packages` | All work packages on the project, ordered by sprint slug then position. Filters: `?assignee=me`, `?status=open,in_progress` (unknown status → `422`) |
 | `GET /projects/{slug}/sprints/{sprint-slug}/work-packages` | One sprint's work packages, in position order |
-| `POST /projects/{slug}/sprints/{sprint-slug}/work-packages` | Create `{ "text": "...", "story": "slug" }` (`story` optional), appended at the end, `open`, unassigned |
-| `PATCH /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Edit `text`, change `story` and/or `status` |
+| `POST /projects/{slug}/sprints/{sprint-slug}/work-packages` | Create `{ "title": "...", "description": "...", "checklist": [...], "module": "api", "story": "slug" }` (all but `title` optional), appended at the end, `open`, unassigned |
+| `PATCH /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Edit the details, change `story` and/or `status` (with `assignee_id` when marking an unassigned one `done`) |
 | `PUT /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/assignee` | Set, change or clear the assignee: `{ "user_id": 7 }` or `{ "user_id": null }` (`user_id` is required, even when null) |
 | `DELETE /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Delete → `204` |
+| `GET /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/comments` | The comments, oldest first: `{ id, body, author: { id, name } \| null, created_at }` |
+| `POST /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/comments` | Add `{ "body": "..." }` (plain text, at most 2000 characters) → `201` |
+| `GET /projects/{slug}/module-tags` | The project's module tags: `{ "data": ["api", "ui"] }` |
+| `PUT /projects/{slug}/module-tags` | Replace them: `{ "items": ["api", "ui"] }` (distinct, at most 100 characters each; `[]` clears) |
 
 A work package id from another sprint or project → `404`.
 
@@ -319,7 +340,8 @@ GET /api/agent/projects/devilsberg-os/work-packages?assignee=me&status=open
 ```
 ```json
 { "data": [ { "id": 42, "sprint": "week-40", "sprint_id": 5, "position": 1,
-  "text": "Add rate limiting", "status": "open", "story": "agent-shaped-login",
+  "title": "Add rate limiting", "description": null, "checklist": [], "module": "api",
+  "comment_count": 0, "status": "open", "story": "agent-shaped-login",
   "assignee": { "id": 7, "name": "Ada" } } ] }
 ```
 

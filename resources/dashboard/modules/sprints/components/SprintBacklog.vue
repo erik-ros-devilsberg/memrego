@@ -8,6 +8,7 @@ import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import { sessionRef } from '../../../shared/session.js';
 import StoryAccept from './StoryAccept.vue';
+import WorkPackageDialog from './WorkPackageDialog.vue';
 import WorkPackageRow from './WorkPackageRow.vue';
 
 // The sprint backlog: each story of the sprint with its progress, folded to
@@ -17,9 +18,11 @@ import WorkPackageRow from './WorkPackageRow.vue';
 // (selected at first, ending in an add row).
 // Work packages without a story get their own group. A story whose work
 // packages are all done is ready: the product owner accepts it here, through
-// the Definition of Done check. Each work package is a WorkPackageRow (edit,
-// claim, status, delete as its `can` allows). The work packages are the work
-// packages store's, loaded by the sprint page.
+// the Definition of Done check. Each work package is a WorkPackageRow (claim,
+// status, delete as its `can` allows); its title opens the WorkPackageDialog,
+// where it is read and edited, and an add opens the same dialog empty. A
+// group's work packages are paged here, ten at a time. The work packages are
+// the work packages store's, loaded by the sprint page.
 const props = defineProps({
     slug: { type: String, required: true },
     sprintSlug: { type: String, required: true },
@@ -78,31 +81,31 @@ function toggle(group, event) {
 }
 
 // The backlog's own state: which stories show their Details tab instead of
-// their work packages (by key), and the work package being added: to which
-// group ('top' from the top form), its draft, the story picked in the top form
-// ('' = not linked) and how the last add went.
-const state = reactive({ details: {}, adding: null, draft: '', topStory: '', addError: null });
+// their work packages (by key), and the page each group shows (by key, from 1).
+const state = reactive({ details: {}, pages: {} });
 
 const showsDetails = (group) => !!state.details[group.key];
 function showTab(group, details) {
     state.details[group.key] = details;
 }
 
-function startAdd(group) {
-    state.draft = '';
-    state.topStory = '';
-    state.addError = null;
-    state.adding = group.key;
+// A group's work packages, a page at a time. A page left empty (its last work
+// package went) falls back to the last page there is.
+const PER_PAGE = 10;
+const lastPage = (group) => Math.max(1, Math.ceil(group.packages.length / PER_PAGE));
+const page = (group) => Math.min(state.pages[group.key] ?? 1, lastPage(group));
+const paged = (group) => group.packages.slice((page(group) - 1) * PER_PAGE, page(group) * PER_PAGE);
+function range(group) {
+    const first = (page(group) - 1) * PER_PAGE + 1;
+    return `${first}–${first + paged(group).length - 1} of ${group.packages.length}`;
+}
+function turn(group, to) {
+    state.pages[group.key] = to;
 }
 
-async function add(group) {
-    state.addError = null;
-    try {
-        await workPackagesStore.create(props.sprintSlug, { text: state.draft.trim(), story: group.story?.slug ?? null });
-        state.adding = null;
-    } catch {
-        state.addError = 'Could not add the work package. Please try again.';
-    }
+// Add opens the work package dialog empty, linked to the group's story (none from the top).
+function startAdd(story) {
+    workPackagesStore.show({ id: null, story: story?.slug ?? null });
 }
 </script>
 
@@ -112,29 +115,8 @@ async function add(group) {
             <h2 class="section-title">
                 Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
             </h2>
-            <IconButton v-if="canCreate && state.adding !== 'top'" icon="add" label="Add a work package" @click="startAdd({ key: 'top' })" />
+            <IconButton v-if="canCreate" icon="add" label="Add a work package" @click="startAdd(null)" />
         </div>
-        <!-- Add from the top, without opening a story: linked to one or loose. -->
-        <form v-if="state.adding === 'top'" class="inline-form" data-add-top @submit.prevent="add({ story: state.topStory ? { slug: state.topStory } : null })">
-            <input
-                v-model="state.draft"
-                class="field__input field__input--compact"
-                name="new-work-package"
-                placeholder="What needs doing"
-                aria-label="New work package"
-                required
-            />
-            <select v-model="state.topStory" class="field__select field__select--compact" name="story" aria-label="Story">
-                <option value="">Not linked to a story</option>
-                <option v-for="story in stories" :key="story.slug" :value="story.slug">{{ story.title }}</option>
-            </select>
-            <div class="segmented">
-                <button type="button" class="btn" @click="state.adding = null">Cancel</button>
-                <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()">Add</button>
-            </div>
-            <p v-if="state.addError" class="field__error" role="alert">{{ state.addError }}</p>
-        </form>
-
         <p v-if="load === 'loading'" class="row__meta">Loading work packages…</p>
         <p v-else-if="load === 'failed'" class="field__error">Could not load work packages.</p>
         <p v-else-if="groups.length === 0" class="row__meta">No stories or work packages yet.</p>
@@ -206,11 +188,11 @@ async function add(group) {
                     </div>
                 </div>
 
-                <!-- The work packages, ending in an add row that turns into the input. -->
+                <!-- The work packages, a page at a time, ending in an add row that opens the dialog. -->
                 <div v-else role="tabpanel">
                     <ul v-if="group.packages.length || canCreate" class="rows rows--plain">
                         <WorkPackageRow
-                            v-for="wp in group.packages"
+                            v-for="wp in paged(group)"
                             :key="wp.id"
                             @click="live.seen(slug, `wp:${wp.id}`)"
                             :sprint-slug="sprintSlug"
@@ -219,30 +201,24 @@ async function add(group) {
                             :planning="planning"
                         />
                         <li v-if="canCreate">
-                            <form v-if="state.adding === group.key" class="inline-form" data-add @submit.prevent="add(group)">
-                                <input
-                                    v-model="state.draft"
-                                    class="field__input field__input--compact"
-                                    name="new-work-package"
-                                    placeholder="What needs doing"
-                                    aria-label="New work package"
-                                    required
-                                />
-                                <div class="segmented">
-                                    <button type="button" class="btn" @click="state.adding = null">Cancel</button>
-                                    <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()">Add</button>
-                                </div>
-                                <p v-if="state.addError" class="field__error" role="alert">{{ state.addError }}</p>
-                            </form>
                             <!-- A quiet placeholder for the next work package, not a call to action. -->
-                            <button v-else type="button" class="row row--link" data-add-row @click="startAdd(group)">
+                            <button type="button" class="row row--link" data-add-row @click="startAdd(group.story)">
                                 <span class="row__meta">Add a work package</span>
                             </button>
                         </li>
                     </ul>
                     <p v-else class="row__meta">No work packages yet.</p>
+                    <div v-if="lastPage(group) > 1" class="list-foot">
+                        <span class="row__meta">{{ range(group) }}</span>
+                        <div class="page-bar">
+                            <IconButton v-if="page(group) > 1" icon="previous" label="Previous page" @click="turn(group, page(group) - 1)" />
+                            <IconButton v-if="page(group) < lastPage(group)" icon="next" label="Next page" @click="turn(group, page(group) + 1)" />
+                        </div>
+                    </div>
                 </div>
             </div>
         </article>
+
+        <WorkPackageDialog v-if="workPackagesStore.dialog" :slug="slug" :sprint-slug="sprintSlug" :stories="stories" />
     </section>
 </template>

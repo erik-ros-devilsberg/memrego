@@ -11,6 +11,7 @@ use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -24,8 +25,9 @@ use Illuminate\Validation\ValidationException;
 trait ManagesWorkPackages
 {
     /**
-     * A sprint's work packages in position order, with assignees eager-loaded and the
-     * already-bound sprint/project attached, so per-row checks never query.
+     * A sprint's work packages in position order, with assignees, stories and
+     * comment counts eager-loaded and the already-bound sprint/project attached,
+     * so per-row checks never query.
      *
      * @return Collection<int, WorkPackage>
      */
@@ -36,6 +38,7 @@ trait ManagesWorkPackages
         return $sprint->workPackages()
             ->orderBy('position')
             ->with(['assignee', 'story'])
+            ->withCount('comments')
             ->get()
             ->each(fn (WorkPackage $workPackage) => $workPackage->setRelation('sprint', $sprint));
     }
@@ -48,13 +51,15 @@ trait ManagesWorkPackages
         $sprint->setRelation('project', $project);
         $this->authorize('create', [WorkPackage::class, $sprint]);
 
+        $this->takeTextAsTitle($request);
         $data = $request->validate([
-            'text' => ['required', 'string', 'max:1000'],
+            'title' => ['required', 'string', 'max:1000'],
             'story' => ['sometimes', 'nullable', 'string'],
+            ...$this->detailRules($project),
         ]);
 
         $workPackage = $sprint->workPackages()->create([
-            'text' => $data['text'],
+            ...Arr::except($data, 'story'),
             'user_story_id' => $this->storyIdFor($sprint, $data['story'] ?? null),
             'position' => (int) $sprint->workPackages()->max('position') + 1,
             'status' => WorkPackageStatus::OPEN,
@@ -66,28 +71,45 @@ trait ManagesWorkPackages
     }
 
     /**
-     * Edit the text and/or change the status. Each field is authorised on its
-     * own right, and the request is all-or-nothing.
+     * Edit the details and/or change the status. Each is authorised on its own
+     * right, and the request is all-or-nothing. Done needs an assignee: when
+     * there is none, the same write names one (`assignee_id`, judged like an
+     * assignment), and it stays done.
      */
     protected function updateWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): WorkPackage
     {
         $this->withContext($workPackage, $project, $sprint);
 
+        $this->takeTextAsTitle($request);
         $data = $request->validate([
-            'text' => ['sometimes', 'required', 'string', 'max:1000'],
+            'title' => ['sometimes', 'required', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', Rule::in(WorkPackageStatus::all())],
             'story' => ['sometimes', 'nullable', 'string'],
+            'assignee_id' => ['sometimes', 'integer'],
+            ...$this->detailRules($project),
         ]);
 
-        // The text and the story link are edits; the status has its own right.
-        if (array_key_exists('text', $data) || array_key_exists('story', $data) || ! array_key_exists('status', $data)) {
+        // The details and the story link are edits; the status has its own right.
+        $edits = array_diff_key($data, array_flip(['status', 'assignee_id']));
+        if ($edits !== [] || ! array_key_exists('status', $data)) {
             $this->authorize('update', $workPackage);
         }
         if (array_key_exists('story', $data)) {
             $data['user_story_id'] = $this->storyIdFor($sprint, $data['story']);
             unset($data['story']);
         }
+        if (array_key_exists('assignee_id', $data)) {
+            $this->nameWhoDidIt($project, $workPackage, $data);
+            // The status right is judged against who will hold it: a developer
+            // who names themselves finishes their own work package.
+            $workPackage->assignee_id = $data['assignee_id'];
+        }
         if (array_key_exists('status', $data)) {
+            if ($data['status'] === WorkPackageStatus::DONE && $workPackage->assignee_id === null) {
+                throw ValidationException::withMessages([
+                    'assignee_id' => 'A done work package names who did it: send assignee_id.',
+                ]);
+            }
             $this->authorize('changeStatus', $workPackage);
 
             if ($data['status'] === WorkPackageStatus::IN_PROGRESS && $workPackage->assignee_id === null) {
@@ -105,7 +127,9 @@ trait ManagesWorkPackages
 
     /**
      * Set, change or clear the assignee. A change of person resets the work package to
-     * `open`; re-assigning the same person is a no-op.
+     * `open`; re-assigning the same person is a no-op. A done work package keeps
+     * who did it: nobody claims, hands over or releases it, and only a product
+     * owner corrects its assignee, which leaves it done.
      */
     protected function assignWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): WorkPackage
     {
@@ -118,6 +142,12 @@ trait ManagesWorkPackages
         $target = $data['user_id'] === null ? null : User::find($data['user_id']);
         $this->authorize('assign', [$workPackage, $target]);
 
+        $done = $workPackage->status === WorkPackageStatus::DONE;
+        if ($done && ($target === null || ! $request->user()->can('reassign', $workPackage))) {
+            throw ValidationException::withMessages([
+                'user_id' => 'A done work package keeps who did it. Only a product owner corrects its assignee.',
+            ]);
+        }
         if ($data['user_id'] !== null && ! $this->canHoldWorkPackages($target, $project)) {
             throw ValidationException::withMessages([
                 'user_id' => 'Only a developer or product-owner of this project can be assigned. An admin needs one of those roles on the project too.',
@@ -131,7 +161,7 @@ trait ManagesWorkPackages
             // point of work packages, so a loser must be told rather than
             // silently overwrite.
             $authorisedAgainst = $workPackage->assignee_id;
-            $workPackage = DB::transaction(function () use ($workPackage, $authorisedAgainst, $target, $sprint) {
+            $workPackage = DB::transaction(function () use ($workPackage, $authorisedAgainst, $target, $sprint, $done) {
                 $locked = WorkPackage::lockForUpdate()->findOrFail($workPackage->id);
                 if ($locked->assignee_id !== $authorisedAgainst) {
                     abort(409, 'The work package was reassigned by someone else in the meantime. Reload it and try again.');
@@ -139,7 +169,7 @@ trait ManagesWorkPackages
 
                 $locked->setRelation('sprint', $sprint)->update([
                     'assignee_id' => $target?->id,
-                    'status' => WorkPackageStatus::OPEN,
+                    'status' => $done ? WorkPackageStatus::DONE : WorkPackageStatus::OPEN,
                 ]);
 
                 return $locked;
@@ -148,6 +178,57 @@ trait ManagesWorkPackages
         }
 
         return $workPackage->load('assignee');
+    }
+
+    /**
+     * The fields every write may carry besides the title: a markdown
+     * description, a checklist of {text, done} items in order, and one of the
+     * project's module tags (null clears it).
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function detailRules(Project $project): array
+    {
+        return [
+            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'checklist' => ['sometimes', 'present', 'array', 'list', 'max:100'],
+            'checklist.*.text' => ['required', 'string', 'max:500'],
+            'checklist.*.done' => ['required', 'boolean'],
+            'module' => ['sometimes', 'nullable', 'string', Rule::in($project->module_tags ?? [])],
+        ];
+    }
+
+    /**
+     * Older hub CLIs send the title as `text`; take it while they are around.
+     */
+    private function takeTextAsTitle(Request $request): void
+    {
+        if ($request->has('text') && ! $request->has('title')) {
+            $request->merge(['title' => $request->input('text')]);
+        }
+    }
+
+    /**
+     * `assignee_id` on an update names who did the work, so it only comes with
+     * `done`. It is judged as an assignment: a developer names only themselves.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function nameWhoDidIt(Project $project, WorkPackage $workPackage, array $data): void
+    {
+        if (($data['status'] ?? null) !== WorkPackageStatus::DONE) {
+            throw ValidationException::withMessages([
+                'assignee_id' => 'An assignee is named here only when marking the work package done. Use the assignee endpoint otherwise.',
+            ]);
+        }
+
+        $target = User::find($data['assignee_id']);
+        $this->authorize('assign', [$workPackage, $target]);
+        if (! $this->canHoldWorkPackages($target, $project)) {
+            throw ValidationException::withMessages([
+                'assignee_id' => 'Only a developer or product-owner of this project can be assigned. An admin needs one of those roles on the project too.',
+            ]);
+        }
     }
 
     /**

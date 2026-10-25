@@ -72,7 +72,7 @@ once the sprint is approved (422); to change them, the human cancels the sprint:
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --risks "Paging may be slow" --story 41-human-request-triage
 ```
 
-The developers break the stories into work packages with the `work` skill (`work-packages create <sprint> --text ... --story <slug>`).
+The developers break the stories into work packages with the `work` skill (`work-packages create <sprint> --title ... --story <slug>`).
 
 Sprint statuses: `proposed`, `in_progress` (running), `review`, `done`, `cancelled`. **Approval and
 closing are human-only**: approving the plan in the dashboard starts the sprint (`proposed` to

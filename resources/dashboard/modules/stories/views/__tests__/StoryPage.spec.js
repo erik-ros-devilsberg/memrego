@@ -358,7 +358,7 @@ describe('StoryPage.vue accept', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-    const wp = (status) => ({ id: 1, sprint_id: 40, position: 1, text: 'Build it', status, story: { slug: '01-first', title: 'x' }, assignee: null, can: {} });
+    const wp = (status) => ({ id: 1, sprint_id: 40, position: 1, title: 'Build it', status, story: { slug: '01-first', title: 'x' }, assignee: null, can: {} });
 
     // The project's sprints are held (loaded with the project); the sprint's work packages load with the page.
     async function mountFor(data, wpStatus, accepts = [], { workPackagesFail = false } = {}) {

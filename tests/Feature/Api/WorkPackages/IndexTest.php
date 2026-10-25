@@ -63,16 +63,16 @@ class IndexTest extends TestCase
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
-        $second = $this->workPackage($sprint, ['position' => 2, 'text' => 'Second']);
-        $first = $this->workPackage($sprint, ['position' => 1, 'text' => 'First', 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
-        $this->workPackage($this->sprint($project), ['text' => 'Other sprint']);
+        $second = $this->workPackage($sprint, ['position' => 2, 'title' => 'Second']);
+        $first = $this->workPackage($sprint, ['position' => 1, 'title' => 'First', 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+        $this->workPackage($this->sprint($project), ['title' => 'Other sprint']);
 
         $this->actingAs($this->member($role, $project))
             ->getJson(route('api.projects.sprints.work-packages.index', $this->params($project, $sprint)))
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.id', $first->id)
-            ->assertJsonPath('data.0.text', 'First')
+            ->assertJsonPath('data.0.title', 'First')
             ->assertJsonPath('data.0.status', 'in_progress')
             ->assertJsonPath('data.0.position', 1)
             ->assertJsonPath('data.0.assignee.id', $dev->id)

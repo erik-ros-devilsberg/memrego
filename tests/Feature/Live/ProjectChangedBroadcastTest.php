@@ -131,7 +131,7 @@ class ProjectChangedBroadcastTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $this->project->id]);
         Event::fake([ProjectChanged::class]);
 
-        $workPackage = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id, 'text' => 'Build it']);
+        $workPackage = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id, 'title' => 'Build it']);
         ProjectChanged::send($this->project, $workPackage);
 
         $event = $this->lastEvent();

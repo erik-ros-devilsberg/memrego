@@ -29,13 +29,13 @@ class ShowTest extends TestCase
     {
         $project = Project::factory()->create();
         $sprint = $this->sprint($project);
-        $workPackage = $this->workPackage($sprint, ['text' => 'Build the form', 'status' => WorkPackageStatus::DONE]);
+        $workPackage = $this->workPackage($sprint, ['title' => 'Build the form', 'status' => WorkPackageStatus::DONE]);
 
         $this->actingAs($this->member('developer', $project))
             ->getJson(route('api.projects.sprints.work-packages.show', $this->params($project, $sprint, $workPackage)))
             ->assertOk()
             ->assertJsonPath('data.id', $workPackage->id)
-            ->assertJsonPath('data.text', 'Build the form')
+            ->assertJsonPath('data.title', 'Build the form')
             ->assertJsonPath('data.can.update', true)
             ->assertJsonPath('sprint.id', $sprint->id)
             ->assertJsonPath('sprint.work_packages_count', 1)

@@ -216,8 +216,8 @@ class WorkPackagesTest(CommandCase):
         self.assertEqual(opener.requests, [])
 
     def test_create(self):
-        opener = self.call("work-packages", "create", "hub-cli", "--text", "Write tests")
-        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages", body={"text": "Write tests"})
+        opener = self.call("work-packages", "create", "hub-cli", "--title", "Write tests")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages", body={"title": "Write tests"})
 
     def test_update(self):
         opener = self.call("work-packages", "update", "hub-cli", "3", "--status", "done")
@@ -247,13 +247,66 @@ class WorkPackagesTest(CommandCase):
         self.assertEqual(opener.requests, [])
 
 
+class WorkPackageDetailsTest(CommandCase):
+    def test_create_with_details(self):
+        opener = self.call("work-packages", "create", "hub-cli", "--title", "Modal", "--description", "Why",
+                           "--item", "Open it", "--done-item", "Plan it", "--item", "Close it", "--module", "sprints")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages", body={
+            "title": "Modal",
+            "description": "Why",
+            "checklist": [
+                {"text": "Open it", "done": False},
+                {"text": "Plan it", "done": True},
+                {"text": "Close it", "done": False},
+            ],
+            "module": "sprints",
+        })
+
+    def test_update_clears_details(self):
+        opener = self.call("work-packages", "update", "hub-cli", "3", "--no-checklist", "--no-module", "--no-description")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/work-packages/3",
+                            body={"checklist": [], "module": None, "description": None})
+
+    def test_done_names_who_did_it(self):
+        opener = self.call("work-packages", "update", "hub-cli", "3", "--status", "done", "--assignee", "5")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/work-packages/3",
+                            body={"status": "done", "assignee_id": 5})
+
+    def test_done_by_me_looks_up_my_id(self):
+        opener = FakeOpener((200, {"id": 9, "name": "Erik"}), (200, {"data": {}}))
+        self.call("work-packages", "update", "hub-cli", "3", "--status", "done", "--done-by-me", opener=opener)
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/work-packages/3",
+                            body={"status": "done", "assignee_id": 9})
+
+    def test_comments_are_listed_and_added(self):
+        opener = self.call("work-packages", "comments", "hub-cli", "3")
+        self.assert_request(opener, "GET", PROJECT + "/sprints/hub-cli/work-packages/3/comments")
+        opener = self.call("work-packages", "comment", "hub-cli", "3", "--body", "Takes a slug")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages/3/comments",
+                            body={"body": "Takes a slug"})
+
+
+class ModuleTagsTest(CommandCase):
+    def test_list(self):
+        opener = self.call("module-tags", "list")
+        self.assert_request(opener, "GET", PROJECT + "/module-tags")
+
+    def test_set_replaces_the_list(self):
+        opener = self.call("module-tags", "set", "--tag", "api", "--tag", "sprints")
+        self.assert_request(opener, "PUT", PROJECT + "/module-tags", body={"items": ["api", "sprints"]})
+
+    def test_set_none_clears_them(self):
+        opener = self.call("module-tags", "set", "--none")
+        self.assert_request(opener, "PUT", PROJECT + "/module-tags", body={"items": []})
+
+
 if __name__ == "__main__":
     unittest.main()
 
     def test_create_linked_to_a_story(self):
-        opener = self.call("work-packages", "create", "hub-cli", "--text", "Write tests", "--story", "41-login")
+        opener = self.call("work-packages", "create", "hub-cli", "--title", "Write tests", "--story", "41-login")
         self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages",
-                            body={"text": "Write tests", "story": "41-login"})
+                            body={"title": "Write tests", "story": "41-login"})
 
     def test_update_changes_or_clears_the_story(self):
         opener = self.call("work-packages", "update", "hub-cli", "3", "--story", "42-signup")

@@ -33,13 +33,13 @@ class StoryLinkTest extends TestCase
 
         $this->actingAs($this->member('developer', $project))
             ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $sprint)), [
-                'text' => 'Build the form', 'story' => '01-login',
+                'title' => 'Build the form', 'story' => '01-login',
             ])
             ->assertCreated()
             ->assertJsonPath('data.story.slug', '01-login')
             ->assertJsonPath('data.story.title', 'Login');
 
-        $this->assertDatabaseHas('work_packages', ['text' => 'Build the form', 'user_story_id' => $story->id]);
+        $this->assertDatabaseHas('work_packages', ['title' => 'Build the form', 'user_story_id' => $story->id]);
     }
 
     public function test_without_a_story_the_link_is_empty(): void
@@ -48,7 +48,7 @@ class StoryLinkTest extends TestCase
 
         $this->actingAs($this->member('developer', $project))
             ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $this->sprint($project))), [
-                'text' => 'Chore',
+                'title' => 'Chore',
             ])
             ->assertCreated()
             ->assertJsonPath('data.story', null);
@@ -65,7 +65,7 @@ class StoryLinkTest extends TestCase
         foreach (['02-not-in-sprint', $elsewhere->slug, '99-nope'] as $slug) {
             $this->actingAs($developer)
                 ->postJson(route('api.projects.sprints.work-packages.store', $this->params($project, $sprint)), [
-                    'text' => 'Nope', 'story' => $slug,
+                    'title' => 'Nope', 'story' => $slug,
                 ])
                 ->assertStatus(422)->assertJsonValidationErrors('story');
         }
@@ -129,7 +129,7 @@ class StoryLinkTest extends TestCase
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->postJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages", [
-                'text' => 'Build the form', 'story' => '01-login',
+                'title' => 'Build the form', 'story' => '01-login',
             ])
             ->assertCreated()
             ->assertJsonPath('data.story', '01-login');

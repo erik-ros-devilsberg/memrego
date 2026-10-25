@@ -45,6 +45,7 @@ class WorkPackageController extends Controller
             ->orderBy('sprints.slug')
             ->orderBy('work_packages.position')
             ->with(['assignee', 'sprint', 'story'])
+            ->withCount('comments')
             ->get();
 
         return response()->json([
@@ -115,7 +116,11 @@ class WorkPackageController extends Controller
             'sprint' => $workPackage->sprint->slug,
             'sprint_id' => $workPackage->sprint_id,
             'position' => $workPackage->position,
-            'text' => $workPackage->text,
+            'title' => $workPackage->title,
+            'description' => $workPackage->description,
+            'checklist' => $workPackage->checklist ?? [],
+            'module' => $workPackage->module,
+            'comment_count' => $workPackage->comments_count ?? $workPackage->comments()->count(),
             'status' => $workPackage->status,
             'story' => $workPackage->story?->slug,
             'assignee' => $workPackage->assignee ? [

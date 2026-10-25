@@ -9,6 +9,10 @@
 // names (`take`). An older version of a row never overwrites a newer one. A
 // work package response also carries its sprint row (its counts moved), which
 // goes to the sprints store through its own `apply`.
+//
+// It also holds the sprint page's open work package dialog (`dialog`): one
+// work package to read and edit (`{ id }`), or a new one (`{ id: null, story }`,
+// the story slug it starts linked to, or null).
 import { defineStore } from 'pinia';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
 import { useSprintsStore } from './sprints.js';
@@ -22,6 +26,7 @@ export const useWorkPackagesStore = defineStore('workPackages', {
         byId: {},
         loads: {}, // by sprint slug: 'loading' | 'loaded' | 'failed'
         canCreate: {}, // by sprint slug: whether the viewer may add one
+        dialog: null, // { id } to edit one, { id: null, story } to add one
     }),
 
     getters: {
@@ -36,6 +41,11 @@ export const useWorkPackagesStore = defineStore('workPackages', {
     },
 
     actions: {
+        // Open the work package dialog, or close it with null.
+        show(dialog) {
+            this.dialog = dialog;
+        },
+
         apply(row) {
             const held = this.byId[row.id];
             if (held && (held.updated_at ?? '') > (row.updated_at ?? '')) {
@@ -120,12 +130,13 @@ export const useWorkPackagesStore = defineStore('workPackages', {
             }
         },
 
-        // A new one at the end of the sprint (`text`, and `story`: a sprint story slug, or null).
+        // A new one at the end of the sprint: `title`, `description`, `checklist`,
+        // `module` and `story` (a sprint story slug, or null).
         create(sprintSlug, body) {
             return this.write(sprintSlug, (base) => apiPost(base, body));
         },
 
-        // Text, status or the story link (`story`: a sprint story slug, or null).
+        // The details, the status or the story link (`story`: a sprint story slug, or null).
         update(sprintSlug, id, body) {
             return this.write(sprintSlug, (base) => apiPatch(`${base}/${id}`, body));
         },

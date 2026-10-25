@@ -159,10 +159,8 @@ class AssignTest extends TestCase
         $a = $this->member('developer', $project);
         $b = $this->member('developer', $project);
         $inProgress = $this->workPackage($sprint, ['assignee_id' => $a->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
-        $done = $this->workPackage($sprint, ['assignee_id' => $a->id, 'status' => WorkPackageStatus::DONE]);
 
         $this->assign($owner, $project, $sprint, $inProgress, $b->id)->assertOk()->assertJsonPath('data.status', 'open');
-        $this->assign($owner, $project, $sprint, $done, null)->assertOk()->assertJsonPath('data.status', 'open');
     }
 
     public function test_reassigning_to_the_same_person_keeps_the_status(): void

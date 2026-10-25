@@ -12,6 +12,8 @@ use App\Models\WorkPackage;
  * edit; product-owners delete. Assignment: a product-owner assigns anyone; a
  * developer claims an unassigned work package for themselves, and hands over or releases
  * a work package assigned to them. Status: the work package's assignee or a product-owner.
+ * A done work package keeps who did it; only a product-owner reassigns it. Comments:
+ * product-owners and developers add them.
  * Admins bypass everything via `before()`. Who may *be* an assignee is a
  * validation rule in the controller (developer or product-owner), not a policy.
  */
@@ -64,6 +66,19 @@ class WorkPackagePolicy
 
         // Claim an unassigned work package — for themselves only.
         return $workPackage->assignee_id === null && $target?->id === $user->id;
+    }
+
+    /**
+     * May the user correct who did a done work package? It stays done.
+     */
+    public function reassign(User $user, WorkPackage $workPackage): bool
+    {
+        return $this->role($user, $workPackage) === ProjectRole::PRODUCT_OWNER;
+    }
+
+    public function comment(User $user, WorkPackage $workPackage): bool
+    {
+        return $this->isWriter($this->role($user, $workPackage));
     }
 
     public function changeStatus(User $user, WorkPackage $workPackage): bool

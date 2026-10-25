@@ -392,7 +392,7 @@ class EveryWriteTellsTest extends TestCase
 
             $id = null;
             $told = $this->tells(function () use ($as, $wps, &$id) {
-                $response = $as()->postJson($wps, ['text' => 'Build it']);
+                $response = $as()->postJson($wps, ['title' => 'Build it']);
                 $id = $response->json('data.id');
 
                 return $response;
@@ -401,6 +401,16 @@ class EveryWriteTellsTest extends TestCase
 
             $this->assertSame([['work_package', $id]], $this->tells(fn () => $as()->putJson("{$wps}/{$id}/assignee", ['user_id' => $this->owner->id])), "{$surface} assign");
             $this->assertSame([['work_package', $id]], $this->tells(fn () => $as()->patchJson("{$wps}/{$id}", ['status' => 'done'])), "{$surface} update");
+            $comment = null;
+            $this->assertSame([['work_package', $id]], $this->tells(function () use ($as, $wps, $id, &$comment) {
+                $response = $as()->postJson("{$wps}/{$id}/comments", ['body' => 'Note']);
+                $comment = $response->json('data.id');
+
+                return $response;
+            }), "{$surface} comment");
+            if ($surface === 'human') {
+                $this->assertSame([['work_package', $id]], $this->tells(fn () => $as()->deleteJson("{$wps}/{$id}/comments/{$comment}")), 'human comment delete');
+            }
             $this->assertSame([['work_package', $id]], $this->tells(fn () => $as()->deleteJson("{$wps}/{$id}")), "{$surface} delete");
         }
     }

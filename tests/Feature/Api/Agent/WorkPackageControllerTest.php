@@ -229,13 +229,13 @@ class WorkPackageControllerTest extends TestCase
         $dev = $this->member('developer', $project);
         $token = $this->tokenFor($owner, $project);
 
-        $id = $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['text' => 'Split me'])
+        $id = $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['title' => 'Split me'])
             ->assertCreated()
             ->assertJsonPath('data.status', 'open')
             ->json('data.id');
         $url = $this->base($project, $sprint)."/work-packages/{$id}";
 
-        $this->asAgent($token)->patchJson($url, ['text' => 'Split me well'])->assertOk()->assertJsonPath('data.text', 'Split me well');
+        $this->asAgent($token)->patchJson($url, ['title' => 'Split me well'])->assertOk()->assertJsonPath('data.title', 'Split me well');
         $this->asAgent($token)->putJson("{$url}/assignee", ['user_id' => $dev->id])->assertOk();
         $this->asAgent($token)->deleteJson($url)->assertNoContent();
 
@@ -251,7 +251,7 @@ class WorkPackageControllerTest extends TestCase
         $token = $this->tokenFor($stakeholder, $project);
 
         $this->asAgent($token)->getJson($this->base($project, $sprint).'/work-packages')->assertForbidden();
-        $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['text' => 'x'])->assertForbidden();
+        $this->asAgent($token)->postJson($this->base($project, $sprint).'/work-packages', ['title' => 'x'])->assertForbidden();
         $this->asAgent($token)->putJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}/assignee", ['user_id' => $stakeholder->id])->assertForbidden();
     }
 
@@ -282,7 +282,7 @@ class WorkPackageControllerTest extends TestCase
         $foreign = $this->workPackage(Sprint::factory()->create(['project_id' => $project->id]));
 
         $this->asAgent($this->tokenFor($owner, $project))
-            ->patchJson($this->base($project, $sprint)."/work-packages/{$foreign->id}", ['text' => 'x'])
+            ->patchJson($this->base($project, $sprint)."/work-packages/{$foreign->id}", ['title' => 'x'])
             ->assertNotFound();
     }
 

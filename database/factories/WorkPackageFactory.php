@@ -20,7 +20,7 @@ class WorkPackageFactory extends Factory
         return [
             'sprint_id' => Sprint::factory(),
             'position' => fake()->unique()->numberBetween(1, 1_000_000),
-            'text' => fake()->sentence(),
+            'title' => fake()->sentence(),
             'status' => WorkPackageStatus::OPEN,
             'assignee_id' => null,
         ];

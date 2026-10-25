@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
+use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
@@ -14,6 +16,7 @@ use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
+use App\Http\Controllers\Api\WorkPackageCommentController;
 use App\Http\Controllers\Api\WorkPackageController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +37,7 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::patch('/projects/{project:slug}', [ProjectController::class, 'update'])->name('api.projects.update');
     Route::delete('/projects/{project:slug}', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
     Route::put('/projects/{project:slug}/definition-of-done', [ProjectController::class, 'definitionOfDone'])->name('api.projects.definition-of-done');
+    Route::put('/projects/{project:slug}/module-tags', [ProjectController::class, 'moduleTags'])->name('api.projects.module-tags');
     // The project dashboard's numbers, counted server-side.
     Route::get('/projects/{project:slug}/summary', ProjectSummaryController::class)->name('api.projects.summary');
 
@@ -83,6 +87,10 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'update'])->name('api.projects.sprints.work-packages.update');
         Route::put('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [WorkPackageController::class, 'assign'])->name('api.projects.sprints.work-packages.assign');
         Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}', [WorkPackageController::class, 'destroy'])->name('api.projects.sprints.work-packages.destroy');
+        // Comments on a work package; {comment} is scoped to its comments().
+        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/comments', [WorkPackageCommentController::class, 'index'])->name('api.projects.sprints.work-packages.comments.index');
+        Route::post('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/comments', [WorkPackageCommentController::class, 'store'])->name('api.projects.sprints.work-packages.comments.store');
+        Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/work-packages/{workPackage}/comments/{comment}', [WorkPackageCommentController::class, 'destroy'])->name('api.projects.sprints.work-packages.comments.destroy');
 
         // Intake submissions nested under a project; {submission} binds by id
         // scoped to the project's submissions() relation. Capture only — no
@@ -176,5 +184,11 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::patch('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'update']);
         Route::put('sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [AgentWorkPackageController::class, 'assign']);
         Route::delete('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'destroy']);
+        Route::get('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'index']);
+        Route::post('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'store']);
+
+        // The project's module tags: any member reads them, a product owner sets them.
+        Route::get('module-tags', [AgentModuleTagController::class, 'index']);
+        Route::put('module-tags', [AgentModuleTagController::class, 'update']);
     });
 });

@@ -28,8 +28,12 @@
 
     {"method": "GET", "uri": "api/agent/projects/{project}/work-packages", "example": ["work-packages", "list", "--mine", "--status", "open,in_progress"]},
     {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages", "example": ["work-packages", "list", "--sprint", "hub-cli"]},
-    {"method": "POST", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages", "example": ["work-packages", "create", "hub-cli", "--text", "Write tests", "--story", "41-login"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages", "example": ["work-packages", "create", "hub-cli", "--title", "Write tests", "--story", "41-login", "--item", "Red", "--module", "api"]},
     {"method": "PATCH", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}", "example": ["work-packages", "update", "hub-cli", "3", "--status", "in_progress"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}", "example": ["work-packages", "delete", "hub-cli", "3"]},
-    {"method": "PUT", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/assignee", "example": ["work-packages", "assign", "hub-cli", "3", "--me"]}
+    {"method": "PUT", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/assignee", "example": ["work-packages", "assign", "hub-cli", "3", "--me"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/comments", "example": ["work-packages", "comments", "hub-cli", "3"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/comments", "example": ["work-packages", "comment", "hub-cli", "3", "--body", "The endpoint takes a slug"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/module-tags", "example": ["module-tags", "list"]},
+    {"method": "PUT", "uri": "api/agent/projects/{project}/module-tags", "example": ["module-tags", "set", "--tag", "api", "--tag", "sprints"]}
 ]

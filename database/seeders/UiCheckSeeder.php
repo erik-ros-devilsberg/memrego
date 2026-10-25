@@ -52,6 +52,7 @@ class UiCheckSeeder extends Seeder
                 'description' => 'Stress content for screenshots: long titles '.self::LONG.'.',
                 'status' => 'active',
                 'config' => [],
+                'module_tags' => ['api', 'sprints', 'settings'],
                 'definition_of_done' => [
                     'Tests pass, including a test for every acceptance criterion',
                     'docs/system.md describes what changed',
@@ -160,13 +161,16 @@ class UiCheckSeeder extends Seeder
                     'sprint_id' => $sprint->id,
                     'user_story_id' => $story->id,
                     'position' => $position++,
-                    'text' => $k === 0 ? 'A work package '.self::LONG : "Work package {$n}.{$k}",
+                    'title' => $k === 0 ? 'A work package '.self::LONG : "Work package {$n}.{$k}",
+                    'description' => $k === 1 ? 'Why it is needed and how it is checked. '.self::LONG : null,
+                    'checklist' => $k === 1 ? [['text' => 'Red test', 'done' => true], ['text' => 'Green', 'done' => false], ['text' => 'A step '.self::LONG, 'done' => false]] : [],
+                    'module' => $k === 1 ? 'sprints' : null,
                     'status' => $status,
                     'assignee_id' => $status === 'open' ? null : $developer->id,
                 ]);
             }
         }
-        WorkPackage::create(['sprint_id' => $sprint->id, 'position' => $position, 'text' => 'Loose work that serves the sprint goal', 'status' => 'open']);
+        WorkPackage::create(['sprint_id' => $sprint->id, 'position' => $position, 'title' => 'Loose work that serves the sprint goal', 'status' => 'open']);
     }
 
     /** @param array<int, UserStory> $stories */

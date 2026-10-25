@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateDefinitionOfDoneRequest;
+use App\Http\Requests\UpdateModuleTagsRequest;
 use App\Http\Requests\UpdateProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
@@ -72,6 +73,18 @@ class ProjectController extends Controller
         $this->authorize('update', $project);
 
         $project->update(['definition_of_done' => $request->validated('items')]);
+
+        return (new ProjectResource($project->fresh()))->response();
+    }
+
+    public function moduleTags(UpdateModuleTagsRequest $request, Project $project): JsonResponse
+    {
+        if (! $request->user()->can('view', $project)) {
+            abort(404);
+        }
+        $this->authorize('update', $project);
+
+        $project->update(['module_tags' => $request->validated('items')]);
 
         return (new ProjectResource($project->fresh()))->response();
     }

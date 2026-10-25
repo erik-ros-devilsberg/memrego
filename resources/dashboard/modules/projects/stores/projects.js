@@ -85,7 +85,13 @@ export const useProjectsStore = defineStore('projects', () => {
         return payload.data;
     }
 
-    return { projects, loading, error, loaded, load, upsert, find, fetchOne, create, update, saveDefinitionOfDone };
+    async function saveModuleTags(slug, items) {
+        const payload = await apiPut(`/api/projects/${slug}/module-tags`, { items });
+        upsert(payload.data);
+        return payload.data;
+    }
+
+    return { projects, loading, error, loaded, load, upsert, find, fetchOne, create, update, saveDefinitionOfDone, saveModuleTags };
 });
 
 function sortByName(list) {
