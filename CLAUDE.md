@@ -52,9 +52,12 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | Date | Sprint | Scope | Build | Total |
 |---|---|---|---|---|
 | 2026-10-25 | `work-packages-modal` | 1 story, 5 requests, 11 work packages: 3 migrations, API rules on both surfaces, comments, module tags, hub CLI + skill, Vue dialog, paging, settings tab, docs; ~45 files changed, 15 new | 33 min | 40 min |
+| 2026-10-25 | `stale-pages` | 4 stories (56, 59, 60, 62), 12 work packages: writes return and tell what they changed, project and member notifications, projects and members stores rewritten, mass-write guard test, docs; 45 files changed, 4 new | 15 min | |
 
-- Rough rate: ~3 min build per work package of this size; one design round with the human (mockup
-  approval, open questions) is included.
+- Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
+  open questions) is included where there was one.
+- Shaping can cost more than building: before `stale-pages`, a sprint planned without reading the
+  stories was cancelled after an hour of rework.
 - Not included: running migrations, `npm run shots`, review and acceptance.
 
 ## Hard rules
