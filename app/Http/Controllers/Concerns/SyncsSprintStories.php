@@ -27,16 +27,17 @@ trait SyncsSprintStories
      * On a started sprint the change moves the stories too: one added is in the
      * sprint, one removed goes back to the backlog (the plan endpoint does the
      * same for a single story). Done and archived stories keep their status, so
-     * no request has to follow. The sprint tells it: its response brings them.
-     * Returns the ids of the stories it took out.
+     * no request has to follow. A story's sprint is part of the story, so every
+     * story added or removed is saved (touched) and returned, for the caller to
+     * tell and answer.
      *
      * @param  array<int, string>|null  $slugs
-     * @return array<int, int>
+     * @return Collection<int, UserStory>
      */
-    protected function syncStories(Sprint $sprint, Project $project, ?array $slugs): array
+    protected function syncStories(Sprint $sprint, Project $project, ?array $slugs): Collection
     {
         if ($slugs === null) {
-            return [];
+            return new Collection;
         }
 
         $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id');
@@ -52,23 +53,29 @@ trait SyncsSprintStories
             $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
         }
 
-        return $changes['detached'];
+        return UserStory::whereKey([...$changes['attached'], ...$changes['detached']])
+            ->orderBy('slug')
+            ->get()
+            ->each(fn (UserStory $story) => $story->touch());
     }
 
     /**
      * Set the given stories to a status, leaving done and archived ones alone.
+     * Each is saved through the model; the ones it moved are returned.
      *
      * @param  array<int, int>  $storyIds
+     * @return Collection<int, UserStory>
      */
-    private function moveOpenStories(array $storyIds, string $status): void
+    protected function moveOpenStories(array $storyIds, string $status): Collection
     {
         if ($storyIds === []) {
-            return;
+            return new Collection;
         }
 
-        UserStory::whereIn('id', $storyIds)
+        return UserStory::whereIn('id', $storyIds)
             ->whereNotIn('status', [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED])
-            ->update(['status' => $status]);
+            ->get()
+            ->each(fn (UserStory $story) => $story->update(['status' => $status]));
     }
 
     /**

@@ -36,10 +36,14 @@ describe('ModuleTags.vue', () => {
         expect(wrapper.text()).toContain('Saved.');
     });
 
-    it('reads only for someone who may not edit the project', () => {
+    it('reads only for someone who may not edit the project, following the project row', async () => {
         const wrapper = mount(ModuleTags, { props: { project: project({ can: {} }) } });
 
         expect(wrapper.find('form').exists()).toBe(false);
         expect(wrapper.text()).toContain('api');
+
+        await wrapper.setProps({ project: project({ can: {}, module_tags: ['ui'] }) });
+        expect(wrapper.text()).toContain('ui');
+        expect(wrapper.text()).not.toContain('api');
     });
 });

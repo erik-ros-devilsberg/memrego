@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectRequest;
 use App\Http\Requests\UpdateDefinitionOfDoneRequest;
@@ -48,6 +49,7 @@ class ProjectController extends Controller
 
             return $project;
         });
+        ProjectChanged::send($project, $project);
 
         return (new ProjectResource($project))->response()->setStatusCode(201);
     }
@@ -57,6 +59,7 @@ class ProjectController extends Controller
         $this->authorize('update', $project);
 
         $project->update($request->validated());
+        ProjectChanged::send($project, $project);
 
         return (new ProjectResource($project->fresh()))->response();
     }
@@ -73,6 +76,7 @@ class ProjectController extends Controller
         $this->authorize('update', $project);
 
         $project->update(['definition_of_done' => $request->validated('items')]);
+        ProjectChanged::send($project, $project);
 
         return (new ProjectResource($project->fresh()))->response();
     }
@@ -85,6 +89,7 @@ class ProjectController extends Controller
         $this->authorize('update', $project);
 
         $project->update(['module_tags' => $request->validated('items')]);
+        ProjectChanged::send($project, $project);
 
         return (new ProjectResource($project->fresh()))->response();
     }
@@ -94,6 +99,7 @@ class ProjectController extends Controller
         $this->authorize('delete', $project);
 
         $project->update(['status' => 'archived']);
+        ProjectChanged::send($project, $project);
 
         return (new ProjectResource($project->fresh()))->response();
     }

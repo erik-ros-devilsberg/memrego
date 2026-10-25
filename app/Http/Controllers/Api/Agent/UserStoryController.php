@@ -74,7 +74,8 @@ class UserStoryController extends Controller
         }
 
         $story->update($request->safe()->except('reopen'));
-        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+        $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
+        ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return response()->json(['data' => $story->fresh()]);
     }

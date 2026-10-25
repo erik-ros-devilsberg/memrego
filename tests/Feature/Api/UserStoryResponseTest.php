@@ -10,6 +10,7 @@ use App\Models\SubmissionStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -145,6 +146,43 @@ class UserStoryResponseTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.sprint.slug', 'now')
             ->assertJsonCount(1, 'requests');
+    }
+
+    public function test_planning_returns_every_sprint_the_story_left_or_joined(): void
+    {
+        $story = $this->story(['status' => UserStoryStatus::SHAPING]);
+        $left = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::PROPOSED, 'slug' => 'before']);
+        $left->stories()->attach($story);
+        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS, 'slug' => 'now']);
+
+        $response = $this->actingAs($this->owner)
+            ->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => 'now'])
+            ->assertOk();
+
+        $sprints = collect($response->json('sprints'))->keyBy('slug');
+        $this->assertSame(['before', 'now'], $sprints->keys()->sort()->values()->all());
+        $this->assertSame([], $sprints['before']['stories']);
+        $this->assertSame([$story->id], array_column($sprints['now']['stories'], 'id'));
+        $this->assertArrayHasKey('can', $sprints['now']);
+    }
+
+    public function test_renaming_returns_the_work_packages_that_carry_the_title(): void
+    {
+        $story = $this->story(['status' => UserStoryStatus::IN_SPRINT]);
+        $sprint = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS]);
+        $sprint->stories()->attach($story);
+        WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id]);
+
+        $this->actingAs($this->owner)
+            ->patchJson(route('projects.stories.update', [$this->project, $story]), ['title' => 'Renamed'])
+            ->assertOk()
+            ->assertJsonPath('work_packages.0.story.title', 'Renamed')
+            ->assertJsonPath('work_packages.0.can.update', true);
+
+        $this->actingAs($this->owner)
+            ->patchJson(route('projects.stories.update', [$this->project, $story]), ['description' => 'More'])
+            ->assertOk()
+            ->assertJsonMissingPath('work_packages');
     }
 
     public function test_create_edit_and_archive_return_the_index_row(): void

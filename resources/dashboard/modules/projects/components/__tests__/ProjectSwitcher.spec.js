@@ -10,9 +10,9 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }));
 
 function seed() {
     const store = useProjectsStore();
-    store.upsert({ id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt' });
-    store.upsert({ id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS' });
-    store.upsert({ id: 3, slug: 'dcree', name: 'dcree' });
+    store.apply({ id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt' });
+    store.apply({ id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS' });
+    store.apply({ id: 3, slug: 'dcree', name: 'dcree' });
     return store;
 }
 
@@ -171,7 +171,7 @@ describe('ProjectSwitcher.vue', () => {
         await mountSwitcher();
         await open();
 
-        store.upsert({ id: 9, slug: 'aaa-new', name: 'AAA New' });
+        store.apply({ id: 9, slug: 'aaa-new', name: 'AAA New' });
         await nextTick();
 
         expect(labels()[1]).toBe('AAA New');

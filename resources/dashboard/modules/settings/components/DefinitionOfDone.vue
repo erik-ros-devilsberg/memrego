@@ -71,9 +71,10 @@ async function save() {
             </div>
         </form>
 
+        <!-- Read-only, the project row itself: a pushed change shows at once. -->
         <template v-else>
-            <ul v-if="items.length" class="rows rows--plain">
-                <li v-for="(item, index) in items" :key="index" class="row">{{ item }}</li>
+            <ul v-if="project.definition_of_done?.length" class="rows rows--plain">
+                <li v-for="(item, index) in project.definition_of_done" :key="index" class="row">{{ item }}</li>
             </ul>
             <p v-else class="row__meta">No Definition of Done yet.</p>
         </template>

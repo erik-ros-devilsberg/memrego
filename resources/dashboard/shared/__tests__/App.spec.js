@@ -2,7 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import App from '../App.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
-import { startLive, stopLive } from '../live.js';
+import { onLiveEvent, startLive, stopLive } from '../live.js';
+import { useProjectsStore } from '../../modules/projects/stores/projects.js';
 
 vi.mock('../live.js', () => ({ startLive: vi.fn(), stopLive: vi.fn(), onLiveEvent: vi.fn() }));
 
@@ -64,5 +65,22 @@ describe('App shell', () => {
         auth.user = null;
         await flushPromises();
         expect(stopLive).toHaveBeenCalled();
+    });
+
+    it('hands every pushed project change to the projects store, whatever project is open', async () => {
+        useAuthStore().user = { id: 1, name: 'Erik' };
+        global.fetch = mockProjects();
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+        const projects = useProjectsStore();
+        const take = vi.spyOn(projects, 'take').mockResolvedValue();
+        const handler = onLiveEvent.mock.calls.at(-1)[0];
+
+        const removed = { type: 'project', id: 3, slug: 'other', deleted: true };
+        const story = { type: 'story', id: 9, slug: '01-a', deleted: false };
+        handler({ project: 'other', messages: [], changes: [removed, story] });
+
+        expect(take).toHaveBeenCalledWith(removed);
+        expect(take).toHaveBeenCalledWith(story);
     });
 });

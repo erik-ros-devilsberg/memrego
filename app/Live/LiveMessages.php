@@ -11,6 +11,7 @@ namespace App\Live;
 class LiveMessages
 {
     private const NOUNS = [
+        'project' => ['Project', 'projects'],
         'request' => ['Request', 'requests'],
         'story' => ['Story', 'stories'],
         'sprint' => ['Sprint', 'sprints'],

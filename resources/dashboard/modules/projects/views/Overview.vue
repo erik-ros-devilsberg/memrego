@@ -1,13 +1,13 @@
 <script setup>
-import { computed, onMounted } from 'vue';
+import { onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useProjectsStore } from '../stores/projects.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 
-// The grid reads from the shared projects store — the same source the header's
-// project switcher uses, so a create/edit anywhere shows here without a reload.
+// The grid reads the projects store's items (name-sorted), the same source the
+// header's project switcher uses, so a change anywhere shows here at once.
 const projectsStore = useProjectsStore();
-const { projects, loading, error, loaded } = storeToRefs(projectsStore);
+const { items: projects, loading, error, loaded } = storeToRefs(projectsStore);
 
 // Retry forces a refetch past the store's cache.
 function load() {
@@ -16,11 +16,6 @@ function load() {
 
 onMounted(() => projectsStore.load());
 
-// Flat, alphabetical list — kind grouping was removed in story 21. The store
-// keeps the list name-sorted, but sort defensively for any locally-set order.
-const sortedProjects = computed(() =>
-    [...projects.value].sort((a, b) => a.name.localeCompare(b.name)),
-);
 </script>
 
 <template>
@@ -47,7 +42,7 @@ const sortedProjects = computed(() =>
 
         <div v-else class="projects-overview__grid">
             <router-link
-                v-for="project in sortedProjects"
+                v-for="project in projects"
                 :key="project.id"
                 class="card card--link"
                 :to="`/projects/${project.slug}`"

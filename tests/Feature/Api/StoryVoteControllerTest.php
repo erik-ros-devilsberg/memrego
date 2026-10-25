@@ -127,6 +127,24 @@ class StoryVoteControllerTest extends TestCase
 
     // --- Switching / idempotency / withdrawal ---------------------------------
 
+    public function test_withdrawing_deletes_the_vote_through_the_model(): void
+    {
+        $project = Project::factory()->create();
+        $story = $this->story($project);
+        $member = $this->member('developer', $project);
+        $this->actingAs($member)->putJson($this->voteUrl($project, $story), ['direction' => 'up'])->assertOk();
+        $deleted = 0;
+        StoryVote::deleted(function () use (&$deleted) {
+            $deleted++;
+        });
+
+        $this->actingAs($member)->deleteJson($this->voteUrl($project, $story, 'api.projects.stories.vote.withdraw'))
+            ->assertOk()
+            ->assertJsonPath('data.up_votes', 0);
+
+        $this->assertSame(1, $deleted);
+    }
+
     public function test_revoting_the_same_direction_is_idempotent(): void
     {
         $project = Project::factory()->create();

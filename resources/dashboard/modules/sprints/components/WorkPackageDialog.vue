@@ -27,7 +27,7 @@ const isNew = computed(() => !store.dialog?.id);
 const can = computed(() => (isNew.value ? { update: true } : wp.value?.can ?? {}));
 const tags = computed(() => project?.value?.module_tags ?? []);
 // Who may hold work: the project's developers and product owners.
-const holders = computed(() => members.for(props.slug).members
+const holders = computed(() => members.items
     .filter((m) => m.role === 'developer' || m.role === 'product-owner'));
 
 const STATUS_LABELS = { open: 'Open', in_progress: 'In progress', done: 'Done' };

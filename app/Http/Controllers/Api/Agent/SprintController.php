@@ -10,9 +10,12 @@ use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\Submission;
+use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The agent-facing sprints surface. Authorization is the token owner's own — the
@@ -58,8 +61,8 @@ class SprintController extends Controller
             $request->safe()->except('stories') + ['shaped_by' => $request->user()->id],
         );
 
-        $this->syncStories($sprint, $project, $request->input('stories'));
-        ProjectChanged::send($project, $sprint);
+        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
+        ProjectChanged::send($project, $sprint, $linked);
 
         // Reload so the DB default (status `proposed`) is reflected in the response.
         return response()->json(['data' => $sprint->fresh()->load('stories')], 201);
@@ -72,13 +75,11 @@ class SprintController extends Controller
 
         $sprint->update($request->safe()->except('stories'));
 
-        if ($request->has('stories')) {
-            $this->syncStories($sprint, $project, $request->input('stories'));
-        }
+        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
 
         $moved = $this->cascadeStoryStatuses($sprint);
         $this->tellOwnersWhenReadyForReview($sprint);
-        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
+        ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
 
         return response()->json(['data' => $sprint->fresh()->load('stories')]);
     }
@@ -89,8 +90,17 @@ class SprintController extends Controller
         $this->authorize('delete', $sprint);
 
         // Full delete — unlike the human surface, which has no sprint destroy.
-        $sprint->delete();
-        ProjectChanged::send($project, $sprint);
+        // Its open stories go back to the backlog (as cancelling sends them) and
+        // its work packages go with it, each deleted through the model.
+        [$moved, $workPackages] = DB::transaction(function () use ($sprint) {
+            $moved = $this->moveOpenStories($sprint->stories()->pluck('user_stories.id')->all(), UserStoryStatus::BACKLOG);
+            $workPackages = $sprint->workPackages()->orderBy('position')->get()
+                ->each(fn (WorkPackage $workPackage) => $workPackage->setRelation('sprint', $sprint)->delete());
+            $sprint->delete();
+
+            return [$moved, $workPackages];
+        });
+        ProjectChanged::send($project, $sprint, $moved, $workPackages, Submission::followStories($moved->modelKeys()));
 
         return response()->noContent();
     }

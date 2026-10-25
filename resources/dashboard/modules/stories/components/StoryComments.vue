@@ -37,11 +37,12 @@ const state = reactive({
 
 onMounted(() => commentsStore.load(props.slug, props.storySlug));
 
-// Another member's comment moves the story's count (its row is notified);
-// when it no longer matches what shows, the comments are fetched again.
-const count = computed(() => storiesStore.findBySlug(props.storySlug)?.comment_count);
-watch(count, (n) => {
-    if (n !== undefined && commentsStore.loaded && n !== commentsStore.items.length) {
+// Every comment write changes the story (its row is notified): when the story
+// moves to a version this tab's own write did not return, someone else added,
+// edited or deleted a comment, and the comments are fetched again.
+const version = computed(() => storiesStore.findBySlug(props.storySlug)?.updated_at);
+watch(version, (v) => {
+    if (v !== undefined && commentsStore.loaded && v !== commentsStore.storyVersion) {
         commentsStore.load(props.slug, props.storySlug, { reload: true });
     }
 });

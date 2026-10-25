@@ -1,73 +1,91 @@
-// The members store — a per-project source of truth for the `project_user`
-// roster (each user plus their per-project role). Before this, ProjectMembers
-// fetched the roster into its own ref and invite/remove patched that local copy.
+// The members store: the open project's roster (each user with their role on
+// the project), each held once, by id, plus the index's `can_manage` and
+// `assignable_roles` meta. Loading another project replaces it. The Settings
+// roster and the work package dialog's assignee list read it.
 //
-// Follows the projects/submissions/stories store pattern, keyed by project slug:
-// each project gets a bucket of { members, loading, error, loaded, canManage,
-// assignableRoles }. The `can_manage`/`assignable_roles` meta drives the
-// editable-vs-read-only view and the role picker, so it lives here too. api.js
-// stays the transport; the resource's `can`/`meta` are preserved.
-//
-// A "member" is the pivot (user + role), not the global user account. There is
-// no role-update action: the roster shows the role read-only — the API supports
-// changing it, but no UI exposes that, so YAGNI keeps it out of the store.
+// Rows come in one way, `apply`, and leave one way, `remove`: from the load and
+// every write's response. Members are part of their project, so a member change
+// someone else makes arrives as a change to the project; the project layout
+// then reloads the roster silently (ProjectDetail).
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import { apiGet, apiPost, apiDelete } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost } from '../../../shared/api.js';
 
-export const useMembersStore = defineStore('members', () => {
-    const bySlug = ref({});
-    const inflight = {};
+// The load in flight per store, so concurrent callers share one request.
+const inflight = new WeakMap();
 
-    function forSlug(slug) {
-        if (!bySlug.value[slug]) {
-            bySlug.value[slug] = { members: [], loading: false, error: false, loaded: false, canManage: false, assignableRoles: [] };
-        }
-        return bySlug.value[slug];
-    }
+export const useMembersStore = defineStore('members', {
+    state: () => ({
+        project: null, // the slug the roster belongs to
+        byId: {},
+        loading: false,
+        error: false,
+        loaded: false,
+        canManage: false,
+        assignableRoles: [],
+    }),
 
-    async function load(slug, { force = false } = {}) {
-        const bucket = forSlug(slug);
-        if (!force && bucket.loaded) {
-            return;
-        }
-        if (inflight[slug]) {
-            return inflight[slug];
-        }
-        bucket.loading = true;
-        bucket.error = false;
-        inflight[slug] = (async () => {
-            try {
-                const payload = await apiGet(`/api/projects/${slug}/members`);
-                bucket.members = Array.isArray(payload.data) ? payload.data : [];
-                bucket.canManage = payload.meta?.can_manage ?? false;
-                bucket.assignableRoles = payload.meta?.assignable_roles ?? [];
-                bucket.loaded = true;
-            } catch {
-                bucket.error = true;
-            } finally {
-                bucket.loading = false;
-                delete inflight[slug];
+    getters: {
+        // By name, as the roster shows them.
+        items: (state) => Object.values(state.byId).sort((a, b) => a.name.localeCompare(b.name)),
+
+        find: (state) => (id) => state.byId[id] ?? null,
+    },
+
+    actions: {
+        apply(row) {
+            this.byId[row.id] = row;
+            return row;
+        },
+
+        remove(id) {
+            delete this.byId[id];
+        },
+
+        // The project's roster; a no-op once held. Another project replaces it.
+        // `silent` reloads it (a pushed project change, a resync): it never flags
+        // loading, and a failure keeps the roster as it was.
+        async load(projectSlug, { silent = false } = {}) {
+            if (this.project !== projectSlug) {
+                this.$reset();
+                this.project = projectSlug;
+                inflight.delete(this);
+            } else if (!silent && (this.loaded || inflight.has(this))) {
+                return inflight.get(this);
             }
-        })();
-        return inflight[slug];
-    }
+            if (!silent) {
+                this.loading = true;
+                this.error = false;
+            }
+            const request = (async () => {
+                try {
+                    const payload = await apiGet(`/api/projects/${projectSlug}/members`);
+                    if (this.project !== projectSlug) return; // another project was selected meanwhile
+                    this.byId = {};
+                    (payload.data ?? []).forEach((row) => this.apply(row));
+                    this.canManage = payload.meta?.can_manage ?? false;
+                    this.assignableRoles = payload.meta?.assignable_roles ?? [];
+                    this.loaded = true;
+                } catch {
+                    if (!silent && this.project === projectSlug) this.error = true;
+                } finally {
+                    if (!silent && this.project === projectSlug) this.loading = false;
+                    if (inflight.get(this) === request) inflight.delete(this);
+                }
+            })();
+            if (!silent) inflight.set(this, request);
+            return request;
+        },
 
-    // Invite (find-or-create + attach); the new member joins the roster, name-sorted.
-    // Throws on failure (e.g. already-a-member) so the caller shows the inline message.
-    async function invite(slug, body) {
-        const payload = await apiPost(`/api/projects/${slug}/members`, body);
-        const bucket = forSlug(slug);
-        bucket.members = [...bucket.members, payload.data].sort((a, b) => a.name.localeCompare(b.name));
-        return payload.data;
-    }
+        // Invite by email (find-or-create, then attach); the new member joins the
+        // roster. Throws on failure (already a member) so the form shows it.
+        async invite(body) {
+            return this.apply((await apiPost(`/api/projects/${this.project}/members`, body)).data);
+        },
 
-    // Remove a member. Throws on the last-product-owner 422 so it surfaces inline.
-    async function remove(slug, memberId) {
-        await apiDelete(`/api/projects/${slug}/members/${memberId}`);
-        const bucket = forSlug(slug);
-        bucket.members = bucket.members.filter((m) => m.id !== memberId);
-    }
-
-    return { for: forSlug, load, invite, remove };
+        // Remove a member. Throws on the last-product-owner 422 so it shows inline.
+        async destroy(id) {
+            await apiDelete(`/api/projects/${this.project}/members/${id}`);
+            this.remove(id);
+        },
+    },
 });

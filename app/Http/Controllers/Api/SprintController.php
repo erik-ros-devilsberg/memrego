@@ -60,8 +60,8 @@ class SprintController extends Controller
             $request->safe()->except('stories') + ['shaped_by' => $request->user()->id],
         );
 
-        $this->syncStories($sprint, $project, $request->input('stories'));
-        ProjectChanged::send($project, $sprint);
+        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
+        ProjectChanged::send($project, $sprint, $linked);
 
         // Fresh, so the DB default (status `proposed`) is reflected in the response.
         return $this->respondWith($request, $project, $sprint->fresh(), status: 201);
@@ -74,15 +74,14 @@ class SprintController extends Controller
 
         $sprint->update($request->safe()->except('stories'));
 
-        $removed = $request->has('stories')
-            ? $this->syncStories($sprint, $project, $request->input('stories'))
-            : [];
+        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
 
         $moved = $this->cascadeStoryStatuses($sprint);
         $this->tellOwnersWhenReadyForReview($sprint);
-        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
+        ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
 
-        return $this->respondWith($request, $project, $sprint, $removed);
+        // The stories it took out are answered too, with their new status and sprint.
+        return $this->respondWith($request, $project, $sprint, $linked->modelKeys());
     }
 
     /**
@@ -154,7 +153,7 @@ class SprintController extends Controller
     }
 
     /**
-     * The sprint row plus its stories, and any it took out ($removed), complete
+     * The sprint row plus its stories, and any others it changed ($removed), complete
      * with their requests: every sprint response but the index has this shape,
      * so the SPA applies the row to its sprints store, the stories to its
      * stories store and the requests to its requests store.

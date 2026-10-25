@@ -69,6 +69,10 @@ class ProjectMemberController extends Controller
         }
 
         $project->users()->attach($user->id, ['role' => $request->input('role')]);
+        // Its members are part of the project: a new one changes it, for everyone
+        // (the newcomer, now a member, fetches it).
+        $project->touch();
+        ProjectChanged::send($project, $project);
 
         // Tell them. Someone without a password yet gets a link to set one.
         $token = $user->password === null ? Password::broker()->createToken($user) : null;
@@ -93,12 +97,14 @@ class ProjectMemberController extends Controller
         }
 
         $project->users()->updateExistingPivot($user->id, ['role' => $request->input('role')]);
+        $project->touch();
 
         // A stakeholder can't hold or progress work packages, so hand their unfinished
         // work back to the pool rather than leave it stuck on them.
-        if ($request->input('role') === ProjectRole::STAKEHOLDER) {
-            ProjectChanged::send($project, $this->releaseUnfinishedWorkPackages($project, $user));
-        }
+        $released = $request->input('role') === ProjectRole::STAKEHOLDER
+            ? $this->releaseUnfinishedWorkPackages($project, $user)
+            : [];
+        ProjectChanged::send($project, $project, $released);
 
         return (new MemberResource($this->member($project, $user->id)))->response();
     }
@@ -116,8 +122,10 @@ class ProjectMemberController extends Controller
         }
 
         $project->users()->detach($user->id);
+        $project->touch();
 
-        ProjectChanged::send($project, $this->releaseUnfinishedWorkPackages($project, $user));
+        ProjectChanged::send($project, $project, $this->releaseUnfinishedWorkPackages($project, $user));
+        ProjectChanged::sendRemoved($project, $user);
 
         return response()->noContent();
     }

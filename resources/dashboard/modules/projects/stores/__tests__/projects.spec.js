@@ -42,7 +42,7 @@ describe('projects store', () => {
 
         await store.load();
 
-        expect(store.projects.map((p) => p.name)).toEqual(['Alpha', 'Zed']);
+        expect(store.items.map((p) => p.name)).toEqual(['Alpha', 'Zed']);
         expect(store.loaded).toBe(true);
         expect(store.loading).toBe(false);
     });
@@ -75,7 +75,7 @@ describe('projects store', () => {
         await store.load();
 
         expect(store.error).toBe(true);
-        expect(store.projects).toEqual([]);
+        expect(store.items).toEqual([]);
     });
 
     it('create posts and adds the project to the list', async () => {
@@ -88,7 +88,7 @@ describe('projects store', () => {
         expect(sent.method).toBe('POST');
         expect(sent.url).toBe('/api/projects');
         expect(created.slug).toBe('new-one');
-        expect(store.projects.some((p) => p.slug === 'new-one')).toBe(true);
+        expect(store.items.some((p) => p.slug === 'new-one')).toBe(true);
     });
 
     it('update patches and replaces the project in place (no duplicate)', async () => {
@@ -99,7 +99,7 @@ describe('projects store', () => {
         const updated = await store.update('kopplr-werkt', { name: 'New Name' });
 
         expect(updated.name).toBe('New Name');
-        expect(store.projects).toHaveLength(1);
+        expect(store.items).toHaveLength(1);
         expect(store.find('kopplr-werkt').name).toBe('New Name');
     });
 
@@ -125,5 +125,56 @@ describe('projects store', () => {
 
         expect(one.slug).toBe('deep');
         expect(store.find('deep').name).toBe('Deep');
+    });
+
+    it('applies a row once, by id, and never lets an older version overwrite a newer one', () => {
+        const store = useProjectsStore();
+        store.apply(project({ name: 'New', updated_at: '2026-10-02T10:00:00.000000Z' }));
+        store.apply(project({ name: 'Old', updated_at: '2026-10-01T10:00:00.000000Z' }));
+
+        expect(store.items).toHaveLength(1);
+        expect(store.find('kopplr-werkt').name).toBe('New');
+    });
+
+    it('takes a pushed project change: fetches the project unless that version is held', async () => {
+        mockApi({ list: [project({ name: 'Renamed', updated_at: '2026-10-02T10:00:00.000000Z' })] });
+        const store = useProjectsStore();
+        store.apply(project({ updated_at: '2026-10-01T10:00:00.000000Z' }));
+
+        await store.take({ type: 'project', id: 1, slug: 'kopplr-werkt', deleted: false, updated_at: '2026-10-02T10:00:00.000000Z' });
+        expect(store.find('kopplr-werkt').name).toBe('Renamed');
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+
+        await store.take({ type: 'project', id: 1, slug: 'kopplr-werkt', deleted: false, updated_at: '2026-10-02T10:00:00.000000Z' });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches a project it does not hold yet (the viewer was just added to it)', async () => {
+        mockApi({ list: [project({ id: 5, slug: 'new-one', name: 'New one' })] });
+        const store = useProjectsStore();
+
+        await store.take({ type: 'project', id: 5, slug: 'new-one', deleted: false, updated_at: '2026-10-02T10:00:00.000000Z' });
+
+        expect(store.find('new-one').name).toBe('New one');
+    });
+
+    it('drops a deleted project from the list without a fetch (the viewer was removed)', async () => {
+        mockApi();
+        const store = useProjectsStore();
+        store.apply(project());
+
+        await store.take({ type: 'project', id: 1, slug: 'kopplr-werkt', deleted: true });
+
+        expect(store.items).toEqual([]);
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('ignores changes that are not about a project', async () => {
+        mockApi();
+        const store = useProjectsStore();
+
+        await store.take({ type: 'story', id: 3, slug: '01-a', deleted: false });
+
+        expect(global.fetch).not.toHaveBeenCalled();
     });
 });

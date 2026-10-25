@@ -286,7 +286,7 @@ describe('StoryComments.vue', () => {
         expect(wrapper.findComponent(ConfirmDialog).exists()).toBe(false);
     });
 
-    it('reloads the comments when the story\'s count moves past what shows (another member commented)', async () => {
+    it('reloads the comments when the story changes under them (another member commented or edited one)', async () => {
         const store = seed([comment({ id: 1 })]);
         const stories = useStoriesStore();
         stories.project = 'kopplr-werkt';
@@ -295,9 +295,25 @@ describe('StoryComments.vue', () => {
         await flushPromises();
         store.load.mockClear();
 
-        stories.apply({ id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' });
+        // An edit keeps the count; the story's version still moves.
+        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 
         expect(store.load).toHaveBeenCalledWith('kopplr-werkt', '01-first', { reload: true });
+    });
+
+    it('does not reload after its own write: the response is that version', async () => {
+        const store = seed([comment({ id: 1 })]);
+        const stories = useStoriesStore();
+        stories.project = 'kopplr-werkt';
+        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-01T10:00:00.000000Z' });
+        mount(StoryComments, mountOpts);
+        await flushPromises();
+        store.load.mockClear();
+
+        store.applyResponse(store.url, { data: comment({ id: 2 }), story: { id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' } });
+        await flushPromises();
+
+        expect(store.load).not.toHaveBeenCalled();
     });
 });

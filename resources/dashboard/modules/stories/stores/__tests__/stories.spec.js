@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useStoriesStore } from '../stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useSprintsStore } from '../../../sprints/stores/sprints.js';
+import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 
 function story(overrides = {}) {
     return {
@@ -157,6 +159,46 @@ describe('stories store: writes apply their response', () => {
         await store.load('p');
         return store;
     }
+
+    it('hands the sprints a plan left or joined to the sprints store', async () => {
+        const store = await loaded();
+        const sprints = useSprintsStore();
+        sprints.project = 'p';
+        sprints.apply({ id: 7, slug: 'before', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-01T10:00:00.000000Z' });
+        mockApi({
+            write: () => ({
+                data: story({ status: 'in_sprint', updated_at: '2026-10-02T10:00:00.000000Z' }),
+                requests: [],
+                sprints: [
+                    { id: 7, slug: 'before', stories: [], updated_at: '2026-10-02T10:00:00.000000Z' },
+                    { id: 8, slug: 'now', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-02T10:00:00.000000Z' },
+                ],
+            }),
+        });
+
+        await store.plan('1-login', 'now');
+
+        expect(sprints.findBySlug('before').stories).toEqual([]);
+        expect(sprints.findBySlug('now').stories).toEqual([{ id: 1, outcome: null }]);
+    });
+
+    it('hands the work packages a rename changed to the work packages store', async () => {
+        const store = await loaded();
+        const workPackages = useWorkPackagesStore();
+        workPackages.project = 'p';
+        workPackages.apply({ id: 3, sprint_id: 7, story: { slug: '1-login', title: 'Login' }, updated_at: '2026-10-01T10:00:00.000000Z' });
+        mockApi({
+            write: () => ({
+                data: story({ title: 'Sign in', updated_at: '2026-10-02T10:00:00.000000Z' }),
+                requests: [],
+                work_packages: [{ id: 3, sprint_id: 7, story: { slug: '1-login', title: 'Sign in' }, updated_at: '2026-10-02T10:00:00.000000Z' }],
+            }),
+        });
+
+        await store.update('1-login', { title: 'Sign in' });
+
+        expect(workPackages.find(3).story.title).toBe('Sign in');
+    });
 
     it('each write sends its call and applies the story it returns', async () => {
         const store = await loaded();

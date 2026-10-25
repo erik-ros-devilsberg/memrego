@@ -63,6 +63,9 @@ class StoryCommentController extends Controller
         $this->authorize('update', $comment);
 
         $comment->update($this->validated($request) + ['edited_at' => now()]);
+        // The comments are part of the story: an edit changes the story.
+        $story->touch();
+        ProjectChanged::send($project, $story);
 
         return $this->respondWith($request, $comment, $project, $story);
     }

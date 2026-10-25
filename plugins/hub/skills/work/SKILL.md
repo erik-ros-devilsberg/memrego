@@ -20,6 +20,10 @@ overrides). Output is the API's JSON.
 
 ## The loop
 
+Work one work package at a time and update the hub **as you go**: `in_progress` when you start it,
+`done` when its tests pass, then the next. The sprint's progress bar follows these updates, so it only
+means something when they happen with the work. Never catch up in a batch afterwards.
+
 1. **Find my work:**
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages list --mine --status open,in_progress

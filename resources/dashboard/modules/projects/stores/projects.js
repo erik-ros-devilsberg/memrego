@@ -1,99 +1,111 @@
-// The projects store — the single source of truth for the project list the SPA
-// shows. Before this store, the sidebar (App.vue) and the Overview grid each
-// fetched /api/projects independently, so a created project appeared in one but
-// not the other until a full reload. Every consumer now reads from here.
+// The projects store: every project the user may see, each held once, by id,
+// loaded once at sign-in (App). The Overview, the header's switcher, the
+// project layout and Settings all read it, so a change shows everywhere.
 //
-// This is the reference implementation for the store pattern the per-entity
-// stores (submissions, stories, sprints, members, tokens) copy:
-//   - setup-style store; state + loading/error; api.js stays the transport.
-//   - `load` is cached (no refetch once loaded) and de-dupes concurrent calls,
-//     so App and Overview mounting together still make one request.
-//   - create/update mutate store state (via upsert) so all consumers react.
-//   - the resource's `can`/`meta` are kept as-is, never re-derived here.
+// Rows come in one way, `apply`, and leave one way, `remove`: from the load,
+// every write's response and the project a notification names (`take`). An
+// older version of a row never overwrites a newer one. A notification about a
+// project reaches this store whatever project is open: a deleted one (the
+// viewer was removed from it) leaves the list, any other is fetched unless
+// that version is held (one the viewer was just added to is fetched too).
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import { apiGet, apiPost, apiPatch, apiPut } from '../../../shared/api.js';
+import { apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
 
-export const useProjectsStore = defineStore('projects', () => {
-    const projects = ref([]);
-    const loading = ref(false);
-    const error = ref(false);
-    const loaded = ref(false);
+// The load in flight per store, so the callers mounting at once share one
+// request (keyed by store, so a new Pinia never inherits an old load).
+const inflight = new WeakMap();
 
-    // The in-flight load promise, so two consumers mounting at once share one
-    // request instead of racing two.
-    let inflight = null;
+export const useProjectsStore = defineStore('projects', {
+    state: () => ({
+        byId: {},
+        loading: false,
+        error: false,
+        loaded: false,
+    }),
 
-    async function load({ force = false } = {}) {
-        if (!force && loaded.value) {
-            return;
-        }
-        if (inflight) {
-            return inflight;
-        }
-        loading.value = true;
-        error.value = false;
-        inflight = (async () => {
-            try {
-                const payload = await apiGet('/api/projects');
-                projects.value = sortByName(payload.data ?? []);
-                loaded.value = true;
-            } catch {
-                error.value = true;
-            } finally {
-                loading.value = false;
-                inflight = null;
+    getters: {
+        // By name, as every list of projects shows them.
+        items: (state) => Object.values(state.byId).sort((a, b) => a.name.localeCompare(b.name)),
+
+        find: (state) => (slug) => Object.values(state.byId).find((p) => p.slug === slug) ?? null,
+
+        findById: (state) => (id) => state.byId[id] ?? null,
+    },
+
+    actions: {
+        apply(row) {
+            const held = this.byId[row.id];
+            if (held && (held.updated_at ?? '') > (row.updated_at ?? '')) {
+                return held;
             }
-        })();
-        return inflight;
-    }
+            this.byId[row.id] = row;
+            return row;
+        },
 
-    // Insert or replace a project by id, keeping the list name-sorted.
-    function upsert(project) {
-        const rest = projects.value.filter((p) => p.id !== project.id);
-        projects.value = sortByName([...rest, project]);
-    }
+        remove(id) {
+            delete this.byId[id];
+        },
 
-    function find(slug) {
-        return projects.value.find((p) => p.slug === slug) ?? null;
-    }
+        // All of the user's projects; a no-op once loaded, unless forced (Retry).
+        async load({ force = false } = {}) {
+            if (!force && this.loaded) return undefined;
+            if (inflight.has(this)) return inflight.get(this);
+            this.loading = true;
+            this.error = false;
+            const request = (async () => {
+                try {
+                    const payload = await apiGet('/api/projects');
+                    const rows = payload.data ?? [];
+                    const listed = new Set(rows.map((row) => row.id));
+                    Object.keys(this.byId).filter((id) => !listed.has(Number(id))).forEach((id) => this.remove(id));
+                    rows.forEach((row) => this.apply(row));
+                    this.loaded = true;
+                } catch {
+                    this.error = true;
+                } finally {
+                    this.loading = false;
+                    inflight.delete(this);
+                }
+            })();
+            inflight.set(this, request);
+            return request;
+        },
 
-    // Fetch one project by slug and fold it into the list. Used for deep links
-    // where the list has not been loaded yet.
-    async function fetchOne(slug) {
-        const payload = await apiGet(`/api/projects/${slug}`);
-        upsert(payload.data);
-        return payload.data;
-    }
+        // One project by slug, for a deep link before the list has loaded.
+        async fetchOne(slug) {
+            return this.apply((await apiGet(`/api/projects/${slug}`)).data);
+        },
 
-    async function create(body) {
-        const payload = await apiPost('/api/projects', body);
-        upsert(payload.data);
-        return payload.data;
-    }
+        // A change a notification (live.js) names: only projects; see the top.
+        async take(change) {
+            if (change.type !== 'project') return;
+            if (change.deleted) {
+                this.remove(change.id);
+                return;
+            }
+            if (change.updated_at && this.findById(change.id)?.updated_at === change.updated_at) return;
+            try {
+                await this.fetchOne(change.slug);
+            } catch {
+                // The next change, or a reload, tries again.
+            }
+        },
 
-    async function update(slug, body) {
-        const payload = await apiPatch(`/api/projects/${slug}`, body);
-        upsert(payload.data);
-        return payload.data;
-    }
+        async create(body) {
+            return this.apply((await apiPost('/api/projects', body)).data);
+        },
 
-    // Replace the project's Definition of Done (product owner); the project comes back.
-    async function saveDefinitionOfDone(slug, items) {
-        const payload = await apiPut(`/api/projects/${slug}/definition-of-done`, { items });
-        upsert(payload.data);
-        return payload.data;
-    }
+        async update(slug, body) {
+            return this.apply((await apiPatch(`/api/projects/${slug}`, body)).data);
+        },
 
-    async function saveModuleTags(slug, items) {
-        const payload = await apiPut(`/api/projects/${slug}/module-tags`, { items });
-        upsert(payload.data);
-        return payload.data;
-    }
+        // Replace the project's Definition of Done (product owner); the project comes back.
+        async saveDefinitionOfDone(slug, items) {
+            return this.apply((await apiPut(`/api/projects/${slug}/definition-of-done`, { items })).data);
+        },
 
-    return { projects, loading, error, loaded, load, upsert, find, fetchOne, create, update, saveDefinitionOfDone, saveModuleTags };
+        async saveModuleTags(slug, items) {
+            return this.apply((await apiPut(`/api/projects/${slug}/module-tags`, { items })).data);
+        },
+    },
 });
-
-function sortByName(list) {
-    return [...list].sort((a, b) => a.name.localeCompare(b.name));
-}

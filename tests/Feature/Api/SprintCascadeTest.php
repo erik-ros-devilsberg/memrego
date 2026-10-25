@@ -105,8 +105,7 @@ class SprintCascadeTest extends TestCase
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id], ['request', $request->id]], $this->told());
     }
 
-    // The stories still move, but the sprint communicates it: its response brings them.
-    public function test_changing_a_running_sprints_stories_tells_only_the_sprint(): void
+    public function test_changing_a_running_sprints_stories_tells_every_story_it_added_or_removed(): void
     {
         [$sprint, $kept] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::IN_SPRINT);
         $added = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::BACKLOG]);
@@ -118,7 +117,55 @@ class SprintCascadeTest extends TestCase
 
         $this->assertSame(UserStoryStatus::IN_SPRINT, $added->fresh()->status);
         $this->assertSame(UserStoryStatus::BACKLOG, $kept->fresh()->status);
-        $this->assertSame([['sprint', $sprint->id]], $this->told());
+        $told = $this->told();
+        $this->assertSame(['sprint', $sprint->id], $told[0]);
+        $this->assertEqualsCanonicalizing([['story', $added->id], ['story', $kept->id]], array_slice($told, 1));
+    }
+
+    // A proposed sprint moves no status, but a story's sprint is part of its row.
+    public function test_changing_a_proposed_sprints_stories_moves_the_stories_version(): void
+    {
+        [$sprint, $removed] = $this->sprintWith(SprintStatus::PROPOSED, UserStoryStatus::BACKLOG);
+        $added = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::BACKLOG]);
+        $before = [$added->updated_at, $removed->updated_at];
+        $this->travel(2)->seconds();
+        Event::fake([ProjectChanged::class]);
+
+        $this->actingAs($this->owner)
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['stories' => [$added->slug]])
+            ->assertOk();
+
+        $this->assertTrue($added->fresh()->updated_at->gt($before[0]));
+        $this->assertTrue($removed->fresh()->updated_at->gt($before[1]));
+        $this->assertEqualsCanonicalizing([['story', $added->id], ['story', $removed->id]], array_slice($this->told(), 1));
+    }
+
+    public function test_planning_a_sprint_with_stories_tells_them(): void
+    {
+        $story = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::BACKLOG]);
+        Event::fake([ProjectChanged::class]);
+
+        $this->actingAs($this->owner)
+            ->postJson("/api/projects/{$this->project->slug}/sprints", ['slug' => 'next', 'name' => 'Next', 'goal' => 'Ship', 'start_date' => '2026-11-02', 'end_date' => '2026-11-06', 'stories' => [$story->slug]])
+            ->assertCreated();
+
+        $this->assertSame(['story', $story->id], $this->told()[1]);
+    }
+
+    public function test_stories_moved_by_a_story_list_change_are_saved_through_the_model(): void
+    {
+        [$sprint, $kept] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::IN_SPRINT);
+        $added = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::BACKLOG]);
+        $saved = [];
+        UserStory::updated(function (UserStory $story) use (&$saved) {
+            $saved[] = $story->id;
+        });
+
+        $this->actingAs($this->owner)
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['stories' => [$added->slug]])
+            ->assertOk();
+
+        $this->assertEqualsCanonicalizing([$added->id, $kept->id], $saved);
     }
 
     public function test_closing_tells_the_sprint_first_then_the_stories_it_returned(): void

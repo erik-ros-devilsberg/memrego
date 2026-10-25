@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Live updates: what one API call changed in a project. Each write endpoint
+ * Live updates: what one API call changed in a project (the project itself
+ * included: its edits and its members). Each write endpoint
  * calls `send` once, after its saves, with the items it changed, the root
  * first. Every user who may see some of them (by the same policies as the
  * API) gets one notification on their private channel (`user.{id}`) listing
@@ -53,6 +54,25 @@ class ProjectChanged implements ShouldBroadcastNow
         }
 
         DB::afterCommit(fn () => self::broadcastTo($project, array_values($changes)));
+    }
+
+    /**
+     * Tell a member who was just removed that the project is gone for them:
+     * they no longer see it, so `send` does not reach them.
+     */
+    public static function sendRemoved(Project $project, User $user): void
+    {
+        $change = self::change($project);
+        $wire = ['deleted' => true] + $change['wire'];
+        $event = new self([$user->id], [
+            'project' => $project->slug,
+            'messages' => ["Removed from project \"{$project->name}\""],
+            'changes' => [$wire],
+        ]);
+
+        DB::afterCommit(fn () => rescue(function () use ($event) {
+            broadcast($event)->toOthers();
+        }));
     }
 
     /**
@@ -101,6 +121,7 @@ class ProjectChanged implements ShouldBroadcastNow
     private static function change(Model $item): array
     {
         $type = match (true) {
+            $item instanceof Project => 'project',
             $item instanceof Sprint => 'sprint',
             $item instanceof UserStory => 'story',
             $item instanceof WorkPackage => 'work_package',
@@ -115,7 +136,7 @@ class ProjectChanged implements ShouldBroadcastNow
         // What addresses the item in the SPA: a story or sprint by slug, a work
         // package under its sprint (and its story, whose row the sprint page marks).
         $wire = ['type' => $type, 'id' => $item->id] + match ($type) {
-            'story', 'sprint' => ['slug' => $item->slug],
+            'project', 'story', 'sprint' => ['slug' => $item->slug],
             'work_package' => ['sprint' => $item->sprint->slug, 'story' => $item->story?->slug],
             default => [],
         } + [
@@ -127,7 +148,7 @@ class ProjectChanged implements ShouldBroadcastNow
             'key' => "{$type}:{$item->id}",
             'type' => $type,
             'action' => $action,
-            'title' => $item instanceof Sprint ? $item->name : $item->title,
+            'title' => $item instanceof Sprint || $item instanceof Project ? $item->name : $item->title,
             'status' => $item->status,
             'status_changed' => $action === 'updated' && $item->wasChanged('status'),
             // Who may see a work package is who may see its sprint (stakeholders do not).

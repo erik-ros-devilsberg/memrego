@@ -113,7 +113,7 @@ class EveryWriteTellsTest extends TestCase
 
     // Sprints, human surface
 
-    public function test_proposing_a_sprint_tells_the_sprint(): void
+    public function test_proposing_a_sprint_tells_the_sprint_then_its_stories(): void
     {
         $story = $this->story();
 
@@ -121,7 +121,7 @@ class EveryWriteTellsTest extends TestCase
             'slug' => 'next', 'name' => 'Next', 'start_date' => '2026-11-02', 'end_date' => '2026-11-06', 'goal' => 'g', 'stories' => [$story->slug],
         ]));
 
-        $this->assertSame([['sprint', Sprint::where('slug', 'next')->value('id')]], $told);
+        $this->assertSame([['sprint', Sprint::where('slug', 'next')->value('id')], ['story', $story->id]], $told);
     }
 
     public function test_editing_a_sprint_tells_the_sprint(): void
@@ -133,15 +133,30 @@ class EveryWriteTellsTest extends TestCase
         ));
     }
 
-    public function test_changing_a_running_sprints_stories_tells_the_sprint(): void
+    public function test_changing_a_running_sprints_stories_tells_the_sprint_then_the_story_it_added(): void
     {
         $kept = $this->story('in_sprint');
         $added = $this->story();
         $sprint = $this->sprint('in_progress', $kept);
 
-        $this->assertSame([['sprint', $sprint->id]], $this->tells(
+        $this->assertSame([['sprint', $sprint->id], ['story', $added->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['stories' => [$kept->slug, $added->slug]]),
         ));
+    }
+
+    public function test_deleting_a_sprint_sends_its_open_stories_back_and_tells_them_and_its_work_packages(): void
+    {
+        $open = $this->story('in_sprint');
+        $done = $this->story('done');
+        $sprint = $this->sprint('in_progress', $open, $done);
+        $workPackage = $this->workPackage($sprint);
+
+        $this->assertSame([['sprint', $sprint->id], ['story', $open->id], ['work_package', $workPackage->id]], $this->tells(
+            fn () => $this->asAgent()->deleteJson("/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}"),
+        ));
+        $this->assertSame('backlog', $open->fresh()->status);
+        $this->assertSame('done', $done->fresh()->status);
+        $this->assertModelMissing($workPackage);
     }
 
     public function test_approving_tells_the_sprint_then_its_stories(): void
@@ -239,13 +254,34 @@ class EveryWriteTellsTest extends TestCase
         ));
     }
 
-    public function test_planning_a_story_tells_the_story(): void
+    public function test_planning_a_story_tells_the_story_and_every_sprint_it_left_or_joined(): void
     {
-        $story = $this->story();
-        $sprint = $this->sprint('in_progress');
+        $story = $this->story('shaping');
+        $left = $this->sprint('proposed', $story);
+        $joined = $this->sprint('in_progress');
 
+        $this->assertSame([['story', $story->id], ['sprint', $left->id], ['sprint', $joined->id]], $this->tells(
+            fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $joined->slug]),
+        ));
+        $this->assertSame([['story', $story->id], ['sprint', $joined->id]], $this->tells(
+            fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => null]),
+        ));
+    }
+
+    // A work package row carries its story's title.
+    public function test_renaming_a_story_tells_its_work_packages_on_both_surfaces(): void
+    {
+        $story = $this->story('in_sprint');
+        $workPackage = $this->workPackage($this->sprint('in_progress', $story), ['user_story_id' => $story->id]);
+
+        $this->assertSame([['story', $story->id], ['work_package', $workPackage->id]], $this->tells(
+            fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['title' => 'Renamed']),
+        ));
+        $this->assertSame([['story', $story->id], ['work_package', $workPackage->id]], $this->tells(
+            fn () => $this->asAgent()->patchJson("/api/agent/projects/{$this->project->slug}/stories/{$story->slug}", ['title' => 'Again']),
+        ));
         $this->assertSame([['story', $story->id]], $this->tells(
-            fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $sprint->slug]),
+            fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['description' => 'More']),
         ));
     }
 
@@ -275,7 +311,7 @@ class EveryWriteTellsTest extends TestCase
 
             return $response;
         }));
-        $this->assertSame([], $this->tells(fn () => $this->asOwner()->patchJson("{$comments}/{$id}", ['body' => 'Sharper'])));
+        $this->assertSame([['story', $story->id]], $this->tells(fn () => $this->asOwner()->patchJson("{$comments}/{$id}", ['body' => 'Sharper'])));
         $this->assertSame([['story', $story->id]], $this->tells(fn () => $this->asOwner()->deleteJson("{$comments}/{$id}")));
     }
 
@@ -417,28 +453,67 @@ class EveryWriteTellsTest extends TestCase
 
     // Members
 
-    public function test_removing_or_demoting_a_member_tells_the_work_packages_it_released(): void
+    public function test_removing_or_demoting_a_member_tells_the_project_then_the_work_packages_it_released(): void
     {
         $sprint = $this->sprint('in_progress');
         $first = $this->workPackage($sprint, ['assignee_id' => $this->developer->id, 'status' => 'in_progress']);
         $finished = $this->workPackage($sprint, ['assignee_id' => $this->developer->id, 'status' => 'done']);
 
-        $this->assertSame([['work_package', $first->id]], $this->tells(
+        $this->assertSame([['project', $this->project->id], ['work_package', $first->id]], $this->tells(
             fn () => $this->asOwner()->patchJson(route('api.projects.members.update', [$this->project, $this->developer]), ['role' => 'stakeholder']),
         ));
 
         $this->project->users()->updateExistingPivot($this->developer->id, ['role' => 'developer']);
         $second = $this->workPackage($sprint, ['assignee_id' => $this->developer->id, 'status' => 'open']);
-        $this->assertSame([['work_package', $second->id]], $this->tells(
+        $this->assertSame([['project', $this->project->id], ['work_package', $second->id]], $this->tells(
             fn () => $this->asOwner()->deleteJson(route('api.projects.members.destroy', [$this->project, $this->developer])),
         ));
         $this->assertSame($this->developer->id, $finished->fresh()->assignee_id);
     }
 
-    public function test_adding_a_member_tells_nothing(): void
+    public function test_a_removed_member_is_told_the_project_is_gone_for_them(): void
     {
-        $this->assertSame([], $this->tells(
+        Event::fake([ProjectChanged::class]);
+
+        $this->asOwner()->deleteJson(route('api.projects.members.destroy', [$this->project, $this->developer]))->assertNoContent();
+
+        $theirs = Event::dispatched(ProjectChanged::class)
+            ->map(fn ($call) => $call[0])
+            ->filter(fn (ProjectChanged $event) => collect($event->broadcastOn())->contains(fn ($c) => $c->name === "private-user.{$this->developer->id}"))
+            ->values();
+        $this->assertCount(1, $theirs);
+        $change = $theirs[0]->broadcastWith()['changes'][0];
+        $this->assertSame(['project', $this->project->id, true], [$change['type'], $change['id'], $change['deleted']]);
+    }
+
+    public function test_adding_a_member_tells_the_project_to_everyone_the_new_member_included(): void
+    {
+        $this->assertSame([['project', $this->project->id]], $this->tells(
             fn () => $this->asOwner()->postJson(route('api.projects.members.store', $this->project), ['email' => 'new@example.com', 'role' => 'developer']),
         ));
+        $newcomer = User::where('email', 'new@example.com')->firstOrFail();
+        Event::assertDispatched(ProjectChanged::class, fn (ProjectChanged $event) => collect($event->broadcastOn())->contains(fn ($c) => $c->name === "private-user.{$newcomer->id}"));
+    }
+
+    // Projects
+
+    public function test_project_writes_tell_the_project(): void
+    {
+        $project = route('api.projects.update', $this->project);
+
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson($project, ['name' => 'Renamed'])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.definition-of-done', $this->project), ['items' => ['Tests pass']])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.module-tags', $this->project), ['items' => ['api']])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->actingAs($this->admin)->deleteJson(route('api.projects.destroy', $this->project))));
+    }
+
+    public function test_a_project_change_reads_as_a_line_in_the_event_log(): void
+    {
+        Event::fake([ProjectChanged::class]);
+
+        $this->asOwner()->patchJson(route('api.projects.update', $this->project), ['name' => 'Renamed'])->assertOk();
+
+        Event::assertDispatched(ProjectChanged::class, fn (ProjectChanged $event) => $event->broadcastWith()['messages'] === ['Project "Renamed" edited']
+            && $event->broadcastWith()['changes'][0]['slug'] === $this->project->slug);
     }
 }

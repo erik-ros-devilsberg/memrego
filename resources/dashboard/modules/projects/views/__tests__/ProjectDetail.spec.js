@@ -8,6 +8,7 @@ import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useMembersStore } from '../../../settings/stores/members.js';
 
 const PROJECT_URL = '/api/projects/kopplr-werkt';
 
@@ -301,6 +302,28 @@ describe('ProjectDetail.vue (live updates)', () => {
         push(event);
         await flushPromises();
     }
+
+    it('reloads the roster it holds when the project changes (a member was added, re-roled or removed)', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/requests');
+        const members = useMembersStore();
+        members.project = 'kopplr-werkt';
+        members.loaded = true;
+
+        await pushed(notification([change({ type: 'project', id: 1, slug: 'kopplr-werkt' })]));
+
+        expect(fetched(/\/members$/)).toBe(1);
+        expect(members.loading).toBe(false);
+    });
+
+    it('leaves a roster it does not hold alone', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/requests');
+
+        await pushed(notification([change({ type: 'project', id: 1, slug: 'kopplr-werkt' })]));
+
+        expect(fetched(/\/members$/)).toBe(0);
+    });
 
     it('fetches only the request a notification names, and reloads no list', async () => {
         global.fetch = mockApi();

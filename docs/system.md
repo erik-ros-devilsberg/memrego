@@ -220,10 +220,13 @@ archived ones keep their status); on a proposed sprint the list changes no story
 sync, the cancel cascade and `moveStoriesTo()` (used by approve) live in the `SyncsSprintStories` trait,
 shared by human and agent controllers. A sprint state move (approve, cancel, close) returns the stories
 it moved; the controller lets their requests follow (`followStories`) and lists both after the sprint.
-A change of the stories list is a change of the sprint only: it touches the sprint, and the stories a
-running sprint moves with it are not listed (no request follows: done and archived stories keep their
-status); fetching the sprint brings them. A data migration moved sprints that were `approved` to `in_progress`.
-**Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
+A change of the stories list changes the sprint and every story it added or removed (a story's sprint is
+part of the story): `syncStories` touches the sprint, moves the stories of a started sprint through the
+model and touches each story it linked or unlinked, and returns them; the endpoint lists them after the
+sprint and answers them (the removed ones included). Every write goes through the model:
+`NoMassWritesTest` fails on an update or delete called on a query. A data migration moved sprints that were `approved` to `in_progress`.
+**Deleting** a sprint (agent surface only) sends its open stories back to the backlog and deletes its work
+packages through the model first, and tells all of them. **Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
 (against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
 each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
 updates, so requests follow) with `outcome: returned`; work packages stay on the closed sprint exactly as
@@ -361,8 +364,8 @@ story, whatever its status.
 - `StoryCommentPolicy`: **update is author-only, with no admin bypass** (moderators remove comments, they
   never rewrite them). **Delete** is allowed for the author, the project's product-owner, or an admin.
 - **A vote or a comment is a change to its story.** Casting or withdrawing a vote and adding or deleting a
-  comment `touch()` the story (as an image change touches its request), so its `updated_at` moves and
-  every other tab is notified of the new tally or count. Editing a comment does not.
+  comment, and editing one, `touch()` the story (as an image change touches its request), so its
+  `updated_at` moves and every other tab is notified of the new tally, count or text.
 - Story payloads carry `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and
   `comment_count`. They come from `UserStory::scopeWithEngagementFor($userId)` for lists and
   `loadEngagementFor()` for a single story: count sub-queries plus the viewer's own vote, loaded under a
@@ -402,7 +405,10 @@ Two surfaces, strictly separated by auth mechanism.
   route) plans a story in one transaction: it leaves any other open sprint (closed sprints keep it as
   history), joins the target, and its status follows: `shaping` in a proposed sprint, `in_sprint` in a
   started one, `backlog` with null. Only an open sprint of the project is valid (`SprintStatus::open()`,
-  422 otherwise); a done or archived story is a 422.
+  422 otherwise); a done or archived story is a 422. Every sprint it left or joined is touched, told and
+  answered as `sprints` (sprint rows), since a sprint's stories are part of it.
+  A **rename** (story update, both surfaces) touches and tells the story's work packages, whose rows
+  carry its title; the human update answers them as `work_packages`.
 - `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
   it. Session-only (an agent token is rejected by `authvia:session`). Both return the story row
   (`{data: row}`) with fresh counts. Voting is idempotent; withdrawing
@@ -533,8 +539,9 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
     sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
     instead); approving, accepting and closing are human-only. A finished sprint goes to `review` by the
     agent only when `whoami` says `human_sends_to_review: false`; otherwise the agent reports and stops.
-  - `work` — the work-package loop: `--mine`, claim, `in_progress`, `done` (naming who did it when
-    nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
+  - `work` — the work-package loop, one at a time and updated as the work happens (the sprint's
+    progress bar follows it; no catching up in a batch): `--mine`, claim, `in_progress`, `done` (naming
+    who did it when nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
     `--module`, with a description and checklist; comments; the module tags.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
@@ -590,11 +597,16 @@ scaling stays off (one Reverb process).
   its status changed (`wasChanged`) is read at once, for the messages. It is sent after the surrounding
   transaction commits. No observer, hook or middleware sends anything: a write that does not call
   `send` tells nobody (`EveryWriteTellsTest` pins what each endpoint tells).
+- **The project is an item too** (`type: project`, by slug): editing it, its Definition of Done or module
+  tags, archiving and creating it tell it. Its members are part of it: adding, re-roling and removing a
+  member touch the project and tell it (then any work packages released), so everyone's project row and
+  roster follow and a newcomer, now a member, fetches it. A removed member no longer sees the project, so
+  `ProjectChanged::sendRemoved($project, $user)` tells them alone that it is deleted for them.
 - **`ProjectChanged`** (`app/Events`, `ShouldBroadcastNow`, as `project.changed`) goes to `user.{id}` of
   every project member and admin, with only the items the API would show them (the same `view` policies;
   a work package is gated by its sprint, so stakeholders get none, and no notification when nothing is
   visible). Users who see the same items share one broadcast. The payload says what changed, never the
-  item: `{ project, messages, changes: [{ type (sprint|story|work_package|request), id, deleted,
+  item: `{ project, messages, changes: [{ type (project|sprint|story|work_package|request), id, deleted,
   updated_at, slug | sprint, story }] }`. `messages` are the event log's readable lines
   (`LiveMessages`: same-type changes that read the same are told together, "2 requests moved to done").
 - The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
@@ -662,17 +674,20 @@ data. Components read the user from the auth store (`useAuthStore().user`), neve
 **State layer — Pinia stores** (each module's `stores/`, registered via `createPinia()` in
 `app.js`). A store is the single source of truth for its entity so every consumer stays in sync with no
 refetch; `api.js` stays the transport and the resource's `can`/`meta` are preserved, never re-derived.
-The **projects store** (`modules/projects/stores/projects.js`) is the reference pattern the per-entity stores copy:
-setup-style `defineStore`, state = list + `loading`/`error`/`loaded`, a `load` that is cached (no refetch
-once loaded) and de-dupes concurrent calls into one request, and `create`/`update`/`fetchOne`/`find`/
-`upsert` that mutate state (dedup by id, name-sorted). Because the header's project switcher, Overview,
-the project layout and `ProjectForm` all read/write this one store, a create or edit shows in every place at once.
+The **projects store** (`modules/projects/stores/projects.js`) is an options store like the requests
+store (below): every project the user sees, once, by id, loaded once at sign-in (`App`); `items`
+(name-sorted), `find(slug)`, `findById(id)`; `apply`/`remove` the only writers; `create`, `update`,
+`saveDefinitionOfDone`, `saveModuleTags`, `fetchOne` apply what comes back. `take(change)` handles a
+project change **whatever project is open**: `App` hands it every pushed change, a deleted project
+(the viewer was removed) leaves the list, any other is fetched unless that version is held. The
+Overview, the switcher, the project layout and Settings read it, so a change shows everywhere; the
+Definition of Done and module tags read the project row when read-only.
 
-The same pattern, keyed by **project slug** (a bucket per project of `{ items, loading, error, loaded,
-…meta }`), backs the per-project entities that have not moved to the new data layer yet: **members**
-(`stores/members.js`) and **agent tokens** (`stores/tokens.js`). A
-store owns all its API writes, so its list and any detail/edit view stay in sync without a reload; the
-list component holds no mutation logic of its own.
+The **members store** (`modules/settings/stores/members.js`) is an options store too: the open
+project's roster once, by id (`items` name-sorted), with `canManage` and `assignableRoles`; another
+project replaces it; `invite` and `destroy` apply. Members are part of the project, so a project change
+makes the project layout reload a held roster silently. The **agent tokens** store (`stores/tokens.js`)
+is still a setup store keyed by project slug, with no push (a token is its owner's).
 
 **The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
 requests (story 63) and followed by stories (66), sprints (67) and work packages (68); projects follow. It is a Pinia **options store**
@@ -720,8 +735,9 @@ no longer selected is dropped.
 - **The comments store (`stores/comments.js`)** holds the open story's comments (`project`, `storySlug`,
   `byId`; newest first by id); opening another story replaces them. `add`/`edit`/`remove` apply the
   comment and hand the returned story (its new `comment_count`) to the stories store, so no count is kept
-  by hand. `StoryComments` reloads the comments (`load(…, { reload: true })`) when the story row's
-  `comment_count` no longer matches what it shows: another member commented.
+  by hand. The story version a write returned is kept (`storyVersion`); `StoryComments` reloads the
+  comments (`load(…, { reload: true })`) when the story row moves to another version: someone else
+  added, edited or deleted a comment.
 
 **The sprints store (`modules/sprints/stores/sprints.js`)** is built the same way: the open project's
 sprints once, by id, loaded once by `ProjectDetail` for who sees sprints; `apply`/`remove` the only
@@ -888,7 +904,7 @@ bell's list steps back a page when its page empties.
     dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
     read-only list. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
     repeated tags dropped).
-- **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store (keyed by slug) as rows
+- **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store as rows
   (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
   the shared `ConfirmDialog`, and "Invite member" (`can_manage`) opening a modal (email, optional name, role)
   that says a new person sets a password via "Forgot password". `assignable_roles` constrains the role

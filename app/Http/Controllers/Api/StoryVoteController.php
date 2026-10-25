@@ -49,7 +49,7 @@ class StoryVoteController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $story->votes()->where('user_id', $request->user()->id)->delete();
+        $story->votes()->where('user_id', $request->user()->id)->first()?->delete();
 
         return $this->respondWith($request, $story);
     }

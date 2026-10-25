@@ -9,7 +9,9 @@
 // from every write's response, and from the story a notification names
 // (`take`). An older version of a row never overwrites a newer one. A story
 // response also carries the story's requests, complete (a status move makes
-// them follow); they go to the requests store through its own `apply`.
+// them follow); they go to the requests store through its own `apply`. A plan
+// also returns every sprint the story left or joined, for the sprints store, and
+// a rename the work packages that carry the title, for the work packages store.
 //
 // It also holds the story pages' state: the open story (from the URL), the
 // dialog open on the page and the last failed action. A dialog's draft (what is
@@ -17,6 +19,8 @@
 import { defineStore } from 'pinia';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
+import { useSprintsStore } from '../../sprints/stores/sprints.js';
+import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 
 // The load in flight, so concurrent callers share one request.
 let inflight = null;
@@ -113,12 +117,17 @@ export const useStoriesStore = defineStore('stories', {
             return request;
         },
 
-        // A story response: the story row, plus its requests when the endpoint
-        // sends them. Dropped when another project was selected meanwhile.
+        // A story response: the story row, plus its requests and the sprints and
+        // work packages it changed when the endpoint sends them. Dropped when another project was
+        // selected meanwhile.
         applyResponse(slug, payload) {
             if (slug !== this.project) return payload.data;
             const requests = useSubmissionsStore();
             if (requests.project === slug) (payload.requests ?? []).forEach((row) => requests.apply(row));
+            const sprints = useSprintsStore();
+            if (sprints.project === slug) (payload.sprints ?? []).forEach((row) => sprints.apply(row));
+            const workPackages = useWorkPackagesStore();
+            if (workPackages.project === slug) (payload.work_packages ?? []).forEach((row) => workPackages.apply(row));
             return this.apply(payload.data);
         },
 

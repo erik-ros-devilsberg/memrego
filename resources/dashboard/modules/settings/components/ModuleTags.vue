@@ -70,9 +70,10 @@ async function save() {
             </div>
         </form>
 
+        <!-- Read-only, the project row itself: a pushed change shows at once. -->
         <template v-else>
-            <ul v-if="state.items.length" class="rows rows--plain">
-                <li v-for="(item, index) in state.items" :key="index" class="row">{{ item }}</li>
+            <ul v-if="project.module_tags?.length" class="rows rows--plain">
+                <li v-for="(item, index) in project.module_tags" :key="index" class="row">{{ item }}</li>
             </ul>
             <p v-else class="row__meta">No module tags yet.</p>
         </template>

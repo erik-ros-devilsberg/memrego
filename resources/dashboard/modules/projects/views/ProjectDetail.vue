@@ -7,6 +7,7 @@ import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
+import { useMembersStore } from '../../settings/stores/members.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 import { useLive } from '../../../shared/live.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -29,7 +30,7 @@ const noAccess = ref(false);
 // Tracked by id, not slug: a slug rename replaces the store entry before the
 // URL catches up, and a slug lookup would briefly find nothing.
 const projectId = ref(null);
-const project = computed(() => projectsStore.projects.find((p) => p.id === projectId.value) ?? null);
+const project = computed(() => projectsStore.findById(projectId.value));
 
 // Child pages (Settings) read the loaded project from here.
 provide('project', project);
@@ -112,6 +113,7 @@ const submissionsStore = useSubmissionsStore();
 const storiesStore = useStoriesStore();
 const sprintsStore = useSprintsStore();
 const workPackagesStore = useWorkPackagesStore();
+const membersStore = useMembersStore();
 watch(() => (noAccess.value ? null : project.value), (loaded) => {
     if (!loaded) return;
     summaryStore.load(loaded.slug);
@@ -125,14 +127,17 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
 // is fetched with what moved along with it (a sprint brings its stories and
 // their requests, a story its requests, a work package its sprint row), so a later
 // one already held at that version is not fetched again; a deleted one is
-// removed. The dashboard's numbers reload once. After a dropped connection
-// everything reloads once, the work packages of each sprint held too.
+// removed. A change to the project reloads the roster when it is held (members
+// are part of the project). The dashboard's numbers reload once. After a
+// dropped connection everything reloads once, the work packages of each sprint
+// and the roster held too.
 useLive(props.slug, async (event) => {
     const loaded = project.value;
     if (!loaded || noAccess.value) return;
     summaryStore.load(loaded.slug, { silent: true });
     if (event.resync) {
         submissionsStore.load(loaded.slug, { silent: true });
+        if (membersStore.project === loaded.slug && membersStore.loaded) membersStore.load(loaded.slug, { silent: true });
         storiesStore.load(loaded.slug, { silent: true });
         if (loaded.can?.view_sprints) {
             sprintsStore.load(loaded.slug, { silent: true });
@@ -147,6 +152,8 @@ useLive(props.slug, async (event) => {
         else if (change.type === 'story') await storiesStore.take(event.project, change);
         else if (change.type === 'sprint') await sprintsStore.take(event.project, change);
         else if (change.type === 'work_package') await workPackagesStore.take(event.project, change);
+        // Members are part of the project: its change may be one of them.
+        else if (change.type === 'project' && membersStore.project === loaded.slug && membersStore.loaded) await membersStore.load(loaded.slug, { silent: true });
     }
 });
 </script>

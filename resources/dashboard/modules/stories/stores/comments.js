@@ -1,7 +1,8 @@
 // The comments store: the comments of the story open on its page, newest
 // first, as the API lists them. Opening another story replaces them. A write
 // returns the story too (its comment count moved), which goes to the stories
-// store through its `apply`, so no count is kept by hand.
+// store through its `apply`, so no count is kept by hand; that version of the
+// story is remembered, so this tab does not reload for its own write.
 import { defineStore } from 'pinia';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../../../shared/api.js';
 import { useStoriesStore } from './stories.js';
@@ -13,6 +14,7 @@ export const useCommentsStore = defineStore('comments', {
     state: () => ({
         project: null,
         storySlug: null, // the story the comments belong to
+        storyVersion: null, // the story's updated_at a write of this tab returned
         byId: {},
         loading: false,
         error: false,
@@ -65,6 +67,7 @@ export const useCommentsStore = defineStore('comments', {
         // story, for the story that is still open.
         applyResponse(url, payload, removedId = null) {
             const stories = useStoriesStore();
+            if (payload?.story) this.storyVersion = payload.story.updated_at;
             if (payload?.story && stories.project === this.project) stories.apply(payload.story);
             if (url !== this.url) return payload?.data;
             if (removedId !== null) delete this.byId[removedId];

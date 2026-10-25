@@ -18,7 +18,7 @@ const emit = defineEmits(['add']);
 
 const router = useRouter();
 // The store keeps the list name-sorted, so it renders in order as-is.
-const { projects } = storeToRefs(useProjectsStore());
+const { items: projects } = storeToRefs(useProjectsStore());
 
 // The button names where you are: the current project, or the Overview.
 const currentName = computed(() =>

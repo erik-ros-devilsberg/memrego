@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\UserStoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -39,6 +40,24 @@ class UserStory extends Model
     public function votes(): HasMany
     {
         return $this->hasMany(StoryVote::class);
+    }
+
+    public function workPackages(): HasMany
+    {
+        return $this->hasMany(WorkPackage::class);
+    }
+
+    /**
+     * The work packages that deliver this story, each touched: a work package
+     * row carries its story's title, so a rename changes them. Called by the
+     * story update endpoints when the title changed; returned for them to tell.
+     *
+     * @return Collection<int, WorkPackage>
+     */
+    public function touchWorkPackages(): Collection
+    {
+        return $this->workPackages()->with(['sprint', 'story', 'assignee'])->withCount('comments')->orderBy('id')->get()
+            ->each(fn (WorkPackage $workPackage) => $workPackage->touch());
     }
 
     public function comments(): HasMany

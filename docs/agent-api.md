@@ -221,7 +221,7 @@ an agent says the sprint's work is finished.
 | `GET /projects/{slug}/sprints/{sprint-slug}` | any member | Read one (with linked stories) |
 | `POST /projects/{slug}/sprints` | product-owner | Create |
 | `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | product-owner or developer | Update (rejects `approved` and `done`) |
-| `DELETE /projects/{slug}/sprints/{sprint-slug}` | product-owner | Delete |
+| `DELETE /projects/{slug}/sprints/{sprint-slug}` | product-owner | Delete; its open stories go back to the backlog and its work packages are deleted |
 
 Create:
 

@@ -10,11 +10,15 @@ import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 // with Overview's load). Who is signed in lives in the auth store. The live
 // connection (live.js) is open exactly while someone is signed in.
 // Every pushed change goes into the header's event log, which is emptied when
-// the user signs out.
+// the user signs out, and to the projects store, which takes the changes about
+// projects whatever project is open (the project layout takes the rest).
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const liveEvents = useLiveEventsStore();
-onLiveEvent((event) => liveEvents.receive(event));
+onLiveEvent((event) => {
+    liveEvents.receive(event);
+    (event.changes ?? []).forEach((change) => projectsStore.take(change));
+});
 watch(() => auth.user?.id, (id) => {
     if (id) {
         projectsStore.load();

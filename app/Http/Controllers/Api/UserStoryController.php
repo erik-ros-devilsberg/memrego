@@ -9,13 +9,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PlanUserStoryRequest;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
+use App\Http\Resources\SprintResource;
 use App\Http\Resources\UserStoryResource;
+use App\Http\Resources\WorkPackageResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,9 +94,10 @@ class UserStoryController extends Controller
         }
 
         $story->update($request->safe()->except('reopen'));
-        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+        $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
+        ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh());
+        return $this->respondWith($request, $story->fresh(), workPackages: $workPackages);
     }
 
     /**
@@ -137,24 +142,26 @@ class UserStoryController extends Controller
             ? null
             : $project->sprints()->where('slug', $request->validated('sprint'))->firstOrFail();
 
-        DB::transaction(function () use ($story, $target) {
+        // The sprints the story left or joined change too: their stories are
+        // part of them.
+        $changed = DB::transaction(function () use ($story, $target, $project) {
             $open = $story->sprints()->whereIn('status', SprintStatus::open())->pluck('sprints.id');
-            $story->sprints()->detach($open->reject(fn ($id) => $id === $target?->id));
+            $left = $open->reject(fn ($id) => $id === $target?->id)->values();
+            $story->sprints()->detach($left);
+            $joined = $target === null ? [] : $story->sprints()->syncWithoutDetaching([$target->id])['attached'];
 
-            if ($target === null) {
-                $story->update(['status' => UserStoryStatus::BACKLOG]);
+            $story->update(['status' => match (true) {
+                $target === null => UserStoryStatus::BACKLOG,
+                $target->status === SprintStatus::PROPOSED => UserStoryStatus::SHAPING,
+                default => UserStoryStatus::IN_SPRINT,
+            }]);
 
-                return;
-            }
-
-            $story->sprints()->syncWithoutDetaching([$target->id]);
-            $story->update(['status' => $target->status === SprintStatus::PROPOSED
-                ? UserStoryStatus::SHAPING
-                : UserStoryStatus::IN_SPRINT]);
+            return $project->sprints()->whereKey([...$left, ...$joined])->orderBy('id')->get()
+                ->each(fn (Sprint $sprint) => $sprint->touch());
         });
-        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+        ProjectChanged::send($project, $story, $changed, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh());
+        return $this->respondWith($request, $story->fresh(), sprints: $changed);
     }
 
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
@@ -183,13 +190,20 @@ class UserStoryController extends Controller
      * (show and each write) has this shape, so the SPA applies the row to its
      * stories store and the requests to its requests store.
      */
-    private function respondWith(Request $request, UserStory $story, int $status = 200): JsonResponse
+    private function respondWith(Request $request, UserStory $story, int $status = 200, ?Collection $sprints = null, ?Collection $workPackages = null): JsonResponse
     {
-        $story->setRelation('project', $request->route('project'));
+        $project = $request->route('project');
+        $story->setRelation('project', $project);
 
         return response()->json([
             'data' => $this->storyRow($request, $story),
             'requests' => $this->storyRequests($request, $story),
+            ...($sprints === null ? [] : [
+                'sprints' => SprintResource::collection($sprints->each(fn (Sprint $sprint) => $sprint->setRelation('project', $project)->loadRow()))->resolve($request),
+            ]),
+            ...($workPackages === null ? [] : [
+                'work_packages' => WorkPackageResource::collection($workPackages->each(fn (WorkPackage $workPackage) => $workPackage->sprint->setRelation('project', $project)))->resolve($request),
+            ]),
         ], $status);
     }
 }

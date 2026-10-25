@@ -33,29 +33,45 @@ describe('members store', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads a project bucket with roster, canManage and assignableRoles, cached', async () => {
-        mockApi({ roster: [member()], canManage: true, assignableRoles: ['developer', 'stakeholder'] });
+    it('loads the open project\'s roster once, by id and name-sorted, with its meta', async () => {
+        mockApi({ roster: [member({ id: 2, name: 'Mia' }), member({ id: 1, name: 'Ada' })], canManage: true, assignableRoles: ['developer', 'stakeholder'] });
         const store = useMembersStore();
 
         await store.load('kopplr-werkt');
         await store.load('kopplr-werkt');
-        const bucket = store.for('kopplr-werkt');
 
-        expect(bucket.members).toHaveLength(1);
-        expect(bucket.canManage).toBe(true);
-        expect(bucket.assignableRoles).toEqual(['developer', 'stakeholder']);
+        expect(store.items.map((m) => m.name)).toEqual(['Ada', 'Mia']);
+        expect(store.canManage).toBe(true);
+        expect(store.assignableRoles).toEqual(['developer', 'stakeholder']);
         expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps buckets independent per project slug', async () => {
+    it('replaces the roster when another project is loaded', async () => {
         mockApi({ roster: [member()] });
         const store = useMembersStore();
 
         await store.load('one');
         await store.load('two');
 
-        expect(store.for('one')).not.toBe(store.for('two'));
+        expect(store.project).toBe('two');
         expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('reloads silently: no loading flag, the roster replaced, a failure keeps it', async () => {
+        mockApi({ roster: [member({ id: 1 })] });
+        const store = useMembersStore();
+        await store.load('kopplr-werkt');
+
+        mockApi({ roster: [member({ id: 1 }), member({ id: 2, name: 'Bo' })] });
+        const reload = store.load('kopplr-werkt', { silent: true });
+        expect(store.loading).toBe(false);
+        await reload;
+        expect(store.items).toHaveLength(2);
+
+        global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
+        await store.load('kopplr-werkt', { silent: true });
+        expect(store.items).toHaveLength(2);
+        expect(store.error).toBe(false);
     });
 
     it('sets error on a failed load', async () => {
@@ -64,39 +80,36 @@ describe('members store', () => {
 
         await store.load('kopplr-werkt');
 
-        expect(store.for('kopplr-werkt').error).toBe(true);
+        expect(store.error).toBe(true);
     });
 
-    it('invite posts and inserts the new member name-sorted', async () => {
+    it('invite posts and the new member joins the roster', async () => {
         let sent = null;
         mockApi({ roster: [member({ id: 1, name: 'Mia' })], write: (w) => { sent = w; } });
         const store = useMembersStore();
         await store.load('kopplr-werkt');
 
-        await store.invite('kopplr-werkt', { email: 'ada@example.com', name: 'Ada', role: 'developer' });
+        await store.invite({ email: 'ada@example.com', name: 'Ada', role: 'developer' });
 
         expect(sent.method).toBe('POST');
         expect(sent.url).toBe('/api/projects/kopplr-werkt/members');
-        // The store returns { name: 'Ada' } from the echoed body; it sorts before Mia.
-        expect(store.for('kopplr-werkt').members.map((m) => m.name)).toEqual(['Ada', 'Mia']);
+        expect(store.items.map((m) => m.name)).toEqual(['Ada', 'Mia']);
     });
 
-    it('remove deletes and drops the member from the roster', async () => {
+    it('destroy deletes and drops the member from the roster', async () => {
         let sent = null;
         mockApi({ roster: [member({ id: 1 })], write: (w) => { sent = w; } });
         const store = useMembersStore();
         await store.load('kopplr-werkt');
 
-        await store.remove('kopplr-werkt', 1);
+        await store.destroy(1);
 
         expect(sent.method).toBe('DELETE');
         expect(sent.url).toBe('/api/projects/kopplr-werkt/members/1');
-        expect(store.for('kopplr-werkt').members).toHaveLength(0);
+        expect(store.items).toHaveLength(0);
     });
 
-    it('propagates a rejected remove (e.g. last product-owner)', async () => {
-        mockApi({ roster: [member({ id: 1 })] });
-        // Override to reject the DELETE with a 422.
+    it('propagates a rejected destroy (e.g. last product-owner) and keeps the member', async () => {
         global.fetch = vi.fn(async (url, opts = {}) => {
             const method = opts.method ?? 'GET';
             if (method === 'GET') {
@@ -107,8 +120,7 @@ describe('members store', () => {
         const store = useMembersStore();
         await store.load('kopplr-werkt');
 
-        await expect(store.remove('kopplr-werkt', 1)).rejects.toMatchObject({ status: 422 });
-        // The member stays in the roster since the delete failed.
-        expect(store.for('kopplr-werkt').members).toHaveLength(1);
+        await expect(store.destroy(1)).rejects.toMatchObject({ status: 422 });
+        expect(store.items).toHaveLength(1);
     });
 });
