@@ -8,7 +8,7 @@ import { shortDate } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { storyPill, isReady } from '../storyStatus.js';
-import { requestPill } from '../../requests/submissionStatus.js';
+import { requestNumber, requestPill } from '../../requests/submissionStatus.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -222,7 +222,7 @@ const tabs = computed(() => [
                             class="row row--stack row--link"
                             :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
                         >
-                            <span class="row__title">{{ request.title }}</span>
+                            <span class="row__title"><span class="row__slug">{{ requestNumber(request) }}</span> {{ request.title }}</span>
                             <span class="row__meta">{{ requestPill(request) }}</span>
                         </router-link>
                     </li>

@@ -117,6 +117,9 @@ trait ManagesWorkPackages
                     'status' => 'Only an assigned work package can be in progress.',
                 ]);
             }
+            if ($data['status'] === WorkPackageStatus::IN_PROGRESS && $workPackage->status !== WorkPackageStatus::IN_PROGRESS) {
+                $this->refuseUnlessRunning($sprint, 'status');
+            }
         }
 
         $workPackage->update($data);
@@ -141,6 +144,9 @@ trait ManagesWorkPackages
 
         $target = $data['user_id'] === null ? null : User::find($data['user_id']);
         $this->authorize('assign', [$workPackage, $target]);
+        if ($target !== null && $target->id !== $workPackage->assignee_id) {
+            $this->refuseUnlessRunning($sprint, 'user_id');
+        }
 
         $done = $workPackage->status === WorkPackageStatus::DONE;
         if ($done && ($target === null || ! $request->user()->can('reassign', $workPackage))) {
@@ -214,6 +220,20 @@ trait ManagesWorkPackages
      *
      * @param  array<string, mixed>  $data
      */
+    /**
+     * Work is taken only from a running sprint, for everyone (admins too): a
+     * proposed sprint is not approved yet, and review, done and cancelled ones
+     * are over. Giving work back (releasing) stays open.
+     */
+    private function refuseUnlessRunning(Sprint $sprint, string $field): void
+    {
+        if (! $sprint->isRunning()) {
+            throw ValidationException::withMessages([
+                $field => "Work is taken only from a running sprint; this one is {$sprint->status}.",
+            ]);
+        }
+    }
+
     private function nameWhoDidIt(Project $project, WorkPackage $workPackage, array $data): void
     {
         if (($data['status'] ?? null) !== WorkPackageStatus::DONE) {

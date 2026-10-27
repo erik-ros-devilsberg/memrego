@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\WorkPackages;
 
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\WorkPackage;
 
@@ -30,9 +31,10 @@ trait WorkPackageHelpers
         return User::factory()->create(['is_admin' => false, 'two_factor_confirmed_at' => now()]);
     }
 
+    // Running, so its work can be taken (RunningSprintTest covers the others).
     private function sprint(Project $project): Sprint
     {
-        return Sprint::factory()->create(['project_id' => $project->id]);
+        return Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
     }
 
     private function workPackage(Sprint $sprint, array $attributes = []): WorkPackage

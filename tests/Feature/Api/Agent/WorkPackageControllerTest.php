@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
@@ -47,6 +48,12 @@ class WorkPackageControllerTest extends TestCase
         return "/api/agent/projects/{$project->slug}".($sprint ? "/sprints/{$sprint->slug}" : '');
     }
 
+    // Running, so its work can be taken (RunningSprintTest covers the others).
+    private function sprint(Project $project): Sprint
+    {
+        return Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+    }
+
     private function workPackage(Sprint $sprint, array $attributes = []): WorkPackage
     {
         return WorkPackage::factory()->create(['sprint_id' => $sprint->id] + $attributes);
@@ -78,7 +85,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_assignee_me_returns_only_the_humans_work_packages(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $other = $this->member('developer', $project);
         $mine = $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
@@ -96,7 +103,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_status_filter_accepts_a_comma_list(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $open = $this->workPackage($sprint, ['position' => 1, 'assignee_id' => $dev->id]);
         $working = $this->workPackage($sprint, ['position' => 2, 'assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
@@ -124,7 +131,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_in_progress_is_visible_to_a_sibling_agent_of_the_same_human(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $first = $this->tokenFor($dev, $project);
@@ -146,7 +153,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_project_list_is_constant_query(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $token = $this->tokenFor($dev, $project);
 
@@ -167,7 +174,7 @@ class WorkPackageControllerTest extends TestCase
         $count();
         $withOne = $count();
         foreach (range(1, 3) as $i) {
-            $this->workPackage(Sprint::factory()->create(['project_id' => $project->id]), ['assignee_id' => $this->member('developer', $project)->id]);
+            $this->workPackage($this->sprint($project), ['assignee_id' => $this->member('developer', $project)->id]);
         }
 
         $this->assertSame($withOne, $count());
@@ -178,7 +185,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_developer_agent_claims_starts_and_finishes(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint);
         $token = $this->tokenFor($dev, $project);
@@ -195,7 +202,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_developer_agent_hands_over_and_it_resets_to_open(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $colleague = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
@@ -210,7 +217,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_developer_agent_cannot_take_someone_elses_work_package_or_delete(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint, ['assignee_id' => $this->member('developer', $project)->id]);
         $token = $this->tokenFor($dev, $project);
@@ -224,7 +231,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_product_owner_agent_creates_assigns_anyone_and_deletes(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $owner = $this->member('product-owner', $project);
         $dev = $this->member('developer', $project);
         $token = $this->tokenFor($owner, $project);
@@ -245,7 +252,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_stakeholder_agent_neither_reads_nor_writes(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $stakeholder = $this->member('stakeholder', $project);
         $workPackage = $this->workPackage($sprint);
         $token = $this->tokenFor($stakeholder, $project);
@@ -277,9 +284,9 @@ class WorkPackageControllerTest extends TestCase
     public function test_work_package_from_another_sprint_is_404(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $owner = $this->member('product-owner', $project);
-        $foreign = $this->workPackage(Sprint::factory()->create(['project_id' => $project->id]));
+        $foreign = $this->workPackage($this->sprint($project));
 
         $this->asAgent($this->tokenFor($owner, $project))
             ->patchJson($this->base($project, $sprint)."/work-packages/{$foreign->id}", ['title' => 'x'])
@@ -301,7 +308,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_removal_from_the_project_neuters_a_live_token(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $owner = $this->member('product-owner', $project);
         $dev = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
@@ -320,7 +327,7 @@ class WorkPackageControllerTest extends TestCase
     public function test_downgrade_to_stakeholder_blocks_writes_on_a_live_token(): void
     {
         $project = Project::factory()->create();
-        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $sprint = $this->sprint($project);
         $dev = $this->member('developer', $project);
         $workPackage = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $token = $this->tokenFor($dev, $project);

@@ -20,3 +20,8 @@ export function requestPill(submission) {
     const status = submission.status ?? '';
     return `${status.charAt(0).toUpperCase()}${status.slice(1)}`;
 }
+
+// How people name a request: its number, the one the hub CLI and agent API use.
+export function requestNumber(request) {
+    return `#${request.id}`;
+}

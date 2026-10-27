@@ -283,7 +283,10 @@ whole list (`[]` clears it; at most 100 items of at most 500 characters). `modul
 must be one of the project's module tags (otherwise `422`).
 
 **Status flow:** `open → in_progress → done`, and they may move back. Only an
-**assigned** work package can be `in_progress` (otherwise `422`). **A done work
+**assigned** work package can be `in_progress` (otherwise `422`). **Work is taken
+only from a running sprint** (`in_progress`): claiming, assigning someone and
+starting are refused in a proposed, review, done or cancelled sprint (`422` on
+`user_id` or `status`), for everyone. Releasing and marking done stay open. **A done work
 package names who did it**: marking an unassigned one `done` needs `assignee_id` in
 the same `PATCH` (judged like an assignment: a developer names only themselves;
 otherwise `422` on `assignee_id`). **Any change of assignee resets it to `open`**,

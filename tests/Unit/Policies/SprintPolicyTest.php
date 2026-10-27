@@ -94,13 +94,13 @@ class SprintPolicyTest extends TestCase
         $this->assertFalse($dev->can('close', $sprint));
     }
 
-    public function test_stakeholder_is_read_only(): void
+    public function test_stakeholder_cannot_see_or_write_sprints(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $stakeholder = $this->member('stakeholder', $project);
 
-        $this->assertTrue($stakeholder->can('view', $sprint));
+        $this->assertFalse($stakeholder->can('view', $sprint));
         $this->assertFalse($stakeholder->can('update', $sprint));
         $this->assertFalse($stakeholder->can('delete', $sprint));
         $this->assertFalse($stakeholder->can('approve', $sprint));

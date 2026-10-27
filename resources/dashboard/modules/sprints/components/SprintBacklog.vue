@@ -3,7 +3,7 @@ import { computed, reactive } from 'vue';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
-import { isReady, storyProgress } from '../../stories/storyStatus.js';
+import { isReady, storyNumber, storyProgress } from '../../stories/storyStatus.js';
 import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import { sessionRef } from '../../../shared/session.js';
@@ -137,6 +137,7 @@ function startAdd(story) {
                 @keydown.enter.self.prevent="toggle(group, $event)"
                 @keydown.space.self.prevent="toggle(group, $event)"
             >
+                <span v-if="group.story" class="row__slug" data-story-number>{{ storyNumber(group.story.slug) }}</span>
                 <span class="row__main">{{ group.title }}</span>
                 <StoryAccept
                     v-if="acceptable(group) || accepted(group)"

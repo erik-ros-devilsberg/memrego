@@ -259,6 +259,12 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   other PATCH. A done work package cannot be claimed, handed over or released (422 on `user_id`); a
   product-owner (`WorkPackagePolicy::reassign`) corrects its assignee and it stays `done`, the one
   assignee change that does not reopen.
+- **Work is taken only from a running sprint** (request #82): claiming, assigning someone and starting
+  (`in_progress`) are refused while the sprint is proposed, in review, done or cancelled (422 on `user_id`
+  or `status`), for everyone, admins and product owners included (`refuseUnlessRunning` in
+  `ManagesWorkPackages`, a controller rule because admins bypass the policy). Shaping (creating and editing
+  work packages), releasing and marking done stay open. Gotcha: a product owner cannot pre-assign while
+  shaping, nor correct a done work package's assignee once the sprint has ended.
 - `WorkPackagePolicy`:
   - any member reads;
   - product-owner and developer create and edit;
@@ -451,8 +457,9 @@ Two surfaces, strictly separated by auth mechanism.
   (the details, `story` and/or `status`, each authorised on its own), `PUT …/work-packages/{workPackage}/assignee
   {user_id|null}` (409 on a lost race), and `DELETE`. `{workPackage}` is scoped to the sprint's
   `workPackages()`. Rows are `WorkPackageResource` (the details and `comment_count`) with
-  `can:{update,delete,change_status,claim,release,reassign,comment}` (claim: take it yourself while
-  unassigned and not done; release: unassign, not when done; reassign: pick anyone, a done one included;
+  `can:{update,delete,change_status,start,claim,release,reassign,comment}` (start: an assigned, open one in
+  a running sprint; claim: take it yourself while unassigned and not done, in a running sprint; release:
+  unassign, not when done; reassign: pick anyone, a done one included;
   other hand-overs depend on the target and are not flagged); the index adds `meta.can_create` (product owner or developer). Show and every write
   answer `{data: row, sprint: sprint row}` (its counts moved); `DELETE` answers `{sprint: row}` (200).
   Comments: `GET …/work-packages/{workPackage}/comments` (oldest first, `can:{delete}` each), `POST`
@@ -608,7 +615,8 @@ scaling stays off (one Reverb process).
   visible). Users who see the same items share one broadcast. The payload says what changed, never the
   item: `{ project, messages, changes: [{ type (project|sprint|story|work_package|request), id, deleted,
   updated_at, slug | sprint, story }] }`. `messages` are the event log's readable lines
-  (`LiveMessages`: same-type changes that read the same are told together, "2 requests moved to done").
+  (`LiveMessages`: same-type changes that read the same are told together, "2 requests moved to done";
+  a line naming one request carries its number, "Request #12 "Login" edited").
 - The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
   response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
   reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
@@ -681,7 +689,8 @@ store (below): every project the user sees, once, by id, loaded once at sign-in 
 project change **whatever project is open**: `App` hands it every pushed change, a deleted project
 (the viewer was removed) leaves the list, any other is fetched unless that version is held. The
 Overview, the switcher, the project layout and Settings read it, so a change shows everywhere; the
-Definition of Done and module tags read the project row when read-only.
+Definition of Done and module tags read the project row when read-only. Getters `active` and
+`archived` split `items`: the Overview and the switcher list the active ones, the archived page the rest.
 
 The **members store** (`modules/settings/stores/members.js`) is an options store too: the open
 project's roster once, by id (`items` name-sorted), with `canManage` and `assignableRoles`; another
@@ -837,7 +846,8 @@ bell's list steps back a page when its page empties.
   shares `.tabs__tab`'s rule, weighted like the active item), `aria-label="Change project (current:
   <name>)"`. It opens a menu, `aria-haspopup="menu"` with `aria-expanded`.
   - The panel is a `.card` on the opaque `--surface-solid` with `role="menu"`, listing "Overview" (to `/`)
-    first, then the store's projects (name-sorted), as `menuitem` buttons. The current entry carries
+    first, then the store's active projects (name-sorted; archived ones are left out, but the button
+    still names an archived project you are on), as `menuitem` buttons. The current entry carries
     `aria-current="true"` (the Overview when off-project).
     Admins get "+ Add project" last.
   - It opens with focus on the current entry. ArrowUp/Down move focus with wrap-around, Escape closes
@@ -845,7 +855,13 @@ bell's list steps back a page when its page empties.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
 - **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header is a flat
-  alphabetical card grid of the visible projects on the shared `.card`.
+  alphabetical card grid of the visible active projects on the shared `.card`, ending in one
+  **Archived** card ("2 projects") when the viewer can see any archived project; no menu item leads there.
+- **Archived projects (`/archived`, `ArchivedProjects.vue`)** — the store's archived projects as rows in a
+  `.list-page` card, each linking to its project (deep links keep working) with **Reactivate** for whoever
+  may update it (`can.update`: product owner, admin). Archiving is the project's `status` (the settings
+  form, or an admin's `DELETE`), so reactivating is the same `PATCH` back to `active`; no endpoint of its
+  own. The project then leaves the list and joins the Overview.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
   the project's hidden `h1` and the project menu in the default slot and passes the viewer's `role` to it
   (for the account menu). The header row shows on loading and no-access too, with an empty slot. The
@@ -976,7 +992,7 @@ bell's list steps back a page when its page empties.
   (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates, optional
   backlog/shaping stories as checkboxes; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
-  title with dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
+  name with its slug in grey between brackets (`.row__slug`), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
   pill, the goal on a line of its own (`.row > .prose`) and, for a running sprint, a thin moving progress
   line (`.progress--live.progress--thin`). An old link with `?sprint=` is sent on to that sprint's page.
 - **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
@@ -1014,7 +1030,7 @@ bell's list steps back a page when its page empties.
     shows in the actions row.
   - **`SprintBacklog`** (the sprint's work packages from the work packages store, loaded by the page): a centred
     list column (`.list-page`, so a row's left and right stay connected). Every story is **folded** to its
-    head at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
+    head (its number, `storyNumber`, then its title) at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
     closes it again; Accept inside the head does not fold. The open story is remembered for the session
     per sprint, so Details and back keep it. The body stays in the DOM (`v-show`). The head
     has nothing to edit: the title at body weight (`.row__main`), Accept when ready, and a same-width
@@ -1027,7 +1043,8 @@ bell's list steps back a page when its page empties.
     with no story (or a story no longer in the sprint) form "Not linked to a story". Each work package is a
     **`WorkPackageRow`**: its title (a `button.row__title` that opens the dialog) and "status · assignee ·
     module · ticked/items · n comments", then two joined groups (`.row__end`): the words
-    (Start / Done / Reopen, Claim / Release; a done work package offers neither Claim nor Release) and the
+    (Start / Done / Reopen, Claim / Release, as `can` says: Start and Claim only in a running sprint; a done
+    work package offers neither Claim nor Release) and the
     icons (delete through `ConfirmDialog`; on a proposed sprint (`planning`) a link icon reveals the story
     select to move it); on a phone each group wraps whole. No pen: a work package is edited in its dialog.
   - **`WorkPackageDialog`** (mockup `mockups/work-package.html`): the shared modal, opened by the store's
@@ -1053,6 +1070,11 @@ bell's list steps back a page when its page empties.
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
   `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the requests store (above).
+  - **Numbers people use.** A request shows as `#id` (`requestNumber`, the number the hub CLI and agent
+    API use; global, so not consecutive within a project) before its title in the list, the request
+    picker and the story page's requests, and first in the detail's facts line. A story is named by the
+    number its slug starts with (`storyNumber`, the whole slug when there is none), shown before each
+    story in the sprint backlog. Both in `.row__slug`.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and

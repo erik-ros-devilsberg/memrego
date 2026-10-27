@@ -9,7 +9,7 @@ import IconButton from '../../../shared/components/IconButton.vue';
 // package dialog, where it is read and edited), then status, assignee, module
 // tag, checklist progress and comments, and what this viewer may do with it in
 // place. Its `can` block decides: claim or release it, move its status (Start
-// needs an assignee; the API refuses in progress without one), delete it
+// only when `can.start`: assigned, in a running sprint), delete it
 // (behind ConfirmDialog), and while planning, move it to another story.
 const props = defineProps({
     sprintSlug: { type: String, required: true },
@@ -37,7 +37,7 @@ const can = computed(() => wp.value.can ?? {});
 const next = computed(() => {
     const step = NEXT[wp.value.status];
     if (!step || !can.value.change_status) return null;
-    return step.status === 'in_progress' && !wp.value.assignee ? null : step;
+    return step.status === 'in_progress' && !can.value.start ? null : step;
 });
 
 // What the meta line says after the status and assignee.

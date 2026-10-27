@@ -18,12 +18,13 @@ const emit = defineEmits(['add']);
 
 const router = useRouter();
 // The store keeps the list name-sorted, so it renders in order as-is.
-const { items: projects } = storeToRefs(useProjectsStore());
+// The menu lists the active projects; an archived one is still named on the
+// button while you are on it (its page is reached from the Overview).
+const projectsStore = useProjectsStore();
+const { active: projects } = storeToRefs(projectsStore);
 
 // The button names where you are: the current project, or the Overview.
-const currentName = computed(() =>
-    projects.value.find((p) => p.slug === props.currentSlug)?.name ?? 'Overview',
-);
+const currentName = computed(() => projectsStore.find(props.currentSlug)?.name ?? 'Overview');
 
 const isOpen = ref(false);
 const root = ref(null);

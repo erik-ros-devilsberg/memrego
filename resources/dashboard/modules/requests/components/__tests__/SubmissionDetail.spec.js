@@ -60,7 +60,7 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.find('h2').exists()).toBe(false);
         expect(wrapper.find('.card').exists()).toBe(false);
         expect(wrapper.text()).not.toContain('Render markdown');
-        expect(wrapper.text()).toContain('filed by Ada');
+        expect(wrapper.find('.row__meta').text()).toMatch(/^#24 · filed by Ada/);
         expect(wrapper.text()).toMatch(/24.*Sep|Sep.*24/);
         expect(wrapper.text()).toContain('Fields show raw text.');
     });

@@ -5,8 +5,9 @@ namespace App\Live;
 /**
  * The readable lines of a notification, for the event log. Changes of the
  * same type that read the same are told together: one by name ("Story "Login"
- * moved to done"), several by count ("2 requests moved to done"). In the
- * order the call changed them, so its root comes first.
+ * moved to done"), several by count ("2 requests moved to done"). A request
+ * is named with its number too ("Request #12 "Login" edited"). In the order
+ * the call changed them, so its root comes first.
  */
 class LiveMessages
 {
@@ -44,11 +45,12 @@ class LiveMessages
                 return $what === 'created' ? count($group)." new {$plural}" : count($group)." {$plural} {$what}";
             }
             $title = $group[0]['title'];
+            $number = $group[0]['type'] === 'request' ? " #{$group[0]['wire']['id']}" : '';
 
             return match (true) {
-                $what === 'created' && $group[0]['type'] === 'request' => "New request: {$title}",
+                $what === 'created' && $number !== '' => "New request{$number}: {$title}",
                 $what === 'created' => 'New '.strtolower($noun)." \"{$title}\"",
-                default => "{$noun} \"{$title}\" {$what}",
+                default => "{$noun}{$number} \"{$title}\" {$what}",
             };
         }, $groups));
     }

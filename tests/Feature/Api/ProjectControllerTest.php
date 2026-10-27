@@ -244,6 +244,27 @@ class ProjectControllerTest extends TestCase
         $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'archived']);
     }
 
+    public function test_archived_projects_stay_listed_and_whoever_archives_reactivates(): void
+    {
+        // Archiving is a status the product owner (or an admin) sets on the
+        // project; reactivating is the same write back to active.
+        $project = Project::factory()->create(['status' => 'archived']);
+        $owner = $this->member('product-owner', $project);
+        $developer = $this->member('developer', $project);
+
+        $this->actingAs($owner)->getJson(route('api.projects.index'))
+            ->assertOk()->assertJsonPath('data.0.status', 'archived');
+        $this->actingAs($developer)
+            ->patchJson(route('api.projects.update', $project->slug), ['status' => 'active'])
+            ->assertForbidden();
+        $this->actingAs($owner)
+            ->patchJson(route('api.projects.update', $project->slug), ['status' => 'active'])
+            ->assertOk()->assertJsonPath('data.status', 'active');
+        $this->actingAs($this->admin())
+            ->patchJson(route('api.projects.update', $project->slug), ['status' => 'archived'])
+            ->assertOk()->assertJsonPath('data.status', 'archived');
+    }
+
     public function test_non_admin_cannot_destroy(): void
     {
         $project = Project::factory()->create();

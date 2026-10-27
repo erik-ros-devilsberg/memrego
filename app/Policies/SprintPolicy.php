@@ -8,8 +8,8 @@ use App\Models\User;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * Sprint permissions mirror the project's: view a sprint on a project you can
- * view, write sprints on a project you can update (`product-owner` membership).
+ * Product owners and developers view sprints (stakeholders do not); product
+ * owners write them.
  * Admins bypass everything via `before()`.
  *
  * A `developer` executes work: it may update a sprint (progress/report — the same

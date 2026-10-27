@@ -61,6 +61,33 @@ describe('Overview.vue', () => {
         expect(cards[0].attributes('href')).toBe('/projects/devilsberg-os');
     });
 
+    it('keeps archived projects off the grid, behind one Archived card at the end', async () => {
+        global.fetch = mockFetchOnce({
+            data: [
+                { id: 1, slug: 'live', name: 'Live', status: 'active' },
+                { id: 2, slug: 'old', name: 'Old', status: 'archived' },
+                { id: 3, slug: 'older', name: 'Older', status: 'archived' },
+            ],
+        });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        const cards = wrapper.findAll('.card');
+        expect(cards.map((c) => c.find('.card__title').text())).toEqual(['Live', 'Archived']);
+        expect(cards[1].attributes('href')).toBe('/archived');
+        expect(cards[1].text()).toContain('2 projects');
+    });
+
+    it('shows no Archived card when nothing is archived', async () => {
+        global.fetch = mockFetchOnce({ data: [{ id: 1, slug: 'live', name: 'Live', status: 'active' }] });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        expect(wrapper.findAll('.card__title').map((t) => t.text())).toEqual(['Live']);
+    });
+
     it('shows an empty state when no projects are visible', async () => {
         global.fetch = mockFetchOnce({ data: [] });
 

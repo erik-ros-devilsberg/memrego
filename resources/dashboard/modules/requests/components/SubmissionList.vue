@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onUnmounted } from 'vue';
 import { timeAgo } from '../../../shared/dates.js';
-import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestPill } from '../submissionStatus.js';
+import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestNumber, requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -175,7 +175,7 @@ function closeOnBody(event) {
                 <label v-if="submissionsStore.selecting" class="row row--stack" data-request>
                     <span class="row__head">
                         <input type="checkbox" :checked="submissionsStore.chosen.includes(s.id)" :aria-label="`Select ${s.title}`" @change="submissionsStore.choose(s.id, $event.target.checked)" />
-                        <span class="row__title">{{ s.title }}</span>
+                        <span class="row__title"><span class="row__slug">{{ requestNumber(s) }}</span> {{ s.title }}</span>
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>
                 </label>
@@ -189,7 +189,7 @@ function closeOnBody(event) {
                     @click="toggle(s.id)"
                 >
                     <span class="row__head">
-                        <span class="row__title">{{ s.title }}</span>
+                        <span class="row__title"><span class="row__slug">{{ requestNumber(s) }}</span> {{ s.title }}</span>
                         <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
                     </span>
                     <span class="row__meta">{{ meta(s) }}</span>

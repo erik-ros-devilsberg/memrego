@@ -165,6 +165,17 @@ class ProjectChangedBroadcastTest extends TestCase
         $this->assertSame([['story', $story->id, false]], $this->changes($event->broadcastWith()));
     }
 
+    public function test_a_line_naming_one_request_carries_its_number(): void
+    {
+        Event::fake([ProjectChanged::class]);
+        $request = Submission::factory()->create(['project_id' => $this->project->id, 'title' => 'Dark mode'])->fresh();
+        $request->update(['title' => 'Dark mode, everywhere']);
+
+        ProjectChanged::send($this->project, $request);
+
+        $this->assertSame(["Request #{$request->id} \"Dark mode, everywhere\" edited"], $this->lastEvent()->broadcastWith()['messages']);
+    }
+
     public function test_a_request_reaches_every_member_and_admins_but_no_outsider(): void
     {
         Event::fake([ProjectChanged::class]);
@@ -177,7 +188,7 @@ class ProjectChangedBroadcastTest extends TestCase
             $this->ids($this->owner, $this->developer, $this->stakeholder, $this->otherStakeholder, $this->admin),
             $this->recipients($event),
         );
-        $this->assertSame(['New request: Dark mode'], $event->broadcastWith()['messages']);
+        $this->assertSame(["New request #{$request->id}: Dark mode"], $event->broadcastWith()['messages']);
         $this->assertSame([['request', $request->id, false]], $this->changes($event->broadcastWith()));
     }
 

@@ -133,6 +133,16 @@ describe('SprintBacklog.vue', () => {
         expect(isOpen(other, 'Signup')).toBe(false);
     });
 
+    it('shows the story number from its slug before its title, and nothing on the loose group', async () => {
+        global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })] });
+        const wrapper = mountBacklog({ stories: [{ ...login, status: 'in_sprint' }, { slug: 'unnumbered-story', title: 'Unnumbered', status: 'in_sprint' }] });
+        await flushPromises();
+
+        expect(head(wrapper, 'Login').get('[data-story-number]').text()).toBe('41');
+        expect(head(wrapper, 'Unnumbered').get('[data-story-number]').text()).toBe('unnumbered-story');
+        expect(head(wrapper, 'Not linked to a story').find('[data-story-number]').exists()).toBe(false);
+    });
+
     it('gathers work packages without a story in their own group', async () => {
         global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })] });
         const wrapper = mountBacklog();

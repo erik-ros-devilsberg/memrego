@@ -62,6 +62,14 @@ describe('ProjectSwitcher.vue', () => {
         expect(current.map((i) => i.text())).toEqual(['Kopplr Werkt']);
     });
 
+    it('leaves archived projects out of the menu', async () => {
+        useProjectsStore().apply({ id: 4, slug: 'old', name: 'Old', status: 'archived' });
+        await mountSwitcher();
+        await open();
+
+        expect(labels()).not.toContain('Old');
+    });
+
     it('navigates to the chosen project dashboard and closes', async () => {
         await mountSwitcher();
         await open();

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
+import { requestNumber } from '../submissionStatus.js';
 import DeclineDialog from './DeclineDialog.vue';
 import ImageLightbox from './ImageLightbox.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -28,6 +29,7 @@ const canEdit = computed(() => props.submission.can?.update === true && !done.va
 const storyLabel = computed(() => `Story: ${props.submission.user_story?.title}`);
 
 const facts = computed(() => [
+    requestNumber(props.submission),
     props.submission.filed_by ? `filed by ${props.submission.filed_by.name}` : null,
     shortDate(props.submission.created_at),
 ].filter(Boolean).join(' · '));

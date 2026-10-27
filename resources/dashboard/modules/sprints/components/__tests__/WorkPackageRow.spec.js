@@ -97,18 +97,28 @@ describe('WorkPackageRow.vue', () => {
         expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: null } });
     });
 
-    it('moves its status: Start when assigned, then Done, then Reopen', async () => {
+    it('moves its status: Start when it may start, then Done, then Reopen', async () => {
         const writes = mockApi((m, u, body) => ok(workPackage(body)));
         const can = { change_status: true };
 
         expect(button(mountRow(workPackage({ can })), 'Start')).toBeUndefined();
 
-        await button(mountRow(workPackage({ can, assignee: ME })), 'Start').trigger('click');
+        await button(mountRow(workPackage({ can: { ...can, start: true }, assignee: ME })), 'Start').trigger('click');
         await button(mountRow(workPackage({ can, assignee: ME, status: 'in_progress' })), 'Done').trigger('click');
         await button(mountRow(workPackage({ can, assignee: ME, status: 'done' })), 'Reopen').trigger('click');
         await flushPromises();
 
         expect(writes.map((w) => w.body)).toEqual([{ status: 'in_progress' }, { status: 'done' }, { status: 'open' }]);
+    });
+
+    it('offers neither Claim nor Start outside a running sprint', () => {
+        // The API says so in the can block: no claim, no start, release still open.
+        const free = mountRow(workPackage({ can: { change_status: true, claim: false } }));
+        const mine = mountRow(workPackage({ assignee: ME, can: { change_status: true, start: false, release: true } }));
+
+        expect(button(free, 'Claim')).toBeUndefined();
+        expect(button(mine, 'Start')).toBeUndefined();
+        expect(button(mine, 'Release')).toBeDefined();
     });
 
     it('deletes only after confirmation', async () => {

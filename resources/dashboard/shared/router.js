@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { authRoutes } from '../modules/auth/routes.js';
 import Overview from '../modules/projects/views/Overview.vue';
+import ArchivedProjects from '../modules/projects/views/ArchivedProjects.vue';
 import Projects from '../modules/projects/views/Projects.vue';
 import ProjectDetail from '../modules/projects/views/ProjectDetail.vue';
 import ProjectDashboard from '../modules/projects/views/ProjectDashboard.vue';
@@ -17,6 +18,7 @@ export const routes = [
     // Signing in (public); the guard in modules/auth keeps everything else behind it.
     ...authRoutes,
     { path: '/', name: 'overview', component: Overview },
+    { path: '/archived', name: 'archived-projects', component: ArchivedProjects },
     { path: '/projects', name: 'projects', component: Projects },
     // The project layout (header + menu). Every page of a project is a child,
     // and `meta.menu` names the menu item each one lights up.

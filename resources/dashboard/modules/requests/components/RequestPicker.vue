@@ -1,6 +1,7 @@
 <script setup>
 import { reactive } from 'vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
+import { requestNumber } from '../submissionStatus.js';
 
 // Pick an open request to link to a story (the story page, product owners
 // only; the API refuses anyone else). Lists the project's new requests from
@@ -35,7 +36,7 @@ async function link(request) {
             <ul v-else class="rows modal__list">
                 <li v-for="request in submissionsStore.newRequests" :key="request.id">
                     <button type="button" class="row row--link" @click="link(request)">
-                        <span class="row__title">{{ request.title }}</span>
+                        <span class="row__title"><span class="row__slug">{{ requestNumber(request) }}</span> {{ request.title }}</span>
                     </button>
                 </li>
             </ul>

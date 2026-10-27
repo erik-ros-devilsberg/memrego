@@ -27,6 +27,16 @@ export const useProjectsStore = defineStore('projects', {
         // By name, as every list of projects shows them.
         items: (state) => Object.values(state.byId).sort((a, b) => a.name.localeCompare(b.name)),
 
+        // Archived projects stay out of the way: the Overview and the switcher
+        // show the others, the archived page these.
+        active() {
+            return this.items.filter((p) => p.status !== 'archived');
+        },
+
+        archived() {
+            return this.items.filter((p) => p.status === 'archived');
+        },
+
         find: (state) => (slug) => Object.values(state.byId).find((p) => p.slug === slug) ?? null,
 
         findById: (state) => (id) => state.byId[id] ?? null,

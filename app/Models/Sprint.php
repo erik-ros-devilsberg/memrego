@@ -94,6 +94,15 @@ class Sprint extends Model
         ];
     }
 
+    /**
+     * Work is taken (claimed, assigned, started) only while the sprint runs:
+     * the product owner's approval is what starts it.
+     */
+    public function isRunning(): bool
+    {
+        return $this->status === SprintStatus::IN_PROGRESS;
+    }
+
     public function shapedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'shaped_by');

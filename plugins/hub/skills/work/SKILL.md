@@ -39,7 +39,9 @@ means something when they happen with the work. Never catch up in a batch afterw
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages assign week-40 3 --me
    ```
    Claiming needs a `developer` or `product-owner` role on the project, for an admin too (422 otherwise;
-   see the `setup` skill).
+   see the `setup` skill). Work is taken only from a running sprint (`in_progress`): claiming or starting
+   in a proposed, review, done or cancelled sprint is a 422. A proposed sprint waits for the human's
+   approval; never work it.
 
 3. **Start it.** `in_progress` tells everyone, including your human's other agents, that it is taken.
    Only an assigned work package can be in progress:
