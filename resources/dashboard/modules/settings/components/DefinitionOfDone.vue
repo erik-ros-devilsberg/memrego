@@ -1,42 +1,41 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import { useProjectsStore } from '../../projects/stores/projects.js';
 
 // The project's Definition of Done: one checklist for the whole team that every
 // story must meet before the product owner accepts it. A product owner edits
-// it here; everyone else reads it.
+// it here; everyone else reads it. The draft is the editor's own: a pushed
+// change to the row shows in the read-only view at once and does not touch
+// what is being typed.
 const props = defineProps({
     project: { type: Object, required: true },
 });
 
 const projectsStore = useProjectsStore();
 
-const items = ref([...(props.project.definition_of_done ?? [])]);
-const saving = ref(false);
-const saved = ref(false);
-const error = ref(null);
+const state = reactive({ items: [...(props.project.definition_of_done ?? [])], saving: false, saved: false, error: null });
 
 function add() {
-    items.value.push('');
+    state.items.push('');
 }
 
 function remove(index) {
-    items.value.splice(index, 1);
+    state.items.splice(index, 1);
 }
 
 async function save() {
-    saving.value = true;
-    saved.value = false;
-    error.value = null;
+    state.saving = true;
+    state.saved = false;
+    state.error = null;
     try {
-        const kept = items.value.map((i) => i.trim()).filter(Boolean);
+        const kept = state.items.map((i) => i.trim()).filter(Boolean);
         const updated = await projectsStore.saveDefinitionOfDone(props.project.slug, kept);
-        items.value = [...(updated.definition_of_done ?? kept)];
-        saved.value = true;
+        state.items = [...(updated.definition_of_done ?? kept)];
+        state.saved = true;
     } catch {
-        error.value = 'Could not save the Definition of Done. Please try again.';
+        state.error = 'Could not save the Definition of Done. Please try again.';
     } finally {
-        saving.value = false;
+        state.saving = false;
     }
 }
 </script>
@@ -48,13 +47,13 @@ async function save() {
         </p>
 
         <form v-if="project.can?.update" class="form" @submit.prevent="save">
-            <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+            <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
 
             <fieldset class="checklist">
                 <legend class="field__label">Definition of Done</legend>
-                <div v-for="(item, index) in items" :key="index" class="checklist__item">
+                <div v-for="(item, index) in state.items" :key="index" class="checklist__item">
                     <input
-                        v-model="items[index]"
+                        v-model="state.items[index]"
                         type="text"
                         name="dod-item"
                         class="checklist__text field__input"
@@ -66,8 +65,8 @@ async function save() {
             </fieldset>
 
             <div class="form__actions">
-                <p v-if="saved" class="form__saved" role="status">Saved.</p>
-                <button type="submit" class="btn btn--primary" :disabled="saving">Save</button>
+                <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
+                <button type="submit" class="btn btn--primary" :disabled="state.saving">Save</button>
             </div>
         </form>
 

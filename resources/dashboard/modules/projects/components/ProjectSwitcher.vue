@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, reactive, useTemplateRef } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
@@ -26,17 +26,18 @@ const { active: projects } = storeToRefs(projectsStore);
 // The button names where you are: the current project, or the Overview.
 const currentName = computed(() => projectsStore.find(props.currentSlug)?.name ?? 'Overview');
 
-const isOpen = ref(false);
-const root = ref(null);
-const button = ref(null);
-const items = ref([]); // the menu item elements, in display order
-
-// Rebuilt on every render, so a project added or removed never leaves a stale
-// element behind in the focus order.
-onBeforeUpdate(() => { items.value = []; });
+// The switcher's own state: whether the menu is open.
+const state = reactive({ open: false });
+const root = useTemplateRef('root');
+const button = useTemplateRef('button');
+// The menu item elements, in display order: DOM for the focus order, not
+// state, so a plain array (rebuilt on every render, so a project added or
+// removed never leaves a stale element behind).
+const items = [];
+onBeforeUpdate(() => { items.length = 0; });
 
 async function open() {
-    isOpen.value = true;
+    state.open = true;
     document.addEventListener('mousedown', onOutside);
     await nextTick();
     // Start on the current entry, so Enter right away is a no-op pick. The
@@ -46,7 +47,7 @@ async function open() {
 }
 
 function close({ refocus = false } = {}) {
-    isOpen.value = false;
+    state.open = false;
     document.removeEventListener('mousedown', onOutside);
     if (refocus) {
         button.value?.focus();
@@ -54,7 +55,7 @@ function close({ refocus = false } = {}) {
 }
 
 function toggle() {
-    isOpen.value ? close() : open();
+    state.open ? close() : open();
 }
 
 // A press anywhere outside the switcher closes it; the listener only exists
@@ -66,16 +67,16 @@ function onOutside(event) {
 }
 
 function focusItem(index) {
-    const count = items.value.length;
+    const count = items.length;
     if (count > 0) {
-        items.value[(index + count) % count].focus();
+        items[(index + count) % count].focus();
     }
 }
 
 // Arrow keys move through the items and wrap at both ends; Escape closes and
 // hands focus back to the button. Enter/Space pick natively (items are buttons).
 function onKeydown(event) {
-    const index = items.value.indexOf(document.activeElement);
+    const index = items.indexOf(document.activeElement);
     if (event.key === 'ArrowDown') {
         event.preventDefault();
         focusItem(index + 1);
@@ -107,7 +108,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             type="button"
             class="tabs__tab project-switcher__button"
             aria-haspopup="menu"
-            :aria-expanded="isOpen ? 'true' : 'false'"
+            :aria-expanded="state.open ? 'true' : 'false'"
             :aria-label="`Change project (current: ${currentName})`"
             title="Change project"
             @click="toggle"
@@ -132,7 +133,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         </button>
 
         <div
-            v-if="isOpen"
+            v-if="state.open"
             class="card menu"
             role="menu"
             aria-label="Projects"

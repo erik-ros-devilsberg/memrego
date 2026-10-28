@@ -1,5 +1,5 @@
 <script setup>
-import { inject, ref } from 'vue';
+import { inject, reactive } from 'vue';
 import { useRouter } from 'vue-router';
 import DefinitionOfDone from '../components/DefinitionOfDone.vue';
 import ModuleTags from '../components/ModuleTags.vue';
@@ -18,7 +18,8 @@ const router = useRouter();
 const project = inject('project');
 
 const tabs = ['Project', 'Definition of Done', 'Module tags', 'Authorisation', 'Agent tokens'];
-const activeTab = ref('Project');
+// The page's own state: the open tab.
+const state = reactive({ tab: 'Project' });
 function onSaved(updated) {
     // The slug is part of the URL; after a rename, move to the new address
     // and stay on Settings.
@@ -37,21 +38,21 @@ function onSaved(updated) {
                 type="button"
                 role="tab"
                 class="tabs__tab"
-                :class="{ 'tabs__tab--active': activeTab === tab }"
-                :aria-selected="activeTab === tab"
-                @click="activeTab = tab"
+                :class="{ 'tabs__tab--active': state.tab === tab }"
+                :aria-selected="state.tab === tab"
+                @click="state.tab = tab"
             >{{ tab }}</button>
         </nav>
 
-        <template v-if="activeTab === 'Project'">
+        <template v-if="state.tab === 'Project'">
             <ProjectForm :project="project" @saved="onSaved" />
         </template>
 
-        <DefinitionOfDone v-else-if="activeTab === 'Definition of Done'" :project="project" />
+        <DefinitionOfDone v-else-if="state.tab === 'Definition of Done'" :project="project" />
 
-        <ModuleTags v-else-if="activeTab === 'Module tags'" :project="project" />
+        <ModuleTags v-else-if="state.tab === 'Module tags'" :project="project" />
 
-        <ProjectMembers v-else-if="activeTab === 'Authorisation'" :slug="slug" />
+        <ProjectMembers v-else-if="state.tab === 'Authorisation'" :slug="slug" />
 
         <ProjectTokens v-else :slug="slug" />
     </div>

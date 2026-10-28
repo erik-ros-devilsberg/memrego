@@ -8,7 +8,6 @@ use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPack
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
-use App\Http\Controllers\Api\ProjectSummaryController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
@@ -39,7 +38,6 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::put('/projects/{project:slug}/definition-of-done', [ProjectController::class, 'definitionOfDone'])->name('api.projects.definition-of-done');
     Route::put('/projects/{project:slug}/module-tags', [ProjectController::class, 'moduleTags'])->name('api.projects.module-tags');
     // The project dashboard's numbers, counted server-side.
-    Route::get('/projects/{project:slug}/summary', ProjectSummaryController::class)->name('api.projects.summary');
 
     // Stories nested under a project; the project binds by its slug route key,
     // the story binds by slug scoped to that project's stories() relation.
@@ -102,6 +100,8 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         // Triage: the status follows the covering story.
         Route::put('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'attachStory']);
         Route::delete('/projects/{project:slug}/submissions/{submission}/story', [SubmissionController::class, 'detachStory']);
+        // Move a request to another project (human-only: no agent twin).
+        Route::put('/projects/{project:slug}/submissions/{submission}/project', [SubmissionController::class, 'move'])->name('api.projects.submissions.move');
         Route::post('/projects/{project:slug}/submissions/delete', [SubmissionController::class, 'destroyMany'])->name('api.projects.submissions.destroy-many');
         Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
         Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);

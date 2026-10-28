@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, useTemplateRef } from 'vue';
 import { leave } from '../../modules/auth/leave.js';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
 import { roleLabel } from '../roles.js';
@@ -16,20 +16,21 @@ const props = defineProps({
 const auth = useAuthStore();
 const user = computed(() => auth.user);
 
-const root = ref(null);
-const button = ref(null);
-const firstItem = ref(null);
-const isOpen = ref(false);
+// The menu's own state: whether it is open.
+const state = reactive({ open: false });
+const root = useTemplateRef('root');
+const button = useTemplateRef('button');
+const firstItem = useTemplateRef('firstItem');
 
 async function open() {
-    isOpen.value = true;
+    state.open = true;
     document.addEventListener('mousedown', onOutside);
     await nextTick();
     firstItem.value?.focus();
 }
 
 function close({ refocus = false } = {}) {
-    isOpen.value = false;
+    state.open = false;
     document.removeEventListener('mousedown', onOutside);
     if (refocus) {
         button.value?.focus();
@@ -37,7 +38,7 @@ function close({ refocus = false } = {}) {
 }
 
 function toggle() {
-    isOpen.value ? close() : open();
+    state.open ? close() : open();
 }
 
 // A press anywhere outside the menu closes it; the listener only exists while
@@ -76,7 +77,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             aria-label="Account"
             title="Account"
             aria-haspopup="menu"
-            :aria-expanded="isOpen ? 'true' : 'false'"
+            :aria-expanded="state.open ? 'true' : 'false'"
             @click="toggle"
         >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -86,7 +87,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         </button>
 
         <div
-            v-if="isOpen"
+            v-if="state.open"
             class="card menu account-menu__panel"
             role="menu"
             aria-label="Account"

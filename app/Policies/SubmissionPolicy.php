@@ -59,6 +59,21 @@ class SubmissionPolicy
     }
 
     /**
+     * Moving a request filed in the wrong project: the people who decide about
+     * it (its submitter or the product owner), and only to a project they are a
+     * member of themselves. Without a target it says whether they may move it at
+     * all (the detail page's `can.move`). Admins bypass via `before()`.
+     */
+    public function move(User $user, Submission $submission, ?Project $target = null): bool
+    {
+        if (! $this->update($user, $submission)) {
+            return false;
+        }
+
+        return $target === null || $user->roleOn($target) !== null;
+    }
+
+    /**
      * Hard-deleting a submission is an agent-surface-only power (the human surface
      * has no destroy). It purges the intake queue, so it is reserved to the
      * product owner who owns that queue. Admins bypass via `before()`.

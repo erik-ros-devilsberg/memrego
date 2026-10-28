@@ -1,8 +1,7 @@
 <script setup>
-import { computed, nextTick, provide, ref, watch } from 'vue';
+import { computed, nextTick, provide, reactive, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
-import { useSummaryStore } from '../stores/summary.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
@@ -23,14 +22,13 @@ const route = useRoute();
 const router = useRouter();
 const projectsStore = useProjectsStore();
 
-const loading = ref(true);
-const noAccess = ref(false);
-
-// Read from the store, so a save on the Settings page shows up here at once.
-// Tracked by id, not slug: a slug rename replaces the store entry before the
-// URL catches up, and a slug lookup would briefly find nothing.
-const projectId = ref(null);
-const project = computed(() => projectsStore.findById(projectId.value));
+// The layout's own state: whether the project is loading or out of reach, and
+// which one it is. The project is read from the store, so a save on the
+// Settings page shows up here at once. Tracked by id, not slug: a slug rename
+// replaces the store entry before the URL catches up, and a slug lookup would
+// briefly find nothing.
+const state = reactive({ loading: true, noAccess: false, projectId: null });
+const project = computed(() => projectsStore.findById(state.projectId));
 
 // Child pages (Settings) read the loaded project from here.
 provide('project', project);
@@ -69,7 +67,7 @@ watch(pageHidden, (hidden) => {
 }, { immediate: true });
 
 // On a phone the menu scrolls sideways: keep the active item in view.
-const menuNav = ref(null);
+const menuNav = useTemplateRef('menuNav');
 watch([activeMenu, menuNav], async () => {
     await nextTick();
     menuNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -80,46 +78,48 @@ function linkTo(item) {
 }
 
 async function load() {
-    noAccess.value = false;
+    state.noAccess = false;
     // Use the project already in the store (e.g. from the Overview list, or
     // just renamed on Settings); only hit the API on a cold deep-link.
     const cached = projectsStore.find(props.slug);
     if (cached) {
-        projectId.value = cached.id;
-        loading.value = false;
+        state.projectId = cached.id;
+        state.loading = false;
         return;
     }
-    loading.value = true;
+    state.loading = true;
     try {
-        projectId.value = (await projectsStore.fetchOne(props.slug)).id;
+        state.projectId = (await projectsStore.fetchOne(props.slug)).id;
     } catch {
         // The API returns 404 for non-visible projects (don't leak existence);
         // 403 may also surface. Any failure gets the same friendly fallback.
-        noAccess.value = true;
+        state.noAccess = true;
     } finally {
-        loading.value = false;
+        state.loading = false;
     }
 }
 
 // Re-run when the slug changes (a rename on Settings), not only on mount.
 watch(() => props.slug, load, { immediate: true });
 
-// Selecting a project loads its data once, side by side: the dashboard's
-// numbers, the requests, the stories and (for who may see them) the sprints.
-// The pages read these stores, so moving between them fetches nothing; the
-// stores skip what they already hold.
-const summaryStore = useSummaryStore();
+// Selecting a project loads its data once, side by side: the requests, the
+// stories and (for who may see them) the sprints, then the running sprint's
+// work packages, which the dashboard's progress reads. The pages read these
+// stores, so moving between them fetches nothing; the stores skip what they
+// already hold.
 const submissionsStore = useSubmissionsStore();
 const storiesStore = useStoriesStore();
 const sprintsStore = useSprintsStore();
 const workPackagesStore = useWorkPackagesStore();
 const membersStore = useMembersStore();
-watch(() => (noAccess.value ? null : project.value), (loaded) => {
+watch(() => (state.noAccess ? null : project.value), (loaded) => {
     if (!loaded) return;
-    summaryStore.load(loaded.slug);
     submissionsStore.load(loaded.slug);
     storiesStore.load(loaded.slug);
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
+}, { immediate: true });
+watch(() => (sprintsStore.project === props.slug ? sprintsStore.running?.slug : null), (running) => {
+    if (running) workPackagesStore.load(props.slug, running);
 }, { immediate: true });
 
 // Live: one notification per call, listing what it changed (live.js). Each
@@ -128,13 +128,11 @@ watch(() => (noAccess.value ? null : project.value), (loaded) => {
 // their requests, a story its requests, a work package its sprint row), so a later
 // one already held at that version is not fetched again; a deleted one is
 // removed. A change to the project reloads the roster when it is held (members
-// are part of the project). The dashboard's numbers reload once. After a
-// dropped connection everything reloads once, the work packages of each sprint
-// and the roster held too.
+// are part of the project). After a dropped connection everything reloads
+// once, the work packages of each sprint and the roster held too.
 useLive(props.slug, async (event) => {
     const loaded = project.value;
-    if (!loaded || noAccess.value) return;
-    summaryStore.load(loaded.slug, { silent: true });
+    if (!loaded || state.noAccess) return;
     if (event.resync) {
         submissionsStore.load(loaded.slug, { silent: true });
         if (membersStore.project === loaded.slug && membersStore.loaded) membersStore.load(loaded.slug, { silent: true });
@@ -164,10 +162,10 @@ useLive(props.slug, async (event) => {
              project has loaded and is visible. -->
         <!-- The viewer's own role on this project goes to the account menu, so
              read-only surfaces (settings, backlog) are self-explanatory. -->
-        <AppHeader :role="!loading && !noAccess ? project?.role ?? null : null">
+        <AppHeader :role="!state.loading && !state.noAccess ? project?.role ?? null : null">
             <!-- The switcher shows the project's name, so the page heading is
                  for screen readers only; the menu sits in the header row. -->
-            <template v-if="!loading && !noAccess && project">
+            <template v-if="!state.loading && !state.noAccess && project">
                 <h1 class="visually-hidden">{{ project.name }}</h1>
                 <nav ref="menuNav" class="tabs tabs--header" aria-label="Project">
                     <router-link
@@ -182,9 +180,9 @@ useLive(props.slug, async (event) => {
             </template>
         </AppHeader>
 
-        <p v-if="loading" class="row__meta">Loading project…</p>
+        <p v-if="state.loading" class="row__meta">Loading project…</p>
 
-        <div v-else-if="noAccess || !project" class="stack stack--tight">
+        <div v-else-if="state.noAccess || !project" class="stack stack--tight">
             <h1 class="card__title">No access</h1>
             <p class="row__meta">You don't have access to this project, or it doesn't exist.</p>
         </div>

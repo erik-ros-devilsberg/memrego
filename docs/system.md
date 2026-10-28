@@ -304,6 +304,15 @@ status, decline_reason?, ...)`. The hub's front door: **anyone in the project ma
 request; only the product owner triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
 `new` needs a decision, `promoted` means a story is attached (we are doing it), `done` means that
 story is done (it shipped), `declined` means we are not doing it. Hard delete exists only on the agent surface.
+- **Moving a request to another project** (`PUT …/submissions/{submission}/project`, body `{project: slug}`,
+  human surface only: no agent route, the hub CLI cannot move one): a request filed in the wrong project
+  goes to the right one, keeping its type, title, body, status, submitter and images. `SubmissionPolicy::move`
+  allows its submitter or the product owner (an admin counts as one), and only to a project the mover is a
+  member of (403 otherwise); a request with a story attached belongs to that story's project and stays
+  (422: detach first). The request's `can.move` tells the detail page whether to offer it; the target is
+  picked from the viewer's other active projects (`MoveDialog`). The image files stay where they are
+  (`request-images/{old project}/{request}/…`: the path is a storage key, not an address) and the image
+  endpoint serves them under the new project. Both projects are told, see "Live updates".
 
 **Request images** — `submission_images(submission_id, path, width, height, size)`, oldest first, kept apart
 from the body. Whoever may `update` the request adds and removes them; whoever may `view` it sees them. An
@@ -424,14 +433,9 @@ Two surfaces, strictly separated by auth mechanism.
   `POST` and `PATCH` return `{data: StoryCommentResource, story: row}` (`author{id,name}|null`,
   `edited`, `can:{update,delete}`); `DELETE` returns `{story: row}` (200). The story row carries the new
   `comment_count`, so the SPA applies it instead of counting by hand.
-- `GET /api/projects/{project:slug}/summary` (`ProjectSummaryController`) — the project dashboard's numbers,
-  counted in the database: `requests` (`to_decide` = new, with `bugs`/`features` and `oldest_at`;
-  `in_progress` = promoted; `done_this_week`; `can_triage`), over the whole queue like the
-  submissions index; `backlog` (backlog + shaping stories); `sprints` (`to_approve` = proposed, `in_review`,
-  `can_decide` = product owner or admin); `running_sprint` (in progress, else review; null
-  when none) with work-package counts by status, stories accepted and its stories, each with its own
-  work-package counts (`total`, `done`, `in_progress`; loose work counts for the sprint only).
-  There is no done-at stamp on a request: "done this week" reads a done request's `updated_at`.
+- There is no summary endpoint: the project dashboard's numbers are getters over the lists the SPA holds
+  (see "Dashboard"). There is no done-at stamp on a request: "done this week" reads a done request's
+  `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
   (gated by `update`). `store` stamps `shaped_by`, accepts a `stories` slug array.
@@ -605,6 +609,10 @@ scaling stays off (one Reverb process).
   sprint or work package changes); the server picks the recipients per change instead. Channel auth is
   `POST /api/broadcasting/auth` (`bootstrap/app.php` `withBroadcasting`, middleware `api`,
   `auth:sanctum`, `authvia:session`): humans with a session only, agent tokens get 403.
+- **A moved request is told twice**, `ProjectChanged::sendMoved($request, $from, $to)`: the source's members
+  hear it is gone (`deleted`, so their store drops the row), the target's that it arrived (`created`). Each is
+  gated on its project, not on the request: after the move the request's own `view` would shut out the
+  source's members. The one exception to one notification per call: a member of both projects hears both.
 - **Each write endpoint sends its own notification**, once, after its saves:
   `ProjectChanged::send($project, $sprint, $movedStories, $requests)`. It lists the items it changed, the
   root first; lists and collections are flattened and an item listed twice counts once. Pass each model
@@ -690,6 +698,10 @@ data. Components read the user from the auth store (`useAuthStore().user`), neve
 **State layer — Pinia stores** (each module's `stores/`, registered via `createPinia()` in
 `app.js`). A store is the single source of truth for its entity so every consumer stays in sync with no
 refetch; `api.js` stays the transport and the resource's `can`/`meta` are preserved, never re-derived.
+**Every store is an options store** (`state`/`getters`/`actions`; the auth and live events stores too),
+and **every component keeps its own state in one `reactive` `state` object** and reads the stores
+through computed, never a copy; DOM handles are `useTemplateRef`, never `ref()`. Both are pinned by
+`resources/dashboard/__tests__/one-reactive-state.spec.js`, which reads the source files (story 61).
 The **projects store** (`modules/projects/stores/projects.js`) is an options store like the requests
 store (below): every project the user sees, once, by id, loaded once at sign-in (`App`); `items`
 (name-sorted), `find(slug)`, `findById(id)`; `apply`/`remove` the only writers; `create`, `update`,
@@ -704,7 +716,9 @@ The **members store** (`modules/settings/stores/members.js`) is an options store
 project's roster once, by id (`items` name-sorted), with `canManage` and `assignableRoles`; another
 project replaces it; `invite` and `destroy` apply. Members are part of the project, so a project change
 makes the project layout reload a held roster silently. The **agent tokens** store (`stores/tokens.js`)
-is still a setup store keyed by project slug, with no push (a token is its owner's).
+is an options store of the same shape: the open project's tokens once, by id (`items` in create order,
+`find`), with `canCreate`; another project replaces it; `create` applies the metadata and hands back the
+plaintext once (never kept), `update` and `revoke` apply. No push (a token is its owner's).
 
 **The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
 requests (story 63) and followed by stories (66), sprints (67) and work packages (68); projects follow. It is a Pinia **options store**
@@ -889,7 +903,7 @@ bell's list steps back a page when its page empties.
   - **What each role sees** follows the project's `can` block, never role strings in the SPA: Sprints
     needs `can.view_sprints`, Roadmaps `can.view_roadmaps`. Product owners, developers and admins see
     every item; a **stakeholder** sees Dashboard, Requests, Stories and Settings (read-only), and no
-    sprint anywhere: no sprint tile or running-sprint panel (their summary has neither), no Sprint fact
+    sprint anywhere: no sprint tile or running-sprint panel (the sprints are never loaded), no Sprint fact
     on a story. A hidden page opened by URL is replaced by the project dashboard before it mounts, so it
     never fetches what the API refuses (`SprintPolicy::viewSprints`, 403 for stakeholders, agent API too).
   - Child routes:
@@ -937,7 +951,7 @@ bell's list steps back a page when its page empties.
 - **`ProjectTokens.vue`** (Agent tokens tab) — token rows from the tokens store (name, owner, created, last
   used) with a revoke icon (`can.revoke`) behind the shared `ConfirmDialog`; "New token"
   (`meta.can_create`) opens a modal (name required, description optional). After create the row shows the
-  plaintext once, held in a component-local ephemeral map (never in store state). The owner
+  plaintext once, held in the component's one reactive `state` (never in store state). The owner
   (`can.configure`) gets a checkbox "A human developer sends the sprint to review"; others see the line
   read-only when it is on.
 - **Fold-out list page** (Requests) — one centred column (`.list-page`, max 48rem)

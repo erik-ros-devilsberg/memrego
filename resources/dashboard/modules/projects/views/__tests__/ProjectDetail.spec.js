@@ -34,12 +34,18 @@ function json(body, status = 200) {
 // The layout loads the project; child pages load their own collections or
 // records. Answer the collections empty and single records with a stub so the
 // tests stay on the layout's own behaviour.
-function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
+function mockApi({ projectStatus = 200, projectOverrides = {}, sprints = [] } = {}) {
     return vi.fn(async (url) => {
         if (url === PROJECT_URL) {
             return projectStatus === 200 ? json({ data: project(projectOverrides) }) : json({}, projectStatus);
         }
-        if (/\/(stories|submissions|sprints)$/.test(url)) {
+        if (url.endsWith('/sprints')) {
+            return json({ data: sprints, meta: { can_create: false } });
+        }
+        if (/\/(stories|submissions)$/.test(url)) {
+            return json({ data: [], meta: { can_create: false } });
+        }
+        if (url.endsWith('/work-packages')) {
             return json({ data: [], meta: { can_create: false } });
         }
         if (url.endsWith('/stories/01-first')) {
@@ -50,14 +56,6 @@ function mockApi({ projectStatus = 200, projectOverrides = {} } = {}) {
         }
         if (/\/submissions\/\d+$/.test(url)) {
             return json({ data: { id: Number(url.split('/').pop()), title: 'A request', status: 'new', updated_at: '2026-10-02T10:00:00.000000Z' } });
-        }
-        if (url.endsWith('/summary')) {
-            return json({ data: {
-                requests: { to_decide: 0, bugs: 0, features: 0, oldest_at: null, in_progress: 0, done_this_week: 0, can_triage: false },
-                backlog: 0,
-                sprints: { to_approve: 0, in_review: 0, can_decide: false },
-                running_sprint: null,
-            } });
         }
         if (url.endsWith('/sprints/s1/work-packages/3')) {
             return json({
@@ -119,11 +117,25 @@ describe('ProjectDetail.vue (the project\'s data)', () => {
             await flushPromises();
         }
 
-        expect(fetched(/\/summary$/)).toBe(1);
         expect(fetched(/\/submissions$/)).toBe(1);
         expect(fetched(/\/stories$/)).toBe(1);
         expect(fetched(/\/sprints$/)).toBe(1);
         expect(fetched(/\/stories\?/)).toBe(0);
+    });
+
+    it('loads the running sprint\'s work packages once the sprints are held, so the dashboard follows them', async () => {
+        global.fetch = mockApi({ sprints: [
+            { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', start_date: '2026-09-28', stories: [], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+            { id: 2, slug: 's2', name: 'Sprint two', status: 'proposed', start_date: '2026-10-05', stories: [], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+        ] });
+        const { router } = await mountAt('/projects/kopplr-werkt');
+
+        expect(fetched(/\/sprints\/s1\/work-packages$/)).toBe(1);
+        expect(fetched(/\/sprints\/s2\/work-packages$/)).toBe(0);
+
+        await router.push('/projects/kopplr-werkt/sprints/s1');
+        await flushPromises();
+        expect(fetched(/\/sprints\/s1\/work-packages$/)).toBe(1);
     });
 
     it('does not load sprints for a viewer who may not see them', async () => {
@@ -131,7 +143,7 @@ describe('ProjectDetail.vue (the project\'s data)', () => {
         await mountAt('/projects/kopplr-werkt');
 
         expect(fetched(/\/sprints$/)).toBe(0);
-        expect(fetched(/\/summary$/)).toBe(1);
+        expect(fetched(/\/work-packages$/)).toBe(0);
     });
 });
 
@@ -331,7 +343,7 @@ describe('ProjectDetail.vue (live updates)', () => {
 
         await pushed(notification([change({ type: 'request', id: 6 })]));
 
-        expect(global.fetch.mock.calls.map(([url]) => url).filter((url) => !url.endsWith('/summary'))).toEqual(['/api/projects/kopplr-werkt/submissions/6']);
+        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/projects/kopplr-werkt/submissions/6']);
         expect(useSubmissionsStore().find(6).title).toBe('A request');
     });
 
@@ -436,7 +448,6 @@ describe('ProjectDetail.vue (live updates)', () => {
         expect(fetched(/\/submissions$/)).toBe(1);
         expect(fetched(/\/stories$/)).toBe(1);
         expect(fetched(/\/sprints$/)).toBe(1);
-        expect(fetched(/\/summary$/)).toBe(1);
     });
 });
 

@@ -5,6 +5,7 @@ import { useSubmissionsStore } from '../stores/submissions.js';
 import { requestNumber } from '../submissionStatus.js';
 import DeclineDialog from './DeclineDialog.vue';
 import ImageLightbox from './ImageLightbox.vue';
+import MoveDialog from './MoveDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryPicker from './StoryPicker.vue';
 import SubmissionForm from './SubmissionForm.vue';
@@ -13,7 +14,8 @@ import SubmissionForm from './SubmissionForm.vue';
 // carries the title and pill): read it and decide on it without a modal in
 // between. A triager (product owner or admin) declines or reopens a request
 // without a story, and attaches, swaps or removes the covering story; a done
-// request is a record of what shipped it. Its images show as thumbnails under
+// request is a record of what shipped it. The submitter or a product owner moves
+// a request filed in the wrong project (no story attached) to one of theirs. Its images show as thumbnails under
 // the body; one opens large in the lightbox. Which dialog is open, and which
 // image, is the store's (`dialog`, `viewing`).
 const props = defineProps({
@@ -26,6 +28,8 @@ const submissionsStore = useSubmissionsStore();
 const done = computed(() => props.submission.status === 'done');
 const canTriage = computed(() => props.submission.can?.triage === true && !done.value);
 const canEdit = computed(() => props.submission.can?.update === true && !done.value);
+// The server offers Move only while no story is attached (the story's project owns it).
+const canMove = computed(() => props.submission.can?.move === true && !done.value);
 const storyLabel = computed(() => `Story: ${props.submission.user_story?.title}`);
 
 const facts = computed(() => [
@@ -77,7 +81,7 @@ async function reopen() {
         </p>
 
         <!-- One centred group of icons; an attached story keeps its name on a label button. -->
-        <div v-if="canTriage || canEdit" class="action-group">
+        <div v-if="canTriage || canEdit || canMove" class="action-group">
             <div class="segmented">
                 <template v-if="canTriage">
                     <!-- Only a request without a story has a status of its own. -->
@@ -95,6 +99,7 @@ async function reopen() {
                     >{{ storyLabel }}</button>
                 </template>
                 <IconButton v-if="canEdit" icon="edit" label="Edit request" @click="submissionsStore.show('edit')" />
+                <IconButton v-if="canMove" icon="next" label="Move to another project" @click="submissionsStore.show('move')" />
             </div>
         </div>
         <p v-if="!submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>
@@ -109,5 +114,6 @@ async function reopen() {
             @close="submissionsStore.view(null)"
         />
         <DeclineDialog v-if="submissionsStore.dialog === 'decline'" :submission="submission" @close="submissionsStore.show(null)" />
+        <MoveDialog v-if="submissionsStore.dialog === 'move'" :slug="slug" :submission="submission" @close="submissionsStore.show(null)" />
     </section>
 </template>

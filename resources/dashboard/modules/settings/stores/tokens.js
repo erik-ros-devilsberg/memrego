@@ -1,79 +1,104 @@
-// The agent-tokens store — a per-project source of truth for a project's Sanctum
-// tokens. Before this, ProjectTokens fetched the list into its own ref and
-// create/revoke patched that local copy.
+// The agent tokens store: the open project's tokens (metadata only), each held
+// once, by id, plus the index's `can_create` meta. Loading another project
+// replaces it. The Settings tokens tab reads it.
 //
-// Follows the projects/submissions/stories/members store pattern, keyed by
-// project slug: each project gets a bucket of { tokens, loading, error, loaded,
-// canCreate }. api.js stays the transport; the resource's `can`/`meta` are kept.
+// Rows come in one way, `apply`, and leave one way, `remove`: from the load and
+// every write's response. There is no push for tokens (a token is its owner's).
 //
 // One-time secret: the plaintext token is returned only once, on create. The
-// store NEVER keeps it — it stores metadata only and hands the plaintext back to
+// store never keeps it: it applies the metadata and hands the plaintext back to
 // the caller for a single reveal, so a reload can never resurrect it.
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../../../shared/api.js';
 
-export const useTokensStore = defineStore('tokens', () => {
-    const bySlug = ref({});
-    const inflight = {};
+// The load in flight per store, so concurrent callers share one request.
+const inflight = new WeakMap();
 
-    function forSlug(slug) {
-        if (!bySlug.value[slug]) {
-            bySlug.value[slug] = { tokens: [], loading: false, error: false, loaded: false, canCreate: false };
-        }
-        return bySlug.value[slug];
-    }
+export const useTokensStore = defineStore('tokens', {
+    state: () => ({
+        project: null, // the slug the tokens belong to
+        byId: {},
+        loading: false,
+        error: false,
+        loaded: false,
+        canCreate: false,
+    }),
 
-    async function load(slug, { force = false } = {}) {
-        const bucket = forSlug(slug);
-        if (!force && bucket.loaded) {
-            return;
-        }
-        if (inflight[slug]) {
-            return inflight[slug];
-        }
-        bucket.loading = true;
-        bucket.error = false;
-        inflight[slug] = (async () => {
-            try {
-                const payload = await apiGet(`/api/projects/${slug}/tokens`);
-                bucket.tokens = Array.isArray(payload.data) ? payload.data : [];
-                bucket.canCreate = payload.meta?.can_create ?? false;
-                bucket.loaded = true;
-            } catch {
-                bucket.error = true;
-            } finally {
-                bucket.loading = false;
-                delete inflight[slug];
+    getters: {
+        // In create order, as the tab lists them.
+        items: (state) => Object.values(state.byId).sort((a, b) => a.id - b.id),
+
+        find: (state) => (id) => state.byId[id] ?? null,
+    },
+
+    actions: {
+        apply(row) {
+            this.byId[row.id] = row;
+            return row;
+        },
+
+        remove(id) {
+            delete this.byId[id];
+        },
+
+        // Load the project's tokens; a no-op once they are held. Another slug
+        // replaces the rows, and a load for a project no longer selected is dropped.
+        async load(slug) {
+            if (this.project !== slug) {
+                this.$reset();
+                this.project = slug;
+                inflight.delete(this);
+            } else if (this.loaded || inflight.has(this)) {
+                return inflight.get(this);
             }
-        })();
-        return inflight[slug];
-    }
+            this.loading = true;
+            this.error = false;
+            const request = (async () => {
+                try {
+                    const payload = await apiGet(`/api/projects/${slug}/tokens`);
+                    if (this.project !== slug) return;
+                    this.byId = {};
+                    (Array.isArray(payload.data) ? payload.data : []).forEach((row) => this.apply(row));
+                    this.canCreate = payload.meta?.can_create ?? false;
+                    this.loaded = true;
+                } catch {
+                    if (this.project === slug) this.error = true;
+                } finally {
+                    if (this.project === slug) this.loading = false;
+                    if (inflight.get(this) === request) inflight.delete(this);
+                }
+            })();
+            inflight.set(this, request);
+            return request;
+        },
 
-    // Create returns { token, plainText }. Only the metadata `token` is stored
-    // (appended, keeping its create order); the plaintext is handed back for a
-    // one-time reveal and never lands in store state.
-    async function create(slug, body) {
-        const payload = await apiPost(`/api/projects/${slug}/tokens`, body);
-        const { plain_text_token, ...token } = payload.data;
-        const bucket = forSlug(slug);
-        bucket.tokens = [...bucket.tokens, token];
-        return { token, plainText: plain_text_token };
-    }
+        // Send a write and apply the token it returns; a response for a project
+        // that is no longer selected is dropped.
+        async write(call) {
+            const slug = this.project;
+            const payload = await call(`/api/projects/${slug}/tokens`);
+            return slug === this.project ? this.apply(payload.data) : payload.data;
+        },
 
-    // The owner's settings on their token (`human_sends_to_review`).
-    async function update(slug, tokenId, body) {
-        const payload = await apiPatch(`/api/projects/${slug}/tokens/${tokenId}`, body);
-        const bucket = forSlug(slug);
-        bucket.tokens = bucket.tokens.map((t) => (t.id === tokenId ? payload.data : t));
-        return payload.data;
-    }
+        // Returns { token, plainText }: the metadata is applied, the plaintext
+        // handed back for its one reveal and never kept.
+        async create(body) {
+            const slug = this.project;
+            const payload = await apiPost(`/api/projects/${slug}/tokens`, body);
+            const { plain_text_token: plainText, ...token } = payload.data;
+            if (slug === this.project) this.apply(token);
+            return { token, plainText };
+        },
 
-    async function revoke(slug, tokenId) {
-        await apiDelete(`/api/projects/${slug}/tokens/${tokenId}`);
-        const bucket = forSlug(slug);
-        bucket.tokens = bucket.tokens.filter((t) => t.id !== tokenId);
-    }
+        // The owner's settings on their token (`human_sends_to_review`).
+        update(id, body) {
+            return this.write((base) => apiPatch(`${base}/${id}`, body));
+        },
 
-    return { for: forSlug, load, create, update, revoke };
+        async revoke(id) {
+            const slug = this.project;
+            await apiDelete(`/api/projects/${slug}/tokens/${id}`);
+            if (slug === this.project) this.remove(id);
+        },
+    },
 });

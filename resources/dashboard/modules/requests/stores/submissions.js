@@ -26,7 +26,7 @@ export const useSubmissionsStore = defineStore('submissions', {
         project: null, // the slug the rows belong to
         byId: {},
         openId: null, // the request open on the requests page (from its URL)
-        dialog: null, // 'new' | 'edit' | 'story' | 'decline' | 'delete' | null
+        dialog: null, // 'new' | 'edit' | 'story' | 'decline' | 'move' | 'delete' | null
         viewing: null, // the index of the open request's image in the lightbox
         selecting: false, // bulk delete: rows are checkboxes
         chosen: [], // the ids picked for bulk delete
@@ -232,6 +232,19 @@ export const useSubmissionsStore = defineStore('submissions', {
 
         reopen(id) {
             return this.write((base) => apiPost(`${base}/${id}/reopen`));
+        },
+
+        // Move a request to another project. It is this project's no more, so the
+        // row goes (and closes if it was open); the moved request is returned for
+        // whoever wants to follow it.
+        async move(id, projectSlug) {
+            const slug = this.project;
+            const payload = await apiPut(`/api/projects/${slug}/submissions/${id}/project`, { project: projectSlug });
+            if (slug === this.project) {
+                this.remove(id);
+                if (this.openId === id) this.open(null);
+            }
+            return payload.data;
         },
 
         addImage(id, file) {

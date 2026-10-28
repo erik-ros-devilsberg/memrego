@@ -76,6 +76,25 @@ class ProjectChanged implements ShouldBroadcastNow
     }
 
     /**
+     * Tell both projects that a request moved: the source's members that it is
+     * gone (deleted), the target's that it arrived (created). Two notifications,
+     * one per project, so a member of both hears it twice. Gated on the projects,
+     * not the request: after the move the request's own `view` would shut out the
+     * source's members.
+     */
+    public static function sendMoved(Submission $request, Project $from, Project $to): void
+    {
+        $change = self::change($request);
+        $gone = ['action' => 'deleted', 'gate' => $from, 'wire' => ['deleted' => true] + $change['wire']] + $change;
+        $arrived = ['action' => 'created', 'gate' => $to] + $change;
+
+        DB::afterCommit(function () use ($from, $to, $gone, $arrived) {
+            self::broadcastTo($from, [$gone]);
+            self::broadcastTo($to, [$arrived]);
+        });
+    }
+
+    /**
      * One notification per user, with what that user may see. Users who see
      * the same items share one broadcast.
      *

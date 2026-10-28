@@ -11,6 +11,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
 use App\Http\Requests\DestroySubmissionsRequest;
+use App\Http\Requests\MoveSubmissionRequest;
 use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
@@ -21,6 +22,7 @@ use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubmissionController extends Controller
@@ -159,6 +161,31 @@ class SubmissionController extends Controller
         $this->authorize('triage', $submission);
 
         $this->demoteWithoutStory($submission);
+
+        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+    }
+
+    /**
+     * Move a request filed in the wrong project to the right one. It keeps its
+     * type, title, body, status, submitter and images (their files stay where
+     * they are: the path is a storage key, not an address). A request with a
+     * story attached belongs to that story's project and stays.
+     */
+    public function move(MoveSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+
+        $target = Project::where('slug', $request->validated('project'))->firstOrFail();
+        $this->authorize('move', [$submission, $target]);
+
+        if ($submission->user_story_id !== null) {
+            throw ValidationException::withMessages([
+                'project' => 'A request with a story attached cannot be moved. Detach the story first.',
+            ]);
+        }
+
+        $submission->update(['project_id' => $target->id]);
+        ProjectChanged::sendMoved($submission, $project, $target);
 
         return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
     }

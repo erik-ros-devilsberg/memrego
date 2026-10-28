@@ -158,6 +158,26 @@ describe('sprints store: one row per sprint', () => {
     });
 });
 
+describe('sprints store: the running sprint', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+
+    it('is the sprint in progress, else the one in review, the earliest first; null when none', () => {
+        const store = useSprintsStore();
+        expect(store.running).toBeNull();
+
+        store.apply(sprint({ id: 1, slug: 'a', status: 'done', start_date: '2026-09-01' }));
+        store.apply(sprint({ id: 2, slug: 'b', status: 'review', start_date: '2026-09-08' }));
+        expect(store.running.slug).toBe('b');
+
+        store.apply(sprint({ id: 3, slug: 'c', status: 'in_progress', start_date: '2026-09-22' }));
+        store.apply(sprint({ id: 4, slug: 'd', status: 'in_progress', start_date: '2026-09-15' }));
+        expect(store.running.slug).toBe('d');
+
+        store.apply(sprint({ id: 5, slug: 'e', status: 'proposed', start_date: '2026-09-01' }));
+        expect(store.running.slug).toBe('d');
+    });
+});
+
 describe('sprints store: writes', () => {
     beforeEach(() => {
         setActivePinia(createPinia());

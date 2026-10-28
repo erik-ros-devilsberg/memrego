@@ -10,29 +10,30 @@ function token(overrides = {}) {
         owner: { id: 5, name: 'Ada Dev' },
         created_at: '2026-07-18T00:00:00Z',
         last_used_at: null,
+        human_sends_to_review: true,
         can: { revoke: true },
         ...overrides,
     };
 }
 
-// Route by URL + method: /tokens GET answers the list; POST returns a token
-// carrying a one-time plaintext; DELETE 204s.
-function mockApi({ list = [], canCreate = true, write } = {}) {
+const ok = (data, status = 200) => ({ ok: true, status, json: async () => data });
+
+// Route by URL + method: the /tokens GET answers the list, POST returns a token
+// carrying a one-time plaintext, PATCH returns the token with the body applied,
+// DELETE 204s. Every write is recorded in `sent`.
+function mockApi({ list = [], canCreate = true } = {}) {
+    const sent = [];
     global.fetch = vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
-        if (method === 'GET' && url.endsWith('/tokens')) {
-            return { ok: true, status: 200, json: async () => ({ data: list, meta: { can_create: canCreate } }) };
-        }
-        if (url.includes('/sanctum/csrf-cookie')) {
-            return { ok: true, status: 204, json: async () => null };
-        }
+        if (url.includes('/sanctum/csrf-cookie')) return ok(null, 204);
+        if (method === 'GET') return ok({ data: list, meta: { can_create: canCreate } });
         const body = opts.body ? JSON.parse(opts.body) : null;
-        if (write) write({ url, method, body });
-        if (method === 'DELETE') {
-            return { ok: true, status: 204, json: async () => null };
-        }
-        return { ok: true, status: 201, json: async () => ({ data: { ...token({ id: 99 }), ...body, plain_text_token: '99|secretplaintext' } }) };
+        sent.push({ url, method, body });
+        if (method === 'DELETE') return ok(null, 204);
+        if (method === 'PATCH') return ok({ data: { ...list.find((t) => url.endsWith(`/${t.id}`)), ...body } });
+        return ok({ data: { ...token({ id: 99 }), ...body, plain_text_token: '99|secretplaintext' } }, 201);
     });
+    return sent;
 }
 
 describe('tokens store', () => {
@@ -42,27 +43,30 @@ describe('tokens store', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('loads a project bucket with tokens and can_create, cached per slug', async () => {
-        mockApi({ list: [token()], canCreate: true });
+    it('loads the project\'s tokens once, in create order, with the can_create meta', async () => {
+        mockApi({ list: [token({ id: 2, name: 'second' }), token({ id: 1, name: 'first' })], canCreate: true });
         const store = useTokensStore();
 
         await store.load('kopplr-werkt');
         await store.load('kopplr-werkt');
 
-        expect(store.for('kopplr-werkt').tokens).toHaveLength(1);
-        expect(store.for('kopplr-werkt').canCreate).toBe(true);
+        expect(store.project).toBe('kopplr-werkt');
+        expect(store.items.map((t) => t.name)).toEqual(['first', 'second']);
+        expect(store.canCreate).toBe(true);
+        expect(store.loaded).toBe(true);
         expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
-    it('keeps buckets independent per project slug', async () => {
+    it('replaces the tokens when another project is selected', async () => {
         mockApi({ list: [token()] });
         const store = useTokensStore();
-
         await store.load('one');
+
         await store.load('two');
 
-        expect(store.for('one')).not.toBe(store.for('two'));
+        expect(store.project).toBe('two');
         expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(store.items).toHaveLength(1);
     });
 
     it('sets error on a failed load', async () => {
@@ -71,36 +75,56 @@ describe('tokens store', () => {
 
         await store.load('kopplr-werkt');
 
-        expect(store.for('kopplr-werkt').error).toBe(true);
+        expect(store.error).toBe(true);
+        expect(store.loading).toBe(false);
     });
 
-    it('create appends the metadata and returns the plaintext once, never storing it', async () => {
-        let sent = null;
-        mockApi({ list: [token({ id: 1, name: 'existing' })], write: (w) => { sent = w; } });
+    it('create applies the metadata and returns the plaintext once, never storing it', async () => {
+        const sent = mockApi({ list: [token({ id: 1, name: 'existing' })] });
         const store = useTokensStore();
         await store.load('kopplr-werkt');
 
-        const { token: created, plainText } = await store.create('kopplr-werkt', { name: 'brand-new', description: null });
+        const { token: created, plainText } = await store.create({ name: 'brand-new', description: null });
 
-        expect(sent.method).toBe('POST');
+        expect(sent).toEqual([{ url: '/api/projects/kopplr-werkt/tokens', method: 'POST', body: { name: 'brand-new', description: null } }]);
         expect(plainText).toBe('99|secretplaintext');
-        // The new token is appended (create order preserved).
-        expect(store.for('kopplr-werkt').tokens.map((t) => t.name)).toEqual(['existing', 'brand-new']);
-        // The plaintext is returned but never kept in store state.
+        expect(store.items.map((t) => t.name)).toEqual(['existing', 'brand-new']);
         expect(created).not.toHaveProperty('plain_text_token');
-        expect(store.for('kopplr-werkt').tokens.some((t) => 'plain_text_token' in t)).toBe(false);
+        expect(store.items.some((t) => 'plain_text_token' in t)).toBe(false);
     });
 
-    it('revoke deletes and drops the token from the list', async () => {
-        let sent = null;
-        mockApi({ list: [token({ id: 1 })], write: (w) => { sent = w; } });
+    it('update sends the setting and applies the returned token', async () => {
+        const sent = mockApi({ list: [token({ id: 1 })] });
         const store = useTokensStore();
         await store.load('kopplr-werkt');
 
-        await store.revoke('kopplr-werkt', 1);
+        await store.update(1, { human_sends_to_review: false });
 
-        expect(sent.method).toBe('DELETE');
-        expect(sent.url).toBe('/api/projects/kopplr-werkt/tokens/1');
-        expect(store.for('kopplr-werkt').tokens).toHaveLength(0);
+        expect(sent).toEqual([{ url: '/api/projects/kopplr-werkt/tokens/1', method: 'PATCH', body: { human_sends_to_review: false } }]);
+        expect(store.find(1).human_sends_to_review).toBe(false);
+    });
+
+    it('revoke deletes and removes the token', async () => {
+        const sent = mockApi({ list: [token({ id: 1 })] });
+        const store = useTokensStore();
+        await store.load('kopplr-werkt');
+
+        await store.revoke(1);
+
+        expect(sent).toEqual([{ url: '/api/projects/kopplr-werkt/tokens/1', method: 'DELETE', body: null }]);
+        expect(store.items).toHaveLength(0);
+    });
+
+    it('drops a write\'s response for a project that is no longer selected', async () => {
+        mockApi({ list: [] });
+        const store = useTokensStore();
+        await store.load('one');
+
+        const pending = store.create({ name: 'late', description: null });
+        store.$reset();
+        store.project = 'two';
+        await pending;
+
+        expect(store.items).toHaveLength(0);
     });
 });

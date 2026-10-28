@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useProjectsStore } from '../stores/projects.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -24,25 +24,33 @@ const canEdit = computed(() => isCreate.value || props.project?.can?.update === 
 // The selectable project statuses, in segmented-control order.
 const statuses = ['active', 'paused', 'archived'];
 
-const form = reactive({
-    slug: props.project?.slug ?? '',
-    name: props.project?.name ?? '',
-    description: props.project?.description ?? '',
-    status: props.project?.status ?? 'active',
-    repo_url: props.project?.repo_url ?? '',
-    goals: props.project?.goals ?? '',
-    priorities: props.project?.priorities ?? '',
-    // Config is free-form JSON; edit it as text and parse on submit. An empty
-    // config starts blank; PHP serialises an empty one as `[]`, not `{}`.
-    config: props.project?.config && Object.keys(props.project.config).length
-        ? JSON.stringify(props.project.config, null, 2)
-        : '',
+// The form's own state: the draft (what is typed stays while the row changes
+// underneath), the slug's two modes, and how the last save went ("Saved."
+// beside the Save button after an edit is written).
+const state = reactive({
+    form: {
+        slug: props.project?.slug ?? '',
+        name: props.project?.name ?? '',
+        description: props.project?.description ?? '',
+        status: props.project?.status ?? 'active',
+        repo_url: props.project?.repo_url ?? '',
+        goals: props.project?.goals ?? '',
+        priorities: props.project?.priorities ?? '',
+        // Config is free-form JSON; edit it as text and parse on submit. An empty
+        // config starts blank; PHP serialises an empty one as `[]`, not `{}`.
+        config: props.project?.config && Object.keys(props.project.config).length
+            ? JSON.stringify(props.project.config, null, 2)
+            : '',
+    },
+    // Create mode: the slug auto-follows the name until the user edits it by hand.
+    slugTouched: false,
+    // Edit mode: the slug is read-only behind an Edit button until opened.
+    editingSlug: false,
+    submitting: false,
+    saved: false,
+    formError: null,
 });
-
-const submitting = ref(false);
-// "Saved." beside the Save button after an edit is written.
-const saved = ref(false);
-const formError = ref(null);
+const form = state.form;
 
 // Turn a title into a URL-safe slug: lowercase, non-alphanumerics to hyphens,
 // no leading/trailing or doubled hyphens.
@@ -53,30 +61,26 @@ function slugify(value) {
         .replace(/^-+|-+$/g, '');
 }
 
-// Create mode: the slug auto-follows the name until the user edits it by hand,
+// Create mode: the slug follows the name until the user edits it by hand,
 // after which it is left alone.
-const slugTouched = ref(false);
-
 watch(
     () => form.name,
     (name) => {
-        if (isCreate.value && !slugTouched.value) {
+        if (isCreate.value && !state.slugTouched) {
             form.slug = slugify(name);
         }
     },
 );
 
-// Edit mode: the slug is shown read-only behind an Edit button; opening the
-// editor reveals the input, Cancel restores the original and hides it again.
-const editingSlug = ref(false);
-
+// Edit mode: opening the slug editor reveals the input, Cancel restores the
+// original and hides it again.
 function editSlug() {
-    editingSlug.value = true;
+    state.editingSlug = true;
 }
 
 function cancelSlug() {
     form.slug = props.project.slug;
-    editingSlug.value = false;
+    state.editingSlug = false;
 }
 
 // Parse the config textarea into an object. Empty means an empty object; bad
@@ -94,18 +98,18 @@ function parseConfig() {
 }
 
 async function submit() {
-    formError.value = null;
+    state.formError = null;
 
     let config;
     try {
         config = parseConfig();
     } catch {
-        formError.value = 'Config must be valid JSON (an object).';
+        state.formError = 'Config must be valid JSON (an object).';
         return;
     }
 
-    submitting.value = true;
-    saved.value = false;
+    state.submitting = true;
+    state.saved = false;
     try {
         const body = {
             name: form.name,
@@ -127,25 +131,25 @@ async function submit() {
                 body.slug = form.slug;
             }
             const updated = await projectsStore.update(props.project.slug, body);
-            editingSlug.value = false;
-            saved.value = true;
+            state.editingSlug = false;
+            state.saved = true;
             emit('saved', updated);
         }
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
-            formError.value = Object.values(e.body.errors)[0]?.[0] ?? 'Could not save.';
+            state.formError = Object.values(e.body.errors)[0]?.[0] ?? 'Could not save.';
         } else {
-            formError.value = 'Could not save the project. Please try again.';
+            state.formError = 'Could not save the project. Please try again.';
         }
     } finally {
-        submitting.value = false;
+        state.submitting = false;
     }
 }
 </script>
 
 <template>
     <form v-if="canEdit" class="form form--readable" @submit.prevent="submit">
-        <p v-if="formError" class="field__error">{{ formError }}</p>
+        <p v-if="state.formError" class="field__error">{{ state.formError }}</p>
 
         <label class="field">
             <span class="field__label">Name</span>
@@ -166,10 +170,10 @@ async function submit() {
                 name="slug"
                 v-model="form.slug"
                 required
-                @input="slugTouched = true"
+                @input="state.slugTouched = true"
             >
 
-            <template v-else-if="editingSlug">
+            <template v-else-if="state.editingSlug">
                 <input class="field__input" name="slug" v-model="form.slug" required>
                 <div class="form__actions">
                     <button type="button" class="btn" @click="cancelSlug">Cancel</button>
@@ -227,11 +231,11 @@ async function submit() {
         </details>
 
         <div class="form__actions">
-            <p v-if="saved" class="form__saved" role="status">Saved.</p>
+            <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
             <!-- Only the create modal has something to cancel out of; the
                  Settings page is a place, not a dialog. -->
             <button v-if="isCreate" type="button" class="btn" @click="emit('cancel')">Cancel</button>
-            <button type="submit" class="btn btn--primary" :disabled="submitting">
+            <button type="submit" class="btn btn--primary" :disabled="state.submitting">
                 {{ isCreate ? 'Create' : 'Save' }}
             </button>
         </div>

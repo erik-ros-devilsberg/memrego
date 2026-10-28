@@ -40,6 +40,8 @@ trait PresentsRequests
             'can' => [
                 'update' => $request->user()->can('update', $submission),
                 'triage' => $request->user()->can('triage', $submission),
+                // Offered while no story is attached; the target is the mover's choice.
+                'move' => $submission->user_story_id === null && $request->user()->can('move', $submission),
             ],
         ]);
     }

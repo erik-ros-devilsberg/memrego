@@ -48,6 +48,15 @@ export const useSprintsStore = defineStore('sprints', {
         findBySlug() {
             return (slug) => this.items.find((s) => s.slug === slug) ?? null;
         },
+
+        // The sprint being worked on: one in progress, else one in review, the
+        // earliest first. The dashboard's panel; null when there is none.
+        running() {
+            const rank = { in_progress: 0, review: 1 };
+            return this.items
+                .filter((s) => s.status in rank)
+                .sort((a, b) => rank[a.status] - rank[b.status] || (a.start_date ?? '').localeCompare(b.start_date ?? ''))[0] ?? null;
+        },
     },
 
     actions: {

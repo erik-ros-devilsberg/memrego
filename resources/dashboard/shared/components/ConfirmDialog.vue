@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onBeforeUnmount, ref } from 'vue';
+import { onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
 
 // A bespoke HTML confirmation dialog for destructive actions (revoke a token,
 // remove a member, etc.). It is deliberately not the browser's native confirm:
@@ -19,7 +19,7 @@ defineProps({
 const emit = defineEmits(['confirm', 'cancel']);
 
 // Focus the confirm button on open so Enter confirms and Tab stays in-dialog.
-const confirmButton = ref(null);
+const confirmButton = useTemplateRef('confirmButton');
 
 function onKey(e) {
     if (e.key === 'Escape') {

@@ -286,6 +286,23 @@ describe('submissions store: writes apply their response', () => {
         expect(store.items.map((s) => s.id)).toEqual([2]);
     });
 
+    it('moves a request to another project and lets it go', async () => {
+        const sent = mockApi({
+            index: [submission({ id: 7 }), submission({ id: 8 })],
+            write: ({ body }) => ({ data: submission({ id: 7, project_id: 2, ...body }) }),
+        });
+        const store = useSubmissionsStore();
+        await store.load('p');
+        store.open(7);
+
+        const moved = await store.move(7, 'other');
+
+        expect(sent).toEqual([{ url: '/api/projects/p/submissions/7/project', method: 'PUT', body: { project: 'other' } }]);
+        expect(moved.project_id).toBe(2);
+        expect(store.items.map((s) => s.id)).toEqual([8]);
+        expect(store.openId).toBeNull();
+    });
+
     it('fetches one request and applies it', async () => {
         mockApi({ index: [submission({ id: 7 })], one: (id) => submission({ id, title: 'Fresh', updated_at: '2026-10-02T10:00:00.000000Z' }) });
         const store = useSubmissionsStore();

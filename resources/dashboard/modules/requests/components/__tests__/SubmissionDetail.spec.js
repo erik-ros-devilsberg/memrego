@@ -25,6 +25,7 @@ function submission(overrides = {}) {
 // to show up when asked for.
 const StoryPickerStub = { name: 'StoryPicker', props: ['slug', 'submission'], emits: ['close'], template: '<div class="picker-stub" />' };
 const DeclineDialogStub = { name: 'DeclineDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="decline-stub" />' };
+const MoveDialogStub = { name: 'MoveDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="move-stub" />' };
 
 function mountDetail(overrides = {}) {
     return mount(SubmissionDetail, {
@@ -34,6 +35,7 @@ function mountDetail(overrides = {}) {
                 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
                 StoryPicker: StoryPickerStub,
                 DeclineDialog: DeclineDialogStub,
+                MoveDialog: MoveDialogStub,
             },
         },
     });
@@ -153,6 +155,23 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.text()).toContain('filed by Ada');
         expect(wrapper.text()).toContain('Fields show raw text.');
         expect(wrapper.find('.action-group').exists()).toBe(false);
+    });
+
+    it('offers Move to whoever may move it, opening the move dialog', async () => {
+        const wrapper = mountDetail({ can: { update: true, triage: false, move: true } });
+
+        await iconButton(wrapper, 'Move to another project').trigger('click');
+
+        expect(useSubmissionsStore().dialog).toBe('move');
+        expect(wrapper.find('.move-stub').exists()).toBe(true);
+        wrapper.findComponent(MoveDialogStub).vm.$emit('close');
+        await flushPromises();
+        expect(wrapper.find('.move-stub').exists()).toBe(false);
+    });
+
+    it('offers no Move when the server says not, nor on a done request', () => {
+        expect(iconButton(mountDetail({ can: { update: true, triage: true, move: false } }), 'Move to another project').exists()).toBe(false);
+        expect(iconButton(mountDetail({ status: 'done', can: { update: true, triage: true, move: true } }), 'Move to another project').exists()).toBe(false);
     });
 
     it('shows its images as thumbnails under the body, each opening large in the lightbox', async () => {

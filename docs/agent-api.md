@@ -160,6 +160,10 @@ and `decline_reason`.
 
 `DELETE .../submissions/42` → `204` (no body).
 
+**No move.** A request filed in the wrong project is moved to the right one by
+its submitter or a product owner in the dashboard; there is no agent route for
+it, and the hub CLI cannot move one.
+
 ---
 
 ## User stories

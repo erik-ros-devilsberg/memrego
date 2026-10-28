@@ -77,17 +77,6 @@ class StakeholderSprintAccessTest extends TestCase
         }
     }
 
-    public function test_the_project_summary_carries_no_sprint_for_a_stakeholder(): void
-    {
-        $summary = fn (User $u) => $this->actingAs($u)->getJson("/api/projects/{$this->project->slug}/summary")->assertOk();
-
-        $stakeholder = $summary($this->member('stakeholder'));
-        $stakeholder->assertJsonPath('data.running_sprint', null);
-        $stakeholder->assertJsonMissingPath('data.sprints');
-
-        $summary($this->member('developer'))->assertJsonPath('data.running_sprint.slug', $this->sprint->slug);
-    }
-
     public function test_a_story_carries_no_sprint_for_a_stakeholder(): void
     {
         $show = fn (User $u) => $this->actingAs($u)->getJson(route('projects.stories.show', [$this->project, $this->story]))->assertOk();

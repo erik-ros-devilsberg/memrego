@@ -56,6 +56,9 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | 2026-10-27 | `green-suite-safe-claims` | 2 stories (79, unapproved-sprints-shall-not-be-claimed), 4 work packages: test fix, running-sprint guard on both surfaces with `can.start`, row spec, docs; 13 files changed, 1 new | 6 min | |
 | 2026-10-27 | `visible-numbers` | 2 stories (78, 83), 4 work packages: sprint slug on cards, story numbers in the backlog, request numbers on four surfaces, request numbers in event lines, docs | 6 min | |
 | 2026-10-27 | `archived-projects` | 1 story (71), 3 work packages: reactivation pinned on the existing project update (no new endpoint), active/archived getters, Archived card, archived page, docs | 3 min | |
+| 2026-10-28 | `agent-reads` | 1 story (84), 5 work packages: sprint read with work package references, story read with sprint and request references, agent work package show route, hub CLI 0.4.0 and skills, docs; 15 files changed | 7 min | 12 min |
+| 2026-10-28 | `move-requests` | 1 story (82), 4 work packages: move endpoint and policy, double notification, move dialog and store action, docs; 11 files changed, 3 new | 12 min | |
+| 2026-10-28 | `ui-follows-the-data` | 1 story (61), 4 work packages: settings, projects, live, shared and auth components on one reactive state; tokens, auth and live events stores as options stores; dashboard numbers as getters, summary endpoint and store removed; source-level guard spec; docs | 15 min | |
 
 - Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
   open questions) is included where there was one.

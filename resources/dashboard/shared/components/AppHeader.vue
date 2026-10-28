@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { useRoute } from 'vue-router';
 import AccountMenu from './AccountMenu.vue';
 import EventFeed from '../../modules/live/components/EventFeed.vue';
@@ -26,7 +26,8 @@ const auth = useAuthStore();
 const isAdmin = computed(() => auth.user?.is_admin === true);
 const currentSlug = computed(() => route.params.slug ?? null);
 
-const showCreate = ref(false);
+// The header's own state: whether the create-project modal is open.
+const state = reactive({ creating: false });
 </script>
 
 <template>
@@ -46,7 +47,7 @@ const showCreate = ref(false);
         <ProjectSwitcher
             :current-slug="currentSlug"
             :can-add="isAdmin"
-            @add="showCreate = true"
+            @add="state.creating = true"
         />
 
         <slot />
@@ -59,6 +60,6 @@ const showCreate = ref(false);
 
         <!-- The modal creates through the projects store, so the new project is
              already in the switcher; the header only has to close it. -->
-        <ProjectModal v-if="showCreate" @close="showCreate = false" />
+        <ProjectModal v-if="state.creating" @close="state.creating = false" />
     </header>
 </template>

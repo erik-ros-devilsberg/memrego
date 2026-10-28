@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { useAuthStore } from '../stores/auth.js';
@@ -11,30 +11,27 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 
-const email = ref(route.query.email ?? '');
-const password = ref('');
-const confirmation = ref('');
-const error = ref(null);
-const busy = ref(false);
+// The form's own state: the draft and how the last try went.
+const state = reactive({ email: route.query.email ?? '', password: '', confirmation: '', error: null, busy: false });
 
 async function submit() {
-    busy.value = true;
-    error.value = null;
+    state.busy = true;
+    state.error = null;
     try {
         await auth.resetPassword({
             token: route.params.token,
-            email: email.value,
-            password: password.value,
-            password_confirmation: confirmation.value,
+            email: state.email,
+            password: state.password,
+            password_confirmation: state.confirmation,
         });
         router.push({ name: 'login', query: { reset: '1' } });
     } catch (e) {
         const errors = e instanceof ApiError && e.status === 422 ? e.body?.errors : null;
-        error.value = errors
+        state.error = errors
             ? Object.values(errors)[0]?.[0]
             : 'Could not reset the password. Please try again.';
     } finally {
-        busy.value = false;
+        state.busy = false;
     }
 }
 </script>
@@ -45,19 +42,19 @@ async function submit() {
             <h1 class="card__title">Choose a new password</h1>
             <label class="field">
                 <span class="field__label">Email</span>
-                <input v-model="email" class="field__input" type="email" name="email" autocomplete="username" required />
+                <input v-model="state.email" class="field__input" type="email" name="email" autocomplete="username" required />
             </label>
             <label class="field">
                 <span class="field__label">New password</span>
-                <input v-model="password" class="field__input" type="password" name="password" autocomplete="new-password" required autofocus />
+                <input v-model="state.password" class="field__input" type="password" name="password" autocomplete="new-password" required autofocus />
             </label>
             <label class="field">
                 <span class="field__label">Confirm new password</span>
-                <input v-model="confirmation" class="field__input" type="password" name="password_confirmation" autocomplete="new-password" required />
+                <input v-model="state.confirmation" class="field__input" type="password" name="password_confirmation" autocomplete="new-password" required />
             </label>
-            <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+            <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="busy">Reset password</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.busy">Reset password</button>
             </div>
         </form>
     </AuthCard>
