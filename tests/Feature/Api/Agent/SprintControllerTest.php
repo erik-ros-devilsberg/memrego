@@ -8,6 +8,8 @@ use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -75,6 +77,52 @@ class SprintControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $sprint->slug)
             ->assertJsonPath('data.stories', []);
+    }
+
+    public function test_show_carries_its_work_packages_as_references(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $assignee = User::factory()->create();
+        $first = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 1, 'title' => 'First', 'description' => 'A long body.', 'checklist' => [['text' => 'step', 'done' => false]]]);
+        $second = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'position' => 2, 'title' => 'Second', 'user_story_id' => $story->id, 'assignee_id' => $assignee->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.work_packages', [
+                ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN, 'assignee_id' => null, 'story' => null],
+                ['id' => $second->id, 'title' => 'Second', 'status' => WorkPackageStatus::IN_PROGRESS, 'assignee_id' => $assignee->id, 'story' => $story->slug],
+            ])
+            ->assertJsonMissingPath('data.work_packages.0.description')
+            ->assertJsonMissingPath('data.work_packages.0.checklist');
+    }
+
+    public function test_show_carries_an_empty_list_when_the_sprint_has_no_work_packages(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.work_packages', []);
+    }
+
+    public function test_index_embeds_no_work_packages(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = Sprint::factory()->create(['project_id' => $project->id]);
+        WorkPackage::factory()->create(['sprint_id' => $sprint->id]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/sprints")
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.work_packages');
     }
 
     public function test_legacy_tasks_json_is_ignored_on_create_and_update(): void

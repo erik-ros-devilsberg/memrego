@@ -1,6 +1,7 @@
 """`hub work-packages ...`: a sprint's work packages. The project-wide list is
 how an agent finds its human's work (`--mine`); the rest address one work
-package in one sprint. A work package has a title, a description, a checklist
+package in one sprint. `show` reads one in full: the sprint read (`sprints show`)
+carries work packages as references only. A work package has a title, a description, a checklist
 and one of the project's module tags, can link to one of its sprint's stories,
 and carries comments."""
 
@@ -20,6 +21,10 @@ def list_(client, args):
     if args.status:
         query["status"] = args.status
     return client.request("GET", client.project_path("work-packages"), query=query)
+
+
+def show(client, args):
+    return client.request("GET", client.project_path("sprints", args.sprint, "work-packages", args.id))
 
 
 def body(args):
@@ -98,6 +103,9 @@ def register(resources, common):
     parser.add_argument("--sprint", metavar="SLUG", help="only this sprint's work packages (no filters)")
     parser.add_argument("--mine", action="store_true", help="only work packages assigned to the token's owner")
     parser.add_argument("--status", help="comma-separated, e.g. open,in_progress")
+
+    parser = add_action(actions, common, "show", "show one work package in full: description, checklist, comment count", show)
+    add_target(parser)
 
     parser = add_action(actions, common, "create", "add a work package to a sprint", create)
     parser.add_argument("sprint", help="sprint slug")

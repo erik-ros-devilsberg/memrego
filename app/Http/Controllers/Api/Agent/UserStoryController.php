@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
 use App\Models\Project;
+use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -36,7 +37,19 @@ class UserStoryController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        return response()->json(['data' => $story]);
+        // The sprint and the requests come as one-line references: the agent reads
+        // a story often, so the response must not grow with the item bodies. The
+        // sprint is the one the dashboard row shows (open over closed, latest
+        // first), hidden from a stakeholder as on the human surface.
+        $sprint = $request->user()->can('viewSprints', [Sprint::class, $project])
+            ? $story->load(['sprints' => fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.status')])->shownSprint()
+            : null;
+
+        return response()->json(['data' => $story->attributesToArray() + [
+            'sprint' => $sprint?->only(['slug', 'status']),
+            'submissions' => $story->submissions()->orderBy('id')->get(['id', 'type', 'title', 'status'])
+                ->map(fn (Submission $submission) => $submission->only(['id', 'type', 'title', 'status']))->values()->all(),
+        ]]);
     }
 
     public function store(StoreUserStoryRequest $request, Project $project): JsonResponse

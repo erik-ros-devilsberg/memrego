@@ -512,6 +512,14 @@ payloads (no `can` blocks). Agent submission edits and triage endpoints are iden
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only), no vote or comment routes (both are session-only); agent sprint writes share
 the human requests, so starting a sprint and `done` are rejected 422.
+- **Agent reads embed references, never bodies; lists embed nothing.** An agent reads a sprint or a
+  story many times per session and every byte lands in its context window, so a single read names
+  its related items in one line each and the item lives on its own resource. The sprint read carries
+  `work_packages` as `{id, title, status, assignee_id, story}`; the story read carries `sprint` as
+  `{slug, status}` (the shown sprint, as the dashboard row; null in the backlog and for a
+  stakeholder) and `submissions` as `{id, type, title, status}`. The text of a work package is read on
+  `GET .../work-packages/{id}`. A new agent read follows the same rule: references on `show`,
+  nothing embedded on `index`. (Request #127: an absent collection read as an empty one.)
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the

@@ -33,6 +33,11 @@ means something when they happen with the work. Never catch up in a batch afterw
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages list --sprint week-40
    ```
+   `sprints show` (backlog skill) lists the same work packages as one-line references. Read one in
+   full, with its description, checklist and comment count, before starting it:
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages show week-40 3
+   ```
 
 2. **Claim it:**
    ```

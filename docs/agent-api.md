@@ -53,6 +53,11 @@ create a sprint (the developer role can't), and cannot touch any other project.
 - Successful reads/writes return `{ "data": ... }`. Creates return `201`,
   deletes return `204` with no body.
 - Payloads are **lean** — no dashboard `can` permission blocks or `meta` hints.
+- **A single read embeds references, never bodies; a list embeds nothing.** An
+  agent reads a sprint or a story many times per session and every byte lands
+  in its context window, so a read names its related items in one line each
+  (id or slug, title, status) and the item itself lives on its own resource,
+  read only when its text is needed. Responses stay bounded as the project grows.
 - Project is bound by `{slug}`; stories and sprints bind by their own `slug`,
   submissions and work packages bind by numeric `id`.
 
@@ -170,7 +175,7 @@ status `archived`, it does not delete the row.
 | Method & path | Owner role | Purpose |
 |---|---|---|
 | `GET /projects/{slug}/stories` | any member | List the backlog; `?status=` (a status, or `active` = backlog, shaping, in sprint) and `?q=` (title, slug or description) narrow it |
-| `GET /projects/{slug}/stories/{story-slug}` | any member | Read one |
+| `GET /projects/{slug}/stories/{story-slug}` | any member | Read one, with `sprint` (`{ slug, status }`: the open sprint it is in, else the latest; `null` in the backlog, and for a stakeholder) and `submissions` (the requests attached to it, `{ id, type, title, status }` each; `[]` when none). The list carries neither |
 | `POST /projects/{slug}/stories` | product-owner | Create |
 | `PUT\|PATCH /projects/{slug}/stories/{story-slug}` | product-owner | Update (guarded status transitions) |
 | `DELETE /projects/{slug}/stories/{story-slug}` | product-owner | Archive (soft) |
@@ -218,7 +223,7 @@ an agent says the sprint's work is finished.
 | Method & path | Owner role | Purpose |
 |---|---|---|
 | `GET /projects/{slug}/sprints` | any member | List sprints (with story counts) |
-| `GET /projects/{slug}/sprints/{sprint-slug}` | any member | Read one (with linked stories) |
+| `GET /projects/{slug}/sprints/{sprint-slug}` | any member | Read one, with its stories, its `work_packages` as references (`{ id, title, status, assignee_id, story }` each, in position order; `story` is the slug or `null`) and the project's `definition_of_done`. The list carries no work packages |
 | `POST /projects/{slug}/sprints` | product-owner | Create |
 | `PUT\|PATCH /projects/{slug}/sprints/{sprint-slug}` | product-owner or developer | Update (rejects `approved` and `done`) |
 | `DELETE /projects/{slug}/sprints/{sprint-slug}` | product-owner | Delete; its open stories go back to the backlog and its work packages are deleted |
@@ -325,6 +330,7 @@ loser gets **`409`** and the winner keeps it. Reload and pick another.
 |---|---|
 | `GET /projects/{slug}/work-packages` | All work packages on the project, ordered by sprint slug then position. Filters: `?assignee=me`, `?status=open,in_progress` (unknown status → `422`) |
 | `GET /projects/{slug}/sprints/{sprint-slug}/work-packages` | One sprint's work packages, in position order |
+| `GET /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | One work package in full: `description`, `checklist`, `comment_count`; the sprint read carries only a reference to it. A work package of another sprint is `404` |
 | `POST /projects/{slug}/sprints/{sprint-slug}/work-packages` | Create `{ "title": "...", "description": "...", "checklist": [...], "module": "api", "story": "slug" }` (all but `title` optional), appended at the end, `open`, unassigned |
 | `PATCH /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}` | Edit the details, change `story` and/or `status` (with `assignee_id` when marking an unassigned one `done`) |
 | `PUT /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/assignee` | Set, change or clear the assignee: `{ "user_id": 7 }` or `{ "user_id": null }` (`user_id` is required, even when null) |

@@ -63,6 +63,18 @@ class WorkPackageController extends Controller
         ]);
     }
 
+    /**
+     * One work package in full: the sprint read carries only references, so this is
+     * where an agent reads the description and the checklist when it needs them.
+     */
+    public function show(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('viewSprints', [Sprint::class, $project]);
+
+        return response()->json(['data' => $this->present($workPackage->setRelation('sprint', $sprint)->loadCount('comments'))]);
+    }
+
     public function store(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->guardProjectVisible($request, $project);

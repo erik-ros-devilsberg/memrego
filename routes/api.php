@@ -181,6 +181,7 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::get('work-packages', [AgentWorkPackageController::class, 'projectIndex']);
         Route::get('sprints/{sprint:slug}/work-packages', [AgentWorkPackageController::class, 'index']);
         Route::post('sprints/{sprint:slug}/work-packages', [AgentWorkPackageController::class, 'store']);
+        Route::get('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'show']);
         Route::patch('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'update']);
         Route::put('sprints/{sprint:slug}/work-packages/{workPackage}/assignee', [AgentWorkPackageController::class, 'assign']);
         Route::delete('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'destroy']);

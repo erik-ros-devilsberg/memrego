@@ -205,6 +205,10 @@ class WorkPackagesTest(CommandCase):
         self.assert_request(opener, "GET", PROJECT + "/work-packages",
                             query={"assignee": ["me"], "status": ["open,in_progress"]})
 
+    def test_show_one(self):
+        opener = self.call("work-packages", "show", "hub-cli", "3")
+        self.assert_request(opener, "GET", PROJECT + "/sprints/hub-cli/work-packages/3")
+
     def test_list_one_sprint(self):
         opener = self.call("work-packages", "list", "--sprint", "hub-cli")
         self.assert_request(opener, "GET", PROJECT + "/sprints/hub-cli/work-packages")

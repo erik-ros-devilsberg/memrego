@@ -293,6 +293,49 @@ class WorkPackageControllerTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_show_returns_the_whole_work_package(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $developer = $this->member('developer', $project);
+        $workPackage = $this->workPackage($sprint, ['description' => 'The long body.', 'checklist' => [['text' => 'Red', 'done' => true]]]);
+        $workPackage->comments()->create(['user_id' => $developer->id, 'body' => 'A note']);
+
+        $this->asAgent($this->tokenFor($developer, $project))
+            ->getJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $workPackage->id)
+            ->assertJsonPath('data.sprint', $sprint->slug)
+            ->assertJsonPath('data.description', 'The long body.')
+            ->assertJsonPath('data.checklist', [['text' => 'Red', 'done' => true]])
+            ->assertJsonPath('data.comment_count', 1)
+            ->assertJsonMissingPath('data.can');
+    }
+
+    public function test_show_of_a_work_package_from_another_sprint_is_404(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $owner = $this->member('product-owner', $project);
+        $foreign = $this->workPackage($this->sprint($project));
+
+        $this->asAgent($this->tokenFor($owner, $project))
+            ->getJson($this->base($project, $sprint)."/work-packages/{$foreign->id}")
+            ->assertNotFound();
+    }
+
+    public function test_stakeholder_agent_cannot_show_a_work_package(): void
+    {
+        $project = Project::factory()->create();
+        $sprint = $this->sprint($project);
+        $stakeholder = $this->member('stakeholder', $project);
+        $workPackage = $this->workPackage($sprint);
+
+        $this->asAgent($this->tokenFor($stakeholder, $project))
+            ->getJson($this->base($project, $sprint)."/work-packages/{$workPackage->id}")
+            ->assertForbidden();
+    }
+
     public function test_session_cannot_use_the_agent_work_package_routes(): void
     {
         $project = Project::factory()->create();

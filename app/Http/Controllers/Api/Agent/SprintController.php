@@ -47,7 +47,18 @@ class SprintController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
+        // Work packages come as one-line references: the agent reads the sprint often,
+        // so the response must not grow with the item bodies. The text of a work
+        // package lives on its own resource.
         return response()->json(['data' => $sprint->load('stories')->toArray() + [
+            'work_packages' => $sprint->workPackages()->with('story')->orderBy('position')->get()
+                ->map(fn (WorkPackage $workPackage) => [
+                    'id' => $workPackage->id,
+                    'title' => $workPackage->title,
+                    'status' => $workPackage->status,
+                    'assignee_id' => $workPackage->assignee_id,
+                    'story' => $workPackage->story?->slug,
+                ])->values()->all(),
             'definition_of_done' => $project->definition_of_done ?? [],
         ]]);
     }

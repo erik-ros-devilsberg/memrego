@@ -13,7 +13,10 @@ defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>` overrides). Output is th
 
 ## Stories
 
-List and show:
+List and show. `stories show` carries the story's `sprint` as a reference (`slug`, `status`; null in
+the backlog) and the requests attached to it as `submissions` (`id`, `type`, `title`, `status`; empty
+when none). Read a request's body with `submissions show <id>` (requests skill). The list carries
+neither.
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list --status active --search board
@@ -53,9 +56,12 @@ never set it (422); when a story's work is finished, say so and leave it `in_spr
 
 ## Sprints
 
-List and show. `sprints show` includes the project's `definition_of_done`: the checklist every
-story must meet before the product owner accepts it. A sprint has no criteria of its own; what a
-story must do is in the story's own acceptance criteria.
+List and show. `sprints show` carries the sprint's stories, its `work_packages` as references
+(`id`, `title`, `status`, `assignee_id`, `story` slug; one line each, no description or checklist) and
+the project's `definition_of_done`: the checklist every story must meet before the product owner
+accepts it. A sprint has no criteria of its own; what a story must do is in the story's own
+acceptance criteria. Read a work package in full with `work-packages show <sprint> <id>` (work
+skill). The list carries no work packages.
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage

@@ -3,6 +3,11 @@
 namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
+use App\Models\Sprint;
+use App\Models\SprintStatus;
+use App\Models\Submission;
+use App\Models\SubmissionStatus;
+use App\Models\SubmissionType;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -83,6 +88,69 @@ class UserStoryControllerTest extends TestCase
             ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $story->slug);
+    }
+
+    public function test_show_carries_its_sprint_and_its_requests_as_references(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $closed = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::DONE]);
+        $running = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $story->sprints()->attach([$closed->id, $running->id]);
+        $bug = Submission::factory()->bug()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'title' => 'It breaks', 'status' => SubmissionStatus::PROMOTED]);
+        $feature = Submission::factory()->feature()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'title' => 'Add it', 'status' => SubmissionStatus::PROMOTED]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.sprint', ['slug' => $running->slug, 'status' => SprintStatus::IN_PROGRESS])
+            ->assertJsonPath('data.submissions', [
+                ['id' => $bug->id, 'type' => SubmissionType::BUG, 'title' => 'It breaks', 'status' => SubmissionStatus::PROMOTED],
+                ['id' => $feature->id, 'type' => SubmissionType::FEATURE, 'title' => 'Add it', 'status' => SubmissionStatus::PROMOTED],
+            ])
+            ->assertJsonMissingPath('data.submissions.0.body');
+    }
+
+    public function test_show_carries_a_null_sprint_and_no_requests_for_a_backlog_story(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::BACKLOG]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.sprint', null)
+            ->assertJsonPath('data.submissions', []);
+    }
+
+    public function test_show_carries_no_sprint_for_a_stakeholder(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
+        $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $story->sprints()->attach($sprint->id);
+        $token = $this->agentToken($project, 'read', 'stakeholder');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->assertOk()
+            ->assertJsonPath('data.sprint', null);
+    }
+
+    public function test_index_embeds_no_sprint_and_no_requests(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        Submission::factory()->create(['project_id' => $project->id, 'user_story_id' => $story->id]);
+        $token = $this->agentToken($project, 'read');
+
+        $this->asAgent($token)
+            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.sprint')
+            ->assertJsonMissingPath('data.0.submissions');
     }
 
     public function test_store_creates_a_story(): void
