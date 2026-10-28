@@ -119,8 +119,8 @@ function meta(sprint) {
                     @click="live.seen(slug, `sprint:${sprint.slug}`)"
                 >
                     <span class="row__main">
-                        <span class="row__title">{{ sprint.name }} <span class="row__slug">({{ sprint.slug }})</span></span>
-                        <span class="row__meta">{{ meta(sprint) }}</span>
+                        <span class="row__title">{{ sprint.name }}</span>
+                        <span class="row__meta"><span class="row__slug">{{ sprint.slug }}</span> · {{ meta(sprint) }}</span>
                     </span>
                     <span class="badge">{{ pill(sprint.status) }}</span>
                     <p v-if="sprint.goal" class="prose">{{ sprint.goal }}</p>

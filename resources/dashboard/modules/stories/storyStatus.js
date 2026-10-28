@@ -47,9 +47,3 @@ export function storyProgress(story, workPackages) {
     const done = own.filter((w) => w.status === 'done').length;
     return done === own.length && story.status === 'in_sprint' ? 'Ready' : `${done} of ${own.length} done`;
 }
-
-// How people name a story: the number its slug starts with (`61-ui-follows-the-data`
-// is 61), or the whole slug when it has none.
-export function storyNumber(slug) {
-    return slug.match(/^(\d+)-/)?.[1] ?? slug;
-}

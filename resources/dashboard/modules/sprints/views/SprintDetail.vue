@@ -258,7 +258,7 @@ async function signOff() {
                         @click="startEdit('header')"
                     />
                 </div>
-                <p class="row__meta" data-sprint-when>{{ when }}</p>
+                <p class="row__meta" data-sprint-when><span class="row__slug">{{ sprint.slug }}</span><template v-if="when"> · {{ when }}</template></p>
 
                 <!-- One pen for the name and the dates; the dates are fixed once the sprint runs. -->
                 <form v-if="editing === 'header'" class="stack stack--tight" @submit.prevent="saveField">
@@ -375,7 +375,7 @@ async function signOff() {
                             <h3 class="section-title">Delivered</h3>
                             <ul v-if="delivered.length" class="rows rows--plain">
                                 <li v-for="story in delivered" :key="story.slug" class="row">
-                                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                                    <span class="row__main"><router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link><span class="row__slug">{{ story.slug }}</span></span>
                                 </li>
                             </ul>
                             <p v-else class="row__meta">No stories were accepted.</p>
@@ -384,7 +384,7 @@ async function signOff() {
                             <h3 class="section-title">Back to the backlog</h3>
                             <ul v-if="returned.length" class="rows rows--plain">
                                 <li v-for="story in returned" :key="story.slug" class="row">
-                                    <router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link>
+                                    <span class="row__main"><router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link><span class="row__slug">{{ story.slug }}</span></span>
                                 </li>
                             </ul>
                             <p v-else class="row__meta">Nothing went back.</p>

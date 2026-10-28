@@ -49,6 +49,8 @@ describe('SprintForm.vue', () => {
 
         const offered = wrapper.findAll('input[type="checkbox"]').map((c) => c.element.value);
         expect(offered).toEqual(['01-login', '02-signup']);
+        // Each offered story shows its slug under its title.
+        expect(wrapper.findAll('.checklist__item .row__slug').map((n) => n.text())).toEqual(['01-login', '02-signup']);
     });
 
     it('proposes the sprint with its slug from the name and the picked stories', async () => {

@@ -1014,7 +1014,7 @@ bell's list steps back a page when its page empties.
   (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates, optional
   backlog/shaping stories as checkboxes; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
-  name with its slug in grey between brackets (`.row__slug`), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
+  name, then a grey meta line led by the slug (`.row__slug`, as the sprint page's line under its title), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
   pill, the goal on a line of its own (`.row > .prose`) and, for a running sprint, a thin moving progress
   line (`.progress--live.progress--thin`). An old link with `?sprint=` is sent on to that sprint's page.
 - **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
@@ -1052,7 +1052,7 @@ bell's list steps back a page when its page empties.
     shows in the actions row.
   - **`SprintBacklog`** (the sprint's work packages from the work packages store, loaded by the page): a centred
     list column (`.list-page`, so a row's left and right stay connected). Every story is **folded** to its
-    head (its number, `storyNumber`, then its title) at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
+    head (its title, its slug under it) at first; the head (`.row--link`, also Enter/Space) opens it and closes the one open before, and
     closes it again; Accept inside the head does not fold. The open story is remembered for the session
     per sprint, so Details and back keep it. The body stays in the DOM (`v-show`). The head
     has nothing to edit: the title at body weight (`.row__main`), Accept when ready, and a same-width
@@ -1094,9 +1094,10 @@ bell's list steps back a page when its page empties.
   `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the requests store (above).
   - **Numbers people use.** A request shows as `#id` (`requestNumber`, the number the hub CLI and agent
     API use; global, so not consecutive within a project) before its title in the list, the request
-    picker and the story page's requests, and first in the detail's facts line. A story is named by the
-    number its slug starts with (`storyNumber`, the whole slug when there is none), shown before each
-    story in the sprint backlog. Both in `.row__slug`.
+    picker and the story page's requests, and first in the detail's facts line. A story and a sprint are
+    named by their slug, whole, on the grey line under the title, never in or before the title: the
+    stories list, the story page's facts line, the sprint backlog's groups, a closed sprint's delivered and
+    returned rows, both story pickers, the sprint cards and the sprint page. All in `.row__slug`.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and

@@ -119,7 +119,7 @@ const firstError = computed(() => Object.values(state.errors)[0]?.[0] ?? state.e
                         <button type="button" class="row row--link" :disabled="state.busy" @click="pick(story)">
                             <span class="row__main">
                                 <span class="row__title">{{ story.title }}</span>
-                                <span class="row__meta">{{ story.status.replace('_', ' ') }}</span>
+                                <span class="row__meta"><span class="row__slug">{{ story.slug }}</span> · {{ story.status.replace('_', ' ') }}</span>
                             </span>
                         </button>
                     </li>

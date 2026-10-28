@@ -101,7 +101,9 @@ describe('StoryList.vue', () => {
         expect(wrapper.findComponent(RouterLinkStub).props('to')).toBe('/projects/kw/stories/01-first');
         expect(row.attributes('aria-expanded')).toBeUndefined();
         expect(row.text()).toContain('In sprint');
-        expect(row.text()).toContain('01-first');
+        // The slug leads the meta line under the title, as on a sprint card.
+        expect(row.find('.row__meta .row__slug').text()).toBe('01-first');
+        expect(row.find('.row__meta').text()).toMatch(/^01-first · /);
         expect(row.text()).toContain('▲ 2');
         expect(row.text()).toContain('1 comment');
         expect(row.text()).toContain('3 requests');

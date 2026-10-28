@@ -83,12 +83,13 @@ describe('SprintList.vue', () => {
         expect(wrapper.find('.fold__body').exists()).toBe(false);
     });
 
-    it('shows the slug in brackets next to the name on a card', async () => {
+    it('leads the meta line with the slug, and keeps the name to the title', async () => {
         const wrapper = await mountList();
         const card = rows(wrapper)[0];
 
-        expect(card.find('.row__title').text()).toBe('Members and Quick Fixes (members)');
-        expect(card.find('.row__title .row__slug').text()).toBe('(members)');
+        expect(card.find('.row__title').text()).toBe('Members and Quick Fixes');
+        expect(card.find('.row__meta .row__slug').text()).toBe('members');
+        expect(card.find('.row__meta').text()).toMatch(/^members · /);
     });
 
     it('loads nothing when mounted or when a card is clicked', async () => {

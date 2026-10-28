@@ -111,11 +111,13 @@ describe('StoryPage.vue', () => {
         expect(line.get('.vote-control').classes()).toContain('page-bar__end');
     });
 
-    it('ends the Story tab with the slug and who created it', async () => {
+    it('keeps the title to the title, and leads the facts line under it with the slug', async () => {
         const wrapper = await mountPage();
-        const line = wrapper.get('[data-story-facts]');
 
-        expect(line.text()).toContain('01-first');
+        expect(wrapper.get('[data-title] h1').text()).toBe('First story');
+        const line = wrapper.get('[data-story-facts]');
+        expect(line.get('.row__slug').text()).toBe('01-first');
+        expect(line.text()).toMatch(/^01-first · /);
         expect(line.text()).toContain('by Erik');
     });
 
@@ -124,7 +126,7 @@ describe('StoryPage.vue', () => {
         const crumb = wrapper.get('nav.breadcrumb');
 
         expect(crumb.getComponent(RouterLinkStub).props('to')).toBe('/projects/kw/stories');
-        expect(crumb.get('[aria-current="page"]').text()).toBe('First story');
+        expect(crumb.get('[aria-current="page"]').text()).toContain('First story');
     });
 
     it('keeps the title bar to the title and its pen', async () => {

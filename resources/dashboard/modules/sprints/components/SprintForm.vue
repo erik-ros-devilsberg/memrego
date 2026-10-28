@@ -78,7 +78,7 @@ async function propose() {
                     <legend class="field__label">Stories from the backlog</legend>
                     <label v-for="story in offered" :key="story.slug" class="checklist__item">
                         <input v-model="state.form.stories" type="checkbox" :value="story.slug" />
-                        {{ story.title }}
+                        <span class="row__main"><span>{{ story.title }}</span><span class="row__slug">{{ story.slug }}</span></span>
                     </label>
                 </fieldset>
                 <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>

@@ -7,7 +7,7 @@ import { computed, inject, onMounted, reactive, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
-import { storyPill, isReady } from '../storyStatus.js';
+import { isReady, storyPill } from '../storyStatus.js';
 import { requestNumber, requestPill } from '../../requests/submissionStatus.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { listItems } from '../../../shared/text.js';

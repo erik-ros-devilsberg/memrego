@@ -60,7 +60,8 @@ function mountBacklog(props = {}) {
     });
 }
 
-const group = (wrapper, title) => wrapper.findAll('[data-story-group]').find((g) => g.find('[data-story-head] .row__main').text() === title);
+// A head's main part is the title with the slug under it; the title is its first line.
+const group = (wrapper, title) => wrapper.findAll('[data-story-group]').find((g) => g.find('[data-story-head] .row__main > :first-child').text() === title);
 const head = (wrapper, title) => group(wrapper, title).get('[data-story-head]');
 const isOpen = (wrapper, title) => group(wrapper, title).classes('fold--open') && group(wrapper, title).get('.fold__body').isVisible();
 const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
@@ -133,14 +134,13 @@ describe('SprintBacklog.vue', () => {
         expect(isOpen(other, 'Signup')).toBe(false);
     });
 
-    it('shows the story number from its slug before its title, and nothing on the loose group', async () => {
+    it('shows the story slug under its title, and nothing on the loose group', async () => {
         global.fetch = mockApi({ index: [workPackage({ id: 4, title: 'Chore' })] });
-        const wrapper = mountBacklog({ stories: [{ ...login, status: 'in_sprint' }, { slug: 'unnumbered-story', title: 'Unnumbered', status: 'in_sprint' }] });
+        const wrapper = mountBacklog({ stories: [{ ...login, status: 'in_sprint' }] });
         await flushPromises();
 
-        expect(head(wrapper, 'Login').get('[data-story-number]').text()).toBe('41');
-        expect(head(wrapper, 'Unnumbered').get('[data-story-number]').text()).toBe('unnumbered-story');
-        expect(head(wrapper, 'Not linked to a story').find('[data-story-number]').exists()).toBe(false);
+        expect(head(wrapper, 'Login').get('.row__slug').text()).toBe(login.slug);
+        expect(head(wrapper, 'Not linked to a story').find('.row__slug').exists()).toBe(false);
     });
 
     it('gathers work packages without a story in their own group', async () => {

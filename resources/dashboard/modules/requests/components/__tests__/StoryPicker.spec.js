@@ -168,6 +168,8 @@ describe('StoryPicker.vue', () => {
         await pageButton(wrapper, 'Next page').trigger('click');
         await pageButton(wrapper, 'Next page').trigger('click');
         expect(titles(wrapper)).toEqual(['Story 21', 'Story 22', 'Story 23']);
+        // The slug leads each story's meta line, under the title.
+        expect(wrapper.findAll('.modal__list .row__meta').map((n) => n.text())).toEqual(['story-21 · backlog', 'story-22 · backlog', 'story-23 · backlog']);
         expect(wrapper.text()).toContain('Page 3 of 3');
         expect(pageButton(wrapper, 'Next page').exists()).toBe(false);
 

@@ -124,6 +124,15 @@ describe('SprintDetail.vue', () => {
             expect(goal.text()).toContain('Ship the thing');
         });
 
+        it('leads the quiet line under the title with the slug', async () => {
+            const wrapper = await mountPage(sprint());
+            const line = wrapper.get('[data-sprint-when]');
+
+            expect(line.get('.row__slug').text()).toBe('01-first-sprint');
+            expect(line.text()).toMatch(/^01-first-sprint · /);
+            expect(wrapper.get('[data-title] h1').text()).toBe('First sprint');
+        });
+
         it('says a cancelled sprint is cancelled, on the quiet line under the title', async () => {
             const wrapper = await mountPage(sprint({ status: 'cancelled' }));
 
@@ -317,11 +326,11 @@ describe('SprintDetail.vue', () => {
             expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(false);
         });
 
-        it('shows the dates, then the status, on the quiet line under the title', async () => {
+        it('shows the slug, the dates, then the status, on the quiet line under the title', async () => {
             const wrapper = await mountPage(sprint());
             const line = wrapper.get('[data-sprint-when]').text();
 
-            expect(line).toMatch(/^5 Oct.*9 Oct · Proposed$/);
+            expect(line).toMatch(/^01-first-sprint · 5 Oct.*9 Oct · Proposed$/);
         });
 
         it('once the sprint runs: the goal pen disabled, saying why; the header pen saves only the name', async () => {
@@ -531,6 +540,9 @@ describe('SprintDetail.vue', () => {
             expect(increment.find('[aria-label="Delivered"]').text()).toContain('Signup');
             expect(increment.find('[aria-label="Delivered"]').text()).not.toContain('Login flow');
             expect(increment.find('[aria-label="Back to the backlog"]').text()).toContain('Login flow');
+            // Each story shows its slug under its title, as everywhere.
+            expect(increment.find('[aria-label="Delivered"] .row__slug').text()).toBe('02-signup');
+            expect(increment.find('[aria-label="Back to the backlog"] .row__slug').text()).toBe('03-login');
         });
 
         it('falls back to story status for a sprint closed before outcomes were recorded', async () => {

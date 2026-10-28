@@ -94,6 +94,7 @@ const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
 // change shows here at once.
 const submissionsStore = useSubmissionsStore();
 
+// The slug leads the line under the title, as on a sprint card.
 function meta(story) {
     return [
         story.slug,
@@ -151,7 +152,7 @@ function meta(story) {
                         <span class="row__title">{{ story.title }}</span>
                         <span class="badge">{{ storyPill(story.status) }}</span>
                     </span>
-                    <span class="row__meta">{{ meta(story) }}</span>
+                    <span class="row__meta"><span class="row__slug">{{ story.slug }}</span>{{ meta(story).slice(story.slug.length) }}</span>
                 </router-link>
             </li>
         </ul>
