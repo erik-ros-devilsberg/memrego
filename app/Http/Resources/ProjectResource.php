@@ -10,7 +10,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 /**
  * The explicit read shape of a project. Carries a `can` block so the SPA
  * renders read-only vs editable views from the policy rather than re-deriving
- * permissions, matching the convention used by the story resource.
+ * permissions, matching the convention used by the story resource. Hydrate
+ * with {@see Project::scopeWithCounts()} / loadCounts(): `counts` and `work`
+ * are the overview card's numbers, and every project read carries them so
+ * the SPA's one row per project never loses them.
  *
  * @mixin Project
  */
@@ -41,6 +44,16 @@ class ProjectResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'role' => $role,
+            'counts' => [
+                'requests' => (int) ($this->active_requests_count ?? 0),
+                'stories' => (int) ($this->active_stories_count ?? 0),
+                'sprints' => (int) ($this->active_sprints_count ?? 0),
+            ],
+            'work' => [
+                'total' => (int) ($this->work_total_count ?? 0),
+                'done' => (int) ($this->work_done_count ?? 0),
+                'in_progress' => (int) ($this->work_in_progress_count ?? 0),
+            ],
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 // What the dashboard shows: a stakeholder sees no sprints and no roadmaps.

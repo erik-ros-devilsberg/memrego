@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 #[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
@@ -55,6 +57,49 @@ class Project extends Model
     public function submissions(): HasMany
     {
         return $this->hasMany(Submission::class);
+    }
+
+    public function workPackages(): HasManyThrough
+    {
+        return $this->hasManyThrough(WorkPackage::class, Sprint::class);
+    }
+
+    /**
+     * The numbers on a project's overview card (ProjectResource `counts` and
+     * `work`), batched so the index costs a fixed number of queries.
+     */
+    public function scopeWithCounts(Builder $query): void
+    {
+        $query->withCount($this->cardCounts());
+    }
+
+    /**
+     * The single-model equivalent of {@see scopeWithCounts}.
+     */
+    public function loadCounts(): static
+    {
+        return $this->loadCount($this->cardCounts());
+    }
+
+    /**
+     * Active requests, stories and sprints, and the work of the running sprints
+     * (in progress or in review): what is live counts, what is finished or
+     * waiting does not.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function cardCounts(): array
+    {
+        $running = fn ($q) => $q->whereIn('sprints.status', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW]);
+
+        return [
+            'submissions as active_requests_count' => fn ($q) => $q->whereIn('status', [SubmissionStatus::NEW, SubmissionStatus::PROMOTED]),
+            'stories as active_stories_count' => fn ($q) => $q->whereIn('status', [UserStoryStatus::BACKLOG, UserStoryStatus::SHAPING, UserStoryStatus::IN_SPRINT]),
+            'sprints as active_sprints_count' => fn ($q) => $q->whereIn('status', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW]),
+            'workPackages as work_total_count' => $running,
+            'workPackages as work_done_count' => fn ($q) => $running($q)->where('work_packages.status', WorkPackageStatus::DONE),
+            'workPackages as work_in_progress_count' => fn ($q) => $running($q)->where('work_packages.status', WorkPackageStatus::IN_PROGRESS),
+        ];
     }
 
     public function isArchived(): bool

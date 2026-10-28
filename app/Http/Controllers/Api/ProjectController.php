@@ -21,8 +21,8 @@ class ProjectController extends Controller
         $user = $request->user();
 
         $projects = $user->is_admin
-            ? Project::orderBy('name')->get()
-            : $user->projects()->orderBy('name')->get();
+            ? Project::withCounts()->orderBy('name')->get()
+            : $user->projects()->withCounts()->orderBy('name')->get();
 
         return ProjectResource::collection($projects)->response();
     }
@@ -34,7 +34,7 @@ class ProjectController extends Controller
             abort(404);
         }
 
-        return (new ProjectResource($project))->response();
+        return (new ProjectResource($project->loadCounts()))->response();
     }
 
     public function store(StoreProjectRequest $request): JsonResponse
@@ -51,7 +51,7 @@ class ProjectController extends Controller
         });
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project))->response()->setStatusCode(201);
+        return (new ProjectResource($project->loadCounts()))->response()->setStatusCode(201);
     }
 
     public function update(UpdateProjectRequest $request, Project $project): JsonResponse
@@ -61,7 +61,7 @@ class ProjectController extends Controller
         $project->update($request->validated());
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()))->response();
+        return (new ProjectResource($project->fresh()->loadCounts()))->response();
     }
 
     /**
@@ -78,7 +78,7 @@ class ProjectController extends Controller
         $project->update(['definition_of_done' => $request->validated('items')]);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()))->response();
+        return (new ProjectResource($project->fresh()->loadCounts()))->response();
     }
 
     public function moduleTags(UpdateModuleTagsRequest $request, Project $project): JsonResponse
@@ -91,7 +91,7 @@ class ProjectController extends Controller
         $project->update(['module_tags' => $request->validated('items')]);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()))->response();
+        return (new ProjectResource($project->fresh()->loadCounts()))->response();
     }
 
     public function destroy(Request $request, Project $project): JsonResponse
@@ -101,6 +101,6 @@ class ProjectController extends Controller
         $project->update(['status' => 'archived']);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()))->response();
+        return (new ProjectResource($project->fresh()->loadCounts()))->response();
     }
 }

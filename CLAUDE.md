@@ -59,6 +59,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | 2026-10-28 | `agent-reads` | 1 story (84), 5 work packages: sprint read with work package references, story read with sprint and request references, agent work package show route, hub CLI 0.4.0 and skills, docs; 15 files changed | 7 min | 12 min |
 | 2026-10-28 | `move-requests` | 1 story (82), 4 work packages: move endpoint and policy, double notification, move dialog and store action, docs; 11 files changed, 3 new | 12 min | |
 | 2026-10-28 | `ui-follows-the-data` | 1 story (61), 4 work packages: settings, projects, live, shared and auth components on one reactive state; tokens, auth and live events stores as options stores; dashboard numbers as getters, summary endpoint and store removed; source-level guard spec; docs | 15 min | |
+| 2026-10-28 | `dashboard-overview` | 1 story (70), 4 work packages: active counts and running work on every project read (constant queries, query-count test), overview cards with counts and a bar, claimed work pulsing on all three bars, overview in the page column, docs; 16 files changed | 13 min | |
 
 - Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
   open questions) is included where there was one.

@@ -35,6 +35,7 @@ class SprintResource extends JsonResource
             'stories_count' => (int) ($sprint->stories_count ?? 0),
             'work_packages_count' => (int) ($sprint->work_packages_count ?? 0),
             'work_packages_done_count' => (int) ($sprint->work_packages_done_count ?? 0),
+            'work_packages_in_progress_count' => (int) ($sprint->work_packages_in_progress_count ?? 0),
             'stories' => $sprint->relationLoaded('stories')
                 ? $sprint->stories->map(fn ($story) => ['id' => $story->id, 'outcome' => $story->pivot->outcome])->values()->all()
                 : [],

@@ -46,15 +46,28 @@ a.stat--tile:hover { background: var(--surface-hover); }
 .stat--attention { border-top-color: var(--danger); }
 .stat--attention .stat__value { color: var(--danger); }
 
-/* Progress bar: a --surface track with an ink fill. Set the fill's width
-   inline as a percentage. */
+/* Progress bar: a --surface track with an ink fill, then the claimed part
+   (work in progress) beside it. Set each part's width inline as a
+   percentage. */
 .progress {
+  display: flex;
   height: 0.4rem;
   border-radius: var(--radius-pill);
   background: var(--surface);
   overflow: hidden;
 }
 .progress__fill { height: 100%; background: var(--ink); border-radius: var(--radius-pill); }
+/* Work someone holds right now: a paler part that pulses, so what is being
+   worked on stands out from what is done. Still under reduced motion. */
+.progress .progress__fill--claimed {
+  background-color: color-mix(in srgb, var(--oak-brown) 55%, transparent);
+  background-image: none;
+  animation: progress-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes progress-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.35; }
+}
 /* A thin bar inside a row (a running sprint's work done): brown, on a
    see-through tint of the same brown so it reads on a white, hovered or changed
    row alike. It runs the row's full width on a line of its own, so its end is
@@ -81,5 +94,6 @@ a.stat--tile:hover { background: var(--surface-hover); }
   to { background-position: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .progress--live .progress__fill { animation: none; background-image: none; }
+  .progress--live .progress__fill,
+  .progress .progress__fill--claimed { animation: none; background-image: none; }
 }

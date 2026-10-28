@@ -15,6 +15,10 @@ const stubGlobalRouterLink = {
     },
 };
 
+// What every project row carries besides its identity: the overview card's
+// counts and the running work. Nothing going on, unless a test says otherwise.
+const STANDING = { counts: { requests: 0, stories: 0, sprints: 0 }, work: { total: 0, done: 0, in_progress: 0 } };
+
 function mockFetchOnce(payload, { ok = true, status = 200 } = {}) {
     return vi.fn().mockResolvedValue({
         ok,
@@ -37,8 +41,8 @@ describe('Overview.vue', () => {
     it('renders a flat, ungrouped card list after a successful fetch', async () => {
         global.fetch = mockFetchOnce({
             data: [
-                { id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', status: 'active', repo_url: null, config: [] },
-                { id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', status: 'active', repo_url: null, config: [] },
+                { ...STANDING, id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', status: 'active', repo_url: null, config: [] },
+                { ...STANDING, id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', status: 'active', repo_url: null, config: [] },
             ],
         });
 
@@ -47,6 +51,8 @@ describe('Overview.vue', () => {
 
         const cards = wrapper.findAll('.card');
         expect(cards).toHaveLength(2);
+        // The same column width as every other page.
+        expect(wrapper.get('section').classes()).toContain('list-page');
         expect(wrapper.text()).toContain('Kopplr Werkt');
         expect(wrapper.text()).toContain('DevilsbergOS');
         // Flat list — no kind grouping and no kind badge.
@@ -61,12 +67,44 @@ describe('Overview.vue', () => {
         expect(cards[0].attributes('href')).toBe('/projects/devilsberg-os');
     });
 
+    it('says on every card where the project stands: counts and a bar with claimed work', async () => {
+        global.fetch = mockFetchOnce({
+            data: [
+                {
+                    id: 1, slug: 'busy', name: 'Busy', status: 'active',
+                    counts: { requests: 2, stories: 3, sprints: 1 },
+                    work: { total: 4, done: 2, in_progress: 1 },
+                },
+                {
+                    id: 2, slug: 'quiet', name: 'Quiet', status: 'active',
+                    counts: { requests: 1, stories: 0, sprints: 0 },
+                    work: { total: 0, done: 0, in_progress: 0 },
+                },
+            ],
+        });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        const [busy, quiet] = wrapper.findAll('.card');
+        expect(busy.text()).toContain('2 requests · 3 stories · 1 sprint');
+        expect(quiet.text()).toContain('1 request · 0 stories · 0 sprints');
+
+        // Every project has its bar, also one with nothing running.
+        expect(wrapper.findAll('.card .progress')).toHaveLength(2);
+        expect(busy.get('.progress').attributes('aria-valuenow')).toBe('50');
+        expect(busy.get('.progress__fill').attributes('style')).toContain('width: 50%');
+        expect(busy.get('.progress__fill--claimed').attributes('style')).toContain('width: 25%');
+        expect(quiet.get('.progress').attributes('aria-valuenow')).toBe('0');
+        expect(quiet.find('.progress__fill--claimed').exists()).toBe(false);
+    });
+
     it('keeps archived projects off the grid, behind one Archived card at the end', async () => {
         global.fetch = mockFetchOnce({
             data: [
-                { id: 1, slug: 'live', name: 'Live', status: 'active' },
-                { id: 2, slug: 'old', name: 'Old', status: 'archived' },
-                { id: 3, slug: 'older', name: 'Older', status: 'archived' },
+                { ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' },
+                { ...STANDING, id: 2, slug: 'old', name: 'Old', status: 'archived' },
+                { ...STANDING, id: 3, slug: 'older', name: 'Older', status: 'archived' },
             ],
         });
 
@@ -80,7 +118,7 @@ describe('Overview.vue', () => {
     });
 
     it('shows no Archived card when nothing is archived', async () => {
-        global.fetch = mockFetchOnce({ data: [{ id: 1, slug: 'live', name: 'Live', status: 'active' }] });
+        global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] });
 
         const wrapper = mount(Overview, stubGlobalRouterLink);
         await flushPromises();
@@ -110,7 +148,7 @@ describe('Overview.vue', () => {
 
         // Retry re-runs the fetch; this time it succeeds.
         global.fetch = mockFetchOnce({
-            data: [{ id: 1, slug: 'x', name: 'X', description: '', status: 'active', repo_url: null, config: [] }],
+            data: [{ ...STANDING, id: 1, slug: 'x', name: 'X', description: '', status: 'active', repo_url: null, config: [] }],
         });
         await retry.trigger('click');
         await flushPromises();

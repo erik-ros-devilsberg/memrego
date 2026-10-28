@@ -3,8 +3,17 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Project;
+use App\Models\Sprint;
+use App\Models\SprintStatus;
+use App\Models\Submission;
+use App\Models\SubmissionStatus;
 use App\Models\User;
+use App\Models\UserStory;
+use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ProjectControllerTest extends TestCase
@@ -54,9 +63,94 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    ['id', 'slug', 'name', 'description', 'status', 'repo_url', 'config', 'created_at', 'updated_at'],
+                    ['id', 'slug', 'name', 'description', 'status', 'repo_url', 'config', 'created_at', 'updated_at',
+                        'counts' => ['requests', 'stories', 'sprints'],
+                        'work' => ['total', 'done', 'in_progress'],
+                    ],
                 ],
             ]);
+    }
+
+    /**
+     * A project with work at every stage: the counts on the overview card
+     * count only what is active, and the work only running sprints.
+     */
+    private function projectWithWork(): Project
+    {
+        $project = Project::factory()->create();
+
+        foreach ([SubmissionStatus::NEW, SubmissionStatus::PROMOTED, SubmissionStatus::DONE, SubmissionStatus::DECLINED] as $status) {
+            Submission::factory()->create(['project_id' => $project->id, 'status' => $status]);
+        }
+        foreach ([UserStoryStatus::BACKLOG, UserStoryStatus::SHAPING, UserStoryStatus::IN_SPRINT, UserStoryStatus::DONE, UserStoryStatus::ARCHIVED] as $status) {
+            UserStory::factory()->create(['project_id' => $project->id, 'status' => $status]);
+        }
+        $running = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
+        $review = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
+        $proposed = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
+        Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::DONE]);
+
+        foreach ([WorkPackageStatus::DONE, WorkPackageStatus::DONE, WorkPackageStatus::IN_PROGRESS, WorkPackageStatus::OPEN] as $status) {
+            WorkPackage::factory()->create(['sprint_id' => $running->id, 'status' => $status]);
+        }
+        WorkPackage::factory()->create(['sprint_id' => $review->id, 'status' => WorkPackageStatus::DONE]);
+        WorkPackage::factory()->create(['sprint_id' => $proposed->id, 'status' => WorkPackageStatus::OPEN]);
+
+        return $project;
+    }
+
+    public function test_index_counts_active_requests_stories_and_sprints_and_the_running_work(): void
+    {
+        $project = $this->projectWithWork();
+
+        $row = $this->actingAs($this->admin())->getJson('/api/projects')->assertOk()->json('data.0');
+
+        $this->assertSame($project->id, $row['id']);
+        $this->assertSame(['requests' => 2, 'stories' => 3, 'sprints' => 2], $row['counts']);
+        $this->assertSame(['total' => 5, 'done' => 3, 'in_progress' => 1], $row['work']);
+    }
+
+    public function test_show_and_update_carry_the_same_counts(): void
+    {
+        $project = $this->projectWithWork();
+        $admin = $this->admin();
+
+        $shown = $this->actingAs($admin)->getJson("/api/projects/{$project->slug}")->assertOk()->json('data');
+        $updated = $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}", ['name' => 'Renamed'])->assertOk()->json('data');
+
+        foreach ([$shown, $updated] as $row) {
+            $this->assertSame(['requests' => 2, 'stories' => 3, 'sprints' => 2], $row['counts']);
+            $this->assertSame(['total' => 5, 'done' => 3, 'in_progress' => 1], $row['work']);
+        }
+    }
+
+    public function test_index_counts_cost_the_same_queries_for_one_project_as_for_five(): void
+    {
+        $admin = $this->admin();
+        $this->projectWithWork();
+        // Warm the viewer's own memberships, loaded once per user instance.
+        $this->actingAs($admin)->getJson('/api/projects')->assertOk();
+
+        $one = $this->countQueries(fn () => $this->actingAs($admin)->getJson('/api/projects')->assertOk());
+
+        for ($i = 0; $i < 4; $i++) {
+            $this->projectWithWork();
+        }
+
+        $five = $this->countQueries(fn () => $this->actingAs($admin)->getJson('/api/projects')->assertOk());
+
+        $this->assertSame($one, $five);
+    }
+
+    private function countQueries(callable $request): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $request();
+        $count = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return $count;
     }
 
     public function test_team_member_only_sees_attached_projects(): void

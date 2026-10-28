@@ -177,6 +177,10 @@ describe('ProjectDashboard', () => {
         expect(panel.text()).toContain('1 / 4');
         expect(panel.text()).toContain('1 ready for acceptance');
         expect(panel.findAll('.progress--thin')).toHaveLength(2);
+        // Four of seven done, one claimed: the claimed one pulses on the bar.
+        const [work] = panel.findAll('.progress--thin');
+        expect(work.get('.progress__fill').attributes('style')).toContain('width: 57%');
+        expect(work.get('.progress__fill--claimed').attributes('style')).toContain('width: 14%');
         const open = panel.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Open sprint');
         expect(open.props('to')).toBe('/projects/memrego/sprints/members');
     });

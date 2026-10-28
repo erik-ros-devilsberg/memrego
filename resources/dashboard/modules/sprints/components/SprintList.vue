@@ -64,9 +64,9 @@ const pill = (status) => {
 };
 
 // A running sprint's share of work packages done, as a percentage.
-const done = (sprint) => (sprint.work_packages_count
-    ? Math.round((sprint.work_packages_done_count / sprint.work_packages_count) * 100)
-    : 0);
+const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
+const done = (sprint) => share(sprint.work_packages_done_count, sprint.work_packages_count);
+const claimed = (sprint) => share(sprint.work_packages_in_progress_count, sprint.work_packages_count);
 
 // A started sprint counts its work; one not started (or finished) its stories.
 function meta(sprint) {
@@ -132,7 +132,10 @@ function meta(sprint) {
                         :aria-valuenow="done(sprint)"
                         aria-valuemin="0"
                         aria-valuemax="100"
-                    ><span class="progress__fill" :style="{ width: `${done(sprint)}%` }"></span></span>
+                    >
+                        <span class="progress__fill" :style="{ width: `${done(sprint)}%` }"></span>
+                        <span v-if="claimed(sprint)" class="progress__fill progress__fill--claimed" :style="{ width: `${claimed(sprint)}%` }"></span>
+                    </span>
                 </router-link>
             </li>
         </ul>

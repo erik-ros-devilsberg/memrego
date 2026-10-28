@@ -1,11 +1,12 @@
 /* ==========================================
-   Projects overview — the landing grid of project cards. Cards come from
-   cards.css. The grid stays here: three, two, then one column, a tier
-   `.columns` does not have.
+   Projects overview — the landing grid of project cards, in a `.list-page`
+   column like every other page. Cards come from cards.css. Two columns in
+   that column (three left each card too narrow for its numbers), one on a
+   phone (mobile.css).
    ========================================== */
 
 .projects-overview__grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 1rem;
 }

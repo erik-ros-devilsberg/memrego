@@ -398,7 +398,13 @@ Two surfaces, strictly separated by auth mechanism.
 **Human API** (`auth:sanctum` + `authvia:session`, session-only):
 - `/api/projects` — index (admin all, else attached), show (404 if not attached), store (admin only;
   attaches creator as `product-owner` in a transaction), `PATCH` (product-owner writes, others read),
-  destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block.
+  destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block
+  and the overview card's numbers: `counts:{requests,stories,sprints}` (active ones: requests new or
+  promoted, stories not done or archived, sprints in progress or in review) and `work:{total,done,
+  in_progress}` (the work packages of the sprints in progress or in review). They are `withCount`
+  subselects (`Project::withCounts()` on the index, `loadCounts()` on a single read), so the index costs
+  the same queries for one project as for fifty; a test holds that. Every project read carries them,
+  because the SPA keeps one row per project and would otherwise lose them on a show or an update.
 - **The story row** (`UserStoryResource`) is one shape on every human endpoint that returns a story
   (index, show, every write, votes, comments), so the SPA's store replaces a row with any response. It
   is built from the attributes only (no loaded relation leaks in) plus the engagement,
@@ -876,9 +882,14 @@ bell's list steps back a page when its page empties.
     and refocuses the button, and picking pushes `/projects/<slug>`.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
-- **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header is a flat
-  alphabetical card grid of the visible active projects on the shared `.card`, ending in one
-  **Archived** card ("2 projects") when the viewer can see any archived project; no menu item leads there.
+- **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header, in the same
+  `.list-page` column as every other page, is a flat alphabetical two-column card grid (one on a phone) of the visible active projects
+  on the shared `.card`: name, slug, description, then where the project stands from the row's `counts`
+  ("2 requests · 3 stories · 1 sprint", active ones) and a thin progress bar of the running sprints'
+  work (`work`), on every card, also an empty one, with the claimed work pulsing. Opening the Overview
+  refetches the rows behind the cards (`load({ force: true })`; "Loading" shows only before the first
+  load), so the numbers are fresh without a push for every count. The grid ends in one **Archived** card
+  ("2 projects") when the viewer can see any archived project; no menu item leads there.
 - **Archived projects (`/archived`, `ArchivedProjects.vue`)** — the store's archived projects as rows in a
   `.list-page` card, each linking to its project (deep links keep working) with **Reactivate** for whoever
   may update it (`can.update`: product owner, admin). Archiving is the project's `status` (the settings
@@ -892,8 +903,8 @@ bell's list steps back a page when its page empties.
   `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
   list's item.
   - The project loads once: from the store, else `fetchOne` on a cold deep-link.
-  - **Selecting a project loads its data once** (request #42), side by side: the dashboard's numbers
-    (`stores/summary.js`), the requests, the stories and, with `can.view_sprints`, the sprints. The pages
+  - **Selecting a project loads its data once** (request #42), side by side: the requests, the stories
+    and, with `can.view_sprints`, the sprints. The pages
     read these stores and never fetch their list again on open; each store skips what it already holds.
     Pushed changes keep them current (see "Live updates").
   - **It is tracked by id, not slug.** A slug rename replaces the store entry before the URL changes, so
@@ -916,14 +927,14 @@ bell's list steps back a page when its page empties.
   - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
     inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
     Settings.
-- **Dashboard (`ProjectDashboard.vue`)** — numbers first: the request numbers are the requests store's
-  `numbers` getter (so a change shows at once), the others come from `/summary` (kept in the summary
-  store, so the page shows at once each time; its `requests.can_triage` still decides the attention): four
-  white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
+- **Dashboard (`ProjectDashboard.vue`)** — numbers first, all getters over the stores the project loaded
+  (the requests store's `numbers`, the stories' backlog, the sprints' waiting), so a change shows at
+  once: four white `.stat--tile` links (requests to decide → `requests?status=new`, requests in progress, backlog →
   `stories?status=backlog`, sprints waiting → `sprints`). A tile is `.stat--attention` only when its count
   is above zero and the viewer decides it (`can_triage` / `can_decide`). Below them the running sprint is a
   `.card` panel (not a link): name, status, dates and days left, "Open sprint", two progress tiles with
-  thin bars (work packages done; stories accepted, "n ready for acceptance") and "Stories in this sprint":
+  thin bars (work packages done, with the claimed ones pulsing; stories accepted, "n ready for
+  acceptance") and "Stories in this sprint":
   each story a `.row--link` to its page, its title at body weight and cut at two lines (`.row__clamp`),
   and a line saying where it stands: "Ready for acceptance" (all its work packages done; `.row--ready`,
   listed first), "x of y work packages done · n in progress", "No work packages", or "Accepted" (last).
@@ -1016,7 +1027,9 @@ bell's list steps back a page when its page empties.
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
   name, then a grey meta line led by the slug (`.row__slug`, as the sprint page's line under its title), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
   pill, the goal on a line of its own (`.row > .prose`) and, for a running sprint, a thin moving progress
-  line (`.progress--live.progress--thin`). An old link with `?sprint=` is sent on to that sprint's page.
+  line (`.progress--live.progress--thin`) with the claimed work packages
+  (`work_packages_in_progress_count`) as its pulsing part. An old link with `?sprint=` is sent on to that
+  sprint's page.
 - **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
   Done once accepted, Ready when all its work packages are done, else "x of y done", or "No work
   packages" — never "In sprint", which says nothing inside a sprint. **Accept always asks first**
@@ -1191,8 +1204,10 @@ self-contained.
     danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
     width (a sprint's story statuses) so they line up.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile`, `.stat--attention`,
-    `.progress(__fill)` (width set inline) with `--live` (a soft sweep, still under
-    `prefers-reduced-motion`) and `--thin` (inside a row).
+    `.progress(__fill)` (a flex track; each part's width set inline) with `__fill--claimed` (work in
+    progress: paler, pulsing), `--live` (a soft sweep) and `--thin` (inside a row); every animation is
+    still under `prefers-reduced-motion`. One bar, three places: the overview cards, the dashboard's
+    work tile and the sprint cards all show done and claimed the same way.
   - `cards.css`: `.card` (the one panel surface), `__title`, `__slug`, `__description`, `--link`,
     `--paper` (text to read as a white box with the rows' hairline, always on a grey card; it keeps its
     padding on a phone).

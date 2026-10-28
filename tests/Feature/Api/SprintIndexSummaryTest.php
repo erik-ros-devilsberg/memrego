@@ -33,12 +33,14 @@ class SprintIndexSummaryTest extends TestCase
             'closed_at' => now(),
         ]);
         WorkPackage::factory()->for($sprint)->count(2)->create(['status' => WorkPackageStatus::DONE]);
+        WorkPackage::factory()->for($sprint)->create(['status' => WorkPackageStatus::IN_PROGRESS]);
         WorkPackage::factory()->for($sprint)->create();
 
         $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/sprints")
             ->assertOk()
-            ->assertJsonPath('data.0.work_packages_count', 3)
+            ->assertJsonPath('data.0.work_packages_count', 4)
             ->assertJsonPath('data.0.work_packages_done_count', 2)
+            ->assertJsonPath('data.0.work_packages_in_progress_count', 1)
             ->assertJsonPath('data.0.closed_by_name', $owner->name);
     }
 

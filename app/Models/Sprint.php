@@ -91,6 +91,7 @@ class Sprint extends Model
             'stories',
             'workPackages',
             'workPackages as work_packages_done_count' => fn ($q) => $q->where('status', WorkPackageStatus::DONE),
+            'workPackages as work_packages_in_progress_count' => fn ($q) => $q->where('status', WorkPackageStatus::IN_PROGRESS),
         ];
     }
 

@@ -126,6 +126,7 @@ const progress = computed(() => [
     {
         label: 'Work packages done',
         part: packageCounts.value.done,
+        claimed: packageCounts.value.in_progress,
         total: packageCounts.value.total,
         noun: 'work packages done',
         meta: `${packageCounts.value.in_progress} in progress · ${packageCounts.value.open} open`,
@@ -133,6 +134,7 @@ const progress = computed(() => [
     {
         label: 'Stories accepted',
         part: stories.value.filter((story) => story.status === 'done').length,
+        claimed: 0,
         total: stories.value.length,
         noun: 'stories accepted',
         meta: `${stories.value.filter((story) => story.ready).length} ready for acceptance`,
@@ -184,6 +186,7 @@ const sprintWhen = computed(() =>
                         <span class="stat__value">{{ p.part }} / {{ p.total }}</span>
                         <div class="progress progress--thin" role="img" :aria-label="`${p.part} of ${p.total} ${p.noun}`">
                             <div class="progress__fill" :style="{ width: `${percent(p.part, p.total)}%` }"></div>
+                            <div v-if="p.claimed" class="progress__fill progress__fill--claimed" :style="{ width: `${percent(p.claimed, p.total)}%` }"></div>
                         </div>
                         <span class="stat__meta">{{ p.meta }}</span>
                     </div>

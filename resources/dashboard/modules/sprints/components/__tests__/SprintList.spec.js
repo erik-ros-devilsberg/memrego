@@ -14,7 +14,7 @@ function sprint(overrides = {}) {
 
 const SPRINTS = [
     sprint({ id: 1, slug: 'rework', name: 'Sprint Page Rework', status: 'proposed', goal: 'The sprint page reads in one column.' }),
-    sprint({ id: 2, slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress', work_packages_count: 7, work_packages_done_count: 2 }),
+    sprint({ id: 2, slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress', work_packages_count: 7, work_packages_done_count: 2, work_packages_in_progress_count: 1 }),
     sprint({ id: 3, slug: 'weekly', name: 'Weekly Sprints', status: 'review', work_packages_count: 9, work_packages_done_count: 9 }),
     sprint({ id: 4, slug: 'triage', name: 'Request Triage', status: 'done', stories_count: 1 }),
 ];
@@ -174,6 +174,8 @@ describe('SprintList.vue running indicator', () => {
 
         expect(live).toHaveLength(1);
         expect(live[0].attributes('aria-valuenow')).toBe(String(Math.round((2 / 7) * 100)));
+        // The claimed work package shows as its own, pulsing part of the bar.
+        expect(live[0].get('.progress__fill--claimed').attributes('style')).toContain(`width: ${Math.round((1 / 7) * 100)}%`);
         await tab(wrapper, 'Proposed').trigger('click');
         expect(wrapper.find('[data-sprint] .progress--live').exists()).toBe(false);
     });
