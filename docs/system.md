@@ -1092,12 +1092,13 @@ bell's list steps back a page when its page empties.
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
   `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the requests store (above).
-  - **Numbers people use.** A request shows as `#id` (`requestNumber`, the number the hub CLI and agent
-    API use; global, so not consecutive within a project) before its title in the list, the request
-    picker and the story page's requests, and first in the detail's facts line. A story and a sprint are
-    named by their slug, whole, on the grey line under the title, never in or before the title: the
-    stories list, the story page's facts line, the sprint backlog's groups, a closed sprint's delivered and
-    returned rows, both story pickers, the sprint cards and the sprint page. All in `.row__slug`.
+  - **Numbers people use.** Every item is named the same way: its identifier in grey mono (`.row__slug`)
+    first on the meta line under the title, never in or before the title. A request's identifier is
+    `#id` (`requestNumber`, the number the hub CLI and agent API use; global, so not consecutive within
+    a project): the list, the request picker, the story page's requests and the detail's facts line. A
+    story's and a sprint's is the whole slug: the stories list, the story page's facts line, the sprint
+    backlog's groups, a closed sprint's delivered and returned rows, both story pickers, the sprint cards,
+    the sprint page and the dashboard's running sprint.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them
     back with `router.replace`, leaving the default status out. A filter change goes back to page 1 and

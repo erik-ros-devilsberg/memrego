@@ -35,8 +35,9 @@ async function link(request) {
             <p v-else-if="!submissionsStore.newRequests.length && !state.error" class="row__meta">No open requests.</p>
             <ul v-else class="rows modal__list">
                 <li v-for="request in submissionsStore.newRequests" :key="request.id">
-                    <button type="button" class="row row--link" @click="link(request)">
-                        <span class="row__title"><span class="row__slug">{{ requestNumber(request) }}</span> {{ request.title }}</span>
+                    <button type="button" class="row row--stack row--link" @click="link(request)">
+                        <span class="row__title">{{ request.title }}</span>
+                        <span class="row__meta"><span class="row__slug">{{ requestNumber(request) }}</span></span>
                     </button>
                 </li>
             </ul>

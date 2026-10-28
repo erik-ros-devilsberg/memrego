@@ -90,8 +90,9 @@ describe('SubmissionList.vue', () => {
         await flushPromises();
 
         const [first, second] = rows(wrapper);
-        expect(first.find('.row__title').text()).toBe('#1 Login broken');
-        expect(second.find('.row__title .row__slug').text()).toBe('#2');
+        expect(first.find('.row__title').text()).toBe('Login broken');
+        expect(first.find('.row__meta .row__slug').text()).toBe('#1');
+        expect(second.find('.row__meta .row__slug').text()).toBe('#2');
         expect(first.find('.badge').text()).toBe('New');
         expect(first.find('.badge').classes()).toContain('badge--bug');
         expect(first.text()).toContain('today');
@@ -173,9 +174,9 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: { status: 'active', type: 'bug', q: 'login', page: 1 } }));
             await flushPromises();
 
-            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['#1 Login broken', '#4 Dark mode']);
+            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Login broken', 'Dark mode']);
             await wrapper.setProps({ filters: { status: 'all', type: '', q: 'gone', page: 1 } });
-            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['#3 Login gone']);
+            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Login gone']);
         });
 
         it('offers Active first and All statuses last, and emits a status change', async () => {
@@ -240,7 +241,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: { ...PAGE_FILTERS, page: 3 } }));
             await flushPromises();
 
-            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['#21 Request 21', '#22 Request 22', '#23 Request 23']);
+            expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Request 21', 'Request 22', 'Request 23']);
             expect(wrapper.text()).toContain('21–23 of 23');
             expect(byLabel(wrapper, 'Next page').exists()).toBe(false);
         });
@@ -338,7 +339,7 @@ describe('SubmissionList.vue bulk delete', () => {
         await flushPromises();
 
         expect(posts).toEqual([{ url: '/api/projects/kopplr-werkt/submissions/delete', body: { ids: [1, 3] } }]);
-        expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['#2 Two']);
+        expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Two']);
     });
 
     it('offers no bulk delete to someone who may not', async () => {

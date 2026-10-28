@@ -175,9 +175,9 @@ function closeOnBody(event) {
                 <label v-if="submissionsStore.selecting" class="row row--stack" data-request>
                     <span class="row__head">
                         <input type="checkbox" :checked="submissionsStore.chosen.includes(s.id)" :aria-label="`Select ${s.title}`" @change="submissionsStore.choose(s.id, $event.target.checked)" />
-                        <span class="row__title"><span class="row__slug">{{ requestNumber(s) }}</span> {{ s.title }}</span>
+                        <span class="row__title">{{ s.title }}</span>
                     </span>
-                    <span class="row__meta">{{ meta(s) }}</span>
+                    <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
                 </label>
                 <button
                     v-else
@@ -189,10 +189,10 @@ function closeOnBody(event) {
                     @click="toggle(s.id)"
                 >
                     <span class="row__head">
-                        <span class="row__title"><span class="row__slug">{{ requestNumber(s) }}</span> {{ s.title }}</span>
+                        <span class="row__title">{{ s.title }}</span>
                         <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
                     </span>
-                    <span class="row__meta">{{ meta(s) }}</span>
+                    <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
                 </button>
                 <div v-if="isOpen(s)" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />

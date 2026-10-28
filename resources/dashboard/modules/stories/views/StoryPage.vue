@@ -222,8 +222,8 @@ const tabs = computed(() => [
                             class="row row--stack row--link"
                             :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
                         >
-                            <span class="row__title"><span class="row__slug">{{ requestNumber(request) }}</span> {{ request.title }}</span>
-                            <span class="row__meta">{{ requestPill(request) }}</span>
+                            <span class="row__title">{{ request.title }}</span>
+                            <span class="row__meta"><span class="row__slug">{{ requestNumber(request) }}</span> · {{ requestPill(request) }}</span>
                         </router-link>
                     </li>
                 </ul>

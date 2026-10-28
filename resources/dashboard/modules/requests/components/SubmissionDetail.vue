@@ -33,7 +33,6 @@ const canMove = computed(() => props.submission.can?.move === true && !done.valu
 const storyLabel = computed(() => `Story: ${props.submission.user_story?.title}`);
 
 const facts = computed(() => [
-    requestNumber(props.submission),
     props.submission.filed_by ? `filed by ${props.submission.filed_by.name}` : null,
     shortDate(props.submission.created_at),
 ].filter(Boolean).join(' · '));
@@ -50,7 +49,7 @@ async function reopen() {
 
 <template>
     <section class="submission-detail" aria-label="Open request">
-        <p class="row__meta">{{ facts }}</p>
+        <p class="row__meta"><span class="row__slug">{{ requestNumber(submission) }}</span> · {{ facts }}</p>
 
         <p v-if="submission.body" class="prose">{{ submission.body }}</p>
 

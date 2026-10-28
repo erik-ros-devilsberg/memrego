@@ -170,6 +170,7 @@ describe('ProjectDashboard', () => {
         const panel = wrapper.get('[aria-label="Running sprint"]');
 
         expect(panel.text()).toContain('Members and Quick Fixes');
+        expect(panel.get('.panel-head .row__slug').text()).toBe('members');
         expect(panel.text()).toContain('running');
         expect(panel.text()).toContain('4 / 7');
         expect(panel.text()).toContain('1 in progress · 2 open');

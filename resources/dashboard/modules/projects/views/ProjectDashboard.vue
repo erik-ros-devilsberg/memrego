@@ -174,7 +174,7 @@ const sprintWhen = computed(() =>
                 <div class="panel-head">
                     <h2 class="page-bar__title">{{ sprint.name }}</h2>
                     <span class="badge">{{ sprintStatusLabel(sprint.status) }}</span>
-                    <span v-if="sprintWhen" class="row__meta">{{ sprintWhen }}</span>
+                    <span class="row__meta"><span class="row__slug">{{ sprint.slug }}</span><template v-if="sprintWhen"> · {{ sprintWhen }}</template></span>
                     <router-link class="btn panel-head__end" :to="`${base}/sprints/${sprint.slug}`">Open sprint</router-link>
                 </div>
 

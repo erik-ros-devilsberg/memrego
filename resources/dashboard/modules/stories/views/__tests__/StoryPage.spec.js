@@ -153,7 +153,8 @@ describe('StoryPage.vue', () => {
         const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Page is hard to read'));
 
         expect(link.props('to')).toEqual({ path: '/projects/kw/requests', query: { request: 4 } });
-        expect(link.find('.row__title').text()).toBe('#4 Page is hard to read');
+        expect(link.find('.row__title').text()).toBe('Page is hard to read');
+        expect(link.find('.row__meta .row__slug').text()).toBe('#4');
         expect(link.text()).toContain('Promoted');
         expect(link.text()).not.toContain('feature');
     });
@@ -324,7 +325,8 @@ describe('StoryPage.vue linking requests', () => {
         await wrapper.get('button[aria-label="Link a request"]').trigger('click');
         await flushPromises();
         const choice = wrapper.findAll('[role="dialog"] button.row').find((b) => b.text().includes('Make the board calmer'));
-        expect(choice.find('.row__title').text()).toBe('#7 Make the board calmer');
+        expect(choice.find('.row__title').text()).toBe('Make the board calmer');
+        expect(choice.find('.row__meta .row__slug').text()).toBe('#7');
         await choice.trigger('click');
         await flushPromises();
 
