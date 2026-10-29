@@ -1,14 +1,16 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, useTemplateRef } from 'vue';
 import { leave } from '../../modules/auth/leave.js';
+import ConfirmDialog from './ConfirmDialog.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
 import { roleLabel } from '../roles.js';
 
 // The signed-in user behind one round button at the right of the header: a
 // panel with their name, email and (inside a project) their role there, and
-// Log out. It replaces the old "name + Log out" pair, and carries the role
-// that used to sit as a badge beside the project name. Same panel treatment
-// and close rules as the project switcher.
+// Log out, and Delete my account behind a confirmation. It replaces the old
+// "name + Log out" pair, and carries the role that used to sit as a badge
+// beside the project name. Same panel treatment and close rules as the
+// project switcher.
 const props = defineProps({
     role: { type: String, default: null },
 });
@@ -16,8 +18,9 @@ const props = defineProps({
 const auth = useAuthStore();
 const user = computed(() => auth.user);
 
-// The menu's own state: whether it is open.
-const state = reactive({ open: false });
+// The menu's own state: whether it is open, whether deleting the account
+// awaits confirmation, and why the last delete was refused.
+const state = reactive({ open: false, confirmingDelete: false, error: null });
 const root = useTemplateRef('root');
 const button = useTemplateRef('button');
 const firstItem = useTemplateRef('firstItem');
@@ -65,6 +68,25 @@ async function logout() {
     }
 }
 
+function askDelete() {
+    close();
+    state.error = null;
+    state.confirmingDelete = true;
+}
+
+// Delete the account, then reload on the sign-in screen like Log out. A
+// refusal (the last admin) shows in the reopened menu.
+async function deleteAccount() {
+    state.confirmingDelete = false;
+    try {
+        await auth.deleteAccount();
+        leave('/login');
+    } catch (e) {
+        state.error = e.body?.errors?.user?.[0] ?? 'Could not delete your account. Please try again.';
+        open();
+    }
+}
+
 onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
 </script>
 
@@ -105,6 +127,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item"
                 @click="close()"
             >Set up two-factor</router-link>
+            <router-link
+                v-if="user?.is_admin"
+                to="/users"
+                role="menuitem"
+                class="menu__item"
+                @click="close()"
+            >Users</router-link>
             <button
                 ref="firstItem"
                 type="button"
@@ -112,6 +141,17 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item menu__item--add"
                 @click="logout"
             >Log out</button>
+            <button type="button" role="menuitem" class="menu__item" @click="askDelete">Delete my account</button>
+            <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
         </div>
+
+        <ConfirmDialog
+            v-if="state.confirmingDelete"
+            title="Delete my account"
+            message="Your account, name and email are deleted and you are signed out. What you wrote stays, as Deleted user. This cannot be undone."
+            confirm-label="Delete account"
+            @confirm="deleteAccount"
+            @cancel="state.confirmingDelete = false"
+        />
     </div>
 </template>

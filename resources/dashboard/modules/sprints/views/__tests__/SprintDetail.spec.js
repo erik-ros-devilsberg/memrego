@@ -545,6 +545,12 @@ describe('SprintDetail.vue', () => {
             expect(increment.find('[aria-label="Back to the backlog"] .row__slug').text()).toBe('03-login');
         });
 
+        it('names a deleted signer as Deleted user', async () => {
+            const wrapper = await mountPage(sprint({ status: 'done', closed_by_name: null, closed_at: '2026-10-07T10:00:00Z', stories: [] }));
+
+            expect(wrapper.find('[aria-label="Increment"]').text()).toContain('Signed off by Deleted user');
+        });
+
         it('falls back to story status for a sprint closed before outcomes were recorded', async () => {
             const wrapper = await mountPage(sprint({
                 status: 'done',

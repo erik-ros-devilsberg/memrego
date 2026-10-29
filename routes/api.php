@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\StoryVoteController;
 use App\Http\Controllers\Api\SubmissionController;
+use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
 use App\Http\Controllers\Api\WorkPackageCommentController;
@@ -30,6 +31,9 @@ use Illuminate\Support\Facades\Route;
 */
 Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
+    // Accounts: the admin's list; deleting one (an admin any, a user their own). Human-only.
+    Route::get('/users', [UserController::class, 'index'])->name('api.users.index');
+    Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('api.users.destroy');
 
     Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('api.projects.store');

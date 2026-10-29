@@ -3,7 +3,7 @@
 // JSON endpoints, and forgets the user the moment the API says the session is
 // gone (api.js `onAuthLost`).
 import { defineStore } from 'pinia';
-import { apiGet, apiPost } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost } from '../../../shared/api.js';
 
 // The boot in flight per store, so concurrent callers share one request.
 const inflight = new WeakMap();
@@ -60,6 +60,13 @@ export const useAuthStore = defineStore('auth', {
             } finally {
                 this.user = null;
             }
+        },
+
+        // Delete your own account; the API signs you out with it. Throws on a
+        // refusal (the last admin) so the menu shows it.
+        async deleteAccount() {
+            await apiDelete(`/api/users/${this.user.id}`);
+            this.user = null;
         },
 
         // The answer is the same whether or not the address has an account.

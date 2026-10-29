@@ -77,6 +77,11 @@ describe('WorkPackageRow.vue', () => {
         expect(wrapper.get('.row__meta').text()).toBe('Open · Ada · api · 1/2 · 2 comments');
     });
 
+    it('names who did a done work package as Deleted user once their account is gone', () => {
+        expect(mountRow(workPackage({ status: 'done', assignee: null })).get('.row__meta').text()).toBe('Done · Deleted user');
+        expect(mountRow(workPackage({ status: 'open', assignee: null })).get('.row__meta').text()).toBe('Open · Unassigned');
+    });
+
     it('has no pen: the details are edited in the dialog', () => {
         const wrapper = mountRow(workPackage());
 

@@ -4,6 +4,7 @@ import { ApiError } from '../../../shared/api.js';
 import { useCommentsStore } from '../stores/comments.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { shortDate } from '../../../shared/dates.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
@@ -130,7 +131,7 @@ async function confirmDelete() {
             <li v-for="comment in conversation" :key="comment.id" class="row row--stack">
                 <div class="title-row">
                     <span class="row__meta">
-                        {{ comment.author?.name ?? 'Deleted user' }} · {{ shortDate(comment.created_at) }}
+                        {{ comment.author?.name ?? DELETED_USER }} · {{ shortDate(comment.created_at) }}
                         <template v-if="comment.edited"> · edited</template>
                     </span>
                     <div v-if="state.editingId !== comment.id && (comment.can?.update || comment.can?.delete)" class="segmented">

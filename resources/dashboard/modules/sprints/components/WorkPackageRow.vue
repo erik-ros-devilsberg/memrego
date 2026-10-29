@@ -4,6 +4,7 @@ import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useAuthStore } from '../../auth/stores/auth.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
+import { DELETED_USER } from '../../../shared/text.js';
 
 // One work package in the sprint backlog: its title (which opens the work
 // package dialog, where it is read and edited), then status, assignee, module
@@ -89,7 +90,7 @@ async function remove() {
     <li class="row" data-work-package>
         <span class="row__main">
             <button type="button" class="row__title" data-title @click="store.show({ id: wp.id })">{{ wp.title }}</button>
-            <span class="row__meta">{{ [STATUS_LABELS[wp.status] ?? wp.status, wp.assignee?.name ?? 'Unassigned', ...details].join(' · ') }}</span>
+            <span class="row__meta">{{ [STATUS_LABELS[wp.status] ?? wp.status, wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned'), ...details].join(' · ') }}</span>
         </span>
         <!-- Two joined groups, the words and the icons: on a phone each wraps whole. -->
         <div class="row__end">

@@ -68,6 +68,12 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.text()).toContain('Fields show raw text.');
     });
 
+    it('names a deleted submitter as Deleted user', () => {
+        const wrapper = mountDetail({ filed_by: null });
+
+        expect(wrapper.find('.row__meta').text()).toMatch(/^#24 · filed by Deleted user/);
+    });
+
     it('opens the edit form from the pen, only for someone who may edit', async () => {
         const wrapper = mountDetail();
         await wrapper.find('[aria-label="Edit request"]').trigger('click');

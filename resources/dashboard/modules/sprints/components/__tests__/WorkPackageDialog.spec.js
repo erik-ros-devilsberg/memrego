@@ -112,6 +112,15 @@ describe('WorkPackageDialog.vue', () => {
         expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: 8 } });
     });
 
+    it('names a deleted owner of a done work package as Deleted user, and lets a product owner pick a new one', async () => {
+        mockApi(() => null, { data: [{ id: 7, name: 'Ada', role: 'developer' }], meta: {} });
+        const wrapper = mountDialog(workPackage({ status: 'done', assignee: null, can: { update: true, reassign: true } }));
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('Done · Deleted user');
+        expect(wrapper.findAll('select[name="assignee"] option').map((o) => o.text())).toEqual(['Deleted user', 'Ada']);
+    });
+
     it('offers no assignee to anyone else', () => {
         mockApi(() => null);
         const wrapper = mountDialog(workPackage());

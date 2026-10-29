@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, reactive } from 'vue';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useMembersStore } from '../../settings/stores/members.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import WorkPackageComments from './WorkPackageComments.vue';
 
@@ -111,7 +112,7 @@ async function save() {
             <button type="button" class="modal__close" aria-label="Close" @click="close">&times;</button>
             <h3 class="modal__heading">{{ isNew ? 'New work package' : 'Work package' }}</h3>
             <p v-if="wp" class="row__meta">
-                {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? 'Unassigned' }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
+                {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned') }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
             </p>
 
             <nav v-if="wp" class="tabs" role="tablist" aria-label="Details or comments">
@@ -164,7 +165,7 @@ async function save() {
                     <label v-if="wp?.can?.reassign" class="field">
                         <span class="field__label">Assignee</span>
                         <select v-model="state.form.assignee" class="field__select" name="assignee">
-                            <option v-if="wp.status !== 'done' || !wp.assignee" value="">Unassigned</option>
+                            <option v-if="wp.status !== 'done' || !wp.assignee" value="">{{ wp.status === 'done' ? DELETED_USER : 'Unassigned' }}</option>
                             <option v-for="m in holders" :key="m.id" :value="m.id">{{ m.name }}</option>
                         </select>
                         <span v-if="state.errors.user_id" class="field__error">{{ state.errors.user_id[0] }}</span>

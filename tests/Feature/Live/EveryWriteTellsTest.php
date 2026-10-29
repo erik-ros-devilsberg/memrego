@@ -5,11 +5,13 @@ namespace Tests\Feature\Live;
 use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\SprintStatus;
 use App\Models\Submission;
 use App\Models\SubmissionImage;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -506,6 +508,16 @@ class EveryWriteTellsTest extends TestCase
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.module-tags', $this->project), ['items' => ['api']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asAgent()->putJson("/api/agent/projects/{$this->project->slug}/definition-of-done", ['items' => ['Reviewed']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->actingAs($this->admin)->deleteJson(route('api.projects.destroy', $this->project))));
+    }
+
+    public function test_deleting_a_user_tells_their_project_with_the_work_they_held(): void
+    {
+        $sprint = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS]);
+        $held = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'assignee_id' => $this->developer->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
+
+        $told = $this->tells(fn () => $this->actingAs($this->admin)->deleteJson(route('api.users.destroy', $this->developer)));
+
+        $this->assertSame([['project', $this->project->id], ['work_package', $held->id]], $told);
     }
 
     public function test_a_project_change_reads_as_a_line_in_the_event_log(): void

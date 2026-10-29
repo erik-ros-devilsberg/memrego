@@ -121,6 +121,12 @@ describe('StoryPage.vue', () => {
         expect(line.text()).toContain('by Erik');
     });
 
+    it('names a deleted creator as Deleted user', async () => {
+        const wrapper = await mountPage(story({ created_by_name: null }));
+
+        expect(wrapper.get('[data-story-facts]').text()).toContain('by Deleted user');
+    });
+
     it('starts with a breadcrumb back to the stories', async () => {
         const wrapper = await mountPage();
         const crumb = wrapper.get('nav.breadcrumb');

@@ -88,6 +88,7 @@ matches the human one, bounded by the owner's live role, plus one extra power:
 **hard delete** (product owner). Every member's agent reads the whole queue,
 as on the dashboard. Statuses: `new` (needs a decision), `promoted` (a
 story covers it), `done` (that story is done), `declined` (we are not doing it).
+`user_id` is the submitter; it is `null` once their account is deleted (the request stays).
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
@@ -328,7 +329,8 @@ Re-assigning the same person is a no-op.
 The assignee must be a **developer or product-owner of the project**, for an
 admin too (otherwise `422` on `user_id`). When a member is removed from a
 project, or demoted to stakeholder, their `open`/`in_progress` work packages there
-are unassigned and reopened.
+are unassigned and reopened. When their account is deleted, that happens on every project, and their done
+work packages lose the assignee (`null`) but stay done.
 
 **Assignment is compare-and-set.** A change of assignee only lands if the work
 package is still held by whoever it was when the request read it. If another

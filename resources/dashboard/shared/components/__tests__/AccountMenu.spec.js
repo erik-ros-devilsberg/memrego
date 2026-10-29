@@ -1,12 +1,12 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
 import AccountMenu from '../AccountMenu.vue';
 import { useAuthStore } from '../../../modules/auth/stores/auth.js';
 
 const { leave } = vi.hoisted(() => ({ leave: vi.fn() }));
 vi.mock('../../../modules/auth/leave.js', () => ({ leave }));
 
-const user = { name: 'Erik', email: 'erik@example.com', is_admin: false };
+const user = { id: 7, name: 'Erik', email: 'erik@example.com', is_admin: false };
 
 function mountMenu(props = {}, provided = user) {
     useAuthStore().user = provided;
@@ -98,5 +98,77 @@ describe('AccountMenu.vue', () => {
         const on = mountMenu({}, { ...user, two_factor: true });
         await toggle(on).trigger('click');
         expect(panel(on).find('a[href="/two-factor/setup"]').exists()).toBe(false);
+    });
+
+    it('leads an admin to the users page, and nobody else', async () => {
+        const admin = mountMenu({}, { ...user, is_admin: true });
+        await toggle(admin).trigger('click');
+        expect(panel(admin).find('a[href="/users"]').text()).toBe('Users');
+
+        document.body.innerHTML = '';
+        const member = mountMenu();
+        await toggle(member).trigger('click');
+        expect(panel(member).find('a[href="/users"]').exists()).toBe(false);
+    });
+
+    describe('deleting your own account', () => {
+        beforeEach(() => leave.mockClear());
+
+        // Records the delete and answers it with `answer`.
+        function mockDelete(answer = { ok: true, status: 204 }) {
+            const writes = [];
+            document.cookie = 'XSRF-TOKEN=test-token';
+            global.fetch = vi.fn(async (url, opts = {}) => {
+                writes.push({ method: opts.method, url });
+                return { json: async () => answer.body ?? null, ...answer };
+            });
+            return writes;
+        }
+
+        const item = (w) => panel(w).findAll('button').find((b) => b.text() === 'Delete my account');
+        const confirm = () => document.querySelector('[role="alertdialog"]');
+        const confirmButton = () => [...confirm().querySelectorAll('button')].find((b) => b.textContent === 'Delete account');
+
+        it('asks first, then deletes the account and reloads on the sign-in screen', async () => {
+            const writes = mockDelete();
+            const wrapper = mountMenu();
+            await toggle(wrapper).trigger('click');
+            await item(wrapper).trigger('click');
+
+            expect(writes).toEqual([]);
+            expect(confirm().textContent).toContain('cannot be undone');
+
+            confirmButton().click();
+            await flushPromises();
+
+            expect(writes).toEqual([{ method: 'DELETE', url: '/api/users/7' }]);
+            expect(leave).toHaveBeenCalledWith('/login');
+        });
+
+        it('cancels without writing', async () => {
+            const writes = mockDelete();
+            const wrapper = mountMenu();
+            await toggle(wrapper).trigger('click');
+            await item(wrapper).trigger('click');
+
+            [...confirm().querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+            await flushPromises();
+
+            expect(confirm()).toBeNull();
+            expect(writes).toEqual([]);
+        });
+
+        it('stays signed in and says why when it is refused', async () => {
+            mockDelete({ ok: false, status: 422, body: { errors: { user: ['The last admin cannot be deleted.'] } } });
+            const wrapper = mountMenu({}, { ...user, is_admin: true });
+            await toggle(wrapper).trigger('click');
+            await item(wrapper).trigger('click');
+
+            confirmButton().click();
+            await flushPromises();
+
+            expect(leave).not.toHaveBeenCalled();
+            expect(panel(wrapper).find('[role="alert"]').text()).toBe('The last admin cannot be deleted.');
+        });
     });
 });

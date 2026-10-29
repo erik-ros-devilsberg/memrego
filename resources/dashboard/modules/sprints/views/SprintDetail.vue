@@ -3,6 +3,7 @@ import { computed, inject, onMounted, reactive } from 'vue';
 import { useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
 import { dateRange, shortDate } from '../../../shared/dates.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
@@ -368,7 +369,7 @@ async function signOff() {
                 <section v-if="status === 'done'" class="card list-page" aria-label="Increment">
                     <h2 class="section-title">Increment</h2>
                     <p class="row__meta">
-                        Signed off<template v-if="sprint.closed_by_name"> by {{ sprint.closed_by_name }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
+                        Signed off<template v-if="sprint.closed_at || sprint.closed_by_name"> by {{ sprint.closed_by_name ?? DELETED_USER }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
                     </p>
                     <div class="columns columns--half">
                         <div aria-label="Delivered">

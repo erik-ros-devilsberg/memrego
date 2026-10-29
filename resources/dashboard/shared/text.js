@@ -1,4 +1,8 @@
-// Small text helpers shared by the dashboard's story authoring UI.
+// Small text helpers shared by the dashboard.
+
+// How a person whose account was deleted is named: what they wrote stays, the
+// reference to them is null.
+export const DELETED_USER = 'Deleted user';
 
 // Derive a URL-ish slug from a free-text title: lowercase, spaces to hyphens,
 // drop anything that is not a-z/0-9/hyphen, and collapse repeated hyphens.

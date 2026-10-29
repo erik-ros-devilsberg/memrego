@@ -277,6 +277,22 @@ class IndexQueryCountTest extends TestCase
 
     // --- Story comments ---------------------------------------------------------
 
+    public function test_users_index_is_constant_for_an_admin(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = Project::factory()->create();
+
+        $this->assertConstantQueries($admin, route('api.users.index'), fn () => $this->member('developer', $project));
+    }
+
+    public function test_users_index_does_not_lazy_load(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->member('developer', Project::factory()->create());
+
+        $this->assertNoLazyLoading($admin, route('api.users.index'), 2);
+    }
+
     public function test_comments_index_is_constant_for_a_moderator(): void
     {
         $project = Project::factory()->create();

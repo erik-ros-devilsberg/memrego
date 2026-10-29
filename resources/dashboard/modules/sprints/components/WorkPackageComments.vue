@@ -2,6 +2,7 @@
 import { onMounted, reactive, watch } from 'vue';
 import { useWorkPackageCommentsStore } from '../stores/workPackageComments.js';
 import { shortDate } from '../../../shared/dates.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
@@ -62,7 +63,7 @@ async function confirmDelete() {
         <ul v-else class="rows">
             <li v-for="comment in store.items" :key="comment.id" class="row row--stack">
                 <div class="title-row">
-                    <span class="row__meta">{{ comment.author?.name ?? 'Deleted user' }} · {{ shortDate(comment.created_at) }}</span>
+                    <span class="row__meta">{{ comment.author?.name ?? DELETED_USER }} · {{ shortDate(comment.created_at) }}</span>
                     <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" @click="state.pendingDelete = comment" />
                 </div>
                 <p class="row__body">{{ comment.body }}</p>

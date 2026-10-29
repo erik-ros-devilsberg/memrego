@@ -12,6 +12,7 @@ import ProjectRoadmaps from '../modules/projects/views/ProjectRoadmaps.vue';
 import ProjectSettings from '../modules/settings/views/ProjectSettings.vue';
 import StoryPage from '../modules/stories/views/StoryPage.vue';
 import SprintDetail from '../modules/sprints/views/SprintDetail.vue';
+import Users from '../modules/users/views/Users.vue';
 
 // Exported so tests can build a memory-history router from the same table.
 export const routes = [
@@ -20,6 +21,8 @@ export const routes = [
     { path: '/', name: 'overview', component: Overview },
     { path: '/archived', name: 'archived-projects', component: ArchivedProjects },
     { path: '/projects', name: 'projects', component: Projects },
+    // Every account, for admins (the account menu leads there).
+    { path: '/users', name: 'users', component: Users },
     // The project layout (header + menu). Every page of a project is a child,
     // and `meta.menu` names the menu item each one lights up.
     {

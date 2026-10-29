@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import { requestNumber } from '../submissionStatus.js';
 import DeclineDialog from './DeclineDialog.vue';
@@ -33,7 +34,7 @@ const canMove = computed(() => props.submission.can?.move === true && !done.valu
 const storyLabel = computed(() => `Story: ${props.submission.user_story?.title}`);
 
 const facts = computed(() => [
-    props.submission.filed_by ? `filed by ${props.submission.filed_by.name}` : null,
+    `filed by ${props.submission.filed_by?.name ?? DELETED_USER}`,
     shortDate(props.submission.created_at),
 ].filter(Boolean).join(' · '));
 

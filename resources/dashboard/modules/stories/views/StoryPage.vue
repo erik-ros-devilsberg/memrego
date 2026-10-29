@@ -5,6 +5,7 @@ import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import { computed, inject, onMounted, reactive, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
+import { DELETED_USER } from '../../../shared/text.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { isReady, storyPill } from '../storyStatus.js';
@@ -99,7 +100,7 @@ const plannable = computed(() => canEdit.value && !['done', 'archived'].includes
 
 const criteria = computed(() => story.value?.acceptance_criteria ?? []);
 const created = computed(() =>
-    [shortDate(story.value?.created_at), story.value?.created_by_name ? `by ${story.value.created_by_name}` : '']
+    [shortDate(story.value?.created_at), `by ${story.value?.created_by_name ?? DELETED_USER}`]
         .filter(Boolean)
         .join(' '),
 );

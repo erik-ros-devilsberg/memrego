@@ -180,6 +180,19 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
 (owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
 
+**Deleting a user** (`UserController::destroy`, `UserPolicy`) — an admin deletes any account, a user their
+own, nobody else; the last admin cannot be deleted (422 on `user`). The endpoint does the cleanup itself,
+in one transaction, no model hook: every work package they hold is unassigned through the model (open and
+in-progress ones go back to the pool as `open`; done ones stay done without an owner, and stay editable),
+their tokens are revoked one by one, the account is deleted, and each of their projects is touched and
+told with the work packages that changed. Deleting your own account signs you out. **What they wrote
+stays, without an author**: the foreign keys null it (`submissions.user_id`, `user_stories.created_by`,
+the sprint's `shaped_by`/`approved_by`/`closed_by`, comments' `user_id`), and the SPA names them
+"Deleted user" (`DELETED_USER`, `shared/text.js`). Their **votes and memberships go** with the account
+(cascade). A project may be left without a product owner: the "last product owner" rule guards only
+removing or demoting a member, and an admin assigns a new one. Rows that only *name* the deleted user
+(requests, stories, sprints, comments) are not told live; they read "Deleted user" on their next fetch.
+
 **User stories** — `user_stories(project_id, slug, title, description md, acceptance_criteria json,
 status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` is an **ordered list of
 strings** like the Definition of Done (`[]` by default through the model's `$attributes`; at most 500
@@ -305,8 +318,9 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
 - The data migration `move_sprint_tasks_json_to_table` converted the old JSON checklists into
   `sprint_tasks` rows. It is history now: it can't run against the renamed table, and its test was removed.
 
-**Submissions** — `submissions(project_id, user_id, user_story_id?, type[feature|bug], title, body md,
-status, decline_reason?, ...)`. The hub's front door: **anyone in the project may submit and reads every
+**Submissions** — `submissions(project_id, user_id?, user_story_id?, type[feature|bug], title, body md,
+status, decline_reason?, ...)`. `user_id` is the submitter; deleting the account nulls it and the request,
+its images and its story link stay (`filed_by: null`; only the product owner may then edit it). The hub's front door: **anyone in the project may submit and reads every
 request; only the product owner triages.** `SubmissionStatus` = `new|promoted|done|declined` answers "does this need attention?":
 `new` needs a decision, `promoted` means a story is attached (we are doing it), `done` means that
 story is done (it shipped), `declined` means we are not doing it. Hard delete exists only on the agent surface.
@@ -519,6 +533,10 @@ Two surfaces, strictly separated by auth mechanism.
   owner's only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
   creates/lists-own/revokes-own, owner/admin lists+revokes all.
 - `GET /api/whoami` — identity + `auth:session` marker; the agent whoami adds `human_sends_to_review`.
+- `GET /api/users` — every account by name for admins (`UserPolicy::viewAny`, 403 otherwise):
+  `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
+  false on the last admin. `DELETE /api/users/{user}` (204) deletes an account (see "Deleting a user").
+  No agent route.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
@@ -699,7 +717,7 @@ files at the root:
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
   (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`, `ListEditor`: an ordered text list edited in place,
   for the Definition of Done and acceptance criteria)
-  and helpers (`dates`, `text`, `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
+  and helpers (`dates`, `text` (incl. `DELETED_USER`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
 
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
@@ -875,7 +893,9 @@ bell's list steps back a page when its page empties.
   - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
-  "Set up two-factor" while 2FA is off, and Log out (auth store, then a reload on `/login`). Escape closes and refocuses the button; an outside
+  "Set up two-factor" while 2FA is off, "Users" for an admin (`/users`), Log out (auth store, then a reload
+  on `/login`) and "Delete my account" (behind `ConfirmDialog`; the auth store's `deleteAccount`, then the
+  same reload; a refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside
   `mousedown` closes it (listener only while open). It replaced the "name + Log out" pair and the role
   badge beside the project name.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
@@ -907,6 +927,11 @@ bell's list steps back a page when its page empties.
   may update it (`can.update`: product owner, admin). Archiving is the project's `status` (the settings
   form, or an admin's `DELETE`), so reactivating is the same `PATCH` back to `active`; no endpoint of its
   own. The project then leaves the list and joins the Overview.
+- **Users (`/users`, `modules/users`)** — the admin's page, reached from the account menu: the users
+  store (an options store, loaded each time the page opens; accounts are not pushed) as rows in a
+  `.list-page` card, each with email, project count and "Admin", and Delete behind `ConfirmDialog` where
+  `can.delete` allows it. The deleted user leaves the list; deleting your own account reloads on
+  `/login`; a refusal shows under the list.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
   the project's hidden `h1` and the project menu in the default slot and passes the viewer's `role` to it
   (for the account menu). The header row shows on loading and no-access too, with an empty slot. The
