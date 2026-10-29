@@ -50,11 +50,6 @@ class UserStory extends Model
         return $this->belongsToMany(Sprint::class, 'sprint_story')->withTimestamps();
     }
 
-    public function votes(): HasMany
-    {
-        return $this->hasMany(StoryVote::class);
-    }
-
     public function workPackages(): HasMany
     {
         return $this->hasMany(WorkPackage::class);
@@ -88,53 +83,23 @@ class UserStory extends Model
     }
 
     /**
-     * Attach the engagement aggregates a presenter needs, without an N+1 across a
-     * list: count sub-queries for up votes, down votes and comments, plus the
-     * current user's own vote eager loaded under the `votes` relation. Use on a
-     * query building a collection.
-     *
-     * @param  Builder<UserStory>  $query
-     */
-    public function scopeWithEngagementFor(Builder $query, int $userId): void
-    {
-        $query->withCount([
-            'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
-            'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
-            'comments as comment_count',
-        ])->with(['votes' => fn ($q) => $q->where('user_id', $userId)]);
-    }
-
-    /**
-     * The single-model equivalent of {@see scopeWithEngagementFor} for a
-     * route-bound story: hydrates the counts and the viewer's own vote in place.
-     */
-    public function loadEngagementFor(int $userId): static
-    {
-        return $this->loadCount([
-            'votes as up_votes' => fn (Builder $q) => $q->where('value', StoryVote::UP),
-            'votes as down_votes' => fn (Builder $q) => $q->where('value', StoryVote::DOWN),
-            'comments as comment_count',
-        ])->load(['votes' => fn ($q) => $q->where('user_id', $userId)]);
-    }
-
-    /**
      * Everything the story row needs, without an N+1 across a list: the
-     * engagement, the creator's name and, for a viewer who sees sprints, the
+     * comment count, the creator's name and, for a viewer who sees sprints, the
      * sprints (the row shows the open one, else the latest).
      *
      * @param  Builder<UserStory>  $query
      */
-    public function scopeWithRowFor(Builder $query, int $userId, bool $withSprints): void
+    public function scopeWithRowFor(Builder $query, bool $withSprints): void
     {
-        $query->withEngagementFor($userId)->with($this->rowRelations($withSprints));
+        $query->withCount('comments as comment_count')->with($this->rowRelations($withSprints));
     }
 
     /**
      * The single-model equivalent of {@see scopeWithRowFor}.
      */
-    public function loadRowFor(int $userId, bool $withSprints): static
+    public function loadRowFor(bool $withSprints): static
     {
-        return $this->loadEngagementFor($userId)->load($this->rowRelations($withSprints));
+        return $this->loadCount('comments as comment_count')->load($this->rowRelations($withSprints));
     }
 
     /**
@@ -163,19 +128,6 @@ class UserStory extends Model
         return $this->sprints
             ->sortByDesc(fn (Sprint $sprint) => [in_array($sprint->status, SprintStatus::open(), true), $sprint->id])
             ->first();
-    }
-
-    /**
-     * The current viewer's vote direction (`up`/`down`) or null, read from the
-     * user-constrained `votes` relation that {@see scopeWithEngagementFor} loads.
-     */
-    public function myVoteDirection(): ?string
-    {
-        if (! $this->relationLoaded('votes')) {
-            return null;
-        }
-
-        return $this->votes->first()?->direction();
     }
 
     /**

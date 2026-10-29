@@ -1,10 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
-import StoryComments from '../StoryComments.vue';
+import CommentThread from '../CommentThread.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 import { useCommentsStore } from '../../stores/comments.js';
-import { useStoriesStore } from '../../stores/stories.js';
 import { ApiError } from '../../../../shared/api.js';
 
 function comment(overrides = {}) {
@@ -23,20 +22,21 @@ function comment(overrides = {}) {
 function seed(items) {
     const store = useCommentsStore();
     store.project = 'kopplr-werkt';
-    store.storySlug = '01-first';
+    store.type = 'story';
+    store.key = '01-first';
     store.byId = Object.fromEntries(items.map((c) => [c.id, c]));
     store.loaded = true;
     vi.spyOn(store, 'load').mockResolvedValue();
     return store;
 }
 
-const mountOpts = { props: { slug: 'kopplr-werkt', storySlug: '01-first' } };
+const mountOpts = { props: { slug: 'kopplr-werkt', type: 'story', owner: '01-first', version: '2026-10-01T10:00:00.000000Z' } };
 
 // Comment actions are icon buttons named "Edit comment" / "Delete comment".
 const buttonsLabelled = (w, label) => w.findAll('button')
     .filter((b) => b.text() === label || b.attributes('aria-label') === `${label} comment`);
 
-describe('StoryComments.vue', () => {
+describe('CommentThread.vue', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         document.cookie = 'XSRF-TOKEN=test-token';
@@ -45,7 +45,7 @@ describe('StoryComments.vue', () => {
 
     it('renders comments oldest first, like a conversation, with the count in the heading', async () => {
         seed([comment({ id: 2, body: 'Newer', author: { id: 8, name: 'Bo' } }), comment({ id: 1, body: 'Older' })]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         const items = wrapper.findAll('li');
@@ -59,7 +59,7 @@ describe('StoryComments.vue', () => {
 
     it('puts the comment box after the comments', async () => {
         seed([comment()]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         const html = wrapper.html();
@@ -68,7 +68,7 @@ describe('StoryComments.vue', () => {
 
     it('shows an empty state when there are no comments', async () => {
         seed([]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         expect(wrapper.text()).toContain('No comments yet');
@@ -76,7 +76,7 @@ describe('StoryComments.vue', () => {
 
     it('labels an authorless comment as from a deleted user', async () => {
         seed([comment({ author: null })]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         expect(wrapper.find('li').text()).toContain('Deleted user');
@@ -84,7 +84,7 @@ describe('StoryComments.vue', () => {
 
     it('marks edited comments', async () => {
         seed([comment({ id: 2, edited: true }), comment({ id: 1, edited: false })]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         const items = wrapper.findAll('li');
@@ -98,7 +98,7 @@ describe('StoryComments.vue', () => {
             comment({ id: 2, can: { update: false, delete: true } }),
             comment({ id: 1, can: { update: false, delete: false } }),
         ]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         const items = wrapper.findAll('li');
@@ -111,7 +111,7 @@ describe('StoryComments.vue', () => {
     it('adds a comment through the store and clears the box', async () => {
         const store = seed([]);
         const add = vi.spyOn(store, 'add').mockResolvedValue(comment());
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await wrapper.find('textarea[name="body"]').setValue('Hello there');
@@ -125,7 +125,7 @@ describe('StoryComments.vue', () => {
     it('does not submit an empty comment', async () => {
         const store = seed([]);
         const add = vi.spyOn(store, 'add');
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await wrapper.find('textarea[name="body"]').setValue('   ');
@@ -140,7 +140,7 @@ describe('StoryComments.vue', () => {
         vi.spyOn(store, 'add').mockRejectedValue(new ApiError('x', 422, {
             errors: { body: ['The body field must not be greater than 2000 characters.'] },
         }));
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await wrapper.find('textarea[name="body"]').setValue('Too long');
@@ -153,7 +153,7 @@ describe('StoryComments.vue', () => {
     it('edits a comment inline and saves through the store', async () => {
         const store = seed([comment({ id: 4, body: 'Old', can: { update: true, delete: true } })]);
         const edit = vi.spyOn(store, 'edit').mockResolvedValue(comment({ id: 4, body: 'New', edited: true }));
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
@@ -169,7 +169,7 @@ describe('StoryComments.vue', () => {
 
     it('renders markup in a body as literal text, never as HTML', async () => {
         seed([comment({ body: '<script>alert(1)</script><b>bold</b>' })]);
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         const li = wrapper.find('li');
@@ -180,7 +180,7 @@ describe('StoryComments.vue', () => {
 
     it('shows a loading state, then an error state when loading fails', async () => {
         global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         expect(wrapper.text()).toContain('Loading comments');
 
         await flushPromises();
@@ -193,7 +193,7 @@ describe('StoryComments.vue', () => {
         const store = seed([]);
         let release;
         const add = vi.spyOn(store, 'add').mockImplementation(() => new Promise((r) => { release = r; }));
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await wrapper.find('textarea[name="body"]').setValue('Once');
@@ -208,7 +208,7 @@ describe('StoryComments.vue', () => {
     it('cancelling an edit restores the comment untouched', async () => {
         const store = seed([comment({ id: 4, body: 'Old', can: { update: true, delete: true } })]);
         const edit = vi.spyOn(store, 'edit');
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
@@ -223,7 +223,7 @@ describe('StoryComments.vue', () => {
     it('does not save an edit emptied to whitespace', async () => {
         const store = seed([comment({ id: 4, body: 'Old', can: { update: true, delete: true } })]);
         const edit = vi.spyOn(store, 'edit');
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
@@ -237,7 +237,7 @@ describe('StoryComments.vue', () => {
     it('keeps the editor open and shows the error when saving an edit fails', async () => {
         const store = seed([comment({ id: 4, body: 'Old', can: { update: true, delete: true } })]);
         vi.spyOn(store, 'edit').mockRejectedValue(new ApiError('x', 403, {}));
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
@@ -252,7 +252,7 @@ describe('StoryComments.vue', () => {
     it('shows an error when deleting fails', async () => {
         const store = seed([comment({ id: 5, can: { update: false, delete: true } })]);
         vi.spyOn(store, 'remove').mockRejectedValue(new ApiError('x', 500, {}));
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Delete')[0].trigger('click');
@@ -265,7 +265,7 @@ describe('StoryComments.vue', () => {
     it('delete opens the confirm dialog and only removes on confirm', async () => {
         const store = seed([comment({ id: 5, can: { update: false, delete: true } })]);
         const remove = vi.spyOn(store, 'remove').mockResolvedValue();
-        const wrapper = mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
         await buttonsLabelled(wrapper, 'Delete')[0].trigger('click');
@@ -286,32 +286,27 @@ describe('StoryComments.vue', () => {
         expect(wrapper.findComponent(ConfirmDialog).exists()).toBe(false);
     });
 
-    it('reloads the comments when the story changes under them (another member commented or edited one)', async () => {
+    it('reloads the comments when the owner changes under them (another member commented or edited one)', async () => {
         const store = seed([comment({ id: 1 })]);
-        const stories = useStoriesStore();
-        stories.project = 'kopplr-werkt';
-        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-01T10:00:00.000000Z' });
-        mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
         store.load.mockClear();
 
-        // An edit keeps the count; the story's version still moves.
-        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-02T10:00:00.000000Z' });
+        // An edit keeps the count; the owner's version still moves.
+        await wrapper.setProps({ version: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 
-        expect(store.load).toHaveBeenCalledWith('kopplr-werkt', '01-first', { reload: true });
+        expect(store.load).toHaveBeenCalledWith('kopplr-werkt', 'story', '01-first', { reload: true });
     });
 
     it('does not reload after its own write: the response is that version', async () => {
         const store = seed([comment({ id: 1 })]);
-        const stories = useStoriesStore();
-        stories.project = 'kopplr-werkt';
-        stories.apply({ id: 4, slug: '01-first', comment_count: 1, updated_at: '2026-10-01T10:00:00.000000Z' });
-        mount(StoryComments, mountOpts);
+        const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
         store.load.mockClear();
 
         store.applyResponse(store.url, { data: comment({ id: 2 }), story: { id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' } });
+        await wrapper.setProps({ version: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 
         expect(store.load).not.toHaveBeenCalled();

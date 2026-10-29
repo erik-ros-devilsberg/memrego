@@ -386,28 +386,29 @@ own request. Both controllers share `UpdateSubmissionRequest`, `AttachSubmission
 `TriagesSubmissions` trait (the state changes). Edits after triage are not recorded anywhere yet
 (story `45-request-change-log`).
 
-**Story votes and comments** — the stakeholder's voice on the backlog, **human-only** (their routes live
-only on the session surface; there is no agent route). Any member may vote or comment on any visible
-story, whatever its status.
-- `story_votes(user_story_id, user_id, value)`. `value` is a signed `±1` (`StoryVote::UP/DOWN`), and a
-  unique `(story, user)` index makes a re-vote replace rather than duplicate. Votes cascade on story and user
-  delete.
-- `story_comments(user_story_id, user_id?, body, edited_at?)`. Body is plain text, max 2000 characters.
-  Comments cascade on story delete; a deleted author nulls `user_id` and the comment stays (shown as
-  "Deleted user"). "Edited" means `edited_at` is set, which the update stamps. It is deliberately not
-  inferred from `updated_at`, which has only second precision.
-- `StoryCommentPolicy`: **update is author-only, with no admin bypass** (moderators remove comments, they
-  never rewrite them). **Delete** is allowed for the author, the project's product-owner, or an admin.
-- **A vote or a comment is a change to its story.** Casting or withdrawing a vote and adding or deleting a
-  comment, and editing one, `touch()` the story (as an image change touches its request), so its
+**Votes and comments** — the members' voice. **Votes are on requests** (what people ask for), not on
+stories; **comments are on both**. Every route that writes them is on the session surface; agents read
+comments only (stories: story 87; requests: below).
+- `submission_votes(submission_id, user_id, value)`. `value` is a signed `±1` (`SubmissionVote::UP/DOWN`), and
+  a unique `(request, user)` index makes a re-vote replace rather than duplicate. Votes cascade on request and
+  user delete. Any member votes on an **open** request (`new` or `promoted`); a done or declined one keeps
+  its tally and takes no vote or withdrawal (422 on `status`). Votes are **advisory**: nothing sorts or filters
+  on them. Stories take no votes.
+- `story_comments(user_story_id, user_id?, body, edited_at?)` and `submission_comments(submission_id, user_id?,
+  body, edited_at?)`, the same rules: body plain text, max 2000 characters; comments cascade with their owner; a
+  deleted author nulls `user_id` and the comment stays ("Deleted user"). "Edited" means `edited_at` is set, which
+  the update stamps; it is deliberately not inferred from `updated_at`, which has only second precision.
+- `StoryCommentPolicy` and `SubmissionCommentPolicy`: **update is author-only, with no admin bypass**
+  (moderators remove comments, they never rewrite them). **Delete** is allowed for the author, the project's
+  product-owner, or an admin. Reading and adding follow the owner's visibility (any member).
+- **A vote or a comment is a change to its owner.** Casting or withdrawing a vote and adding, editing or
+  deleting a comment `touch()` the request or story (as an image change touches its request), so its
   `updated_at` moves and every other tab is notified of the new tally, count or text.
-- Story payloads carry `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and
-  `comment_count`. They come from `UserStory::scopeWithEngagementFor($userId)` for lists and
-  `loadEngagementFor()` for a single story: count sub-queries plus the viewer's own vote, loaded under a
-  user-constrained `votes` relation, so there is no N+1. `scopeWithRowFor`/`loadRowFor` add the rest of
-  the story row ("REST API") on top.
-- Votes are **advisory** — nothing sorts or filters on them; they exist so a product owner can read
-  priority sentiment.
+- A story row carries `comment_count` (`UserStory::scopeWithRowFor($withSprints)` / `loadRowFor()`). A request
+  row carries `up_votes`, `down_votes`, `my_vote` (the viewer's `up|down|null`) and `comment_count`
+  (`Submission::scopeWithRowFor($userId)` / `loadRowFor()`: count sub-queries plus the viewer's own vote under a
+  user-constrained `votes` relation, so there is no N+1). `presentRequest` hydrates a row that was not, so every
+  request response carries the tally and a store never takes a row with zeros.
 
 Status vocabularies are `final` const classes (not PHP enums); status columns store plain strings.
 
@@ -450,10 +451,12 @@ Two surfaces, strictly separated by auth mechanism.
   answered as `sprints` (sprint rows), since a sprint's stories are part of it.
   A **rename** (story update, both surfaces) touches and tells the story's work packages, whose rows
   carry its title; the human update answers them as `work_packages`.
-- `…/stories/{story:slug}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
-  it. Session-only (an agent token is rejected by `authvia:session`). Both return the story row
-  (`{data: row}`) with fresh counts. Voting is idempotent; withdrawing
-  when you have not voted is a no-op.
+- `…/submissions/{submission}/vote`: `PUT {direction: up|down}` casts or switches a vote, `DELETE` withdraws
+  it; open requests only (422 on `status`). Session-only (an agent token is rejected by `authvia:session`).
+  Both return the request row (`{data: row}`) with fresh counts. Voting is idempotent; withdrawing when you
+  have not voted is a no-op.
+- `…/submissions/{submission}/comments`: as the story comments below, answering `request: row` where those
+  answer `story: row`; `{comment}` is scoped to the request.
 - `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
   `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
   `POST` and `PATCH` return `{data: StoryCommentResource, story: row}` (`author{id,name}|null`,
@@ -543,7 +546,9 @@ sprints, and submissions, each mirroring the human controllers' authorization (o
 `guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
 payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
-(all human-only), no vote or comment routes (both are session-only); agent sprint writes share
+(all human-only), no vote route and no comment writes; agents read a request's comments
+(`GET …/submissions/{submission}/comments`, newest first, lean: `{id, body, author, created_at, edited}`), and
+every agent request read carries `comment_count`; agent sprint writes share
 the human requests, so starting a sprint and `done` are rejected 422.
 - **Agent reads embed references, never bodies; lists embed nothing.** An agent reads a sprint or a
   story many times per session and every byte lands in its context window, so a single read names
@@ -709,7 +714,8 @@ scaling stays off (one Reverb process).
 files at the root:
 
 - **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, roadmaps, project form and
-  switcher), `requests`, `stories` (incl. comments and votes), `sprints` (incl. work packages and the accept
+  switcher), `requests` (incl. votes), `stories`, `comments` (the comment thread of a story or a
+  request), `sprints` (incl. work packages and the accept
   flow), `settings` (members, tokens, Definition of Done). Each holds its `views/`, `components/` and
   `stores/` as needed plus its own helpers (`storyStatus.js`, `sprintStatus.js`, `submissionStatus.js`);
   tests sit in `__tests__/` beside the files they test. A module may import another module's store or
@@ -790,7 +796,7 @@ no longer selected is dropped.
 - Every story response is `{data: row, requests?}` (see REST API): `write()` applies the row and hands
   `requests` to the requests store's `apply`, so accepting or moving a story shows its requests' new
   status in the writer's tab at once. Writes: `create`, `update` (also a status move or a restore),
-  `accept`, `archive` (the API's delete), `plan`, `vote`, `withdrawVote`; `fetchOne(slug)` for a story the
+  `accept`, `archive` (the API's delete), `plan`; `fetchOne(slug)` for a story the
   store does not hold. Calls take the story slug only: the store knows its project.
 - Getters: `items` (by slug, as the API lists them), `find(id)`, `findBySlug(slug)`. `StoryList`,
   `StoryPicker` (requests) and `SprintForm` read `items`; the story page reads `findBySlug`; none of them
@@ -799,12 +805,13 @@ no longer selected is dropped.
   dialog (`dialog`: `new`, `edit`, `sprint`, `archive`; `show()`) and the last failed action (`failure`;
   `fail()`). A dialog closes itself with `show(null)` once its write is applied; its draft stays in the
   dialog as one `reactive` `state`.
-- **The comments store (`stores/comments.js`)** holds the open story's comments (`project`, `storySlug`,
-  `byId`; newest first by id); opening another story replaces them. `add`/`edit`/`remove` apply the
-  comment and hand the returned story (its new `comment_count`) to the stories store, so no count is kept
-  by hand. The story version a write returned is kept (`storyVersion`); `StoryComments` reloads the
-  comments (`load(…, { reload: true })`) when the story row moves to another version: someone else
-  added, edited or deleted a comment.
+- **The comments store (`modules/comments/stores/comments.js`)** holds the open thread's comments
+  (`project`, `type` `story|request`, `key` the slug or id, `byId`; newest first by id); opening another thread
+  replaces them. `add`/`edit`/`remove` apply the comment and hand the returned owner (`story` or `request`, its
+  new `comment_count`) to the stories or submissions store, so no count is kept by hand. The owner version a
+  write returned is kept (`version`); `CommentThread` reloads the comments (`load(…, { reload: true })`) when
+  its `version` prop (the owner row's `updated_at`) moves to another version: someone else added, edited or
+  deleted a comment.
 
 **The sprints store (`modules/sprints/stores/sprints.js`)** is built the same way: the open project's
 sprints once, by id, loaded once by `ProjectDetail` for who sees sprints; `apply`/`remove` the only
@@ -1018,7 +1025,7 @@ bell's list steps back a page when its page empties.
   the state (`status`, absent = `active`; `all` = no filter; `q`; `page`); an old link with `?story=` is
   sent on to that story's page. The list reads the project's full `items` from the stories store (loaded once) and filters,
   searches (title, slug, description) and pages by 10 in the browser, ordered by slug, so changing them
-  never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
+  never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, comments and requests on the meta
   line (zeros left out), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
   (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria in the `ListEditor`; a new
@@ -1028,12 +1035,11 @@ bell's list steps back a page when its page empties.
   it, and one that cannot be fetched shows "No access". The Requests count waits for the requests store.
   Laid out as the sprint page, in the 48rem column: a breadcrumb
   (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
-  the sprint link ("Not planned" when none; left out for a viewer who sees no sprints) and the votes at
-  the far end; then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
+  the sprint link ("Not planned" when none; left out for a viewer who sees no sprints); then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
   **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (the story's list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
-  `StoryComments` (its own grey card; the tab carries the count). **Requests** lists the linked requests
+  `CommentThread` (its own grey card; the tab carries the count). **Requests** lists the linked requests
   from the requests store (`forStory`; each links to `requests?request=<id>`). The tabs are `v-show` panels.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
@@ -1049,11 +1055,11 @@ bell's list steps back a page when its page empties.
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
   archived story offers Restore (back to the backlog; a failure shows as the store's `failure`). The dialogs
   open and close through the stories store's `dialog`.
-- **Story comments** — `StoryComments.vue` on the story page, backed by `stores/comments.js` (the open story's
-  comments). The tab carries the count; comments read oldest first (the store keeps the API's newest-first
-  order) with author and short date, edit and delete as icon buttons gated on each comment's `can` (delete
-  behind `ConfirmDialog`), inline edit, and the add box at the bottom. `VoteControl` (up/down arrows + both counts, `aria-pressed` on the viewer's
-  own direction) writes through the store; clicking the active direction withdraws.
+- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request`,
+  `owner` slug or id, `version` the owner row's `updated_at`), backed by the comments store. On the story
+  page's Comments tab and at the end of the request detail. Comments read oldest first (the store keeps the
+  API's newest-first order) with author and short date, edit and delete as icon buttons gated on each
+  comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at the bottom.
 - **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to
   every tab; both work on the project's sprints in the store, so switching and searching never call the
@@ -1160,7 +1166,8 @@ bell's list steps back a page when its page empties.
     `GET …/submissions`, no filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
     body) and paging (10 a page) happen in the browser, so changing them never calls the server.
   - **List.** A row shows the title, one pill with its status (`requestPill`: "New"; a bug shows by the
-    pill's danger outline), and the covering story and age (`timeAgo`) on the meta line;
+    pill's danger outline), and the covering story, the up votes ("▲ 4"), the comment count and the age
+    (`timeAgo`) on the meta line (zeros left out);
     the open request's row drops the age (its detail shows the date). At phone width the pill is hidden
     (`mobile.css`): it broke the row.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
@@ -1183,13 +1190,15 @@ bell's list steps back a page when its page empties.
     end, and the arrow keys step through the request's images; "Image x of y" under it; Escape, the X or a
     click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
     inside it (`object-fit: contain`), so nothing moves.
-  - **Detail** (the fold body). "filed by <name> · <date>", the body, and the decline reason on a
-    declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
+  - **Detail** (the fold body). "filed by <name> · <date>" with the shared `VoteControl` at the end of that
+    line (up/down arrows and both counts, `aria-pressed` on the viewer's own direction; clicking it again
+    withdraws; through the submissions store's `vote`/`withdrawVote`; disabled on a done or declined request),
+    the body, and the decline reason on a declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
     Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
     and Add to story (`link`; opens `StoryPicker`) while no story is attached; once attached a label
     button reads "Story: <title>" (`.btn--label`) and opens the picker. Edit (`edit`, `can.update`, not on
     a done request) closes the group. A done request shows "Shipped with <story>" and no actions; anyone else sees
-    "Covered by <story>".
+    "Covered by <story>". The request's `CommentThread` closes the detail, for every viewer.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
     ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,
     hidden when one page holds them; a search covers all and goes back to page 1), and
@@ -1272,7 +1281,7 @@ self-contained.
   danger outline. On a phone a list page's rows sit on the page, not inside a panel.
 - **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
   `account-menu`, `project-switcher`, `event-feed`), and one-off widgets with no primitive, each saying why in its file:
-  the `vote-control` (`stories.css`), the
+  the `vote-control` (`votes.css`), the
   overview's 3/2/1-column grid (`overview.css`, a tier `.columns` lacks). `mobile.css` holds the phone overrides.
 - **Convention:** use the bare primitive by default; a modifier or element only for a real visual
   variant; never a class per component, and never a rule that patches a primitive from outside

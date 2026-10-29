@@ -34,6 +34,13 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions show 5
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions images get 5 3 shot.webp
 ```
 
+Read its comments, newest first. Members discuss a request there, and the product owner may leave
+instructions for agents: read them before working on a request or the story that answers it
+(`comment_count` on every request read tells whether there are any). Agents only read comments:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions comments 5
+```
+
 Add an image (JPEG, PNG, GIF or WebP, at most 3 MB; the hub stores it as WebP), or remove one by its
 id. Both need the right to edit the request (the submitter or the product owner):
 ```

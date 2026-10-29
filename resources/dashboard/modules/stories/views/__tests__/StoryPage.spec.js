@@ -4,7 +4,7 @@ import StoryPage from '../StoryPage.vue';
 import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useStoriesStore } from '../../stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
-import StoryComments from '../../components/StoryComments.vue';
+import CommentThread from '../../../comments/components/CommentThread.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
 import StoryArchiveDialog from '../../components/StoryArchiveDialog.vue';
@@ -20,9 +20,6 @@ function story(overrides = {}) {
         description: 'Why we want it.',
         acceptance_criteria: ['one', 'two'],
         status: 'backlog',
-        up_votes: 1,
-        down_votes: 0,
-        my_vote: null,
         comment_count: 0,
         created_at: '2026-09-26T10:00:00Z',
         created_by_name: 'Erik',
@@ -73,7 +70,7 @@ async function mountPage(data = story()) {
     return wrapper;
 }
 
-// The quiet line under the title: status, sprint and the votes.
+// The quiet line under the title: status and sprint.
 const facts = (wrapper) => wrapper.get('[data-story-when]');
 const tabs = (wrapper) => wrapper.findAll('[data-story-bar] [role="tab"]');
 const tab = (wrapper, label) => tabs(wrapper).find((t) => t.text().startsWith(label));
@@ -100,7 +97,7 @@ describe('StoryPage.vue', () => {
         expect(wrapper.findAll('textarea').map((t) => t.attributes('aria-label'))).toEqual(['Add a comment']);
     });
 
-    it('says under the title where the story stands, with the votes at the far end', async () => {
+    it('says under the title where the story stands, with no votes', async () => {
         const wrapper = await mountPage(story({ status: 'in_sprint', sprint: { slug: 'next', name: 'Next sprint', status: 'proposed' } }));
         const line = facts(wrapper);
 
@@ -108,7 +105,7 @@ describe('StoryPage.vue', () => {
         expect(line.text()).toContain('Next sprint');
         const sprintLink = line.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Next sprint');
         expect(sprintLink.props('to')).toBe('/projects/kw/sprints/next');
-        expect(line.get('.vote-control').classes()).toContain('page-bar__end');
+        expect(wrapper.find('.vote-control').exists()).toBe(false);
     });
 
     it('keeps the title to the title, and leads the facts line under it with the slug', async () => {
@@ -220,7 +217,7 @@ describe('StoryPage.vue', () => {
 
         expect(wrapper.find('button[aria-label="Edit story"]').exists()).toBe(false);
         expect(wrapper.findAll('button').some((b) => ['Add to sprint', 'Archive'].includes(b.text()))).toBe(false);
-        expect(wrapper.findComponent(StoryComments).exists()).toBe(true);
+        expect(wrapper.findComponent(CommentThread).exists()).toBe(true);
     });
 
     it('an archived story can be brought back to the backlog', async () => {
@@ -233,7 +230,7 @@ describe('StoryPage.vue', () => {
         const wrapper = await mountPage(null);
 
         expect(wrapper.text()).toContain('No access');
-        expect(wrapper.findComponent(StoryComments).exists()).toBe(false);
+        expect(wrapper.findComponent(CommentThread).exists()).toBe(false);
     });
 });
 

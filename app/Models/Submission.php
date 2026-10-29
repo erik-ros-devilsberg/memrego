@@ -58,6 +58,77 @@ class Submission extends Model
         return $this->hasMany(SubmissionImage::class)->oldest('id');
     }
 
+    public function votes(): HasMany
+    {
+        return $this->hasMany(SubmissionVote::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(SubmissionComment::class);
+    }
+
+    /**
+     * Everything the request row needs, without an N+1 across a list: the
+     * covering story, the submitter's name, the images, the vote tally, the
+     * comment count and the viewer's own vote (under a user-constrained `votes`
+     * relation).
+     *
+     * @param  Builder<Submission>  $query
+     */
+    public function scopeWithRowFor(Builder $query, int $userId): void
+    {
+        $query->with($this->rowRelations($userId))->withCount($this->rowCounts());
+    }
+
+    /**
+     * The single-model equivalent of {@see scopeWithRowFor}.
+     */
+    public function loadRowFor(int $userId): static
+    {
+        return $this->load($this->rowRelations($userId))->loadCount($this->rowCounts());
+    }
+
+    /**
+     * Whether {@see scopeWithRowFor} / loadRowFor() hydrated this model.
+     */
+    public function hasRow(): bool
+    {
+        return array_key_exists('up_votes', $this->getAttributes());
+    }
+
+    /**
+     * @return array<int|string, mixed>
+     */
+    private function rowRelations(int $userId): array
+    {
+        return [
+            'userStory', 'submitter:id,name', 'images',
+            'votes' => fn ($q) => $q->where('user_id', $userId),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rowCounts(): array
+    {
+        return [
+            'votes as up_votes' => fn (Builder $q) => $q->where('value', SubmissionVote::UP),
+            'votes as down_votes' => fn (Builder $q) => $q->where('value', SubmissionVote::DOWN),
+            'comments as comment_count',
+        ];
+    }
+
+    /**
+     * The current viewer's vote direction (`up`/`down`) or null, read from the
+     * user-constrained `votes` relation that {@see scopeWithRowFor} loads.
+     */
+    public function myVoteDirection(): ?string
+    {
+        return $this->relationLoaded('votes') ? $this->votes->first()?->direction() : null;
+    }
+
     /**
      * Bring the requests attached to these stories in line with them: `done`
      * while the story is done, `promoted` otherwise. Call it after changing a

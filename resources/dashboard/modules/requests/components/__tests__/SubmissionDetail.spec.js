@@ -26,6 +26,7 @@ function submission(overrides = {}) {
 const StoryPickerStub = { name: 'StoryPicker', props: ['slug', 'submission'], emits: ['close'], template: '<div class="picker-stub" />' };
 const DeclineDialogStub = { name: 'DeclineDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="decline-stub" />' };
 const MoveDialogStub = { name: 'MoveDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="move-stub" />' };
+const CommentThreadStub = { name: 'CommentThread', props: ['slug', 'type', 'owner', 'version'], template: '<div class="thread-stub" />' };
 
 function mountDetail(overrides = {}) {
     return mount(SubmissionDetail, {
@@ -36,6 +37,7 @@ function mountDetail(overrides = {}) {
                 StoryPicker: StoryPickerStub,
                 DeclineDialog: DeclineDialogStub,
                 MoveDialog: MoveDialogStub,
+                CommentThread: CommentThreadStub,
             },
         },
     });
@@ -72,6 +74,46 @@ describe('SubmissionDetail.vue', () => {
         const wrapper = mountDetail({ filed_by: null });
 
         expect(wrapper.find('.row__meta').text()).toMatch(/^#24 · filed by Deleted user/);
+    });
+
+    describe('votes', () => {
+        const votes = (wrapper) => wrapper.find('.vote-control');
+        const upButton = (wrapper) => wrapper.get('button[aria-label="Vote up"]');
+
+        it('shows the tally at the end of the line under the title', () => {
+            const wrapper = mountDetail({ status: 'new', up_votes: 3, down_votes: 1, my_vote: 'up' });
+
+            expect(votes(wrapper).findAll('.vote-control__count').map((c) => c.text())).toEqual(['3', '1']);
+            expect(votes(wrapper).classes()).toContain('page-bar__end');
+            expect(upButton(wrapper).attributes('aria-pressed')).toBe('true');
+        });
+
+        it('votes on an open request through the store', async () => {
+            const store = useSubmissionsStore();
+            const vote = vi.spyOn(store, 'vote').mockResolvedValue(submission());
+            const withdraw = vi.spyOn(store, 'withdrawVote').mockResolvedValue(submission());
+
+            await upButton(mountDetail({ status: 'promoted', my_vote: null })).trigger('click');
+            await upButton(mountDetail({ status: 'new', my_vote: 'up' })).trigger('click');
+            await flushPromises();
+
+            expect(vote).toHaveBeenCalledWith(24, 'up');
+            expect(withdraw).toHaveBeenCalledWith(24);
+        });
+
+        it('locks the tally of a done or declined request', () => {
+            expect(upButton(mountDetail({ status: 'done' })).attributes('disabled')).toBeDefined();
+            expect(upButton(mountDetail({ status: 'declined' })).attributes('disabled')).toBeDefined();
+            expect(upButton(mountDetail({ status: 'new' })).attributes('disabled')).toBeUndefined();
+        });
+    });
+
+    it('carries the request\'s comment thread, for every viewer', () => {
+        const wrapper = mountDetail({ can: {}, updated_at: '2026-10-02T10:00:00.000000Z' });
+
+        const thread = wrapper.findComponent({ name: 'CommentThread' });
+        expect(thread.exists()).toBe(true);
+        expect(thread.props()).toMatchObject({ slug: 'kopplr-werkt', type: 'request', owner: 24, version: '2026-10-02T10:00:00.000000Z' });
     });
 
     it('opens the edit form from the pen, only for someone who may edit', async () => {

@@ -87,6 +87,9 @@ class SubmissionsTest(CommandCase):
     def test_reopen(self):
         self.assert_request(self.call("submissions", "reopen", "7"), "POST", PROJECT + "/submissions/7/reopen")
 
+    def test_comments(self):
+        self.assert_request(self.call("submissions", "comments", "7"), "GET", PROJECT + "/submissions/7/comments")
+
     def test_delete(self):
         opener = self.call("submissions", "delete", "7", opener=FakeOpener((204, None)))
         self.assert_request(opener, "DELETE", PROJECT + "/submissions/7")

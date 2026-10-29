@@ -15,6 +15,7 @@ use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
 use App\Models\Project;
 use App\Models\Submission;
+use App\Models\SubmissionComment;
 use App\Models\SubmissionImage;
 use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
@@ -39,9 +40,9 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
 
         // Mirror the human surface: every member's agent sees the whole queue.
-        // Eager-load the covering story and the images so a queue of N
-        // submissions still costs one query each.
-        $query = $project->submissions()->with(['userStory', 'images'])->latest();
+        // Eager-load the covering story, the images and the comment count so a
+        // queue of N submissions still costs one query each.
+        $query = $project->submissions()->with(['userStory', 'images'])->withCount('comments as comment_count')->latest();
 
         $query->filtered($request->only(['status', 'type', 'q']));
 
@@ -64,6 +65,29 @@ class SubmissionController extends Controller
         }
 
         return response()->json(['data' => $this->present($submission)]);
+    }
+
+    /**
+     * The request's comments, newest first: how the product owner talks to the
+     * agents. Read only; agents never write one.
+     */
+    public function comments(Request $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        if (! $request->user()->can('view', $submission)) {
+            abort(404);
+        }
+
+        return response()->json([
+            'data' => $submission->comments()->with('author:id,name')->latest()->orderByDesc('id')->get()
+                ->map(fn (SubmissionComment $comment) => [
+                    'id' => $comment->id,
+                    'body' => $comment->body,
+                    'author' => $comment->author ? ['id' => $comment->author->id, 'name' => $comment->author->name] : null,
+                    'created_at' => $comment->created_at,
+                    'edited' => $comment->isEdited(),
+                ])->values(),
+        ]);
     }
 
     public function store(StoreSubmissionRequest $request, Project $project): JsonResponse
@@ -199,6 +223,9 @@ class SubmissionController extends Controller
     private function present(Submission $submission): array
     {
         $story = $submission->loadMissing('userStory')->userStory;
+        if (! array_key_exists('comment_count', $submission->getAttributes())) {
+            $submission->loadCount('comments as comment_count');
+        }
 
         return array_merge(collect($submission->toArray())->except('images')->all(), [
             // Each through its agent endpoint: fetch it with the token.

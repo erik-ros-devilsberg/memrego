@@ -7,14 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A single up or down vote by one member on one user story. The direction is
- * stored as a signed value (1 up, -1 down) so up/down counts are plain SUM/COUNT
- * aggregates; the unique (story, user) index makes a re-vote replace the prior
- * one. Votes are human-only — the vote routes live on the session surface, so an
- * agent token never reaches them.
+ * A single up or down vote by one member on one request. The direction is
+ * stored as a signed value (1 up, -1 down) so the counts are plain aggregates;
+ * the unique (request, user) index makes a re-vote replace the prior one.
+ * Votes are human-only: the vote routes live on the session surface.
  */
-#[Fillable(['user_story_id', 'user_id', 'value'])]
-class StoryVote extends Model
+#[Fillable(['submission_id', 'user_id', 'value'])]
+class SubmissionVote extends Model
 {
     public const UP = 1;
 
@@ -27,9 +26,9 @@ class StoryVote extends Model
         ];
     }
 
-    public function userStory(): BelongsTo
+    public function submission(): BelongsTo
     {
-        return $this->belongsTo(UserStory::class);
+        return $this->belongsTo(Submission::class);
     }
 
     public function user(): BelongsTo

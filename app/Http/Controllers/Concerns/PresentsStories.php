@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 
 /**
  * The story row and the story's requests, shared by every dashboard controller
- * that returns a story (stories, votes, comments), so each returns the same row.
+ * that returns a story (stories, comments), so each returns the same row.
  */
 trait PresentsStories
 {
@@ -24,7 +24,7 @@ trait PresentsStories
      */
     protected function storyRow(Request $request, UserStory $story): array
     {
-        $story->loadRowFor($request->user()->id, $this->seesSprints($request, $story));
+        $story->loadRowFor($this->seesSprints($request, $story));
 
         return (new UserStoryResource($story))->resolve($request);
     }
@@ -39,7 +39,7 @@ trait PresentsStories
     protected function storyRequests(Request $request, UserStory $story): array
     {
         return $story->submissions()
-            ->with(['userStory', 'submitter:id,name', 'images'])
+            ->withRowFor($request->user()->id)
             ->latest()
             ->get()
             ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $story->project)))
@@ -57,14 +57,14 @@ trait PresentsStories
     protected function storiesWithRequests(Request $request, Project $project, array $storyIds): array
     {
         $stories = $project->stories()
-            ->withRowFor($request->user()->id, $request->user()->can('viewSprints', [Sprint::class, $project]))
+            ->withRowFor($request->user()->can('viewSprints', [Sprint::class, $project]))
             ->whereKey($storyIds)
             ->orderBy('slug')
             ->get()
             ->each(fn (UserStory $story) => $story->setRelation('project', $project));
 
         $requests = Submission::whereIn('user_story_id', $storyIds)
-            ->with(['userStory', 'submitter:id,name', 'images'])
+            ->withRowFor($request->user()->id)
             ->latest()
             ->get()
             ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $project)));

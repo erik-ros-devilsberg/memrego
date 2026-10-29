@@ -24,14 +24,23 @@ trait PresentsRequests
      */
     protected function presentRequest(Request $request, Submission $submission): array
     {
+        // A single request read or write hydrates here; a list hydrates once
+        // with Submission::withRowFor().
+        if (! $submission->hasRow()) {
+            $submission->loadRowFor($request->user()->id);
+        }
         $story = $submission->loadMissing('userStory')->userStory;
         $filer = $submission->loadMissing('submitter:id,name')->submitter;
 
-        return array_merge(collect($submission->toArray())->except(['submitter', 'images'])->all(), [
+        return array_merge(collect($submission->toArray())->except(['submitter', 'images', 'votes', 'up_votes', 'down_votes', 'comment_count'])->all(), [
             // Each through its endpoint, gated by the request's `view`.
             'images' => $this->presentImages($submission, 'api.projects.submissions.images.show'),
             // Who filed it: name only, never the email.
             'filed_by' => $filer === null ? null : ['id' => $filer->id, 'name' => $filer->name],
+            'up_votes' => (int) $submission->up_votes,
+            'down_votes' => (int) $submission->down_votes,
+            'my_vote' => $submission->myVoteDirection(),
+            'comment_count' => (int) $submission->comment_count,
             'user_story' => $story === null ? null : [
                 'slug' => $story->slug,
                 'title' => $story->title,

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setActivePinia, createPinia } from 'pinia';
 import { useCommentsStore } from '../comments.js';
-import { useStoriesStore } from '../stories.js';
+import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
 function comment(overrides = {}) {
     return { id: 1, body: 'A thought', author: { id: 7, name: 'Ada' }, edited: false, can: { update: true, delete: true }, ...overrides };
@@ -49,8 +50,8 @@ describe('comments store', () => {
         mockApi({ list: [comment({ id: 2 }), comment({ id: 1 })] });
         const store = useCommentsStore();
 
-        await store.load('p', '01-first');
-        await store.load('p', '01-first');
+        await store.load('p', 'story', '01-first');
+        await store.load('p', 'story', '01-first');
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
         expect(global.fetch.mock.calls[0][0]).toBe(base);
@@ -69,26 +70,26 @@ describe('comments store', () => {
         });
         const store = useCommentsStore();
 
-        const slow = store.load('p', '01-first');
-        await store.load('p', '02-second');
+        const slow = store.load('p', 'story', '01-first');
+        await store.load('p', 'story', '02-second');
         releaseSlow();
         await slow;
 
-        expect(store.storySlug).toBe('02-second');
+        expect(store.key).toBe('02-second');
         expect(store.items.map((c) => c.id)).toEqual([5]);
     });
 
     it('a reload fetches again and keeps the comments on failure', async () => {
         mockApi({ list: [comment({ id: 1 })] });
         const store = useCommentsStore();
-        await store.load('p', '01-first');
+        await store.load('p', 'story', '01-first');
 
         mockApi({ list: [comment({ id: 2 }), comment({ id: 1 })] });
-        await store.load('p', '01-first', { reload: true });
+        await store.load('p', 'story', '01-first', { reload: true });
         expect(store.items.map((c) => c.id)).toEqual([2, 1]);
 
         global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
-        await store.load('p', '01-first', { reload: true });
+        await store.load('p', 'story', '01-first', { reload: true });
         expect(store.items.map((c) => c.id)).toEqual([2, 1]);
         expect(store.error).toBe(false);
     });
@@ -97,7 +98,7 @@ describe('comments store', () => {
         global.fetch = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
         const store = useCommentsStore();
 
-        await store.load('p', '01-first');
+        await store.load('p', 'story', '01-first');
 
         expect(store.error).toBe(true);
     });
@@ -105,7 +106,7 @@ describe('comments store', () => {
     it('add, edit and remove send their call and apply the comment and the story they return', async () => {
         mockApi({ list: [comment({ id: 3, body: 'Old' })] });
         const store = useCommentsStore();
-        await store.load('p', '01-first');
+        await store.load('p', 'story', '01-first');
         const sent = mockApi({ count: 2 });
 
         await store.add('Hello');
@@ -128,7 +129,7 @@ describe('comments store', () => {
     it('write failures throw and keep the comments', async () => {
         mockApi({ list: [comment({ id: 3 })] });
         const store = useCommentsStore();
-        await store.load('p', '01-first');
+        await store.load('p', 'story', '01-first');
         global.fetch = vi.fn(async (url) => (url.includes('/sanctum/')
             ? ok(null, 204)
             : { ok: false, status: 422, json: async () => ({ message: 'Too long', errors: { body: ['Too long'] } }) }));
@@ -137,5 +138,40 @@ describe('comments store', () => {
         await expect(store.remove(3)).rejects.toBeTruthy();
         expect(store.items.map((c) => c.id)).toEqual([3]);
         expect(stories.find(4).comment_count).toBe(0);
+    });
+});
+
+describe('comments store on a request', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('loads a request\'s thread and applies the request a write returns', async () => {
+        const requests = useSubmissionsStore();
+        requests.project = 'p';
+        requests.apply({ id: 24, title: 'Render markdown', comment_count: 0, updated_at: '2026-10-01T10:00:00.000000Z' });
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/sanctum/csrf-cookie')) return ok(null, 204);
+            if (method === 'GET') return ok({ data: [] });
+            sent.push({ url, method });
+            return ok({
+                data: comment({ id: 5 }),
+                request: { id: 24, title: 'Render markdown', comment_count: 1, updated_at: '2026-10-02T10:00:00.000000Z' },
+            }, 201);
+        });
+        const store = useCommentsStore();
+
+        await store.load('p', 'request', 24);
+        await store.add('Hi');
+
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/p/submissions/24/comments');
+        expect(sent).toEqual([{ url: '/api/projects/p/submissions/24/comments', method: 'POST' }]);
+        expect(requests.find(24).comment_count).toBe(1);
+        expect(store.version).toBe('2026-10-02T10:00:00.000000Z');
+        expect(store.items.map((c) => c.id)).toEqual([5]);
     });
 });

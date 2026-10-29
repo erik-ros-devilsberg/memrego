@@ -89,6 +89,10 @@ matches the human one, bounded by the owner's live role, plus one extra power:
 as on the dashboard. Statuses: `new` (needs a decision), `promoted` (a
 story covers it), `done` (that story is done), `declined` (we are not doing it).
 `user_id` is the submitter; it is `null` once their account is deleted (the request stays).
+Every request read carries `comment_count`. Members comment on requests in the dashboard, and the
+product owner may leave instructions for agents there: read them with
+`GET /projects/{slug}/submissions/{id}/comments` (newest first, `{ id, body, author: { id, name } | null,
+created_at, edited }`). Agents only read comments; voting is human-only.
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
@@ -100,6 +104,7 @@ story covers it), `done` (that story is done), `declined` (we are not doing it).
 | `DELETE /projects/{slug}/submissions/{id}/story` | product-owner | Detach it (back to `new`) |
 | `POST /projects/{slug}/submissions/{id}/decline` | product-owner | Decline, with an optional `reason` |
 | `POST /projects/{slug}/submissions/{id}/reopen` | product-owner | Back to `new`; clears the reason |
+| `GET /projects/{slug}/submissions/{id}/comments` | any member | Its comments, newest first (read only) |
 | `DELETE /projects/{slug}/submissions/{id}` | product-owner | Hard delete (its images too) |
 | `POST /projects/{slug}/submissions/{id}/images` | PO or the submitter | Add an image (multipart field `image`) |
 | `GET /projects/{slug}/submissions/{id}/images/{image}` | any member | The image file (WebP) |

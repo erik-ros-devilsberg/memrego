@@ -293,6 +293,20 @@ class IndexQueryCountTest extends TestCase
         $this->assertNoLazyLoading($admin, route('api.users.index'), 2);
     }
 
+    public function test_request_comments_index_is_constant_for_a_moderator(): void
+    {
+        $project = Project::factory()->create();
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        $owner = $this->member('product-owner', $project);
+        $author = $this->member('stakeholder', $project);
+
+        $this->assertConstantQueries(
+            $owner,
+            route('api.projects.submissions.comments.index', [$project, $submission]),
+            fn () => $submission->comments()->create(['user_id' => $author->id, 'body' => 'A thought']),
+        );
+    }
+
     public function test_comments_index_is_constant_for_a_moderator(): void
     {
         $project = Project::factory()->create();

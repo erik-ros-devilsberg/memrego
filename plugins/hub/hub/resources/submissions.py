@@ -47,6 +47,10 @@ def reopen(client, args):
     return client.request("POST", client.project_path("submissions", args.id, "reopen"))
 
 
+def comments(client, args):
+    return client.request("GET", client.project_path("submissions", args.id, "comments"))
+
+
 def delete(client, args):
     return client.request("DELETE", client.project_path("submissions", args.id))
 
@@ -98,6 +102,9 @@ def register(resources, common):
     parser.add_argument("--reason", help="why, shown to the requester")
 
     parser = add_action(actions, common, "reopen", "set a declined request back to new", reopen)
+    parser.add_argument("id", type=int)
+
+    parser = add_action(actions, common, "comments", "read a request's comments, newest first", comments)
     parser.add_argument("id", type=int)
 
     parser = add_action(actions, common, "delete", "delete a submission", delete)

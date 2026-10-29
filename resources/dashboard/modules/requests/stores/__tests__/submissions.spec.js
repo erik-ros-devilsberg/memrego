@@ -250,6 +250,31 @@ describe('submissions store: writes apply their response', () => {
         expect(store.items).toHaveLength(2);
     });
 
+    it('votes and withdraws, applying the request with its new tally', async () => {
+        let version = 0;
+        const sent = mockApi({
+            index: [submission({ id: 7 })],
+            write: ({ method }) => {
+                version += 1;
+                const stamp = `2026-10-0${version + 1}T10:00:00.000000Z`;
+                return { data: submission({ id: 7, up_votes: method === 'PUT' ? 1 : 0, my_vote: method === 'PUT' ? 'up' : null, updated_at: stamp }) };
+            },
+        });
+        const store = useSubmissionsStore();
+        await store.load('p');
+
+        await store.vote(7, 'up');
+        expect(store.find(7).up_votes).toBe(1);
+        await store.withdrawVote(7);
+
+        const base = '/api/projects/p/submissions';
+        expect(sent).toEqual([
+            { method: 'PUT', url: `${base}/7/vote`, body: { direction: 'up' } },
+            { method: 'DELETE', url: `${base}/7/vote`, body: null },
+        ]);
+        expect(store.find(7).my_vote).toBeNull();
+    });
+
     it('adding and removing an image apply the request the server returns', async () => {
         const sent = mockApi({
             index: [submission({ id: 4, images: [{ id: 9 }, { id: 10 }] })],

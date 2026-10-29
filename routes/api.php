@@ -12,8 +12,9 @@ use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
-use App\Http\Controllers\Api\StoryVoteController;
+use App\Http\Controllers\Api\SubmissionCommentController;
 use App\Http\Controllers\Api\SubmissionController;
+use App\Http\Controllers\Api\SubmissionVoteController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
@@ -49,19 +50,16 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::apiResource('projects.stories', UserStoryController::class)
         ->scoped(['story' => 'slug']);
 
-    // Up/down votes on a story. Human-only: being on this session surface is the
-    // enforcement — an agent token cannot reach here. Upsert via PUT, withdraw
-    // via DELETE; both bind the story by slug scoped to the project.
+    // Story gates and comments, human-only: being on this session surface is the
+    // enforcement — an agent token cannot reach here. Each binds the story by
+    // slug scoped to the project.
     Route::scopeBindings()->group(function () {
         // Accepting a story (done) is the product owner's human-only gate.
         Route::patch('/projects/{project:slug}/stories/{story:slug}/accept', [UserStoryController::class, 'accept'])->name('api.projects.stories.accept');
         // Plan a story into an open sprint, or back to the backlog (sprint: null).
         Route::put('/projects/{project:slug}/stories/{story:slug}/sprint', [UserStoryController::class, 'plan'])->name('api.projects.stories.sprint');
 
-        Route::put('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'vote'])->name('api.projects.stories.vote');
-        Route::delete('/projects/{project:slug}/stories/{story:slug}/vote', [StoryVoteController::class, 'withdraw'])->name('api.projects.stories.vote.withdraw');
-
-        // Comments on a story. Human-only for the same reason as votes. {comment}
+        // Comments on a story. Human-only. {comment}
         // binds by id scoped to the story's comments() relation, so a comment
         // from another story is a 404.
         Route::get('/projects/{project:slug}/stories/{story:slug}/comments', [StoryCommentController::class, 'index'])->name('api.projects.stories.comments.index');
@@ -110,6 +108,14 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::post('/projects/{project:slug}/submissions/delete', [SubmissionController::class, 'destroyMany'])->name('api.projects.submissions.destroy-many');
         Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
         Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);
+        // Up/down votes on an open request, human-only like every route here.
+        Route::put('/projects/{project:slug}/submissions/{submission}/vote', [SubmissionVoteController::class, 'vote'])->name('api.projects.submissions.vote');
+        Route::delete('/projects/{project:slug}/submissions/{submission}/vote', [SubmissionVoteController::class, 'withdraw'])->name('api.projects.submissions.vote.withdraw');
+        // Comments on a request: any member reads and adds; edit and delete by policy.
+        Route::get('/projects/{project:slug}/submissions/{submission}/comments', [SubmissionCommentController::class, 'index'])->name('api.projects.submissions.comments.index');
+        Route::post('/projects/{project:slug}/submissions/{submission}/comments', [SubmissionCommentController::class, 'store'])->name('api.projects.submissions.comments.store');
+        Route::patch('/projects/{project:slug}/submissions/{submission}/comments/{comment}', [SubmissionCommentController::class, 'update'])->name('api.projects.submissions.comments.update');
+        Route::delete('/projects/{project:slug}/submissions/{submission}/comments/{comment}', [SubmissionCommentController::class, 'destroy'])->name('api.projects.submissions.comments.destroy');
         // Images on a request; {image} binds within the submission's images().
         Route::get('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'showImage'])->name('api.projects.submissions.images.show');
         Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->name('api.projects.submissions.images.store');
@@ -167,6 +173,8 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::delete('submissions/{submission}/story', [AgentSubmissionController::class, 'detachStory']);
         Route::post('submissions/{submission}/decline', [AgentSubmissionController::class, 'decline']);
         Route::post('submissions/{submission}/reopen', [AgentSubmissionController::class, 'reopen']);
+        // Comments are read only for agents: the product owner talks to them there.
+        Route::get('submissions/{submission}/comments', [AgentSubmissionController::class, 'comments']);
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
         Route::get('submissions/{submission}/images/{image}', [AgentSubmissionController::class, 'showImage'])->name('api.agent.projects.submissions.images.show');
         Route::post('submissions/{submission}/images', [AgentSubmissionController::class, 'storeImage'])->name('api.agent.projects.submissions.images.store');

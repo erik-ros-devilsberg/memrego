@@ -15,7 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * A story is one row, the same on every surface (index, show, writes, votes,
+ * A story is one row, the same on every surface (index, show, writes,
  * comments), so the SPA's store can replace a row with any response. A write
  * also returns the story's requests complete, in the requests endpoint's own
  * shape, so the writer's tab takes the requests that followed the story.
@@ -204,17 +204,6 @@ class UserStoryResponseTest extends TestCase
             ->assertOk();
         $this->assertSame(UserStoryStatus::ARCHIVED, $archived->json('data.status'));
         $this->assertArrayHasKey('created_by_name', $archived->json('data'));
-    }
-
-    public function test_a_vote_returns_the_index_row(): void
-    {
-        $story = $this->story();
-
-        $response = $this->actingAs($this->owner)
-            ->putJson(route('api.projects.stories.vote', [$this->project, $story]), ['direction' => 'up'])
-            ->assertOk();
-
-        $this->assertEquals($this->indexRow($story, $this->owner), $response->json('data'));
     }
 
     public function test_a_new_comment_returns_the_story_with_its_count(): void

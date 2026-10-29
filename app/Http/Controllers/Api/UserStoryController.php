@@ -36,7 +36,7 @@ class UserStoryController extends Controller
         // Batch everything the row needs (engagement, creator, sprints for who
         // sees them) so the list carries it without an N+1.
         $query = $project->stories()
-            ->withRowFor($request->user()->id, $request->user()->can('viewSprints', [Sprint::class, $project]))
+            ->withRowFor($request->user()->can('viewSprints', [Sprint::class, $project]))
             ->filtered($request->only(['status', 'q']))
             ->orderBy('slug');
 

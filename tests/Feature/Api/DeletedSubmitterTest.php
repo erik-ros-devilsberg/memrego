@@ -3,9 +3,9 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Project;
-use App\Models\StoryVote;
 use App\Models\Submission;
 use App\Models\SubmissionImage;
+use App\Models\SubmissionVote;
 use App\Models\User;
 use App\Models\UserStory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -95,11 +95,11 @@ class DeletedSubmitterTest extends TestCase
     {
         $project = Project::factory()->create();
         $voter = $this->member('stakeholder', $project);
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
-        StoryVote::create(['user_story_id' => $story->id, 'user_id' => $voter->id, 'value' => StoryVote::UP]);
+        $submission = Submission::factory()->create(['project_id' => $project->id]);
+        SubmissionVote::create(['submission_id' => $submission->id, 'user_id' => $voter->id, 'value' => SubmissionVote::UP]);
 
         $voter->delete();
 
-        $this->assertSame(0, StoryVote::where('user_story_id', $story->id)->count());
+        $this->assertSame(0, SubmissionVote::where('submission_id', $submission->id)->count());
     }
 }

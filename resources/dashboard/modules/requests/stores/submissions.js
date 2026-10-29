@@ -234,6 +234,15 @@ export const useSubmissionsStore = defineStore('submissions', {
             return this.write((base) => apiPost(`${base}/${id}/reopen`));
         },
 
+        // Up or down on an open request; the request comes back with its tally.
+        vote(id, direction) {
+            return this.write((base) => apiPut(`${base}/${id}/vote`, { direction }));
+        },
+
+        withdrawVote(id) {
+            return this.write((base) => apiDelete(`${base}/${id}/vote`));
+        },
+
         // Move a request to another project. It is this project's no more, so the
         // row goes (and closes if it was open); the moved request is returned for
         // whoever wants to follow it.

@@ -182,13 +182,5 @@ export const useStoriesStore = defineStore('stories', {
         plan(storySlug, sprintSlug) {
             return this.write((base) => apiPut(`${base}/${storySlug}/sprint`, { sprint: sprintSlug }));
         },
-
-        vote(storySlug, direction) {
-            return this.write((base) => apiPut(`${base}/${storySlug}/vote`, { direction }));
-        },
-
-        withdrawVote(storySlug) {
-            return this.write((base) => apiDelete(`${base}/${storySlug}/vote`));
-        },
     },
 });

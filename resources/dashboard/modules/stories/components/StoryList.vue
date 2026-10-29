@@ -98,7 +98,6 @@ const submissionsStore = useSubmissionsStore();
 function meta(story) {
     return [
         story.slug,
-        story.up_votes ? `▲ ${story.up_votes}` : '',
         count(story.comment_count, 'comment'),
         count(submissionsStore.forStory(story.id).length, 'request'),
     ].filter(Boolean).join(' · ');

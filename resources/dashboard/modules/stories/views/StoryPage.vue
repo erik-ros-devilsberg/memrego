@@ -15,13 +15,12 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
-import StoryComments from '../components/StoryComments.vue';
+import CommentThread from '../../comments/components/CommentThread.vue';
 import StoryEditDialog from '../components/StoryEditDialog.vue';
 import StorySprintPicker from '../components/StorySprintPicker.vue';
-import VoteControl from '../components/VoteControl.vue';
 
 // The story page, laid out as the sprint page: the title with its pen, a quiet
-// line saying where the story stands (status, sprint) with the votes, then a
+// line saying where the story stands (status, sprint), then a
 // tab bar with the story's actions and three tabs: Story (description and
 // criteria; the page opens here), Comments and Requests. Editing is a modal
 // behind the pen. The story's work packages are not here: they belong to its
@@ -150,7 +149,7 @@ const tabs = computed(() => [
                     <h1 class="card__title">{{ story.title }}</h1>
                     <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="storiesStore.show('edit')" />
                 </div>
-                <!-- Where it stands (status and sprint), the votes at the far end. -->
+                <!-- Where it stands: status and sprint. -->
                 <div class="page-bar" data-story-when>
                     <span class="row__meta">
                         {{ storyPill(story.status) }}<template v-if="seesSprints"> · <router-link
@@ -158,7 +157,6 @@ const tabs = computed(() => [
                             :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
                         >{{ story.sprint.name }}</router-link><template v-else>Not planned</template></template>
                     </span>
-                    <VoteControl class="page-bar__end" :story="story" />
                 </div>
             </header>
 
@@ -207,7 +205,7 @@ const tabs = computed(() => [
             </section>
 
             <div v-show="tab === 'comments'" class="stack" role="tabpanel" aria-label="Comments" data-story-panel="comments">
-                <StoryComments class="list-page" :slug="slug" :story-slug="storySlug" />
+                <CommentThread class="list-page" :slug="slug" type="story" :owner="storySlug" :version="story.updated_at" />
             </div>
 
             <section v-show="tab === 'requests'" class="card list-page" role="tabpanel" aria-label="Requests" data-story-panel="requests">

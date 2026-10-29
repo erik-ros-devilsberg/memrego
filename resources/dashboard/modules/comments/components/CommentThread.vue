@@ -2,25 +2,27 @@
 import { computed, onMounted, reactive, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useCommentsStore } from '../stores/comments.js';
-import { useStoriesStore } from '../stores/stories.js';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
-// The comments panel on the story page's Comments tab (the tab shows the
-// count): the comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
+// A comment thread: on the story page's Comments tab (the tab shows the count)
+// and in the request detail. The comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
 // inline Edit (author only) and Delete (author, product-owner, admin) controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
     slug: { type: String, required: true },
-    storySlug: { type: String, required: true },
+    // Whose thread: 'story' (by slug) or 'request' (by id).
+    type: { type: String, required: true },
+    owner: { type: [String, Number], required: true },
+    // The owner's updated_at, as its store holds it.
+    version: { type: String, default: undefined },
 });
 
 const MAX_LENGTH = 2000;
 
 const commentsStore = useCommentsStore();
-const storiesStore = useStoriesStore();
 
 // The panel's own state: the comment being written, the one being edited, the
 // one waiting on the delete confirmation, and how the last action went.
@@ -36,15 +38,14 @@ const state = reactive({
     deleteError: null,
 });
 
-onMounted(() => commentsStore.load(props.slug, props.storySlug));
+onMounted(() => commentsStore.load(props.slug, props.type, props.owner));
 
-// Every comment write changes the story (its row is notified): when the story
+// Every comment write changes the owner (its row is notified): when the owner
 // moves to a version this tab's own write did not return, someone else added,
 // edited or deleted a comment, and the comments are fetched again.
-const version = computed(() => storiesStore.findBySlug(props.storySlug)?.updated_at);
-watch(version, (v) => {
-    if (v !== undefined && commentsStore.loaded && v !== commentsStore.storyVersion) {
-        commentsStore.load(props.slug, props.storySlug, { reload: true });
+watch(() => props.version, (v) => {
+    if (v !== undefined && commentsStore.loaded && v !== commentsStore.version) {
+        commentsStore.load(props.slug, props.type, props.owner, { reload: true });
     }
 });
 

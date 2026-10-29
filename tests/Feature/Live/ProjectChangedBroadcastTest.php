@@ -254,10 +254,10 @@ class ProjectChangedBroadcastTest extends TestCase
         $this->assertSame([['request', $request->id, true]], $this->changes($this->notificationFor($this->owner)));
     }
 
-    public function test_a_vote_tells_its_story(): void
+    public function test_a_vote_tells_its_request(): void
     {
-        $story = UserStory::factory()->create(['project_id' => $this->project->id]);
-        $votes = "/api/projects/{$this->project->slug}/stories/{$story->slug}/vote";
+        $request = Submission::factory()->create(['project_id' => $this->project->id]);
+        $votes = "/api/projects/{$this->project->slug}/submissions/{$request->id}/vote";
 
         foreach (['cast' => fn () => $this->putJson($votes, ['direction' => 'up']), 'withdrawn' => fn () => $this->deleteJson($votes)] as $what => $write) {
             Event::fake([ProjectChanged::class]);
@@ -265,7 +265,7 @@ class ProjectChangedBroadcastTest extends TestCase
             $this->actingAs($this->developer);
             $write()->assertOk();
 
-            $this->assertSame([['story', $story->id, false]], $this->changes($this->notificationFor($this->owner)), $what);
+            $this->assertSame([['request', $request->id, false]], $this->changes($this->notificationFor($this->owner)), $what);
         }
     }
 
@@ -410,7 +410,7 @@ class ProjectChangedBroadcastTest extends TestCase
             'reopen story' => fn () => $this->patchJson("{$base}/stories/{$story->slug}", ['status' => 'backlog', 'reopen' => true]),
             'plan story' => fn () => $this->putJson("{$base}/stories/{$other->slug}/sprint", ['sprint' => $sprint->slug]),
             'attach request' => fn () => $this->putJson("{$base}/submissions/{$open->id}/story", ['user_story_id' => $other->id]),
-            'vote' => fn () => $this->putJson("{$base}/stories/{$other->slug}/vote", ['direction' => 'up']),
+            'vote' => fn () => $this->putJson("{$base}/submissions/{$open->id}/vote", ['direction' => 'up']),
             'comment' => fn () => $this->postJson("{$base}/stories/{$other->slug}/comments", ['body' => 'Hi']),
             'sprint stories' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}", ['stories' => [$other->slug, $story->slug]]),
             'approve' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}/approve"),

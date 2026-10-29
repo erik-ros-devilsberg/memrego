@@ -50,9 +50,9 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
 
         $user = $request->user();
-        // Every member sees the whole queue. Eager-load the covering story, the
-        // filer and the images so a queue of N submissions still costs one query each.
-        $query = $project->submissions()->with(['userStory', 'submitter:id,name', 'images'])->latest();
+        // Every member sees the whole queue. Eager-load the row (covering story,
+        // filer, images, votes) so a queue of N submissions costs constant queries.
+        $query = $project->submissions()->withRowFor($user->id)->latest();
 
         $query->filtered($request->only(['status', 'type', 'q']));
 

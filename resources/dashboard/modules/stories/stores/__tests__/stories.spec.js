@@ -8,7 +8,7 @@ import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 function story(overrides = {}) {
     return {
         id: 1, slug: '1-login', title: 'Login', description: null, status: 'backlog', comment_count: 0,
-        up_votes: 0, down_votes: 0, my_vote: null, sprint: null, created_by_name: 'Ann',
+        sprint: null, created_by_name: 'Ann',
         updated_at: '2026-10-01T10:00:00.000000Z', can: { update: true }, ...overrides,
     };
 }
@@ -212,8 +212,6 @@ describe('stories store: writes apply their response', () => {
         await store.accept('1-login');
         await store.archive('1-login');
         await store.plan('1-login', 'week-1');
-        await store.vote('1-login', 'up');
-        await store.withdrawVote('1-login');
 
         expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
             ['POST', '/api/projects/p/stories', { title: 'Login', slug: '1-login' }],
@@ -221,11 +219,9 @@ describe('stories store: writes apply their response', () => {
             ['PATCH', '/api/projects/p/stories/1-login/accept', null],
             ['DELETE', '/api/projects/p/stories/1-login', null],
             ['PUT', '/api/projects/p/stories/1-login/sprint', { sprint: 'week-1' }],
-            ['PUT', '/api/projects/p/stories/1-login/vote', { direction: 'up' }],
-            ['DELETE', '/api/projects/p/stories/1-login/vote', null],
         ]);
         expect(store.items).toHaveLength(1);
-        expect(store.find(1).title).toBe('v7');
+        expect(store.find(1).title).toBe('v5');
     });
 
     it('accepting applies the requests that followed the story to the requests store', async () => {

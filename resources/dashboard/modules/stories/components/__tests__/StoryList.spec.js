@@ -12,7 +12,6 @@ function story(overrides = {}) {
         slug: '01-first',
         title: 'First story',
         status: 'backlog',
-        up_votes: 0,
         comment_count: 0,
         can: { update: true, delete: true },
         ...overrides,
@@ -90,7 +89,7 @@ describe('StoryList.vue', () => {
     });
 
     it('makes each story row a link to its story page, showing the title, pill and meta', async () => {
-        mockApi({ items: [story({ status: 'in_sprint', up_votes: 2, comment_count: 1 })] });
+        mockApi({ items: [story({ status: 'in_sprint', comment_count: 1 })] });
         const requests = useSubmissionsStore();
         [1, 2, 3].forEach((id) => requests.apply({ id, user_story_id: 1, status: 'promoted' }));
         requests.apply({ id: 4, user_story_id: 2, status: 'promoted' });
@@ -104,7 +103,7 @@ describe('StoryList.vue', () => {
         // The slug leads the meta line under the title, as on a sprint card.
         expect(row.find('.row__meta .row__slug').text()).toBe('01-first');
         expect(row.find('.row__meta').text()).toMatch(/^01-first · /);
-        expect(row.text()).toContain('▲ 2');
+        expect(row.text()).not.toContain('▲');
         expect(row.text()).toContain('1 comment');
         expect(row.text()).toContain('3 requests');
 

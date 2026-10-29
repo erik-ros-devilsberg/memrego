@@ -1,11 +1,10 @@
 /* ==========================================
-   Stories — a one-off widget with no primitive: the vote control.
+   Votes — a one-off widget with no primitive: the vote control.
    ========================================== */
 
 /* Up/down vote control — one tinted pill surface: up arrow, up count, a slash,
    down count, down arrow. Arrows are muted glyph buttons that turn cerulean when
-   the viewer's own vote is on that direction. Shared by the story list rows
-   and the detail view. */
+   the viewer's own vote is on that direction. On the request detail. */
 .vote-control {
   display: inline-flex;
   align-items: center;

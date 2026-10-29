@@ -1,6 +1,6 @@
 <script setup>
 import { reactive } from 'vue';
-import { useCommentsStore } from '../stores/comments.js';
+import { useCommentsStore } from '../../comments/stores/comments.js';
 import { useStoriesStore } from '../stores/stories.js';
 
 // Archive a story, with an optional reason. Archiving is reversible (Restore),
@@ -23,7 +23,7 @@ async function archive() {
         await storiesStore.archive(props.story.slug);
         const why = state.reason.trim();
         if (why) {
-            await commentsStore.load(storiesStore.project, props.story.slug);
+            await commentsStore.load(storiesStore.project, 'story', props.story.slug);
             await commentsStore.add(`Archived: ${why}`);
         }
         storiesStore.show(null);

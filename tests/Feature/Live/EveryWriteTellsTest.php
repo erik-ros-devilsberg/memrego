@@ -297,14 +297,31 @@ class EveryWriteTellsTest extends TestCase
         ));
     }
 
-    public function test_votes_and_comments_tell_their_story(): void
+    public function test_votes_tell_their_request(): void
+    {
+        $submission = $this->request();
+        $vote = route('api.projects.submissions.vote', [$this->project, $submission]);
+
+        $this->assertSame([['request', $submission->id]], $this->tells(fn () => $this->asOwner()->putJson($vote, ['direction' => 'up'])));
+        $this->assertSame([['request', $submission->id]], $this->tells(fn () => $this->asOwner()->deleteJson($vote)));
+    }
+
+    public function test_comments_tell_their_request(): void
+    {
+        $submission = $this->request();
+        $comments = route('api.projects.submissions.comments.store', [$this->project, $submission]);
+
+        $told = $this->tells(fn () => $this->asOwner()->postJson($comments, ['body' => 'Hi']));
+        $this->assertSame([['request', $submission->id]], $told);
+        $comment = $submission->comments()->first();
+        $one = route('api.projects.submissions.comments.update', [$this->project, $submission, $comment]);
+        $this->assertSame([['request', $submission->id]], $this->tells(fn () => $this->asOwner()->patchJson($one, ['body' => 'Edited'])));
+        $this->assertSame([['request', $submission->id]], $this->tells(fn () => $this->asOwner()->deleteJson($one)));
+    }
+
+    public function test_comments_tell_their_story(): void
     {
         $story = $this->story();
-        $votes = route('api.projects.stories.vote', [$this->project, $story]);
-
-        $this->assertSame([['story', $story->id]], $this->tells(fn () => $this->asOwner()->putJson($votes, ['direction' => 'up'])));
-        $this->assertSame([['story', $story->id]], $this->tells(fn () => $this->asOwner()->deleteJson($votes)));
-
         $comments = route('api.projects.stories.comments.store', [$this->project, $story]);
         $id = null;
         $this->assertSame([['story', $story->id]], $this->tells(function () use ($comments, &$id) {

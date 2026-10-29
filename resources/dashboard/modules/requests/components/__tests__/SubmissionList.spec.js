@@ -100,6 +100,23 @@ describe('SubmissionList.vue', () => {
         expect(second.text()).toContain('Dark Mode');
     });
 
+    it('shows the up votes and the comments on each row, and nothing when there are none', async () => {
+        global.fetch = mockApi({
+            index: [
+                submission({ id: 1, title: 'Login broken', up_votes: 4, comment_count: 1 }),
+                submission({ id: 2, title: 'Quiet one', up_votes: 0, comment_count: 0 }),
+            ],
+        });
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
+        await flushPromises();
+
+        const [first, second] = rows(wrapper);
+        expect(first.find('.row__meta').text()).toContain('▲ 4');
+        expect(first.find('.row__meta').text()).toContain('1 comment');
+        expect(second.find('.row__meta').text()).not.toContain('▲');
+        expect(second.find('.row__meta').text()).not.toContain('comment');
+    });
+
     it('folds the open request out under its own row and marks it open', async () => {
         global.fetch = mockApi({ index: [submission({ id: 1 }), submission({ id: 2 })] });
         const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }), 2);

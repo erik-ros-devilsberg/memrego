@@ -89,9 +89,17 @@ const range = computed(() => {
 
 const isOpen = (s) => !submissionsStore.selecting && s.id === submissionsStore.openId;
 
-// The open request's header drops its age: the folded-out detail shows the date.
+const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
+
+// The story, the up votes and the comments, then the age. The open request's
+// header drops its age: the folded-out detail shows the date.
 function meta(s) {
-    return [s.user_story?.title, isOpen(s) ? null : timeAgo(s.created_at)].filter(Boolean).join(' · ');
+    return [
+        s.user_story?.title,
+        s.up_votes ? `▲ ${s.up_votes}` : '',
+        count(s.comment_count, 'comment'),
+        isOpen(s) ? null : timeAgo(s.created_at),
+    ].filter(Boolean).join(' · ');
 }
 
 function toggle(id) {
