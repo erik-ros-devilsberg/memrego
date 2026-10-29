@@ -151,14 +151,17 @@ definition_of_done json, module_tags json, config json, ...)`. `goals`/`prioriti
 column for per-project tweaks. `definition_of_done` is the team's **Definition of Done**: an ordered
 list of strings (`[]` by default; MariaDB gives a JSON column no default, so the model's `$attributes`
 does). It replaced sprint-level criteria: stories carry their own acceptance criteria, and the
-Definition of Done applies to every story the product owner accepts. `module_tags` is the same kind of
+Definition of Done applies to every story the product owner accepts. **The whole Scrum Team owns it**:
+product owners and developers edit it (`ProjectPolicy::editDefinitionOfDone`, both surfaces, and the
+project row's `can.edit_definition_of_done`), stakeholders read it; every other setting stays the
+project `update` policy (product owner, admin). `module_tags` is the same kind of
 list (`[]` by default): the names a work package can carry (below). Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
 
 **Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
   adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
-- `developer` — executes: view stories/sprints and **update** a sprint; no create/delete/approve, no backlog authoring.
+- `developer` — executes: view stories/sprints, **update** a sprint and edit the Definition of Done; no create/delete/approve, no backlog authoring.
 - `stakeholder` — their projects only; read stories and every request, submits requests; reads no sprint or work package
   (`SprintPolicy::viewSprints`): they follow progress through request and story status.
 - `is_admin` (global) bypasses all per-project checks. What you *do* is the pivot role; *how you log in*
@@ -177,9 +180,12 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
 (owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
 
-**User stories** — `user_stories(project_id, slug, title, description md, acceptance_criteria md,
-status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` is **markdown prose**
-("what we want"). `UserStoryStatus` is the one real state machine: `backlog|shaping|in_sprint|done|
+**User stories** — `user_stories(project_id, slug, title, description md, acceptance_criteria json,
+status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` is an **ordered list of
+strings** like the Definition of Done (`[]` by default through the model's `$attributes`; at most 500
+characters an item). Writes on both surfaces take the list; text is still taken for older clients and
+split one line per item, list markers and checkboxes dropped, and `null` clears it
+(`TakesAcceptanceCriteria`). The migration converted the old markdown the same way. `UserStoryStatus` is the one real state machine: `backlog|shaping|in_sprint|done|
 archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can't silently regress;
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
 **`done` is the product owner's acceptance**, not a plain status: `UserStoryStatus::assignable()` (all
@@ -455,12 +461,11 @@ Two surfaces, strictly separated by auth mechanism.
   (`PresentsStories::storiesWithRequests`), so the SPA applies each to its own store. The Definition of
   Done is the project's row, not the sprint's. The agent sprint endpoints keep their own shape.
 - `PUT /api/projects/{project:slug}/definition-of-done {items: string[]}` — replaces the project's
-  Definition of Done (`present` list, so `[]` clears it); product owner or admin (project `update`
-  policy), 404 for a non-member. Returns the project. The agent sprint show carries `definition_of_done`
-  too; there is no agent write.
+  Definition of Done (`present` list, so `[]` clears it); product owner, developer or admin
+  (`editDefinitionOfDone`), 404 for a non-member. Returns the project and notifies it.
 - `PUT /api/projects/{project:slug}/module-tags {items: string[]}` — replaces the module tags the same way
-  (distinct, at most 100 characters each; `UpdateModuleTagsRequest`). It notifies nothing, as the
-  Definition of Done.
+  (distinct, at most 100 characters each; `UpdateModuleTagsRequest`), but product owner or admin only
+  (project `update`).
 - `…/sprints/{sprint:slug}/work-packages`: index (position order, constant-query), `GET
   …/work-packages/{workPackage}` (one, gated like the index: a stakeholder 403, a non-member 404), `POST`
   (appended, open, unassigned; `title`, optional details and `story`), `PATCH …/work-packages/{workPackage}`
@@ -534,7 +539,9 @@ the human requests, so starting a sprint and `done` are rejected 422.
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
   sprint and story slugs. Comments: list and add (no delete). `GET`/`PUT /api/agent/projects/{p}/module-tags`
-  read (any member) and replace (product owner) the module tags.
+  read (any member) and replace (product owner) the module tags; `GET`/`PUT …/definition-of-done` read
+  (any member) and replace (product owner, developer) the Definition of Done, which the sprint show
+  carries too.
 - An out-of-scope token is refused with **403** by `project.scope` on every agent route. A non-visible
   project is 404.
 
@@ -578,7 +585,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
   `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
-  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`), each registering its
+  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`,
+  `definition_of_done` → `definition-of-done`), each registering its
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
   first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
@@ -589,7 +597,10 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
   (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;
-  sprints have no criteria options (`sprints show` returns the Definition of Done). `stories list` takes `--status` and `--search`, as
+  sprints have no criteria options (`sprints show` returns the Definition of Done). Story `--criterion` (repeatable)
+  sends the acceptance criteria as a list in order, replacing it on update; `--no-criteria` clears it
+  (0.5.0; older CLIs sent text, which the API still splits). `definition-of-done set --item … | --none`
+  replaces the Definition of Done as `module-tags set` does the tags. `stories list` takes `--status` and `--search`, as
   `submissions list` does. `work-packages assign --me` calls `whoami`
   first for the user id; `work-packages update --no-story` sends `story: null`; `--item`/`--done-item` build the
   checklist in the order given (replacing it on update), `--no-description`/`--no-checklist`/`--no-module`
@@ -686,7 +697,8 @@ files at the root:
   tests sit in `__tests__/` beside the files they test. A module may import another module's store or
   component (a sprint's stories, the story picker on a request).
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
-  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`)
+  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`, `ListEditor`: an ordered text list edited in place,
+  for the Definition of Done and acceptance criteria)
   and helpers (`dates`, `text`, `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
 
@@ -949,9 +961,9 @@ bell's list steps back a page when its page empties.
   - **`ProjectSettings.vue`** is the Settings page, in the same centred column as the list pages
     (`.list-page`): a `Project | Definition of Done | Module tags | Authorisation | Agent
     tokens` tab bar ("Saved." sits beside the Save button, in `ProjectForm` and `DefinitionOfDone`), and a `router.replace` to `/projects/<new>/settings` on a slug
-    rename. `DefinitionOfDone.vue` edits the list (text rows with Remove, "Add item", Save; empty rows are
-    dropped) through the projects store's `saveDefinitionOfDone` (PUT); without `can.update` it is a
-    read-only list. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
+    rename. `DefinitionOfDone.vue` edits the list in the shared `ListEditor` (text rows with Remove, "Add
+    item"; empty rows dropped on Save by `keptItems`) through the projects store's `saveDefinitionOfDone`
+    (PUT); without `can.edit_definition_of_done` (a stakeholder) it is a read-only list. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
     repeated tags dropped).
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store as rows
   (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
@@ -984,7 +996,7 @@ bell's list steps back a page when its page empties.
   never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, ▲ votes, comments and requests on the meta
   line (zeros left out), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
-  (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria; a new
+  (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria in the `ListEditor`; a new
   story starts in the backlog); a created story opens its page.
 - **Story page** (`StoryPage`) — the story is the stories store's row (`findBySlug`), so it shows at once
   and every write or notification shows on it; a story the store does not hold yet is fetched once into
@@ -995,8 +1007,7 @@ bell's list steps back a page when its page empties.
   the far end; then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
-  **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (`listItems` reads a markdown
-  list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
+  **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (the story's list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
   `StoryComments` (its own grey card; the tab carries the count). **Requests** lists the linked requests
   from the requests store (`forStory`; each links to `requests?request=<id>`). The tabs are `v-show` panels.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
@@ -1007,7 +1018,7 @@ bell's list steps back a page when its page empties.
   the sprint's work packages into the work packages store only to know that, and shows no Accept until
   they are held). **No work packages on the story page**: they belong to
   the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
-  criteria); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
+  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
@@ -1033,7 +1044,7 @@ bell's list steps back a page when its page empties.
 - **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
   Done once accepted, Ready when all its work packages are done, else "x of y done", or "No work
   packages" — never "In sprint", which says nothing inside a sprint. **Accept always asks first**
-  (`AcceptStoryDialog`: the Definition of Done check, or "Accept … as done?" when there is none).
+  (`AcceptStoryDialog`: the criteria and Definition of Done check, or "Accept … as done?" when both are empty).
 - **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
   statuses read as gates — proposed, **running**, **ready for review**, done, cancelled — and
   the status pill is the one place the stage shows. Approve plan moves a proposed
@@ -1093,9 +1104,9 @@ bell's list steps back a page when its page empties.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the one Accept flow used in the sprint backlog, on the story page and in the sign-off
-    dialog: a primary Accept that opens `AcceptStoryDialog` (the Definition of Done as checkboxes, Accept
-    disabled until all are ticked; plain confirmation when the list is empty; ticks are not stored, and
-    the server does not check them). The accepted story shows Done in place.
+    dialog: a primary Accept that opens `AcceptStoryDialog` (the story's acceptance criteria, then the
+    Definition of Done, as checkboxes; Accept disabled until all are ticked; plain confirmation when both
+    lists are empty; ticks are not stored, and the server does not check them). The accepted story shows Done in place.
   - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
     `SprintCloseDialog` (the store's `close` dialog), listing those stories with Accept on each ready one
     ("Accept the ready ones first to keep them"); an accepted story is the stories store's, so it leaves
@@ -1158,7 +1169,7 @@ bell's list steps back a page when its page empties.
     ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,
     hidden when one page holds them; a search covers all and goes back to page 1), and
     attaches the picked one, offers "Create a new story" (title and description prefilled from the
-    request, slug from `slugify`; creates, then attaches) and, when a story is attached, "Remove from
+    request, criteria in the `ListEditor`, slug from `slugify`; creates, then attaches) and, when a story is attached, "Remove from
     story". It closes once the change is saved and stays open with the error otherwise.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the
@@ -1302,7 +1313,7 @@ self-contained.
   (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
-- The Definition of Done check at Accept is UI-only: the accept endpoint does not record or verify it.
+- The criteria and Definition of Done check at Accept is UI-only: the accept endpoint does not record or verify it.
 - Cancel is gated by the sprint `update` policy, so a developer can cancel a sprint; worth revisiting.
 - The Roadmaps menu page is a placeholder until that feature is built.
 - Adding stories to a proposed sprint through its `stories` list leaves them in the backlog, while the

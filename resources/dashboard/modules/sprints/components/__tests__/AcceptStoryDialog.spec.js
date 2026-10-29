@@ -26,7 +26,33 @@ describe('AcceptStoryDialog.vue', () => {
         expect(wrapper.emitted('confirm')).toHaveLength(1);
     });
 
-    it('is a plain confirmation when the project has no Definition of Done', async () => {
+    it('ticks the story\'s acceptance criteria one by one, before the Definition of Done', async () => {
+        const withCriteria = { ...story, acceptance_criteria: ['A form', 'An error'] };
+        const wrapper = mount(AcceptStoryDialog, { props: { story: withCriteria, items: ['Tests pass'] } });
+
+        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Acceptance criteria', 'Definition of Done']);
+        const boxes = wrapper.findAll('input[type="checkbox"]');
+        expect(boxes).toHaveLength(3);
+        expect(wrapper.findAll('fieldset')[0].text()).toContain('A form');
+
+        await boxes[2].setValue(true);
+        await boxes[0].setValue(true);
+        expect(confirmButton(wrapper).attributes('disabled')).toBeDefined();
+
+        await boxes[1].setValue(true);
+        expect(confirmButton(wrapper).attributes('disabled')).toBeUndefined();
+    });
+
+    it('checks the criteria alone when the project has no Definition of Done', async () => {
+        const wrapper = mount(AcceptStoryDialog, { props: { story: { ...story, acceptance_criteria: ['A form'] }, items: [] } });
+
+        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Acceptance criteria']);
+        expect(confirmButton(wrapper).attributes('disabled')).toBeDefined();
+        await wrapper.find('input[type="checkbox"]').setValue(true);
+        expect(confirmButton(wrapper).attributes('disabled')).toBeUndefined();
+    });
+
+    it('is a plain confirmation when there are no criteria and no Definition of Done', async () => {
         const wrapper = mount(AcceptStoryDialog, { props: { story, items: [] } });
 
         expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\TakesAcceptanceCriteria;
 use App\Models\Project;
 use App\Models\UserStoryStatus;
 use Illuminate\Foundation\Http\FormRequest;
@@ -9,6 +10,8 @@ use Illuminate\Validation\Rule;
 
 class StoreUserStoryRequest extends FormRequest
 {
+    use TakesAcceptanceCriteria;
+
     public function authorize(): bool
     {
         return true; // Policy gate runs in the controller.
@@ -29,7 +32,7 @@ class StoreUserStoryRequest extends FormRequest
             ],
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'acceptance_criteria' => ['nullable', 'string'],
+            ...$this->acceptanceCriteriaRules(),
             // `done` is only reached through accept.
             'status' => ['nullable', Rule::in(UserStoryStatus::assignable())],
         ];

@@ -18,7 +18,7 @@ function story(overrides = {}) {
         slug: '01-first',
         title: 'First story',
         description: 'Why we want it.',
-        acceptance_criteria: '- one\n- two',
+        acceptance_criteria: ['one', 'two'],
         status: 'backlog',
         up_votes: 1,
         down_votes: 0,
@@ -402,6 +402,12 @@ describe('StoryPage.vue accept', () => {
         const wrapper = await mountFor(running(), 'done', accepts);
 
         await acceptButton(wrapper).trigger('click');
+        // The story's own criteria come first in the check.
+        const boxes = wrapper.get('[role="dialog"]').findAll('input[type="checkbox"]');
+        expect(boxes).toHaveLength(2);
+        for (const box of boxes) {
+            await box.setValue(true);
+        }
         await wrapper.get('[role="dialog"]').findAll('button').find((b) => b.text() === 'Accept').trigger('click');
         await flushPromises();
 

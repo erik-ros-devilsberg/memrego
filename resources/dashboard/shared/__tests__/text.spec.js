@@ -1,18 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { listItems, slugify } from '../text.js';
+import { criteriaError, keptItems, slugify } from '../text.js';
 
 describe('text', () => {
     it('slugifies a title', () => {
         expect(slugify('My First Story!')).toBe('my-first-story');
     });
 
-    it('reads a markdown list into its items', () => {
-        expect(listItems('- one\n- two\n  * three\n')).toEqual(['one', 'two', 'three']);
+    it('keeps the items worth saving, trimmed', () => {
+        expect(keptItems(['  one ', '', '   ', 'two'])).toEqual(['one', 'two']);
+        expect(keptItems([])).toEqual([]);
     });
 
-    it('keeps lines that are not list items as items of their own', () => {
-        expect(listItems('Intro line\n- one\n\n')).toEqual(['Intro line', 'one']);
-        expect(listItems('')).toEqual([]);
-        expect(listItems(null)).toEqual([]);
+    it('finds the first message on the criteria or one of their items', () => {
+        expect(criteriaError({ title: ['No'], 'acceptance_criteria.1': ['Too long'] })).toBe('Too long');
+        expect(criteriaError({ acceptance_criteria: ['Not a list'] })).toBe('Not a list');
+        expect(criteriaError({ title: ['No'] })).toBeNull();
     });
 });

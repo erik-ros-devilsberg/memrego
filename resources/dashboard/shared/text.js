@@ -10,12 +10,14 @@ export function slugify(title) {
         .replace(/^-+|-+$/g, '');
 }
 
-// The items of a markdown list ("- one" or "* one" per line), for reading
-// acceptance criteria as a list. A line without a marker is an item too; blank
-// lines are dropped.
-export function listItems(text) {
-    return String(text ?? '')
-        .split('\n')
-        .map((line) => line.trim().replace(/^[-*]\s+/, ''))
-        .filter(Boolean);
+// The items of an edited list worth saving (the Definition of Done, a story's
+// acceptance criteria): trimmed, the empty ones dropped.
+export function keptItems(items) {
+    return items.map((item) => item.trim()).filter(Boolean);
+}
+
+// The first validation message on the acceptance criteria: the list itself
+// (`acceptance_criteria`) or one of its items (`acceptance_criteria.2`).
+export function criteriaError(errors) {
+    return Object.entries(errors).find(([field]) => field.split('.')[0] === 'acceptance_criteria')?.[1][0] ?? null;
 }

@@ -107,13 +107,15 @@ describe('StoryPicker.vue', () => {
         expect(wrapper.find('textarea[name="description"]').element.value).toContain('Fields show raw text.');
         expect(wrapper.find('textarea[name="description"]').element.value).toContain('request #24');
 
+        await button(wrapper, 'Add item').trigger('click');
+        await wrapper.find('input[name="criterion"]').setValue('Markdown renders');
         await button(wrapper, 'Create and add').trigger('click');
         await flushPromises();
 
         const [create, attach] = writes();
         expect(create.method).toBe('POST');
         expect(create.url).toBe('/api/projects/kopplr-werkt/stories');
-        expect(create.body).toMatchObject({ title: 'Render markdown', slug: 'render-markdown' });
+        expect(create.body).toMatchObject({ title: 'Render markdown', slug: 'render-markdown', acceptance_criteria: ['Markdown renders'] });
         expect(attach).toEqual({ method: 'PUT', url: '/api/projects/kopplr-werkt/submissions/24/story', body: { user_story_id: 50 } });
         expect(wrapper.emitted('close')).toHaveLength(1);
     });

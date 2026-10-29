@@ -141,12 +141,22 @@ class StoriesTest(CommandCase):
         self.assert_request(self.call("stories", "show", "login"), "GET", PROJECT + "/stories/login")
 
     def test_create(self):
-        opener = self.call("stories", "create", "--slug", "login", "--title", "Login",
-                           "--description", "Why", "--acceptance-criteria", "- works", "--status", "backlog")
+        opener = self.call("stories", "create", "--slug", "login", "--title", "Login", "--description", "Why",
+                           "--criterion", "Works", "--criterion", "Is fast", "--status", "backlog")
         self.assert_request(opener, "POST", PROJECT + "/stories", body={
             "slug": "login", "title": "Login", "description": "Why",
-            "acceptance_criteria": "- works", "status": "backlog",
+            "acceptance_criteria": ["Works", "Is fast"], "status": "backlog",
         })
+
+    def test_update_replaces_or_clears_the_criteria(self):
+        opener = self.call("stories", "update", "login", "--criterion", "Works")
+        self.assert_request(opener, "PATCH", PROJECT + "/stories/login", body={"acceptance_criteria": ["Works"]})
+        opener = self.call("stories", "update", "login", "--no-criteria")
+        self.assert_request(opener, "PATCH", PROJECT + "/stories/login", body={"acceptance_criteria": []})
+
+    def test_criteria_as_text_are_gone(self):
+        code, _, _, _ = run(["stories", "create", "--slug", "a", "--title", "A", "--acceptance-criteria", "- works"])
+        self.assertNotEqual(code, 0)
 
     def test_update(self):
         opener = self.call("stories", "update", "login", "--new-slug", "sign-in", "--status", "done", "--reopen")
@@ -302,6 +312,20 @@ class ModuleTagsTest(CommandCase):
     def test_set_none_clears_them(self):
         opener = self.call("module-tags", "set", "--none")
         self.assert_request(opener, "PUT", PROJECT + "/module-tags", body={"items": []})
+
+
+class DefinitionOfDoneTest(CommandCase):
+    def test_list(self):
+        opener = self.call("definition-of-done", "list")
+        self.assert_request(opener, "GET", PROJECT + "/definition-of-done")
+
+    def test_set_replaces_the_list(self):
+        opener = self.call("definition-of-done", "set", "--item", "Tests pass", "--item", "Docs updated")
+        self.assert_request(opener, "PUT", PROJECT + "/definition-of-done", body={"items": ["Tests pass", "Docs updated"]})
+
+    def test_set_none_clears_it(self):
+        opener = self.call("definition-of-done", "set", "--none")
+        self.assert_request(opener, "PUT", PROJECT + "/definition-of-done", body={"items": []})
 
 
 if __name__ == "__main__":

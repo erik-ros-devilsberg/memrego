@@ -1,6 +1,8 @@
 <script setup>
-import { reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
+import ListEditor from '../../../shared/components/ListEditor.vue';
+import { criteriaError, keptItems } from '../../../shared/text.js';
 import { useStoriesStore } from '../stores/stories.js';
 
 // Edit a story's text: title, description and acceptance criteria, with room
@@ -17,19 +19,21 @@ const state = reactive({
     form: {
         title: props.story.title ?? '',
         description: props.story.description ?? '',
-        acceptance_criteria: props.story.acceptance_criteria ?? '',
+        acceptance_criteria: [...(props.story.acceptance_criteria ?? [])],
     },
     errors: {},
     error: null,
     busy: false,
 });
 
+const criteriaFailure = computed(() => criteriaError(state.errors));
+
 async function save() {
     state.busy = true;
     state.errors = {};
     state.error = null;
     try {
-        await storiesStore.update(props.story.slug, { ...state.form });
+        await storiesStore.update(props.story.slug, { ...state.form, acceptance_criteria: keptItems(state.form.acceptance_criteria) });
         storiesStore.show(null);
     } catch (e) {
         if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
@@ -61,17 +65,10 @@ async function save() {
                     <textarea v-model="state.form.description" class="field__input" name="description" rows="6"></textarea>
                     <span v-if="state.errors.description" class="field__error">{{ state.errors.description[0] }}</span>
                 </label>
-                <label class="field">
-                    <span class="field__label">Acceptance criteria</span>
-                    <textarea
-                        v-model="state.form.acceptance_criteria"
-                        class="field__input"
-                        name="acceptance_criteria"
-                        rows="7"
-                        placeholder="- One testable criterion per line"
-                    ></textarea>
-                    <span v-if="state.errors.acceptance_criteria" class="field__error">{{ state.errors.acceptance_criteria[0] }}</span>
-                </label>
+                <div class="field">
+                    <ListEditor v-model="state.form.acceptance_criteria" legend="Acceptance criteria" name="criterion" />
+                    <span v-if="criteriaFailure" class="field__error">{{ criteriaFailure }}</span>
+                </div>
                 <div class="form__actions">
                     <button type="button" class="btn" @click="storiesStore.show(null)">Cancel</button>
                     <button type="submit" class="btn btn--primary" :disabled="state.busy">Save</button>

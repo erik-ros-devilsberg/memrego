@@ -25,7 +25,7 @@ class UserStoryFactory extends Factory
             'slug' => Str::slug($title).'-'.fake()->unique()->randomNumber(5),
             'title' => $title,
             'description' => fake()->paragraph(),
-            'acceptance_criteria' => '- '.implode("\n- ", fake()->sentences(3)),
+            'acceptance_criteria' => fake()->sentences(3),
             'status' => UserStoryStatus::BACKLOG,
             'created_by' => null,
         ];

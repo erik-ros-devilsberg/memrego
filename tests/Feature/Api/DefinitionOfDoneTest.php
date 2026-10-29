@@ -9,8 +9,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * The project's Definition of Done: one ordered list for the whole team, set by
- * the product owner, shown on every sprint (human and agent surfaces).
+ * The project's Definition of Done: one ordered list the whole Scrum Team owns.
+ * Product owners and developers edit it (human and agent surfaces), stakeholders
+ * read it; every sprint shows it.
  */
 class DefinitionOfDoneTest extends TestCase
 {
@@ -69,17 +70,48 @@ class DefinitionOfDoneTest extends TestCase
         $this->actingAs($admin)->putJson($this->url($project), ['items' => ['Reviewed']])->assertOk();
     }
 
-    public function test_developer_and_stakeholder_are_forbidden(): void
+    public function test_developer_replaces_it(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+
+        $this->actingAs($developer)->putJson($this->url($project), ['items' => ['Reviewed']])
+            ->assertOk()
+            ->assertJsonPath('data.definition_of_done', ['Reviewed']);
+    }
+
+    public function test_stakeholder_is_forbidden(): void
     {
         $project = Project::factory()->create();
 
-        foreach (['developer', 'stakeholder'] as $role) {
-            $this->actingAs($this->member($role, $project))
-                ->putJson($this->url($project), ['items' => ['Nope']])
-                ->assertForbidden();
-        }
+        $this->actingAs($this->member('stakeholder', $project))
+            ->putJson($this->url($project), ['items' => ['Nope']])
+            ->assertForbidden();
 
         $this->assertSame([], $project->fresh()->definition_of_done);
+    }
+
+    public function test_a_developer_edits_it_but_no_other_setting(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+
+        $this->actingAs($developer)->getJson(route('api.projects.show', $project))
+            ->assertOk()
+            ->assertJsonPath('data.can.update', false)
+            ->assertJsonPath('data.can.edit_definition_of_done', true);
+        $this->actingAs($developer)->patchJson(route('api.projects.update', $project), ['name' => 'Renamed'])
+            ->assertForbidden();
+    }
+
+    public function test_the_can_flag_follows_the_role(): void
+    {
+        $project = Project::factory()->create();
+
+        foreach (['product-owner' => true, 'developer' => true, 'stakeholder' => false] as $role => $can) {
+            $this->actingAs($this->member($role, $project))->getJson(route('api.projects.show', $project))
+                ->assertJsonPath('data.can.edit_definition_of_done', $can);
+        }
     }
 
     public function test_non_member_gets_404(): void
@@ -133,5 +165,45 @@ class DefinitionOfDoneTest extends TestCase
             ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.definition_of_done', ['Tests pass']);
+    }
+
+    private function agent(string $role, Project $project): self
+    {
+        $this->app['auth']->forgetGuards();
+        $token = $this->member($role, $project)->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+
+        return $this->withHeader('Authorization', "Bearer {$token}");
+    }
+
+    public function test_an_agent_reads_it(): void
+    {
+        $project = Project::factory()->create(['definition_of_done' => ['Tests pass']]);
+
+        $this->agent('stakeholder', $project)->getJson("/api/agent/projects/{$project->slug}/definition-of-done")
+            ->assertOk()
+            ->assertJsonPath('data', ['Tests pass']);
+    }
+
+    public function test_a_developers_agent_replaces_it_and_a_stakeholders_may_not(): void
+    {
+        $project = Project::factory()->create();
+        $url = "/api/agent/projects/{$project->slug}/definition-of-done";
+
+        $this->agent('developer', $project)->putJson($url, ['items' => ['Tests pass', 'Docs updated']])
+            ->assertOk()
+            ->assertJsonPath('data', ['Tests pass', 'Docs updated']);
+        $this->agent('stakeholder', $project)->putJson($url, ['items' => ['Nope']])
+            ->assertForbidden();
+
+        $this->assertSame(['Tests pass', 'Docs updated'], $project->fresh()->definition_of_done);
+    }
+
+    public function test_a_token_for_another_project_is_forbidden(): void
+    {
+        $project = Project::factory()->create();
+        $other = Project::factory()->create();
+
+        $this->agent('developer', $other)->putJson("/api/agent/projects/{$project->slug}/definition-of-done", ['items' => ['Nope']])
+            ->assertForbidden();
     }
 }

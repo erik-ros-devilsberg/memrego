@@ -98,7 +98,7 @@ class UiCheckSeeder extends Seeder
                 'slug' => sprintf('%02d-%s', $i + 1, Str::limit(Str::slug($title), 40, '')),
                 'title' => $title,
                 'description' => $i === 16 ? null : "Why: {$title}. ".str_repeat('A longer paragraph that wraps over several lines on a phone. ', 3),
-                'acceptance_criteria' => "- The first criterion is short\n- The second criterion ".self::LONG."\n- A third one",
+                'acceptance_criteria' => ['The first criterion is short', 'The second criterion '.self::LONG, 'A third one'],
                 'status' => 'backlog',
                 'created_by' => $author->id,
             ]);

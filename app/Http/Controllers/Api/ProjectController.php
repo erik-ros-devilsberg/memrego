@@ -65,15 +65,15 @@ class ProjectController extends Controller
     }
 
     /**
-     * Replace the project's Definition of Done. The product owner's call (the
-     * project `update` policy); a non-member gets 404, not 403.
+     * Replace the project's Definition of Done. The team's call: product owners
+     * and developers (`editDefinitionOfDone`); a non-member gets 404, not 403.
      */
     public function definitionOfDone(UpdateDefinitionOfDoneRequest $request, Project $project): JsonResponse
     {
         if (! $request->user()->can('view', $project)) {
             abort(404);
         }
-        $this->authorize('update', $project);
+        $this->authorize('editDefinitionOfDone', $project);
 
         $project->update(['definition_of_done' => $request->validated('items')]);
         ProjectChanged::send($project, $project);

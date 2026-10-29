@@ -23,9 +23,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list --status active --search bo
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories show 41-human-request-triage
 ```
 
-Create. Slug is `NN-kebab-name`; description and acceptance criteria are markdown:
+Create. Slug is `NN-kebab-name`; the description is markdown. The acceptance criteria are a list:
+one `--criterion` per item, in order (the product owner ticks them one by one when accepting the
+story). On update they replace the whole list; `--no-criteria` clears it:
 ```
-python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories create --slug 45-example-story --title "Example Story" --description "What and why." --acceptance-criteria "- Specific, testable criterion"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories create --slug 45-example-story --title "Example Story" --description "What and why." --criterion "Specific, testable criterion" --criterion "Another one"
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories update 45-example-story --criterion "The one criterion left"
 ```
 
 For multi-line text, pass it through a quoted heredoc so the shell leaves it alone:
@@ -92,6 +95,15 @@ then accepts the finished stories (checking each against the Definition of Done)
 sprint in the dashboard. Closing sends every story not accepted back to the backlog.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
+
+## Definition of Done
+
+The checklist every story must meet before the product owner accepts it. The whole team owns it:
+product owners and developers replace it, stakeholders only read it. `set` replaces the whole list:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" definition-of-done list
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" definition-of-done set --item "Tests pass" --item "docs/system.md is current"
+```
 
 ## Exit codes
 

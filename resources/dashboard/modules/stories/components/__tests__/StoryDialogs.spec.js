@@ -8,7 +8,7 @@ import { useStoriesStore } from '../../stores/stories.js';
 
 function story(overrides = {}) {
     return {
-        id: 1, slug: '01-first', title: 'First', description: 'D', acceptance_criteria: '- a', status: 'backlog',
+        id: 1, slug: '01-first', title: 'First', description: 'D', acceptance_criteria: ['a'], status: 'backlog',
         sprint: null, updated_at: '2026-10-01T10:00:00.000000Z', can: { update: true, delete: true }, ...overrides,
     };
 }
@@ -63,10 +63,36 @@ describe('StoryEditDialog', () => {
         expect(writes[0]).toEqual({
             method: 'PATCH',
             url: '/api/projects/kw/stories/01-first',
-            body: { title: 'Renamed', description: 'D', acceptance_criteria: '- a' },
+            body: { title: 'Renamed', description: 'D', acceptance_criteria: ['a'] },
         });
         expect(store.find(1).title).toBe('Renamed');
         expect(store.dialog).toBeNull();
+    });
+
+    it('edits the criteria as a list and drops empty items', async () => {
+        openOn('edit');
+        const writes = mockApi((method, url, body) => later(body));
+        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+
+        await wrapper.get('input[name="criterion"]').setValue('a, sharper');
+        await button(wrapper, 'Add item').trigger('click');
+        await button(wrapper, 'Add item').trigger('click');
+        await wrapper.findAll('input[name="criterion"]')[1].setValue('  b  ');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(writes[0].body.acceptance_criteria).toEqual(['a, sharper', 'b']);
+    });
+
+    it('shows an error on a criterion', async () => {
+        openOn('edit');
+        mockApi(() => ({ status: 422, body: { errors: { 'acceptance_criteria.0': ['The item is too long.'] } } }));
+        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.text()).toContain('The item is too long.');
     });
 
     it('shows a 422 inline and stays open', async () => {

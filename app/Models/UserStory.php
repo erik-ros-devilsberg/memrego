@@ -18,6 +18,19 @@ class UserStory extends Model
     /** @use HasFactory<UserStoryFactory> */
     use HasFactory;
 
+    /** A new story starts with no acceptance criteria. */
+    protected $attributes = [
+        'acceptance_criteria' => '[]',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            // An ordered list of strings, like the project's Definition of Done.
+            'acceptance_criteria' => 'array',
+        ];
+    }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

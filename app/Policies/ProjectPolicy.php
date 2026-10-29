@@ -35,6 +35,15 @@ class ProjectPolicy
         return $user->roleOn($project) === 'product-owner';
     }
 
+    /**
+     * The Definition of Done belongs to the whole Scrum Team: product owners and
+     * developers edit it, stakeholders read it. Every other setting stays `update`.
+     */
+    public function editDefinitionOfDone(User $user, Project $project): bool
+    {
+        return in_array($user->roleOn($project), [ProjectRole::PRODUCT_OWNER, ProjectRole::DEVELOPER], true);
+    }
+
     public function delete(User $user, Project $project): bool
     {
         return false; // Only admins archive; handled by `before()`.

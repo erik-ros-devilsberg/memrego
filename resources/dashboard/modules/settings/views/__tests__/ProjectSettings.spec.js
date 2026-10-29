@@ -16,7 +16,7 @@ function project(overrides = {}) {
         priorities: '',
         config: [],
         definition_of_done: ['Tests pass'],
-        can: { update: true },
+        can: { update: true, edit_definition_of_done: true },
         ...overrides,
     };
 }
@@ -157,8 +157,8 @@ describe('ProjectSettings.vue', () => {
             expect(JSON.parse(writes()[0][1].body)).toEqual({ items: ['Tests pass'] });
         });
 
-        it('is read-only for a viewer who cannot update', async () => {
-            global.fetch = mockApi(project({ can: { update: false } }));
+        it('is read-only for a stakeholder', async () => {
+            global.fetch = mockApi(project({ can: { update: false, edit_definition_of_done: false } }));
             const wrapper = await openTab();
 
             expect(wrapper.find('form').exists()).toBe(false);

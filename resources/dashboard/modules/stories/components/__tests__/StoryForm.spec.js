@@ -43,6 +43,10 @@ describe('StoryForm.vue', () => {
         const wrapper = mount(StoryForm, mountOpts);
         await wrapper.find('input[name="title"]').setValue('My story');
         await wrapper.find('textarea[name="description"]').setValue('Body');
+        const add = wrapper.findAll('button').find((b) => b.text() === 'Add item');
+        await add.trigger('click');
+        await add.trigger('click');
+        await wrapper.findAll('input[name="criterion"]')[0].setValue('Works');
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
@@ -50,6 +54,7 @@ describe('StoryForm.vue', () => {
         expect(url).toBe('/api/projects/kopplr-werkt/stories');
         const body = JSON.parse(opts.body);
         expect(body).toMatchObject({ title: 'My story', slug: 'my-story', description: 'Body', status: 'backlog' });
+        expect(body.acceptance_criteria).toEqual(['Works']);
 
         expect(wrapper.emitted().created[0]).toEqual([created]);
         expect(store.find(7)).toEqual(created);

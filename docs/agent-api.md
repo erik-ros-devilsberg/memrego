@@ -174,7 +174,9 @@ enforces the same status-transition rules as the dashboard (pass `reopen=true`
 to move a `done` story backward). **`done` can't be set here** (→ `422`): a story
 is done when the product owner accepts it in the dashboard. When a story's work
 is finished, leave it `in_sprint` and say so. `destroy` is a **soft archive** — it sets
-status `archived`, it does not delete the row.
+status `archived`, it does not delete the row. `acceptance_criteria` is an ordered list of
+strings (at most 500 characters each; `[]` or `null` clears it); the product owner ticks them one by
+one when accepting. Text is still accepted and split one line per item.
 
 | Method & path | Owner role | Purpose |
 |---|---|---|
@@ -188,7 +190,8 @@ Create:
 
 ```http
 POST /api/agent/projects/devilsberg-os/stories
-{ "slug": "agent-shaped-login", "title": "Harden login", "description": "..." }
+{ "slug": "agent-shaped-login", "title": "Harden login", "description": "...",
+  "acceptance_criteria": ["Five failed sign-ins lock the account", "The lock is logged"] }
 ```
 ```json
 { "data": { "id": 12, "slug": "agent-shaped-login", "title": "Harden login",
@@ -317,6 +320,8 @@ Re-assigning the same person is a no-op.
 | Add a comment | product-owner, developer |
 | Read module tags | any member |
 | Set module tags | product-owner |
+| Read the Definition of Done | any member |
+| Set the Definition of Done | product-owner, developer |
 | Claim an unassigned one (for themselves only) | developer |
 | Hand over or release one assigned to them | developer |
 
@@ -343,6 +348,8 @@ loser gets **`409`** and the winner keeps it. Reload and pick another.
 | `POST /projects/{slug}/sprints/{sprint-slug}/work-packages/{id}/comments` | Add `{ "body": "..." }` (plain text, at most 2000 characters) → `201` |
 | `GET /projects/{slug}/module-tags` | The project's module tags: `{ "data": ["api", "ui"] }` |
 | `PUT /projects/{slug}/module-tags` | Replace them: `{ "items": ["api", "ui"] }` (distinct, at most 100 characters each; `[]` clears) |
+| `GET /projects/{slug}/definition-of-done` | The project's Definition of Done: `{ "data": ["Tests pass"] }` |
+| `PUT /projects/{slug}/definition-of-done` | Replace it: `{ "items": ["Tests pass"] }` (at most 500 characters each; `[]` clears); the whole team owns it |
 
 A work package id from another sprint or project → `404`.
 

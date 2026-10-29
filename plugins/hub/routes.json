@@ -36,5 +36,7 @@
     {"method": "GET", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/comments", "example": ["work-packages", "comments", "hub-cli", "3"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/comments", "example": ["work-packages", "comment", "hub-cli", "3", "--body", "The endpoint takes a slug"]},
     {"method": "GET", "uri": "api/agent/projects/{project}/module-tags", "example": ["module-tags", "list"]},
-    {"method": "PUT", "uri": "api/agent/projects/{project}/module-tags", "example": ["module-tags", "set", "--tag", "api", "--tag", "sprints"]}
+    {"method": "PUT", "uri": "api/agent/projects/{project}/module-tags", "example": ["module-tags", "set", "--tag", "api", "--tag", "sprints"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/definition-of-done", "example": ["definition-of-done", "list"]},
+    {"method": "PUT", "uri": "api/agent/projects/{project}/definition-of-done", "example": ["definition-of-done", "set", "--item", "Tests pass"]}
 ]

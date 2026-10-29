@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\DefinitionOfDoneController as AgentDefinitionOfDoneController;
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
@@ -191,5 +192,10 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         // The project's module tags: any member reads them, a product owner sets them.
         Route::get('module-tags', [AgentModuleTagController::class, 'index']);
         Route::put('module-tags', [AgentModuleTagController::class, 'update']);
+
+        // The Definition of Done: any member reads it, the team (product owners
+        // and developers) sets it.
+        Route::get('definition-of-done', [AgentDefinitionOfDoneController::class, 'index']);
+        Route::put('definition-of-done', [AgentDefinitionOfDoneController::class, 'update']);
     });
 });

@@ -5,9 +5,17 @@ from . import add_action, add_resource, body_from
 FIELDS = {
     "title": "title",
     "description": "description",
-    "acceptance_criteria": "acceptance_criteria",
     "status": "status",
 }
+
+
+def criteria(args, body):
+    """The acceptance criteria replace the whole list; `--no-criteria` clears it."""
+    if args.no_criteria:
+        body["acceptance_criteria"] = []
+    elif args.criterion:
+        body["acceptance_criteria"] = args.criterion
+    return body
 
 
 def list_(client, args):
@@ -21,12 +29,12 @@ def show(client, args):
 
 
 def create(client, args):
-    body = body_from(args, dict(slug="slug", **FIELDS))
+    body = criteria(args, body_from(args, dict(slug="slug", **FIELDS)))
     return client.request("POST", client.project_path("stories"), body=body)
 
 
 def update(client, args):
-    body = body_from(args, dict(new_slug="slug", **FIELDS))
+    body = criteria(args, body_from(args, dict(new_slug="slug", **FIELDS)))
     if args.reopen:
         body["reopen"] = True
     return client.request("PATCH", client.project_path("stories", args.slug), body=body)
@@ -38,7 +46,10 @@ def delete(client, args):
 
 def add_fields(parser):
     parser.add_argument("--description")
-    parser.add_argument("--acceptance-criteria", help="free text, e.g. a markdown list")
+    items = parser.add_mutually_exclusive_group()
+    items.add_argument("--criterion", action="append", metavar="TEXT",
+                       help="an acceptance criterion, in order (repeatable; replaces the list)")
+    items.add_argument("--no-criteria", action="store_true", help="clear the acceptance criteria")
     parser.add_argument("--status")
 
 

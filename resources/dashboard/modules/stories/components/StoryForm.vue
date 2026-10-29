@@ -1,8 +1,9 @@
 <script setup>
-import { reactive, watch } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
+import ListEditor from '../../../shared/components/ListEditor.vue';
 import { useStoriesStore } from '../stores/stories.js';
-import { slugify } from '../../../shared/text.js';
+import { criteriaError, keptItems, slugify } from '../../../shared/text.js';
 
 // Write a new story (the stories list's `new` dialog). It starts in the
 // backlog; the stories store applies it, the list shows it, and the created
@@ -17,7 +18,7 @@ const state = reactive({
         title: '',
         slug: '',
         description: '',
-        acceptance_criteria: '',
+        acceptance_criteria: [],
         status: 'backlog',
     },
     slugTouched: false,
@@ -33,12 +34,14 @@ watch(() => state.form.title, (title) => {
     }
 });
 
+const criteriaFailure = computed(() => criteriaError(state.errors));
+
 async function submit() {
     state.busy = true;
     state.errors = {};
     state.error = null;
     try {
-        const created = await storiesStore.create({ ...state.form });
+        const created = await storiesStore.create({ ...state.form, acceptance_criteria: keptItems(state.form.acceptance_criteria) });
         storiesStore.show(null);
         emit('created', created);
     } catch (e) {
@@ -80,11 +83,10 @@ async function submit() {
                     <span v-if="state.errors.description" class="field__error">{{ state.errors.description[0] }}</span>
                 </label>
 
-                <label class="field">
-                    <span class="field__label">Acceptance criteria</span>
-                    <textarea class="field__input" name="acceptance_criteria" v-model="state.form.acceptance_criteria" rows="4"></textarea>
-                    <span v-if="state.errors.acceptance_criteria" class="field__error">{{ state.errors.acceptance_criteria[0] }}</span>
-                </label>
+                <div class="field">
+                    <ListEditor v-model="state.form.acceptance_criteria" legend="Acceptance criteria" name="criterion" />
+                    <span v-if="criteriaFailure" class="field__error">{{ criteriaFailure }}</span>
+                </div>
 
                 <div class="form__actions">
                     <button type="button" class="btn" @click="storiesStore.show(null)">Cancel</button>

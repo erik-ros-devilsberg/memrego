@@ -10,7 +10,6 @@ import { useStoriesStore } from '../stores/stories.js';
 import { isReady, storyPill } from '../storyStatus.js';
 import { requestNumber, requestPill } from '../../requests/submissionStatus.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
-import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
@@ -98,7 +97,7 @@ const canArchive = computed(() => story.value?.can?.delete === true);
 const archived = computed(() => story.value?.status === 'archived');
 const plannable = computed(() => canEdit.value && !['done', 'archived'].includes(story.value?.status));
 
-const criteria = computed(() => listItems(story.value?.acceptance_criteria));
+const criteria = computed(() => story.value?.acceptance_criteria ?? []);
 const created = computed(() =>
     [shortDate(story.value?.created_at), story.value?.created_by_name ? `by ${story.value.created_by_name}` : '']
         .filter(Boolean)

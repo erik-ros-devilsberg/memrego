@@ -24,7 +24,7 @@ function workPackage(overrides = {}) {
     };
 }
 
-const login = { id: 41, slug: '41-login', title: 'Login', description: 'People sign in.', acceptance_criteria: '- A form\n- An error' };
+const login = { id: 41, slug: '41-login', title: 'Login', description: 'People sign in.', acceptance_criteria: ['A form', 'An error'] };
 const signup = { slug: '42-signup', title: 'Signup' };
 
 // Answer the work-package GET with `index`; PATCHes go to `onPatch`.
@@ -210,9 +210,12 @@ describe('SprintBacklog.vue', () => {
         await button(group(wrapper, 'Login'), 'Accept').trigger('click');
         const dialog = wrapper.find('[role="dialog"]');
         expect(dialog.text()).toContain('Tests pass');
+        expect(dialog.text()).toContain('A form');
         expect(onPatch).not.toHaveBeenCalled();
 
-        await dialog.find('input[type="checkbox"]').setValue(true);
+        for (const box of dialog.findAll('input[type="checkbox"]')) {
+            await box.setValue(true);
+        }
         await button(dialog, 'Accept').trigger('click');
         await flushPromises();
 
@@ -228,6 +231,9 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         await button(group(wrapper, 'Login'), 'Accept').trigger('click');
+        for (const box of wrapper.find('[role="dialog"]').findAll('input[type="checkbox"]')) {
+            await box.setValue(true);
+        }
         await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
         await flushPromises();
 

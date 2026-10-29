@@ -4,7 +4,6 @@ import { useSprintsStore } from '../stores/sprints.js';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
-import { listItems } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import { sessionRef } from '../../../shared/session.js';
 import StoryAccept from './StoryAccept.vue';
@@ -178,8 +177,8 @@ function startAdd(story) {
                     <p v-else class="row__meta">No description yet.</p>
 
                     <h4 class="section-title">Acceptance criteria</h4>
-                    <ul v-if="group.story.acceptance_criteria" class="prose-list" data-criteria>
-                        <li v-for="(item, index) in listItems(group.story.acceptance_criteria)" :key="index">{{ item }}</li>
+                    <ul v-if="group.story.acceptance_criteria?.length" class="prose-list" data-criteria>
+                        <li v-for="(item, index) in group.story.acceptance_criteria" :key="index">{{ item }}</li>
                     </ul>
                     <p v-else class="row__meta">No criteria yet.</p>
 

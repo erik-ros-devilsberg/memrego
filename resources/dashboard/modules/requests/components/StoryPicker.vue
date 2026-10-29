@@ -2,7 +2,8 @@
 import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import IconButton from '../../../shared/components/IconButton.vue';
-import { slugify } from '../../../shared/text.js';
+import ListEditor from '../../../shared/components/ListEditor.vue';
+import { keptItems, slugify } from '../../../shared/text.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
@@ -33,7 +34,7 @@ const state = reactive({
     draft: {
         title: props.submission.title,
         description: [props.submission.body, `(From request #${props.submission.id}.)`].filter(Boolean).join('\n\n'),
-        acceptance_criteria: '',
+        acceptance_criteria: [],
     },
     busy: false,
     errors: {},
@@ -88,7 +89,7 @@ function createAndAdd() {
             title: draft.title,
             slug: slugify(draft.title),
             description: draft.description,
-            acceptance_criteria: draft.acceptance_criteria,
+            acceptance_criteria: keptItems(draft.acceptance_criteria),
             status: 'backlog',
         });
         await submissionsStore.attachStory(props.submission.id, story.id);
@@ -157,16 +158,7 @@ const firstError = computed(() => Object.values(state.errors)[0]?.[0] ?? state.e
                     <span class="field__label">Description</span>
                     <textarea v-model="state.draft.description" class="field__input" name="description" rows="5"></textarea>
                 </label>
-                <label class="field">
-                    <span class="field__label">Acceptance criteria</span>
-                    <textarea
-                        v-model="state.draft.acceptance_criteria"
-                        class="field__input"
-                        name="acceptance_criteria"
-                        rows="4"
-                        placeholder="- One testable criterion per line"
-                    ></textarea>
-                </label>
+                <ListEditor v-model="state.draft.acceptance_criteria" legend="Acceptance criteria" name="criterion" />
                 <p v-if="firstError" class="field__error" role="alert">{{ firstError }}</p>
                 <div class="form__actions">
                     <button type="button" class="btn" @click="state.creating = false">Back</button>

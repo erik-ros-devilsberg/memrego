@@ -56,6 +56,7 @@ class ProjectResource extends JsonResource
             ],
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
+                'edit_definition_of_done' => (bool) $user?->can('editDefinitionOfDone', $this->resource),
                 // What the dashboard shows: a stakeholder sees no sprints and no roadmaps.
                 'view_sprints' => (bool) $user?->can('viewSprints', [Sprint::class, $this->resource]),
                 'view_roadmaps' => (bool) $user && ($user->is_admin || $role !== 'stakeholder'),

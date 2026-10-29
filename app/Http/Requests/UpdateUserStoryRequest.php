@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\TakesAcceptanceCriteria;
 use App\Models\Project;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Rule;
 
 class UpdateUserStoryRequest extends FormRequest
 {
+    use TakesAcceptanceCriteria;
+
     public function authorize(): bool
     {
         return true; // Policy gate runs in the controller.
@@ -34,7 +37,7 @@ class UpdateUserStoryRequest extends FormRequest
             ],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'acceptance_criteria' => ['nullable', 'string'],
+            ...$this->acceptanceCriteriaRules(),
             // `done` is only reached through accept; reopening out of it still works here.
             'status' => ['sometimes', 'required', Rule::in(UserStoryStatus::assignable())],
             'reopen' => ['sometimes', 'boolean'],

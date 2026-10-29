@@ -504,6 +504,7 @@ class EveryWriteTellsTest extends TestCase
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson($project, ['name' => 'Renamed'])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.definition-of-done', $this->project), ['items' => ['Tests pass']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.module-tags', $this->project), ['items' => ['api']])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asAgent()->putJson("/api/agent/projects/{$this->project->slug}/definition-of-done", ['items' => ['Reviewed']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->actingAs($this->admin)->deleteJson(route('api.projects.destroy', $this->project))));
     }
 
