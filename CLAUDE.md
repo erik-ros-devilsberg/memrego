@@ -67,6 +67,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | 2026-10-30 | `skin-the-installation` | 1 story (92), 4 work packages: one-row installation settings (palette, raster logo as WebP, admin API, public versioned logo route), brand written into the SPA shell (`html:root` style block and JSON), installation store and admin page, logo in header and sign-in card, docs; 26 files changed, 14 new | 11 min | |
 | 2026-10-30 | `roadmaps` | 1 story (81), 7 work packages: roadmaps and milestones (2 migrations, models, policy; stakeholders read), session API with choose and reorder, two comment threads, roadmap and milestone notification types, roadmaps store with live take and event-log marks, fold-out Roadmaps page with milestone dialog, comments store for four thread types, docs; ~62 files changed, 39 new | ~25 min | |
 | 2026-10-30 | `one-user-per-email` | 1 story (91), 3 work packages: tests pinning the case-insensitive collation, lowercase on three write paths plus a data migration (not run), docs; 7 files changed, 2 new | 3 min | |
+| 2026-10-30 | `story-page-orientation` | 2 stories (78, 90), 4 work packages: linked request unfolds on the story page (requests store's `openId`, cleared on mount and unmount), sprint button group, story 78 checked (no code), docs; 4 files changed | 6 min | |
 
 - Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
   open questions) is included where there was one.

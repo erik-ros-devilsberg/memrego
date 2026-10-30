@@ -938,7 +938,8 @@ deleted item leads to its list). The store also marks changed items not interact
 (`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`, `roadmap:{id}`, `milestone:{id}`; a work package
 change also marks its sprint and remembers its story; a milestone change marks its roadmap, and both lead to
 `roadmaps?roadmap=<id>`). **Interacted with** = any click in the item's row, or opening its page (sprint
-and story pages clear their own mark; a request opens through `?request=`, so a link counts too). A deleted
+and story pages clear their own mark; a request opens through `?request=`, so a link counts too, or
+unfolds on its story's page). A deleted
 item loses its mark. Interacting with a request also drops its lines from the log (a deleted request's line
 stays). The feed then keeps showing the event it showed (its position follows), else the nearest one, and the
 bell's list steps back a page when its page empties.
@@ -1114,10 +1115,16 @@ bell's list steps back a page when its page empties.
   (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
   the sprint link ("Not planned" when none; left out for a viewer who sees no sprints); then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
-  and the actions on the right (Accept, Add to / Change sprint, Archive, Restore). The page opens on
+  and the actions on the right (Accept, the sprint group, Archive, Restore). The sprint group (`.segmented`,
+  `data-sprint`) is a `.btn--label` named after the story's sprint (cut with an ellipsis, full name in the
+  title) that opens the sprint page, and beside it, while the story is plannable, a pen "Change sprint";
+  without a sprint only "Add to sprint". The page opens on
   **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (the story's list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
   `CommentThread` (its own grey card; the tab carries the count). **Requests** lists the linked requests
-  from the requests store (`forStory`; each links to `requests?request=<id>`). The tabs are `v-show` panels.
+  from the requests store (`forStory`); a click unfolds one in its row (`SubmissionDetail`, editing and
+  triage included where allowed) without leaving the story. The open one is the requests store's `openId`,
+  so one at a time; the page clears it on mount and unmount, so it neither inherits nor leaves an open
+  request for the requests page. The tabs are `v-show` panels.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
   requests store's `attachStory`, so it shows at once); everyone else sees the list read-only. With `can.accept` (the
@@ -1126,7 +1133,7 @@ bell's list steps back a page when its page empties.
   the sprint's work packages into the work packages store only to know that, and shows no Accept until
   they are held). **No work packages on the story page**: they belong to
   the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
-  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" / "Change sprint" opens `StorySprintPicker` (proposed and in progress
+  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" or the "Change sprint" pen opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an

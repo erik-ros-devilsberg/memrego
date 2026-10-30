@@ -8,6 +8,7 @@ import CommentThread from '../../../comments/components/CommentThread.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
 import StoryArchiveDialog from '../../components/StoryArchiveDialog.vue';
+import SubmissionDetail from '../../../requests/components/SubmissionDetail.vue';
 import { stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
@@ -146,20 +147,55 @@ describe('StoryPage.vue', () => {
         expect(facts(wrapper).text()).toContain('Not planned');
     });
 
-    it('links the requests it answers, from the requests store', async () => {
+    it('lists the requests it answers, from the requests store', async () => {
         holdRequests([
             { id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 },
             { id: 5, title: 'Another story\'s', type: 'bug', status: 'promoted', user_story_id: 2 },
         ]);
         const wrapper = await mountPage();
-        expect(wrapper.get('[aria-label="Requests"]').text()).not.toContain('Another story');
-        const link = wrapper.findAllComponents(RouterLinkStub).find((l) => l.text().includes('Page is hard to read'));
+        const panel = wrapper.get('[aria-label="Requests"]');
+        expect(panel.text()).not.toContain('Another story');
+        const row = panel.get('button[data-request]');
 
-        expect(link.props('to')).toEqual({ path: '/projects/kw/requests', query: { request: 4 } });
-        expect(link.find('.row__title').text()).toBe('Page is hard to read');
-        expect(link.find('.row__meta .row__slug').text()).toBe('#4');
-        expect(link.text()).toContain('Promoted');
-        expect(link.text()).not.toContain('feature');
+        expect(row.find('.row__title').text()).toBe('Page is hard to read');
+        expect(row.find('.row__meta .row__slug').text()).toBe('#4');
+        expect(row.text()).toContain('Promoted');
+        expect(row.text()).not.toContain('feature');
+        // The row unfolds on this page: no link away to the requests page.
+        expect(panel.findAllComponents(RouterLinkStub)).toHaveLength(0);
+    });
+
+    it('unfolds a linked request on the story page, one at a time, and folds it again', async () => {
+        holdRequests([
+            { id: 4, title: 'Page is hard to read', body: 'The grey is too light.', type: 'feature', status: 'promoted', user_story_id: 1 },
+            { id: 6, title: 'Numbers in the backlog', body: 'Show them.', type: 'feature', status: 'promoted', user_story_id: 1 },
+        ]);
+        const wrapper = await mountPage();
+        const row = (title) => wrapper.findAll('[aria-label="Requests"] button[data-request]').find((b) => b.text().includes(title));
+
+        await row('Page is hard').trigger('click');
+        expect(row('Page is hard').attributes('aria-expanded')).toBe('true');
+        expect(wrapper.findAllComponents(SubmissionDetail)).toHaveLength(1);
+        expect(wrapper.get('[aria-label="Requests"]').text()).toContain('The grey is too light.');
+
+        await row('Numbers').trigger('click');
+        expect(wrapper.findAllComponents(SubmissionDetail)).toHaveLength(1);
+        expect(wrapper.getComponent(SubmissionDetail).props('submission').id).toBe(6);
+        expect(row('Page is hard').attributes('aria-expanded')).toBe('false');
+
+        await row('Numbers').trigger('click');
+        expect(wrapper.findComponent(SubmissionDetail).exists()).toBe(false);
+    });
+
+    it('leaves no request open behind it for the requests page', async () => {
+        holdRequests([{ id: 4, title: 'Page is hard to read', type: 'feature', status: 'promoted', user_story_id: 1 }]);
+        const wrapper = await mountPage();
+
+        await wrapper.get('[aria-label="Requests"] button[data-request]').trigger('click');
+        expect(useSubmissionsStore().openId).toBe(4);
+        wrapper.unmount();
+
+        expect(useSubmissionsStore().openId).toBeNull();
     });
 
 
@@ -181,9 +217,38 @@ describe('StoryPage.vue', () => {
         expect(wrapper.findComponent(StoryArchiveDialog).exists()).toBe(true);
     });
 
-    it('a planned story offers to change its sprint', async () => {
-        const wrapper = await mountPage(story({ sprint: { slug: 'next', name: 'Next', status: 'proposed' }, status: 'shaping' }));
-        expect(wrapper.findAll('button').some((b) => b.text() === 'Change sprint')).toBe(true);
+    it('names a planned story\'s sprint on a button that opens it, with a second button to change it', async () => {
+        const name = 'A sprint with a name long enough to be cut short';
+        const wrapper = await mountPage(story({ sprint: { slug: 'next', name, status: 'proposed' }, status: 'shaping' }));
+        const group = wrapper.get('[data-actions] [data-sprint]');
+
+        expect(group.classes()).toContain('segmented');
+        const open = group.getComponent(RouterLinkStub);
+        expect(open.props('to')).toBe('/projects/kw/sprints/next');
+        expect(open.text()).toBe(name);
+        // Cut with an ellipsis when long; the full name is in the title.
+        expect(open.classes()).toEqual(expect.arrayContaining(['btn', 'btn--label']));
+        expect(open.attributes('title')).toBe(name);
+        expect(wrapper.findAll('button').some((b) => b.text() === 'Add to sprint')).toBe(false);
+
+        await group.get('button[aria-label="Change sprint"]').trigger('click');
+        expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(true);
+    });
+
+    it('offers only Add to sprint for a story without one', async () => {
+        const wrapper = await mountPage();
+        const group = wrapper.get('[data-actions] [data-sprint]');
+
+        expect(group.findAll('button').map((b) => b.text())).toEqual(['Add to sprint']);
+        expect(group.findAllComponents(RouterLinkStub)).toHaveLength(0);
+    });
+
+    it('still leads to the sprint when the sprint cannot be changed', async () => {
+        const wrapper = await mountPage(story({ status: 'done', sprint: { slug: 'old', name: 'Old', status: 'done' } }));
+        const group = wrapper.get('[data-actions] [data-sprint]');
+
+        expect(group.getComponent(RouterLinkStub).props('to')).toBe('/projects/kw/sprints/old');
+        expect(group.find('button[aria-label="Change sprint"]').exists()).toBe(false);
     });
 
     it('shows the story as the store holds it: a planned story and a closed picker', async () => {

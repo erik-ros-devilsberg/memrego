@@ -3,7 +3,7 @@ import RequestPicker from '../../requests/components/RequestPicker.vue';
 import StoryAccept from '../../sprints/components/StoryAccept.vue';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
-import { computed, inject, onMounted, reactive, watch } from 'vue';
+import { computed, inject, onMounted, onUnmounted, reactive, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
@@ -11,6 +11,8 @@ import { useStoriesStore } from '../stores/stories.js';
 import { isReady, storyPill } from '../storyStatus.js';
 import { requestNumber, requestPill } from '../../requests/submissionStatus.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
+import SubmissionDetail from '../../requests/components/SubmissionDetail.vue';
+import { closesFold } from '../../../shared/fold.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
@@ -34,7 +36,8 @@ const storiesStore = useStoriesStore();
 storiesStore.open(props.storySlug);
 
 // Opening the story counts as interacting with it: its changed mark goes.
-useLiveEventsStore().seen(props.slug, `story:${props.storySlug}`);
+const live = useLiveEventsStore();
+live.seen(props.slug, `story:${props.storySlug}`);
 
 // The story is the stories store's row (loaded with the project, kept current
 // by its writes and notifications); the page never holds a copy. A story the
@@ -92,10 +95,31 @@ const showAccept = computed(() => {
 const submissionsStore = useSubmissionsStore();
 const requests = computed(() => (story.value ? submissionsStore.forStory(story.value.id) : []));
 
+// A linked request unfolds in its row here, as on the requests page, so reading
+// it never leaves the story. The open one is the requests store's `openId` (one
+// at a time, its dialogs and lightbox with it); the page starts and ends with
+// none open, so it neither inherits nor leaves one for the requests page.
+submissionsStore.open(null);
+onUnmounted(() => submissionsStore.open(null));
+
+function toggleRequest(id) {
+    live.seen(props.slug, `request:${id}`);
+    submissionsStore.open(id === submissionsStore.openId ? null : id);
+}
+
+// A click on the open request's body (not on a control in it) folds it closed.
+function closeRequestOnBody(event) {
+    if (closesFold(event)) submissionsStore.open(null);
+}
+
 const canEdit = computed(() => story.value?.can?.update === true);
 const canArchive = computed(() => story.value?.can?.delete === true);
 const archived = computed(() => story.value?.status === 'archived');
 const plannable = computed(() => canEdit.value && !['done', 'archived'].includes(story.value?.status));
+// The sprint group: the story's sprint, a button named after it that opens it,
+// and beside it a button to change it; without a sprint only Add to sprint.
+const sprintButton = computed(() => seesSprints.value && story.value?.sprint);
+const showSprintGroup = computed(() => sprintButton.value || plannable.value);
 
 const criteria = computed(() => story.value?.acceptance_criteria ?? []);
 const created = computed(() =>
@@ -172,15 +196,23 @@ const tabs = computed(() => [
                         @click="tab = t.key"
                     >{{ t.label }}<span v-if="t.count !== undefined" class="badge badge--count">{{ t.count }}</span></button>
                 </nav>
-                <div v-if="showAccept || plannable || canArchive || (archived && canEdit)" class="action-group" data-actions>
+                <div v-if="showAccept || showSprintGroup || canArchive || (archived && canEdit)" class="action-group" data-actions>
                     <StoryAccept
                         v-if="showAccept"
                         :story="story"
                         :definition-of-done="project?.value?.definition_of_done ?? []"
                     />
-                    <button v-if="plannable" type="button" class="btn" @click="storiesStore.show('sprint')">
-                        {{ story.sprint ? 'Change sprint' : 'Add to sprint' }}
-                    </button>
+                    <div v-if="showSprintGroup" class="segmented" data-sprint>
+                        <template v-if="sprintButton">
+                            <router-link
+                                class="btn btn--label"
+                                :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
+                                :title="story.sprint.name"
+                            >{{ story.sprint.name }}</router-link>
+                            <IconButton v-if="plannable" icon="edit" label="Change sprint" @click="storiesStore.show('sprint')" />
+                        </template>
+                        <button v-else type="button" class="btn" @click="storiesStore.show('sprint')">Add to sprint</button>
+                    </div>
                     <button v-if="canArchive && !archived" type="button" class="btn" @click="storiesStore.show('archive')">Archive</button>
                     <button v-if="archived && canEdit" type="button" class="btn" :disabled="state.restoring" @click="restore">Restore</button>
                 </div>
@@ -215,14 +247,21 @@ const tabs = computed(() => [
                 </div>
                 <p v-if="!submissionsStore.loaded" class="row__meta">Loading the requests…</p>
                 <ul v-else-if="requests.length" class="rows">
-                    <li v-for="request in requests" :key="request.id">
-                        <router-link
+                    <li v-for="request in requests" :key="request.id" :class="['fold', { 'fold--open': request.id === submissionsStore.openId }]">
+                        <button
+                            type="button"
                             class="row row--stack row--link"
-                            :to="{ path: `/projects/${slug}/requests`, query: { request: request.id } }"
+                            :class="{ 'row--changed': live.isChanged(slug, `request:${request.id}`) }"
+                            :aria-expanded="request.id === submissionsStore.openId ? 'true' : 'false'"
+                            data-request
+                            @click="toggleRequest(request.id)"
                         >
                             <span class="row__title">{{ request.title }}</span>
                             <span class="row__meta"><span class="row__slug">{{ requestNumber(request) }}</span> · {{ requestPill(request) }}</span>
-                        </router-link>
+                        </button>
+                        <div v-if="request.id === submissionsStore.openId" class="fold__body" @click="closeRequestOnBody">
+                            <SubmissionDetail :key="request.id" :slug="slug" :submission="request" />
+                        </div>
                     </li>
                 </ul>
                 <p v-else class="row__meta">No requests point at this story.</p>
