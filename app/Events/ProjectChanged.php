@@ -3,7 +3,9 @@
 namespace App\Events;
 
 use App\Live\LiveMessages;
+use App\Models\Milestone;
 use App\Models\Project;
+use App\Models\Roadmap;
 use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\User;
@@ -145,6 +147,8 @@ class ProjectChanged implements ShouldBroadcastNow
             $item instanceof UserStory => 'story',
             $item instanceof WorkPackage => 'work_package',
             $item instanceof Submission => 'request',
+            $item instanceof Roadmap => 'roadmap',
+            $item instanceof Milestone => 'milestone',
         };
         $action = match (true) {
             ! $item->exists => 'deleted',
@@ -153,10 +157,12 @@ class ProjectChanged implements ShouldBroadcastNow
         };
 
         // What addresses the item in the SPA: a story or sprint by slug, a work
-        // package under its sprint (and its story, whose row the sprint page marks).
+        // package under its sprint (and its story, whose row the sprint page marks),
+        // a milestone under its roadmap.
         $wire = ['type' => $type, 'id' => $item->id] + match ($type) {
             'project', 'story', 'sprint' => ['slug' => $item->slug],
             'work_package' => ['sprint' => $item->sprint->slug, 'story' => $item->story?->slug],
+            'milestone' => ['roadmap' => $item->roadmap_id],
             default => [],
         } + [
             'deleted' => $action === 'deleted',
@@ -167,11 +173,17 @@ class ProjectChanged implements ShouldBroadcastNow
             'key' => "{$type}:{$item->id}",
             'type' => $type,
             'action' => $action,
-            'title' => $item instanceof Sprint || $item instanceof Project ? $item->name : $item->title,
-            'status' => $item->status,
-            'status_changed' => $action === 'updated' && $item->wasChanged('status'),
-            // Who may see a work package is who may see its sprint (stakeholders do not).
-            'gate' => $item instanceof WorkPackage ? $item->sprint : $item,
+            'title' => $item instanceof Sprint || $item instanceof Project || $item instanceof Roadmap ? $item->name : $item->title,
+            // A roadmap has no status; being chosen reads as one.
+            'status' => $item instanceof Roadmap ? ($item->chosen ? 'chosen' : 'no longer chosen') : $item->status,
+            'status_changed' => $action === 'updated' && $item->wasChanged($item instanceof Roadmap ? 'chosen' : 'status'),
+            // Who may see a work package is who may see its sprint (stakeholders do
+            // not); a milestone is its roadmap's.
+            'gate' => match (true) {
+                $item instanceof WorkPackage => $item->sprint,
+                $item instanceof Milestone => $item->roadmap,
+                default => $item,
+            },
             'wire' => $wire,
         ];
     }

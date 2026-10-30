@@ -8,9 +8,13 @@ use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryControll
 use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\InstallationController;
+use App\Http\Controllers\Api\MilestoneCommentController;
+use App\Http\Controllers\Api\MilestoneController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
+use App\Http\Controllers\Api\RoadmapCommentController;
+use App\Http\Controllers\Api\RoadmapController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\SubmissionCommentController;
@@ -130,6 +134,32 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::get('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'showImage'])->name('api.projects.submissions.images.show');
         Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->name('api.projects.submissions.images.store');
         Route::delete('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'destroyImage'])->name('api.projects.submissions.images.destroy');
+
+        // Roadmaps and their milestones, human-only. {roadmap} binds by id within
+        // the project's roadmaps(); {milestone} within the project's milestones()
+        // (through its roadmaps), so one from another project is a 404.
+        Route::get('/projects/{project:slug}/roadmaps', [RoadmapController::class, 'index'])->name('api.projects.roadmaps.index');
+        Route::post('/projects/{project:slug}/roadmaps', [RoadmapController::class, 'store'])->name('api.projects.roadmaps.store');
+        Route::get('/projects/{project:slug}/roadmaps/{roadmap}', [RoadmapController::class, 'show'])->name('api.projects.roadmaps.show');
+        Route::patch('/projects/{project:slug}/roadmaps/{roadmap}', [RoadmapController::class, 'update'])->name('api.projects.roadmaps.update');
+        Route::delete('/projects/{project:slug}/roadmaps/{roadmap}', [RoadmapController::class, 'destroy'])->name('api.projects.roadmaps.destroy');
+        // The project's chosen roadmap: marking one unmarks the one before.
+        Route::put('/projects/{project:slug}/roadmaps/{roadmap}/chosen', [RoadmapController::class, 'choose'])->name('api.projects.roadmaps.choose');
+        Route::delete('/projects/{project:slug}/roadmaps/{roadmap}/chosen', [RoadmapController::class, 'unchoose'])->name('api.projects.roadmaps.unchoose');
+        Route::post('/projects/{project:slug}/roadmaps/{roadmap}/milestones', [MilestoneController::class, 'store'])->name('api.projects.roadmaps.milestones.store');
+        Route::put('/projects/{project:slug}/roadmaps/{roadmap}/milestones/order', [MilestoneController::class, 'order'])->name('api.projects.roadmaps.milestones.order');
+        Route::patch('/projects/{project:slug}/milestones/{milestone}', [MilestoneController::class, 'update'])->name('api.projects.milestones.update');
+        Route::delete('/projects/{project:slug}/milestones/{milestone}', [MilestoneController::class, 'destroy'])->name('api.projects.milestones.destroy');
+        // Comments on a roadmap or a milestone: any member reads and adds; edit and
+        // delete by policy. {comment} is scoped to its owner's comments().
+        Route::get('/projects/{project:slug}/roadmaps/{roadmap}/comments', [RoadmapCommentController::class, 'index'])->name('api.projects.roadmaps.comments.index');
+        Route::post('/projects/{project:slug}/roadmaps/{roadmap}/comments', [RoadmapCommentController::class, 'store'])->name('api.projects.roadmaps.comments.store');
+        Route::patch('/projects/{project:slug}/roadmaps/{roadmap}/comments/{comment}', [RoadmapCommentController::class, 'update'])->name('api.projects.roadmaps.comments.update');
+        Route::delete('/projects/{project:slug}/roadmaps/{roadmap}/comments/{comment}', [RoadmapCommentController::class, 'destroy'])->name('api.projects.roadmaps.comments.destroy');
+        Route::get('/projects/{project:slug}/milestones/{milestone}/comments', [MilestoneCommentController::class, 'index'])->name('api.projects.milestones.comments.index');
+        Route::post('/projects/{project:slug}/milestones/{milestone}/comments', [MilestoneCommentController::class, 'store'])->name('api.projects.milestones.comments.store');
+        Route::patch('/projects/{project:slug}/milestones/{milestone}/comments/{comment}', [MilestoneCommentController::class, 'update'])->name('api.projects.milestones.comments.update');
+        Route::delete('/projects/{project:slug}/milestones/{milestone}/comments/{comment}', [MilestoneCommentController::class, 'destroy'])->name('api.projects.milestones.comments.destroy');
 
         // Membership management (project authorisation tab). {user} binds within
         // the project's members() relation, so a non-member target is 404 (don't

@@ -7,13 +7,13 @@ import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
-// A comment thread: on the story page's Comments tab (the tab shows the count)
-// and in the request detail. The comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
+// A comment thread: on the story page's Comments tab (the tab shows the count),
+// in the request detail, and on a roadmap's and a milestone's Comments tab. The comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
 // inline Edit (author only) and Delete (author, product-owner, admin) controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
     slug: { type: String, required: true },
-    // Whose thread: 'story' (by slug) or 'request' (by id).
+    // Whose thread: 'story' (by slug), or 'request', 'roadmap' or 'milestone' (by id).
     type: { type: String, required: true },
     owner: { type: [String, Number], required: true },
     // The owner's updated_at, as its store holds it.

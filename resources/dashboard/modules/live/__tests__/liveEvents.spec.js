@@ -12,11 +12,14 @@ describe('eventLink', () => {
         expect(eventLink('kw', change({ type: 'work_package', sprint: 's1' }))).toBe('/projects/kw/sprints/s1');
         expect(eventLink('kw', change({ type: 'story', slug: '01-votes' }))).toBe('/projects/kw/stories/01-votes');
         expect(eventLink('kw', change({ type: 'request', id: 6 }))).toBe('/projects/kw/requests?request=6');
+        expect(eventLink('kw', change({ type: 'roadmap', id: 4 }))).toBe('/projects/kw/roadmaps?roadmap=4');
+        expect(eventLink('kw', change({ type: 'milestone', id: 9, roadmap: 4 }))).toBe('/projects/kw/roadmaps?roadmap=4');
     });
 
     it('leads to the list for something deleted', () => {
         expect(eventLink('kw', change({ type: 'story', deleted: true, slug: '01-votes' }))).toBe('/projects/kw/stories');
         expect(eventLink('kw', change({ type: 'request', deleted: true, id: 6 }))).toBe('/projects/kw/requests');
+        expect(eventLink('kw', change({ type: 'roadmap', deleted: true, id: 4 }))).toBe('/projects/kw/roadmaps');
     });
 });
 
@@ -79,6 +82,19 @@ describe('changed items (tints and tab pills)', () => {
 
         store.seen('kw', 'wp:9');
         expect(store.storyHasChangedWork('kw', '01-votes')).toBe(false);
+    });
+
+    it('marks a roadmap, and a milestone change on its roadmap, and counts them on the Roadmaps tab', () => {
+        const store = useLiveEventsStore();
+        store.receive(notification([change({ type: 'roadmap', id: 4 })]));
+        store.receive(notification([change({ type: 'milestone', id: 9, roadmap: 5 })]));
+
+        expect(store.isChanged('kw', 'roadmap:4')).toBe(true);
+        expect(store.isChanged('kw', 'roadmap:5')).toBe(true);
+        expect(store.count('kw', 'roadmaps')).toBe(2);
+
+        store.seen('kw', 'roadmap:5');
+        expect(store.count('kw', 'roadmaps')).toBe(1);
     });
 
     it('drops the marks of what was deleted', () => {

@@ -1,29 +1,39 @@
 // The comments store: the comments of the thread open on its page, newest
-// first, as the API lists them. A thread is a story's (the story page) or a
-// request's (the request detail); opening another replaces them. A write
-// returns the thread's owner too (its comment count moved), which goes to the
-// stories or submissions store through its `apply`, so no count is kept by
-// hand; that version of the owner is remembered, so this tab does not reload
-// for its own write.
+// first, as the API lists them. A thread is a story's (the story page), a
+// request's (the request detail), a roadmap's or a milestone's (the Roadmaps
+// page); opening another replaces them. A write returns the thread's owner too
+// (its comment count moved; a milestone's comes inside its roadmap row), which
+// goes to the stories, submissions or roadmaps store through its `apply`, so no
+// count is kept by hand; that version of the owner is remembered, so this tab
+// does not reload for its own write.
 import { defineStore } from 'pinia';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../../../shared/api.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
+import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
 
 // The load in flight, so concurrent callers share one request.
 let inflight = null;
 
-// Where each kind of thread lives under its project, and the store its owner goes to.
+// Where each kind of thread lives under its project, the store its owner goes
+// to, under which key a write returns the owner, and the owner's version in it.
 const THREADS = {
-    story: { path: 'stories', owner: useStoriesStore },
-    request: { path: 'submissions', owner: useSubmissionsStore },
+    story: { path: 'stories', owner: useStoriesStore, field: 'story' },
+    request: { path: 'submissions', owner: useSubmissionsStore, field: 'request' },
+    roadmap: { path: 'roadmaps', owner: useRoadmapsStore, field: 'roadmap' },
+    milestone: {
+        path: 'milestones',
+        owner: useRoadmapsStore,
+        field: 'roadmap',
+        version: (roadmap, id) => roadmap.milestones?.find((m) => m.id === id)?.updated_at,
+    },
 };
 
 export const useCommentsStore = defineStore('comments', {
     state: () => ({
         project: null,
-        type: null, // 'story' or 'request'
-        key: null, // the story's slug or the request's id
+        type: null, // 'story', 'request', 'roadmap' or 'milestone'
+        key: null, // the story's slug, or the request's, roadmap's or milestone's id
         version: null, // the owner's updated_at a write of this tab returned
         byId: {},
         loading: false,
@@ -74,13 +84,15 @@ export const useCommentsStore = defineStore('comments', {
             return request;
         },
 
-        // Apply a write's answer: the owner (`story` or `request`) to its store,
-        // and the comment (unless it was deleted) for the thread still open.
-        applyResponse(url, payload, removedId = null) {
-            const owner = payload?.story ?? payload?.request;
+        // Apply a write's answer for the thread it was sent to (`url`, `type`,
+        // `key`): the owner to its store, and the comment (unless it was deleted)
+        // for the thread still open.
+        applyResponse({ url, type, key }, payload, removedId = null) {
+            const thread = THREADS[type];
+            const owner = payload?.[thread.field];
             if (owner) {
-                this.version = owner.updated_at;
-                const store = THREADS[payload.story ? 'story' : 'request'].owner();
+                this.version = thread.version ? thread.version(owner, key) : owner.updated_at;
+                const store = thread.owner();
                 if (store.project === this.project) store.apply(owner);
             }
             if (url !== this.url) return payload?.data;
@@ -89,21 +101,26 @@ export const useCommentsStore = defineStore('comments', {
             return payload.data;
         },
 
+        // The thread a write is for, taken before it is sent.
+        thread() {
+            return { url: this.url, type: this.type, key: this.key };
+        },
+
         // Throws on failure (a 422 for an over-long body) so the panel shows it.
         async add(body) {
-            const url = this.url;
-            return this.applyResponse(url, await apiPost(url, { body }));
+            const thread = this.thread();
+            return this.applyResponse(thread, await apiPost(thread.url, { body }));
         },
 
         // Edit the body of one of the viewer's own comments.
         async edit(id, body) {
-            const url = this.url;
-            return this.applyResponse(url, await apiPatch(`${url}/${id}`, { body }));
+            const thread = this.thread();
+            return this.applyResponse(thread, await apiPatch(`${thread.url}/${id}`, { body }));
         },
 
         async remove(id) {
-            const url = this.url;
-            this.applyResponse(url, await apiDelete(`${url}/${id}`), id);
+            const thread = this.thread();
+            this.applyResponse(thread, await apiDelete(`${thread.url}/${id}`), id);
         },
     },
 });

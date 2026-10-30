@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\MilestoneFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * One step on a roadmap: a title, a description and an optional target date,
+ * at its position in the roadmap. Who may write it is who may update its
+ * roadmap.
+ */
+#[Fillable(['roadmap_id', 'position', 'title', 'description', 'target_date'])]
+class Milestone extends Model
+{
+    /** @use HasFactory<MilestoneFactory> */
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'position' => 'integer',
+            'target_date' => 'date:Y-m-d',
+        ];
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(MilestoneComment::class);
+    }
+
+    public function roadmap(): BelongsTo
+    {
+        return $this->belongsTo(Roadmap::class);
+    }
+}

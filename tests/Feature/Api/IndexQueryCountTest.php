@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Milestone;
 use App\Models\Project;
+use App\Models\Roadmap;
 use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\User;
@@ -128,6 +130,31 @@ class IndexQueryCountTest extends TestCase
         UserStory::factory()->count(3)->create(['project_id' => $project->id]);
 
         $this->assertNoLazyLoading($viewer, route('projects.stories.index', ['project' => $project->slug]), 3);
+    }
+
+    // --- Roadmaps ---------------------------------------------------------------
+
+    public function test_roadmaps_index_is_constant(): void
+    {
+        $project = Project::factory()->create();
+        $viewer = $this->member('developer', $project);
+
+        $this->assertConstantQueries(
+            $viewer,
+            route('api.projects.roadmaps.index', ['project' => $project->slug]),
+            fn () => Milestone::factory()->count(2)->for(Roadmap::factory()->for($project)->create(['created_by' => $viewer->id]))->create(),
+        );
+    }
+
+    public function test_roadmaps_index_does_not_lazy_load(): void
+    {
+        $project = Project::factory()->create();
+        $viewer = $this->member('stakeholder', $project);
+        foreach (range(1, 3) as $i) {
+            Milestone::factory()->for(Roadmap::factory()->for($project)->create(['created_by' => $viewer->id]))->create();
+        }
+
+        $this->assertNoLazyLoading($viewer, route('api.projects.roadmaps.index', ['project' => $project->slug]), 3);
     }
 
     // --- Sprints ----------------------------------------------------------------

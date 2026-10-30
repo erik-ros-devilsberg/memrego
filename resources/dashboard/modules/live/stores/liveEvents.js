@@ -6,20 +6,23 @@
 // starts empty, and signing out forgets it all.
 //
 // A changed item is marked by project and key: `request:{id}`, `story:{slug}`,
-// `sprint:{slug}` and `wp:{id}`. A work package change also marks its sprint
-// (the sprints list tints it) and remembers its story, whose row on the sprint
-// page is tinted while its fold is closed. A tab's pill counts its own kind;
+// `sprint:{slug}`, `wp:{id}`, `roadmap:{id}` and `milestone:{id}`. A work
+// package change also marks its sprint (the sprints list tints it) and
+// remembers its story, whose row on the sprint page is tinted while its fold
+// is closed; a milestone change marks its roadmap. A tab's pill counts its own kind;
 // work packages count through their sprint. Interacting with a request also
 // drops the lines about it (its notifications that led with it): they have been read.
 import { defineStore } from 'pinia';
 import { eventLink } from '../eventText.js';
 
-const TAB_PREFIX = { requests: 'request:', stories: 'story:', sprints: 'sprint:' };
+const TAB_PREFIX = { requests: 'request:', stories: 'story:', sprints: 'sprint:', roadmaps: 'roadmap:' };
 
 function keyOf(change) {
     switch (change.type) {
         case 'request': return `request:${change.id}`;
         case 'work_package': return `wp:${change.id}`;
+        case 'roadmap':
+        case 'milestone': return `${change.type}:${change.id}`;
         default: return `${change.type}:${change.slug}`;
     }
 }
@@ -76,6 +79,9 @@ export const useLiveEventsStore = defineStore('liveEvents', {
                 } else if (change.type === 'work_package') {
                     this.mark(project, key, change.story ?? true);
                     this.mark(project, `sprint:${change.sprint}`);
+                } else if (change.type === 'milestone') {
+                    this.mark(project, key);
+                    this.mark(project, `roadmap:${change.roadmap}`);
                 } else {
                     this.mark(project, key);
                 }

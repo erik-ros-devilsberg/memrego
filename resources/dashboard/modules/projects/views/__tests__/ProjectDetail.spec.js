@@ -9,6 +9,7 @@ import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 import { useMembersStore } from '../../../settings/stores/members.js';
+import { useRoadmapsStore } from '../../../roadmaps/stores/roadmaps.js';
 
 const PROJECT_URL = '/api/projects/kopplr-werkt';
 
@@ -44,6 +45,12 @@ function mockApi({ projectStatus = 200, projectOverrides = {}, sprints = [] } = 
         }
         if (/\/(stories|submissions)$/.test(url)) {
             return json({ data: [], meta: { can_create: false } });
+        }
+        if (url.endsWith('/roadmaps')) {
+            return json({ data: [], meta: { can_create: false } });
+        }
+        if (/\/roadmaps\/\d+$/.test(url)) {
+            return json({ data: { id: Number(url.split('/').pop()), name: 'Plan A', chosen: false, milestones: [], updated_at: '2026-10-02T10:00:00.000000Z', can: {} } });
         }
         if (url.endsWith('/work-packages')) {
             return json({ data: [], meta: { can_create: false } });
@@ -112,7 +119,7 @@ describe('ProjectDetail.vue (the project\'s data)', () => {
         global.fetch = mockApi();
         const { router } = await mountAt('/projects/kopplr-werkt');
 
-        for (const page of ['requests', 'stories', 'sprints', '']) {
+        for (const page of ['requests', 'stories', 'sprints', 'roadmaps', '']) {
             await router.push(`/projects/kopplr-werkt${page ? `/${page}` : ''}`);
             await flushPromises();
         }
@@ -120,6 +127,7 @@ describe('ProjectDetail.vue (the project\'s data)', () => {
         expect(fetched(/\/submissions$/)).toBe(1);
         expect(fetched(/\/stories$/)).toBe(1);
         expect(fetched(/\/sprints$/)).toBe(1);
+        expect(fetched(/\/roadmaps$/)).toBe(1);
         expect(fetched(/\/stories\?/)).toBe(0);
     });
 
@@ -426,6 +434,16 @@ describe('ProjectDetail.vue (live updates)', () => {
         expect(fetched(/\/sprints$/)).toBe(0);
     });
 
+    it('fetches the roadmap a roadmap or milestone change names', async () => {
+        global.fetch = mockApi();
+        await mountAt('/projects/kopplr-werkt/roadmaps');
+
+        await pushed(notification([change({ type: 'milestone', id: 9, roadmap: 4 })]));
+
+        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/projects/kopplr-werkt/roadmaps/4']);
+        expect(useRoadmapsStore().find(4).name).toBe('Plan A');
+    });
+
     it('ignores a notification for another project', async () => {
         global.fetch = mockApi();
         await mountAt('/projects/kopplr-werkt/requests');
@@ -448,6 +466,7 @@ describe('ProjectDetail.vue (live updates)', () => {
         expect(fetched(/\/submissions$/)).toBe(1);
         expect(fetched(/\/stories$/)).toBe(1);
         expect(fetched(/\/sprints$/)).toBe(1);
+        expect(fetched(/\/roadmaps$/)).toBe(1);
     });
 });
 
@@ -469,6 +488,9 @@ describe('ProjectDetail.vue (counter pills)', () => {
 
         expect(pill(wrapper, 'Requests').text()).toBe('2');
         expect(pill(wrapper, 'Stories').exists()).toBe(false);
+        told('kopplr-werkt', [{ type: 'roadmap', id: 4, deleted: false }]);
+        await flushPromises();
+        expect(pill(wrapper, 'Roadmaps').text()).toBe('1');
 
         live.seen('kopplr-werkt', 'request:6');
         live.seen('kopplr-werkt', 'request:7');

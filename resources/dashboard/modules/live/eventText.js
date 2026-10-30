@@ -7,6 +7,8 @@ export function eventLink(project, change) {
         case 'sprint': return change.deleted ? `${base}/sprints` : `${base}/sprints/${change.slug}`;
         case 'work_package': return `${base}/sprints/${change.sprint}`;
         case 'story': return change.deleted ? `${base}/stories` : `${base}/stories/${change.slug}`;
+        case 'roadmap': return change.deleted ? `${base}/roadmaps` : `${base}/roadmaps?roadmap=${change.id}`;
+        case 'milestone': return `${base}/roadmaps?roadmap=${change.roadmap}`;
         default: return change.deleted ? `${base}/requests` : `${base}/requests?request=${change.id}`;
     }
 }

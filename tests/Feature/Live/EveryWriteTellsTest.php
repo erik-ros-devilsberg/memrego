@@ -3,7 +3,9 @@
 namespace Tests\Feature\Live;
 
 use App\Events\ProjectChanged;
+use App\Models\Milestone;
 use App\Models\Project;
+use App\Models\Roadmap;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\Submission;
@@ -468,6 +470,84 @@ class EveryWriteTellsTest extends TestCase
             }
             $this->assertSame([['work_package', $id]], $this->tells(fn () => $as()->deleteJson("{$wps}/{$id}")), "{$surface} delete");
         }
+    }
+
+    // Roadmaps
+
+    public function test_roadmap_writes_tell_the_roadmap(): void
+    {
+        $roadmaps = route('api.projects.roadmaps.store', $this->project);
+        $id = null;
+        $told = $this->tells(function () use ($roadmaps, &$id) {
+            $response = $this->asOwner()->postJson($roadmaps, ['name' => 'Plan A']);
+            $id = $response->json('data.id');
+
+            return $response;
+        });
+        $this->assertSame([['roadmap', $id]], $told);
+        $one = route('api.projects.roadmaps.update', [$this->project, $id]);
+        $this->assertSame([['roadmap', $id]], $this->tells(fn () => $this->asOwner()->patchJson($one, ['name' => 'Plan A+'])));
+        $this->assertSame([['roadmap', $id]], $this->tells(fn () => $this->asOwner()->deleteJson($one)));
+    }
+
+    public function test_choosing_a_roadmap_tells_it_then_the_one_it_unmarked(): void
+    {
+        $before = Roadmap::factory()->for($this->project)->create(['chosen' => true]);
+        $roadmap = Roadmap::factory()->for($this->project)->create();
+        $choose = route('api.projects.roadmaps.choose', [$this->project, $roadmap]);
+
+        $this->assertSame([['roadmap', $roadmap->id], ['roadmap', $before->id]], $this->tells(fn () => $this->asOwner()->putJson($choose)));
+        $this->assertSame([['roadmap', $roadmap->id]], $this->tells(fn () => $this->asOwner()->deleteJson(route('api.projects.roadmaps.unchoose', [$this->project, $roadmap]))));
+    }
+
+    public function test_milestone_writes_tell_the_milestones_they_changed(): void
+    {
+        $roadmap = Roadmap::factory()->for($this->project)->create();
+        $first = Milestone::factory()->for($roadmap)->create(['position' => 1]);
+        $id = null;
+        $told = $this->tells(function () use ($roadmap, &$id) {
+            $response = $this->asOwner()->postJson(route('api.projects.roadmaps.milestones.store', [$this->project, $roadmap]), ['title' => 'Beta']);
+            $id = $response->json('data.id');
+
+            return $response;
+        });
+        $this->assertSame([['milestone', $id]], $told);
+        $one = route('api.projects.milestones.update', [$this->project, $id]);
+        $this->assertSame([['milestone', $id]], $this->tells(fn () => $this->asOwner()->patchJson($one, ['title' => 'Public beta'])));
+        $this->assertSame([['milestone', $id], ['milestone', $first->id]], $this->tells(
+            fn () => $this->asOwner()->putJson(route('api.projects.roadmaps.milestones.order', [$this->project, $roadmap]), ['ids' => [$id, $first->id]]),
+        ));
+        $this->assertSame([['milestone', $id]], $this->tells(fn () => $this->asOwner()->deleteJson($one)));
+    }
+
+    public function test_comments_tell_their_roadmap_or_milestone(): void
+    {
+        $roadmap = Roadmap::factory()->for($this->project)->create();
+        $milestone = Milestone::factory()->for($roadmap)->create();
+        foreach (['roadmap' => $roadmap, 'milestone' => $milestone] as $type => $owner) {
+            $comments = route("api.projects.{$type}s.comments.store", [$this->project, $owner]);
+            $id = null;
+            $this->assertSame([[$type, $owner->id]], $this->tells(function () use ($comments, &$id) {
+                $response = $this->asOwner()->postJson($comments, ['body' => 'A thought']);
+                $id = $response->json('data.id');
+
+                return $response;
+            }), "{$type} add");
+            $this->assertSame([[$type, $owner->id]], $this->tells(fn () => $this->asOwner()->patchJson("{$comments}/{$id}", ['body' => 'Sharper'])), "{$type} edit");
+            $this->assertSame([[$type, $owner->id]], $this->tells(fn () => $this->asOwner()->deleteJson("{$comments}/{$id}")), "{$type} delete");
+        }
+    }
+
+    public function test_roadmap_changes_read_as_lines_in_the_event_log(): void
+    {
+        $roadmap = Roadmap::factory()->for($this->project)->create(['name' => 'Plan A']);
+        Event::fake([ProjectChanged::class]);
+
+        $this->asOwner()->putJson(route('api.projects.roadmaps.choose', [$this->project, $roadmap]))->assertOk();
+        $this->asOwner()->postJson(route('api.projects.roadmaps.milestones.store', [$this->project, $roadmap]), ['title' => 'Beta'])->assertCreated();
+
+        $lines = Event::dispatched(ProjectChanged::class)->map(fn ($call) => $call[0]->broadcastWith()['messages'])->unique()->values()->all();
+        $this->assertSame([['Roadmap "Plan A" chosen'], ['New milestone "Beta"']], $lines);
     }
 
     // Members

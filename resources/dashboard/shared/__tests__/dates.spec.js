@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { timeAgo, shortDate, dateRange, daysLeft } from '../dates.js';
+import { timeAgo, shortDate, dayDate, dateRange, daysLeft } from '../dates.js';
 
 const now = new Date('2026-10-07T12:00:00Z');
 
@@ -36,5 +36,10 @@ describe('dates', () => {
         [null, ''],
     ])('says how many days are left until %s', (end, expected) => {
         expect(daysLeft(end, new Date('2026-10-07T15:00:00'))).toBe(expected);
+    });
+
+    it('reads a plain date with its year, on the day it names', () => {
+        expect(dayDate('2027-01-15')).toMatch(/15.*Jan.*2027|Jan.*15.*2027/);
+        expect(dayDate(null)).toBe('');
     });
 });

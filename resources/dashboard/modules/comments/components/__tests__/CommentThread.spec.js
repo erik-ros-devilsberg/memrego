@@ -305,7 +305,7 @@ describe('CommentThread.vue', () => {
         await flushPromises();
         store.load.mockClear();
 
-        store.applyResponse(store.url, { data: comment({ id: 2 }), story: { id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' } });
+        store.applyResponse(store.thread(), { data: comment({ id: 2 }), story: { id: 4, slug: '01-first', comment_count: 2, updated_at: '2026-10-02T10:00:00.000000Z' } });
         await wrapper.setProps({ version: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 

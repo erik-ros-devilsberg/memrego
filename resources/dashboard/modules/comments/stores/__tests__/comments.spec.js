@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import { useCommentsStore } from '../comments.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useRoadmapsStore } from '../../../roadmaps/stores/roadmaps.js';
 
 function comment(overrides = {}) {
     return { id: 1, body: 'A thought', author: { id: 7, name: 'Ada' }, edited: false, can: { update: true, delete: true }, ...overrides };
@@ -173,5 +174,43 @@ describe('comments store on a request', () => {
         expect(requests.find(24).comment_count).toBe(1);
         expect(store.version).toBe('2026-10-02T10:00:00.000000Z');
         expect(store.items.map((c) => c.id)).toEqual([5]);
+    });
+
+    it('loads a roadmap\'s or a milestone\'s thread and applies the roadmap a write returns', async () => {
+        const roadmaps = useRoadmapsStore();
+        roadmaps.project = 'p';
+        const milestone = (overrides) => ({ id: 9, title: 'Beta', comment_count: 0, updated_at: '2026-10-01T10:00:00.000000Z', ...overrides });
+        roadmaps.apply({ id: 3, name: 'Plan A', comment_count: 0, milestones: [milestone()], updated_at: '2026-10-01T10:00:00.000000Z' });
+        const sent = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            const method = opts.method ?? 'GET';
+            if (url.includes('/sanctum/csrf-cookie')) return ok(null, 204);
+            if (method === 'GET') return ok({ data: [] });
+            sent.push({ url, method });
+            const onRoadmap = url.includes('/roadmaps/');
+            return ok({
+                data: comment({ id: 5 }),
+                roadmap: {
+                    id: 3, name: 'Plan A', comment_count: onRoadmap ? 1 : 0,
+                    milestones: [milestone(onRoadmap ? {} : { comment_count: 1, updated_at: '2026-10-03T10:00:00.000000Z' })],
+                    // A milestone comment touches the milestone, not its roadmap.
+                    updated_at: '2026-10-02T10:00:00.000000Z',
+                },
+            }, 201);
+        });
+        const store = useCommentsStore();
+
+        await store.load('p', 'roadmap', 3);
+        await store.add('Hi');
+        expect(global.fetch.mock.calls[0][0]).toBe('/api/projects/p/roadmaps/3/comments');
+        expect(roadmaps.find(3).comment_count).toBe(1);
+        expect(store.version).toBe('2026-10-02T10:00:00.000000Z');
+
+        await store.load('p', 'milestone', 9);
+        await store.add('Hi');
+        expect(sent.at(-1)).toEqual({ url: '/api/projects/p/milestones/9/comments', method: 'POST' });
+        expect(roadmaps.findMilestone(9).comment_count).toBe(1);
+        // The thread's owner is the milestone: its version is the milestone's.
+        expect(store.version).toBe('2026-10-03T10:00:00.000000Z');
     });
 });

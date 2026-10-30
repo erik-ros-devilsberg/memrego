@@ -8,7 +8,7 @@ import ProjectDashboard from '../modules/projects/views/ProjectDashboard.vue';
 import ProjectRequests from '../modules/requests/views/ProjectRequests.vue';
 import ProjectSprints from '../modules/sprints/views/ProjectSprints.vue';
 import ProjectStories from '../modules/stories/views/ProjectStories.vue';
-import ProjectRoadmaps from '../modules/projects/views/ProjectRoadmaps.vue';
+import ProjectRoadmaps from '../modules/roadmaps/views/ProjectRoadmaps.vue';
 import ProjectSettings from '../modules/settings/views/ProjectSettings.vue';
 import StoryPage from '../modules/stories/views/StoryPage.vue';
 import SprintDetail from '../modules/sprints/views/SprintDetail.vue';

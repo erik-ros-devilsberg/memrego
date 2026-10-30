@@ -35,6 +35,11 @@ function localDay(value) {
     return new Date(`${value}T00:00:00`);
 }
 
+// A plain `Y-m-d` date with its year ("15 Jan 2027"): a milestone's target.
+export function dayDate(value) {
+    return value ? localDay(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+}
+
 // A sprint's range ("28 Sep – 2 Oct"), or nothing when a date is missing.
 export function dateRange(start, end) {
     if (!start || !end) {

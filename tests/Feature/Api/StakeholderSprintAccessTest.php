@@ -85,11 +85,12 @@ class StakeholderSprintAccessTest extends TestCase
         $show($this->member('developer'))->assertJsonPath('data.sprint.slug', $this->sprint->slug);
     }
 
+    // A stakeholder sees no sprint, but reads the roadmaps.
     public function test_the_project_says_what_the_viewer_may_see(): void
     {
         $can = fn (User $u) => $this->actingAs($u)->getJson("/api/projects/{$this->project->slug}")->assertOk()->json('data.can');
 
-        $this->assertSame(['view_sprints' => false, 'view_roadmaps' => false], array_intersect_key($can($this->member('stakeholder')), ['view_sprints' => 1, 'view_roadmaps' => 1]));
+        $this->assertSame(['view_sprints' => false, 'view_roadmaps' => true], array_intersect_key($can($this->member('stakeholder')), ['view_sprints' => 1, 'view_roadmaps' => 1]));
         $this->assertSame(['view_sprints' => true, 'view_roadmaps' => true], array_intersect_key($can($this->member('developer')), ['view_sprints' => 1, 'view_roadmaps' => 1]));
     }
 }

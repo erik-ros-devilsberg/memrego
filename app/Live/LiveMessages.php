@@ -17,6 +17,8 @@ class LiveMessages
         'story' => ['Story', 'stories'],
         'sprint' => ['Sprint', 'sprints'],
         'work_package' => ['Work package', 'work packages'],
+        'roadmap' => ['Roadmap', 'roadmaps'],
+        'milestone' => ['Milestone', 'milestones'],
     ];
 
     // In the words the pages use for each status.
@@ -63,6 +65,7 @@ class LiveMessages
             $change['action'] === 'deleted' => 'deleted',
             ! $change['status_changed'] => 'edited',
             $change['type'] === 'work_package' => self::WORK_PACKAGE_STEPS[$change['status']] ?? $change['status'],
+            $change['type'] === 'roadmap' => $change['status'],
             default => 'moved to '.(self::STATUS_WORDS[$change['type']][$change['status']] ?? $change['status']),
         };
     }

@@ -7,6 +7,7 @@ import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import { useMembersStore } from '../../settings/stores/members.js';
+import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 import { useLive } from '../../../shared/live.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -48,10 +49,10 @@ const menu = [
 
 const shown = (item) => !item.can || project.value?.can?.[item.can] === true;
 
-// Requests, Stories and Sprints count the items changed by someone else
-// (live.js) not interacted with yet; at 0 the pill goes.
+// Requests, Stories, Sprints and Roadmaps count the items changed by someone
+// else (live.js) not interacted with yet; at 0 the pill goes.
 const liveEvents = useLiveEventsStore();
-const pill = (item) => (['requests', 'stories', 'sprints'].includes(item.key) ? liveEvents.count(props.slug, item.key) : 0);
+const pill = (item) => (['requests', 'stories', 'sprints', 'roadmaps'].includes(item.key) ? liveEvents.count(props.slug, item.key) : 0);
 const visibleMenu = computed(() => menu.filter(shown));
 
 const activeMenu = computed(() => route.meta.menu);
@@ -103,7 +104,7 @@ async function load() {
 watch(() => props.slug, load, { immediate: true });
 
 // Selecting a project loads its data once, side by side: the requests, the
-// stories and (for who may see them) the sprints, then the running sprint's
+// stories and (for who may see them) the sprints and the roadmaps, then the running sprint's
 // work packages, which the dashboard's progress reads. The pages read these
 // stores, so moving between them fetches nothing; the stores skip what they
 // already hold.
@@ -112,18 +113,20 @@ const storiesStore = useStoriesStore();
 const sprintsStore = useSprintsStore();
 const workPackagesStore = useWorkPackagesStore();
 const membersStore = useMembersStore();
+const roadmapsStore = useRoadmapsStore();
 watch(() => (state.noAccess ? null : project.value), (loaded) => {
     if (!loaded) return;
     submissionsStore.load(loaded.slug);
     storiesStore.load(loaded.slug);
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
+    if (loaded.can?.view_roadmaps) roadmapsStore.load(loaded.slug);
 }, { immediate: true });
 watch(() => (sprintsStore.project === props.slug ? sprintsStore.running?.slug : null), (running) => {
     if (running) workPackagesStore.load(props.slug, running);
 }, { immediate: true });
 
 // Live: one notification per call, listing what it changed (live.js). Each
-// changed sprint, request or story goes to its store, in order: the first one
+// changed sprint, request, story, roadmap or milestone goes to its store, in order: the first one
 // is fetched with what moved along with it (a sprint brings its stories and
 // their requests, a story its requests, a work package its sprint row), so a later
 // one already held at that version is not fetched again; a deleted one is
@@ -137,6 +140,7 @@ useLive(props.slug, async (event) => {
         submissionsStore.load(loaded.slug, { silent: true });
         if (membersStore.project === loaded.slug && membersStore.loaded) membersStore.load(loaded.slug, { silent: true });
         storiesStore.load(loaded.slug, { silent: true });
+        if (loaded.can?.view_roadmaps) roadmapsStore.load(loaded.slug, { silent: true });
         if (loaded.can?.view_sprints) {
             sprintsStore.load(loaded.slug, { silent: true });
             Object.keys(workPackagesStore.loads)
@@ -150,6 +154,7 @@ useLive(props.slug, async (event) => {
         else if (change.type === 'story') await storiesStore.take(event.project, change);
         else if (change.type === 'sprint') await sprintsStore.take(event.project, change);
         else if (change.type === 'work_package') await workPackagesStore.take(event.project, change);
+        else if (change.type === 'roadmap' || change.type === 'milestone') await roadmapsStore.take(event.project, change);
         // Members are part of the project: its change may be one of them.
         else if (change.type === 'project' && membersStore.project === loaded.slug && membersStore.loaded) await membersStore.load(loaded.slug, { silent: true });
     }

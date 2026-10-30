@@ -162,8 +162,9 @@ user_id, role)` unique on `(project_id, user_id)`.
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
   adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
 - `developer` — executes: view stories/sprints, **update** a sprint and edit the Definition of Done; no create/delete/approve, no backlog authoring.
-- `stakeholder` — their projects only; read stories and every request, submits requests; reads no sprint or work package
-  (`SprintPolicy::viewSprints`): they follow progress through request and story status.
+- `stakeholder` — their projects only; read stories, every request and the roadmaps, submits requests and
+  comments; reads no sprint or work package (`SprintPolicy::viewSprints`): they follow progress through
+  request and story status.
 - `is_admin` (global) bypasses all per-project checks. What you *do* is the pivot role; *how you log in*
   is the auth mechanism.
 
@@ -424,6 +425,19 @@ comments only (stories: story 87; requests: below).
   user-constrained `votes` relation, so there is no N+1). `presentRequest` hydrates a row that was not, so every
   request response carries the tally and a store never takes a row with zeros.
 
+**Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
+created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, ...)`, both
+cascading (project → roadmaps → milestones); a deleted author nulls `created_by`. `RoadmapPolicy`: **every
+member reads** (`viewRoadmaps`, stakeholders too) and comments; product owners and developers create,
+edit and delete a roadmap and write its milestones (`update` covers them, there is no milestone policy);
+only a product owner `choose`s; admins bypass. **At most one roadmap per project is chosen**: the choose
+endpoint unmarks the one chosen before in the same transaction (no database constraint); `chosen` is never
+written by create or update. Milestones are ordered by `position` (`max + 1` on create; the order endpoint
+rewrites them). **Comments** — `roadmap_comments` and `milestone_comments`, the story comments' shape and
+rules (`RoadmapCommentPolicy`, `MilestoneCommentPolicy`; both controllers share `ManagesRoadmapComments`).
+A comment touches and tells its owner (the roadmap, or the milestone: not its roadmap). **No agent
+surface**, and no archived-project guard (none exists yet for any type).
+
 Status vocabularies are `final` const classes (not PHP enums); status columns store plain strings.
 
 ## REST API
@@ -549,6 +563,20 @@ Two surfaces, strictly separated by auth mechanism.
   the acting user and returns `plain_text_token` **once**; `PATCH {human_sends_to_review: bool}` is the
   owner's only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
   creates/lists-own/revokes-own, owner/admin lists+revokes all.
+- `/api/projects/{project:slug}/roadmaps` — index (the chosen first, then oldest; constant-query,
+  `meta.can_create`), `POST` (201), `GET`/`PATCH`/`DELETE …/roadmaps/{roadmap}` (`{name, description}`;
+  delete 204). `{roadmap}` binds within the project. **The roadmap row** (`RoadmapResource`, hydrated by
+  `Roadmap::scopeWithRow()` / `loadRow()`) carries `chosen`, `created_by_name`, `comment_count`,
+  `milestones` (each `{id, roadmap_id, position, title, description, target_date (Y-m-d), comment_count,
+  …}`, in order) and `can:{update,delete,choose}`; every roadmap write answers it as `data`. `PUT
+  …/{roadmap}/chosen` marks it chosen and answers the one it unmarked as `roadmaps`; `DELETE …/chosen`
+  unmarks it. Milestones: `POST …/roadmaps/{roadmap}/milestones` (appended; 201), `PUT …/milestones/order
+  {ids}` (every milestone of the roadmap, each once, else 422 on `ids`; tells only the ones that moved), and
+  `PATCH`/`DELETE /api/projects/{project:slug}/milestones/{milestone}`: **a milestone is addressed under its
+  project** (bound through `Project::milestones()`, has-many-through), so its comment thread needs no
+  roadmap in the URL. Writes answer `{data: milestone, roadmap: row}` (delete and order: `{roadmap: row}`).
+  Comments: `…/roadmaps/{roadmap}/comments` and `…/milestones/{milestone}/comments`, as the story comments,
+  answering `roadmap: row` where those answer `story: row`. All session-only.
 - `GET /api/whoami` — identity + `auth:session` marker; the agent whoami adds `human_sends_to_review`.
 - `GET /api/users` — every account by name for admins (`UserPolicy::viewAny`, 403 otherwise):
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
@@ -687,12 +715,14 @@ scaling stays off (one Reverb process).
   `ProjectChanged::sendRemoved($project, $user)` tells them alone that it is deleted for them.
 - **`ProjectChanged`** (`app/Events`, `ShouldBroadcastNow`, as `project.changed`) goes to `user.{id}` of
   every project member and admin, with only the items the API would show them (the same `view` policies;
-  a work package is gated by its sprint, so stakeholders get none, and no notification when nothing is
-  visible). Users who see the same items share one broadcast. The payload says what changed, never the
-  item: `{ project, messages, changes: [{ type (project|sprint|story|work_package|request), id, deleted,
-  updated_at, slug | sprint, story }] }`. `messages` are the event log's readable lines
+  a work package is gated by its sprint, so stakeholders get none, a milestone by its roadmap, and no
+  notification when nothing is visible). Users who see the same items share one broadcast. The payload says
+  what changed, never the item: `{ project, messages, changes: [{ type
+  (project|sprint|story|work_package|request|roadmap|milestone), id, deleted, updated_at, slug | sprint,
+  story | roadmap }] }`. `messages` are the event log's readable lines
   (`LiveMessages`: same-type changes that read the same are told together, "2 requests moved to done";
-  a line naming one request carries its number, "Request #12 "Login" edited").
+  a line naming one request carries its number, "Request #12 "Login" edited"; being chosen reads as a
+  roadmap's status, "Roadmap "Plan A" chosen" / "no longer chosen").
 - The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
   response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
   reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
@@ -733,9 +763,9 @@ scaling stays off (one Reverb process).
 `resources/dashboard/`, organised by feature. `app.js` (the entry) and `test-setup.js` are the only
 files at the root:
 
-- **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, roadmaps, project form and
-  switcher), `requests` (incl. votes), `stories`, `comments` (the comment thread of a story or a
-  request), `sprints` (incl. work packages and the accept
+- **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, project form and
+  switcher), `requests` (incl. votes), `stories`, `comments` (the comment thread of a story, a request, a
+  roadmap or a milestone), `roadmaps`, `sprints` (incl. work packages and the accept
   flow), `settings` (members, tokens, Definition of Done). Each holds its `views/`, `components/` and
   `stores/` as needed plus its own helpers (`storyStatus.js`, `sprintStatus.js`, `submissionStatus.js`);
   tests sit in `__tests__/` beside the files they test. A module may import another module's store or
@@ -826,10 +856,11 @@ no longer selected is dropped.
   `fail()`). A dialog closes itself with `show(null)` once its write is applied; its draft stays in the
   dialog as one `reactive` `state`.
 - **The comments store (`modules/comments/stores/comments.js`)** holds the open thread's comments
-  (`project`, `type` `story|request`, `key` the slug or id, `byId`; newest first by id); opening another thread
-  replaces them. `add`/`edit`/`remove` apply the comment and hand the returned owner (`story` or `request`, its
-  new `comment_count`) to the stories or submissions store, so no count is kept by hand. The owner version a
-  write returned is kept (`version`); `CommentThread` reloads the comments (`load(…, { reload: true })`) when
+  (`project`, `type` `story|request|roadmap|milestone`, `key` the slug or id, `byId`; newest first by id);
+  opening another thread replaces them, so **one thread is open at a time**. `add`/`edit`/`remove` apply the
+  comment and hand the returned owner (`story`, `request` or `roadmap`, with its new `comment_count`) to its
+  store, so no count is kept by hand. The owner version a write returned is kept (`version`; a milestone's is
+  read from the roadmap row); `CommentThread` reloads the comments (`load(…, { reload: true })`) when
   its `version` prop (the owner row's `updated_at`) moves to another version: someone else added, edited or
   deleted a comment.
 
@@ -846,6 +877,17 @@ page reads them from the stories store.
 - The sprint pages' state: the open dialog (`dialog`: `new` (plan a sprint),
   `header`/`goal`/`risks` (the field edited in place), `cancel`, `close`; `show()`) and the last failed
   action (`failure`; shown in the sign-off dialog while it is open, else by the actions).
+
+**The roadmaps store (`modules/roadmaps/stores/roadmaps.js`)** is built the same way: the open project's
+roadmaps once, by id, each row with its milestones inside, loaded once by `ProjectDetail` with
+`can.view_roadmaps`; `apply`/`remove` the only writers. Getters `items` (the chosen first, then oldest),
+`chosen`, `find(id)`, `findMilestone(id)`. Writes: `create`, `update`, `destroy`, `choose`, `unchoose`,
+`addMilestone`, `updateMilestone`, `removeMilestone`, `moveMilestone(id, -1)` (sends the whole order); a
+milestone write applies the roadmap row it answers. `take` fetches the roadmap of a changed roadmap or
+milestone unless that version is held (a deleted roadmap is removed). Gotcha: a milestone change does not
+move its roadmap's `updated_at`, so an older fetch of the same roadmap version is not refused. It also holds
+the page state: `openId` (from `?roadmap=`), `dialog` (`new`, `edit`, `delete`, `{ milestone: id | null }`)
+and `failure`.
 
 **The work packages store (`modules/sprints/stores/workPackages.js`)** holds the open project's work
 packages once, by id, but is **not loaded with the project**: a sprint's work packages load once
@@ -871,7 +913,7 @@ once (nothing was pushed while it was gone). `api.js` sends the socket id as
 `X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back
 (it has the write's response); the same user's other tabs do. Who listens:
 - **The project layout (`ProjectDetail`) is the only listener.** It hands each change, in order, to its
-  store's `take` (requests, stories, sprints, work packages): a changed item is fetched and applied
+  store's `take` (requests, stories, sprints, work packages, roadmaps): a changed item is fetched and applied
   unless the store holds it at that `updated_at`, a deleted one removed without a fetch. The first change
   is fetched with what moved along with it (a sprint brings its stories and their requests, a story its
   requests, a work package its sprint row), so the later ones are already held and are not fetched again. No
@@ -887,8 +929,9 @@ once (nothing was pushed while it was gone). `api.js` sends the socket id as
 `liveEvents` store (memory only: a reload starts empty, sign-out clears it). A line is a notification's
 `messages` (written on the server), linked by `eventLink` to the page that shows its first item (a
 deleted item leads to its list). The store also marks changed items not interacted with yet, by project and key
-(`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`; a work package change also marks its sprint
-and remembers its story). **Interacted with** = any click in the item's row, or opening its page (sprint
+(`request:{id}`, `story:{slug}`, `sprint:{slug}`, `wp:{id}`, `roadmap:{id}`, `milestone:{id}`; a work package
+change also marks its sprint and remembers its story; a milestone change marks its roadmap, and both lead to
+`roadmaps?roadmap=<id>`). **Interacted with** = any click in the item's row, or opening its page (sprint
 and story pages clear their own mark; a request opens through `?request=`, so a link counts too). A deleted
 item loses its mark. Interacting with a request also drops its lines from the log (a deleted request's line
 stays). The feed then keeps showing the event it showed (its position follows), else the nearest one, and the
@@ -898,11 +941,11 @@ bell's list steps back a page when its page empties.
   header has no room (`@container (max-width: 14rem)`) only a bell shows, opening the latest five with
   paging. A new event jumps to the newest and flashes once (`.event-feed--flash`, three pulses of
   `--pale-oak`). Inside a project only its own changes show; on the Overview all of them.
-- **Counter pills**: the project menu's Requests, Stories and Sprints tabs carry `.badge--count` with the
+- **Counter pills**: the project menu's Requests, Stories, Sprints and Roadmaps tabs carry `.badge--count` with the
   number of changed items of that kind not interacted with yet (work packages count through their
   sprint); at 0 it goes.
 - **Changed rows** get `.row--changed` (a `--pale-oak` tint, its border the full colour) until interacted
-  with: requests, stories and sprints in their lists. On the sprint page a story's head is tinted while
+  with: requests, stories, sprints and roadmaps in their lists. On the sprint page a story's head is tinted while
   its fold is closed and one of its work packages changed; open, the mark sits on the work package until
   its row is clicked. **How a changed work package row looks is still open** (plain rows drop the tint).
 
@@ -975,8 +1018,8 @@ bell's list steps back a page when its page empties.
   `aria-current="page"`. Story and sprint detail carry `stories`/`sprints`, so a detail page lights its
   list's item.
   - The project loads once: from the store, else `fetchOne` on a cold deep-link.
-  - **Selecting a project loads its data once** (request #42), side by side: the requests, the stories
-    and, with `can.view_sprints`, the sprints. The pages
+  - **Selecting a project loads its data once** (request #42), side by side: the requests, the stories,
+    with `can.view_sprints` the sprints and with `can.view_roadmaps` the roadmaps. The pages
     read these stores and never fetch their list again on open; each store skips what it already holds.
     Pushed changes keep them current (see "Live updates").
   - **It is tracked by id, not slug.** A slug rename replaces the store entry before the URL changes, so
@@ -985,7 +1028,7 @@ bell's list steps back a page when its page empties.
     no menu on every child route.
   - **What each role sees** follows the project's `can` block, never role strings in the SPA: Sprints
     needs `can.view_sprints`, Roadmaps `can.view_roadmaps`. Product owners, developers and admins see
-    every item; a **stakeholder** sees Dashboard, Requests, Stories and Settings (read-only), and no
+    every item; a **stakeholder** sees Dashboard, Requests, Stories, Roadmaps and Settings (read-only), and no
     sprint anywhere: no sprint tile or running-sprint panel (the sprints are never loaded), no Sprint fact
     on a story. A hidden page opened by URL is replaced by the project dashboard before it mounts, so it
     never fetches what the API refuses (`SprintPolicy::viewSprints`, 403 for stakeholders, agent API too).
@@ -993,7 +1036,7 @@ bell's list steps back a page when its page empties.
     - `''` → `ProjectDashboard` (below).
     - `requests` → `ProjectRequests`: a fold-out list page (below).
     - `stories` → `ProjectStories`; `sprints` → `ProjectSprints` (below).
-    - `roadmaps` → `ProjectRoadmaps`, a placeholder with no API call.
+    - `roadmaps` → `ProjectRoadmaps` (below).
     - `settings` → `ProjectSettings`.
     - `stories/:storySlug` → `StoryPage`; `sprints/:sprintSlug` → `SprintDetail`.
   - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
@@ -1083,9 +1126,20 @@ bell's list steps back a page when its page empties.
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
   archived story offers Restore (back to the backlog; a failure shows as the store's `failure`). The dialogs
   open and close through the stories store's `dialog`.
-- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request`,
+- **Roadmaps page** (`modules/roadmaps`: `ProjectRoadmaps`, `RoadmapDetail`, `RoadmapDialog`,
+  `MilestoneDialog`) — a fold-out list page like Requests, on the roadmaps store; the open roadmap is
+  `?roadmap=` (opening it marks it seen; a deleted one leaves the URL). A row: the name, a "Chosen" pill, and
+  "n milestones · n comments". The "+" (`meta.can_create`) opens `RoadmapDialog` (name, description); a new
+  roadmap opens. The body: who wrote it, the description, the actions (Choose / Unchoose for `can.choose`,
+  edit, and delete behind `ConfirmDialog`), then **Milestones n | Comments n** as `v-if` tabs (one thread at a
+  time). Milestones: rows in order with the target date (`dayDate`, with the year) and comment count; the
+  title opens `MilestoneDialog` (**Details**: title, description, a date input, Save, a 422 under its field,
+  read-only without `can.update`; **Comments n** on a saved one, for every viewer); move up and remove
+  (`ConfirmDialog`) and "Add milestone" for `can.update`. No down arrow (`AppIcon` has no `down`): moving the
+  next one up does it.
+- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone`,
   `owner` slug or id, `version` the owner row's `updated_at`), backed by the comments store. On the story
-  page's Comments tab and at the end of the request detail. Comments read oldest first (the store keeps the
+  page's Comments tab, at the end of the request detail, and on a roadmap's and a milestone's Comments tab. Comments read oldest first (the store keeps the
   API's newest-first order) with author and short date, edit and delete as icon buttons gated on each
   comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at the bottom.
 - **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
@@ -1383,7 +1437,6 @@ self-contained.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
 - The criteria and Definition of Done check at Accept is UI-only: the accept endpoint does not record or verify it.
 - Cancel is gated by the sprint `update` policy, so a developer can cancel a sprint; worth revisiting.
-- The Roadmaps menu page is a placeholder until that feature is built.
 - Adding stories to a proposed sprint through its `stories` list leaves them in the backlog, while the
   plan endpoint sets them to `shaping`; the two paths disagree.
 - `StoryPicker` still loads the full story list.

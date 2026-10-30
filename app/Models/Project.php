@@ -64,6 +64,16 @@ class Project extends Model
         return $this->hasManyThrough(WorkPackage::class, Sprint::class);
     }
 
+    public function roadmaps(): HasMany
+    {
+        return $this->hasMany(Roadmap::class);
+    }
+
+    public function milestones(): HasManyThrough
+    {
+        return $this->hasManyThrough(Milestone::class, Roadmap::class);
+    }
+
     /**
      * The numbers on a project's overview card (ProjectResource `counts` and
      * `work`), batched so the index costs a fixed number of queries.
