@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AppHeader from '../AppHeader.vue';
 import { useAuthStore } from '../../../modules/auth/stores/auth.js';
+import { useInstallationStore } from '../../../modules/installation/stores/installation.js';
 
 vi.mock('vue-router', () => ({
     useRoute: () => ({ params: {} }),
@@ -62,6 +63,13 @@ describe('AppHeader.vue', () => {
 
         expect(home.attributes('href')).toBe('/');
         expect(home.find('img').attributes('alt')).toBe('Memrego');
+        expect(home.find('img').attributes('src')).toBe('/logo/memrego-logo-256x256.webp');
+    });
+
+    it("shows the installation's logo when one is set", () => {
+        useInstallationStore().logo = { url: '/api/installation/logo?v=logo-abc', width: 400, height: 100 };
+
+        expect(mountHeader().find('.app-header__home img').attributes('src')).toBe('/api/installation/logo?v=logo-abc');
     });
 
     it('puts the signed-in user behind the account menu, with no bare Log out button', () => {

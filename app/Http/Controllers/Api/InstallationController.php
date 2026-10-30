@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreInstallationLogoRequest;
+use App\Http\Requests\UpdateInstallationRequest;
+use App\Models\Installation;
+use App\Support\WebpEncoder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/**
+ * The installation's brand: anyone signed in reads it, an admin sets the
+ * palette and the logo. It belongs to no project, so no project notification
+ * is sent: the brand applies on the next page load (the admin's own tab
+ * applies it at once).
+ */
+class InstallationController extends Controller
+{
+    public function show(Request $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('view', $installation);
+
+        return $this->respond($request, $installation, 200);
+    }
+
+    public function update(UpdateInstallationRequest $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('update', $installation);
+
+        $installation->fill(['palette' => $request->palette()])->save();
+
+        return $this->respond($request, $installation, 200);
+    }
+
+    /**
+     * A new logo replaces the old one; the old file is deleted here, after
+     * the new one is saved.
+     */
+    public function storeLogo(StoreInstallationLogoRequest $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('update', $installation);
+
+        try {
+            $webp = WebpEncoder::encode($request->file('logo')->get());
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages(['logo' => 'The logo could not be read.']);
+        }
+
+        $old = $installation->logo_path;
+        $path = 'installation/logo-'.Str::uuid().'.webp';
+        Installation::disk()->put($path, $webp['data']);
+        $installation->fill(['logo_path' => $path, 'logo_width' => $webp['width'], 'logo_height' => $webp['height']])->save();
+        if ($old !== null) {
+            Installation::disk()->delete($old);
+        }
+
+        return $this->respond($request, $installation, 201);
+    }
+
+    public function destroyLogo(Request $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('update', $installation);
+
+        $old = $installation->logo_path;
+        if ($installation->exists) {
+            $installation->fill(['logo_path' => null, 'logo_width' => null, 'logo_height' => null])->save();
+        }
+        if ($old !== null) {
+            Installation::disk()->delete($old);
+        }
+
+        return $this->respond($request, $installation, 200);
+    }
+
+    /**
+     * The logo file, public: the sign-in page shows it before anyone signs
+     * in. Its URL changes with the file, so the browser keeps it for good.
+     */
+    public function showLogo(): StreamedResponse
+    {
+        $path = Installation::current()->logo_path;
+        abort_if($path === null || ! Installation::disk()->exists($path), 404);
+
+        return Installation::disk()->response($path, null, [
+            'Content-Type' => 'image/webp',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
+    }
+
+    private function respond(Request $request, Installation $installation, int $status): JsonResponse
+    {
+        return response()->json(['data' => $installation->present() + [
+            'can' => ['update' => $request->user()->can('update', $installation)],
+        ]], $status);
+    }
+}

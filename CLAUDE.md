@@ -64,6 +64,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | 2026-10-29 | `delete-a-user` | 1 story (80), 7 work packages: submitter migration (requests outlive their submitter), delete endpoint with explicit cleanup, last-admin guard, admin users index and page, delete my account in the account menu, "Deleted user" on five surfaces, docs; 29 files changed, 7 new | 11 min | |
 | 2026-10-29 | `request-votes` | 1 story (88), 7 work packages: request votes (table, endpoints, row tally on every response), request comments (table, endpoints, count), agent read of request comments with hub CLI 0.6.0, story votes removed, shared VoteControl on the request detail, comments generalised into one thread for stories and requests, docs; ~60 files changed | 17 min | |
 | 2026-10-30 | `sign-off-in-one-dialog` | 1 story (85), 4 work packages: shared `AcceptanceChecklist` (v-model complete) under the accept dialog, Accept in place in the sign-off dialog, Back to the backlog on every listed story, docs; 8 files changed, 2 new | 7 min | |
+| 2026-10-30 | `skin-the-installation` | 1 story (92), 4 work packages: one-row installation settings (palette, raster logo as WebP, admin API, public versioned logo route), brand written into the SPA shell (`html:root` style block and JSON), installation store and admin page, logo in header and sign-in card, docs; 26 files changed, 14 new | 11 min | |
 
 - Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
   open questions) is included where there was one.

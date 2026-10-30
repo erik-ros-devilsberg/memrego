@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionContro
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
+use App\Http\Controllers\Api\InstallationController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
@@ -30,8 +31,17 @@ use Illuminate\Support\Facades\Route;
 | `authvia:session` rejects any token-bearing request here (story 22 part 2:
 | strict separation — even a wildcard admin token cannot reach these routes).
 */
+// The installation's logo, public: the sign-in page shows it before anyone
+// signs in. Its URL is versioned by the file (`?v=`).
+Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->name('api.installation.logo.show');
+
 Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
+    // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
+    Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
+    Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');
+    Route::post('/installation/logo', [InstallationController::class, 'storeLogo'])->name('api.installation.logo.store');
+    Route::delete('/installation/logo', [InstallationController::class, 'destroyLogo'])->name('api.installation.logo.destroy');
     // Accounts: the admin's list; deleting one (an admin any, a user their own). Human-only.
     Route::get('/users', [UserController::class, 'index'])->name('api.users.index');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('api.users.destroy');

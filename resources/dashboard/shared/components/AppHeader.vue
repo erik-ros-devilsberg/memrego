@@ -4,11 +4,12 @@ import { useRoute } from 'vue-router';
 import AccountMenu from './AccountMenu.vue';
 import EventFeed from '../../modules/live/components/EventFeed.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
+import { useInstallationStore } from '../../modules/installation/stores/installation.js';
 import ProjectModal from '../../modules/projects/components/ProjectModal.vue';
 import ProjectSwitcher from '../../modules/projects/components/ProjectSwitcher.vue';
 
-// The header row every page starts with, one calm row: the logo (home to the
-// Overview), the project switcher (named after the current project), then the
+// The header row every page starts with, one calm row: the logo (the
+// installation's when an admin set one; home to the Overview), the project switcher (named after the current project), then the
 // default slot (a project's menu, and the page's visually hidden h1), and on
 // the right the event log (what changed this session, pushed live) beside the
 // account menu (the signed-in user, their role on the current project, Log
@@ -21,6 +22,7 @@ defineProps({
 
 const route = useRoute();
 const auth = useAuthStore();
+const installation = useInstallationStore();
 
 // Only system admins may create projects (ProjectPolicy::create).
 const isAdmin = computed(() => auth.user?.is_admin === true);
@@ -38,7 +40,7 @@ const state = reactive({ creating: false });
                  to import it as a module. -->
             <img
                 class="app-header__logo"
-                :src="'/logo/memrego-logo-256x256.webp'"
+                :src="installation.logoUrl ?? '/logo/memrego-logo-256x256.webp'"
                 alt="Memrego"
                 height="32"
             >

@@ -100,15 +100,17 @@ describe('AccountMenu.vue', () => {
         expect(panel(on).find('a[href="/two-factor/setup"]').exists()).toBe(false);
     });
 
-    it('leads an admin to the users page, and nobody else', async () => {
+    it('leads an admin to the users and installation pages, and nobody else', async () => {
         const admin = mountMenu({}, { ...user, is_admin: true });
         await toggle(admin).trigger('click');
         expect(panel(admin).find('a[href="/users"]').text()).toBe('Users');
+        expect(panel(admin).find('a[href="/installation"]').text()).toBe('Installation');
 
         document.body.innerHTML = '';
         const member = mountMenu();
         await toggle(member).trigger('click');
         expect(panel(member).find('a[href="/users"]').exists()).toBe(false);
+        expect(panel(member).find('a[href="/installation"]').exists()).toBe(false);
     });
 
     describe('deleting your own account', () => {

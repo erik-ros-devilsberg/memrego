@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Installation;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\Response;
 
 /**
  * The one entry for every UI route: an HTML page that loads the SPA, and
  * nothing else. No Blade and no user data; the SPA asks the API who is signed
- * in. The asset tags come from Laravel's Vite helper so the dev server (HMR)
+ * in. It does carry the installation's brand, which is not personal and must
+ * show before anyone signs in: the set colours as a style block (no flash of
+ * the default look) and the brand as JSON for the SPA (`#installation`). The asset tags come from Laravel's Vite helper so the dev server (HMR)
  * and the built manifest both work. `no-store` keeps the browser from showing a
  * stored copy (back/forward, a restored tab) without asking the server.
  */
@@ -22,6 +25,7 @@ class SpaController extends Controller
         auth()->guard('web')->user();
 
         $assets = $vite(['resources/css/app.css', 'resources/dashboard/app.js'])->toHtml();
+        $brand = $this->brand(Installation::current());
 
         $html = <<<HTML
             <!DOCTYPE html>
@@ -38,6 +42,7 @@ class SpaController extends Controller
                 <meta name="apple-mobile-web-app-capable" content="yes">
                 <meta name="apple-mobile-web-app-title" content="Memrego">
                 {$assets}
+                {$brand}
             </head>
             <body>
                 <div id="app"></div>
@@ -46,5 +51,25 @@ class SpaController extends Controller
             HTML;
 
         return response($html)->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The brand for the page head. The colours are validated hex, so they go
+     * into the CSS as they are; `html:root` outranks app.css's `:root`
+     * whichever loads last (Vite injects the CSS late in development).
+     */
+    private function brand(Installation $installation): string
+    {
+        $present = $installation->present();
+        $json = json_encode($present, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+        $tags = '<script type="application/json" id="installation">'.$json.'</script>';
+
+        $palette = $installation->palette ?? [];
+        if ($palette !== []) {
+            $rules = collect($palette)->map(fn (string $hex, string $name) => "--{$name}:{$hex}")->implode(';');
+            $tags = '<style id="brand">html:root{'.$rules.'}</style>'.$tags;
+        }
+
+        return $tags;
     }
 }

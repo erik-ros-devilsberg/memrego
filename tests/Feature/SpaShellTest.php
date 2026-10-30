@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Installation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -123,5 +124,25 @@ class SpaShellTest extends TestCase
     public function test_asset_paths_are_never_the_shell(string $path): void
     {
         $this->get($path)->assertNotFound();
+    }
+
+    public function test_without_a_brand_the_shell_sets_no_colours_and_no_logo(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertDontSee('<style id="brand">', false)
+            ->assertSee('<script type="application/json" id="installation">{"palette":{},"logo":null}</script>', false);
+    }
+
+    #[DataProvider('uiRoutes')]
+    public function test_the_shell_carries_the_brand_on_every_page(string $path): void
+    {
+        Installation::create(['palette' => ['cerulean' => '#123456', 'pitch-black' => '#0a0b0c'], 'logo_path' => 'installation/logo-abc.webp', 'logo_width' => 400, 'logo_height' => 100]);
+
+        $this->get($path)
+            ->assertOk()
+            // Higher than :root, so the colours win over app.css whatever the load order.
+            ->assertSee('<style id="brand">html:root{--cerulean:#123456;--pitch-black:#0a0b0c}</style>', false)
+            ->assertSee('"logo":{"url":"\\/api\\/installation\\/logo?v=logo-abc","width":400,"height":100}', false);
     }
 }

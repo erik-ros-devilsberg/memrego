@@ -1,0 +1,128 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import Installation from '../Installation.vue';
+
+const LOGO = { url: '/api/installation/logo?v=logo-abc', width: 400, height: 100 };
+
+// Answers reads with `brand`, records every write and answers it with `respond(write)`.
+function mockApi(brand, respond = () => ({ status: 200, data: brand })) {
+    const writes = [];
+    global.fetch = vi.fn(async (url, opts = {}) => {
+        if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+        if ((opts.method ?? 'GET') === 'GET') return { ok: true, status: 200, json: async () => ({ data: brand }) };
+        const write = { method: opts.method, url, body: opts.body };
+        writes.push(write);
+        const answer = respond(write);
+        return { ok: answer.status < 400, status: answer.status, json: async () => ({ data: answer.data, message: 'no' }) };
+    });
+    return writes;
+}
+
+async function mountPage() {
+    const wrapper = mount(Installation, { global: { stubs: { AppHeader: true } }, attachTo: document.body });
+    await flushPromises();
+    return wrapper;
+}
+
+const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
+const colour = (wrapper, name) => wrapper.findAll('[data-colour]').find((row) => row.attributes('data-colour') === name);
+
+describe('Installation.vue', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; document.head.innerHTML = ''; });
+
+    it('lists the five brand colours, saying which are set', async () => {
+        mockApi({ palette: { cerulean: '#123456' }, logo: null, can: { update: true } });
+        const wrapper = await mountPage();
+
+        expect(wrapper.findAll('[data-colour]').map((row) => row.attributes('data-colour')))
+            .toEqual(['pitch-black', 'pale-oak', 'cerulean', 'rosy-copper', 'oak-brown']);
+        expect(colour(wrapper, 'cerulean').text()).toContain('Set');
+        expect(colour(wrapper, 'cerulean').find('input[type="color"]').element.value).toBe('#123456');
+        expect(colour(wrapper, 'pale-oak').text()).toContain('Default');
+        expect(button(colour(wrapper, 'pale-oak'), 'Reset')).toBeUndefined();
+    });
+
+    it('saves the colours picked and reset', async () => {
+        const writes = mockApi({ palette: { cerulean: '#123456' }, logo: null, can: { update: true } },
+            (write) => ({ status: 200, data: { palette: JSON.parse(write.body).palette, logo: null, can: { update: true } } }));
+        const wrapper = await mountPage();
+
+        await colour(wrapper, 'rosy-copper').find('input[type="color"]').setValue('#ff0000');
+        expect(colour(wrapper, 'rosy-copper').text()).toContain('Set');
+        await button(colour(wrapper, 'cerulean'), 'Reset').trigger('click');
+        await button(wrapper, 'Save').trigger('click');
+        await flushPromises();
+
+        expect(writes).toHaveLength(1);
+        expect(writes[0].url).toBe('/api/installation');
+        expect(JSON.parse(writes[0].body)).toEqual({ palette: { 'rosy-copper': '#ff0000' } });
+        expect(wrapper.text()).toContain('Saved.');
+        expect(document.getElementById('brand').textContent).toBe('html:root{--rosy-copper:#ff0000}');
+    });
+
+    it('resets every colour to the default look', async () => {
+        const writes = mockApi({ palette: { cerulean: '#123456', 'oak-brown': '#222222' }, logo: null, can: { update: true } },
+            () => ({ status: 200, data: { palette: {}, logo: null, can: { update: true } } }));
+        const wrapper = await mountPage();
+
+        await button(wrapper, 'Reset all').trigger('click');
+        await button(wrapper, 'Save').trigger('click');
+        await flushPromises();
+
+        expect(JSON.parse(writes[0].body)).toEqual({ palette: {} });
+    });
+
+    it('shows a refused save', async () => {
+        mockApi({ palette: {}, logo: null, can: { update: true } }, () => ({ status: 422, data: null }));
+        const wrapper = await mountPage();
+
+        await colour(wrapper, 'cerulean').find('input[type="color"]').setValue('#123456');
+        await button(wrapper, 'Save').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('[role="alert"]').text()).toBe('Could not save the colours. Please try again.');
+    });
+
+    it('uploads a logo and shows it', async () => {
+        const writes = mockApi({ palette: {}, logo: null, can: { update: true } },
+            () => ({ status: 201, data: { palette: {}, logo: LOGO, can: { update: true } } }));
+        const wrapper = await mountPage();
+        expect(wrapper.text()).toContain('The Memrego logo');
+
+        const input = wrapper.find('input[type="file"]');
+        const file = new File(['x'], 'logo.png', { type: 'image/png' });
+        Object.defineProperty(input.element, 'files', { value: [file] });
+        await input.trigger('change');
+        await flushPromises();
+
+        expect(writes[0].method).toBe('POST');
+        expect(writes[0].url).toBe('/api/installation/logo');
+        expect(wrapper.find('img[data-logo]').attributes('src')).toBe(LOGO.url);
+    });
+
+    it('removes the logo only after confirming', async () => {
+        const writes = mockApi({ palette: {}, logo: LOGO, can: { update: true } },
+            () => ({ status: 200, data: { palette: {}, logo: null, can: { update: true } } }));
+        const wrapper = await mountPage();
+
+        await button(wrapper, 'Remove logo').trigger('click');
+        expect(writes).toHaveLength(0);
+        const dialog = wrapper.find('[role="alertdialog"]');
+        await button(dialog, 'Remove').trigger('click');
+        await flushPromises();
+
+        expect(writes[0].method).toBe('DELETE');
+        expect(wrapper.find('img[data-logo]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('The Memrego logo');
+    });
+
+    it('reads only for someone who may not change it', async () => {
+        mockApi({ palette: {}, logo: null, can: { update: false } });
+        const wrapper = await mountPage();
+
+        expect(wrapper.text()).toContain('Only an admin changes the brand.');
+        expect(button(wrapper, 'Save')).toBeUndefined();
+        expect(wrapper.find('input').exists()).toBe(false);
+    });
+});

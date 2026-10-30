@@ -134,6 +134,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item"
                 @click="close()"
             >Users</router-link>
+            <router-link
+                v-if="user?.is_admin"
+                to="/installation"
+                role="menuitem"
+                class="menu__item"
+                @click="close()"
+            >Installation</router-link>
             <button
                 ref="firstItem"
                 type="button"

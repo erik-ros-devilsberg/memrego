@@ -19,7 +19,7 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
   and any path ending in a file extension: a static file the web server did not serve 404s instead of
   getting the page, since an icon answered with HTML shows no icon): the Vite asset tags (Laravel's `Vite`
   helper, so dev HMR and the built manifest both work), the favicon, the PWA tags (see "Install as an
-  app"), an empty `#app`, **no user data**, and `Cache-Control: no-store` so the browser never shows a stored copy
+  app"), an empty `#app`, **no user data** but the installation's brand (see "The installation"), and `Cache-Control: no-store` so the browser never shows a stored copy
   (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
   `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
   resolve those names. Old `/dashboard/...` links redirect to `/...`.
@@ -179,6 +179,20 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 `ProjectPolicy`. Any member mints a token they own; a developer/stakeholder sees and revokes only their own,
 an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
 (owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
+
+**The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?)`, **one row**
+for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
+writes). It holds the **brand** an admin sets: `palette` is only the brand colours that differ from the
+default, by token name (`Installation::PALETTE`: `pitch-black`, `pale-oak`, `cerulean`, `rosy-copper`,
+`oak-brown`; six-digit hex, stored lowercase; `{}` is the default look), and the logo is a WebP
+(`WebpEncoder`) on the request images disk, raster only (an SVG can carry script and the logo is public).
+`InstallationPolicy`: anyone signed in views, an admin (`before()`) updates. **The SPA shell carries the
+brand** so it shows before anyone signs in and without a flash of the default look: `<style id="brand">`
+sets the custom properties on `html:root` (outranks app.css's `:root` whatever loads last; Vite injects the
+CSS late in development) and `<script type="application/json" id="installation">` holds
+`{palette, logo:{url,width,height}|null}` for the SPA. The colours are validated hex, so they go into the
+CSS as they are. The brand belongs to no project, so a change is **not pushed**: other tabs see it on their
+next page load. A new logo replaces the old file (deleted by the controller after the save).
 
 **Deleting a user** (`UserController::destroy`, `UserPolicy`) — an admin deletes any account, a user their
 own, nobody else; the last admin cannot be deleted (422 on `user`). The endpoint does the cleanup itself,
@@ -540,6 +554,12 @@ Two surfaces, strictly separated by auth mechanism.
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
   false on the last admin. `DELETE /api/users/{user}` (204) deletes an account (see "Deleting a user").
   No agent route.
+- `GET /api/installation` — the brand, `{palette, logo, can:{update}}`, for anyone signed in. `PATCH` (admin)
+  `{palette}` replaces the whole palette (`{}` resets; unknown colours and non-hex values 422). `POST
+  /api/installation/logo` (admin, multipart `logo`: JPEG, PNG or WebP up to 3 MB; 201) stores a new logo,
+  `DELETE` (admin) removes it; both answer the brand. **`GET /api/installation/logo` is public** (outside
+  the session group: the sign-in page shows it), 404 without a logo, `Cache-Control: public, immutable`;
+  its URL is versioned by the file (`?v=`), so a new logo is a new URL. No agent route.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
@@ -729,7 +749,7 @@ files at the root:
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
 `apiPatch`/`apiDelete` (CSRF-primed writes). Non-2xx throws `ApiError(message, status, body)` so views
 render error states and inline 422s. Every data view follows: loading → (error+retry | empty | content).
-**Auth module (`modules/auth`).** Every auth screen sits in `AuthCard` (the Memrego logo over one narrow centred card, `.list-page--narrow`; the logo `src` is bound as a string so Vite does not import it from the source tree). The auth store asks `/api/whoami` once on boot (`checked`), signs in,
+**Auth module (`modules/auth`).** Every auth screen sits in `AuthCard` (the logo over one narrow centred card: the installation's when set, 96px high at its own width, else Memrego's, `.list-page--narrow`; the logo `src` is bound as a string so Vite does not import it from the source tree). The auth store asks `/api/whoami` once on boot (`checked`), signs in,
 answers the challenge, signs out, and drives reset and 2FA setup — all through `api.js`. The **guard**
 (`guard.js`, installed in `app.js`) awaits the boot before any screen: a signed-out visitor goes to
 `login?redirect=<asked path>`, a signed-in user is kept off the `meta.public` screens. `api.js`
@@ -907,7 +927,7 @@ bell's list steps back a page when its page empties.
   badge beside the project name.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
     gated on `user.is_admin`).
-  - The logo is a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
+  - The logo is the installation's when an admin set one (the installation store), else Memrego's, a **bound** `:src`, so Vite serves it from `/public` instead of importing it.
 - **`ProjectSwitcher.vue`** — the project selector: a button naming the current project (else
   "Overview") beside up/down chevrons, in the menu's understated type (`.project-switcher__button`
   shares `.tabs__tab`'s rule, weighted like the active item), `aria-label="Change project (current:
@@ -934,6 +954,14 @@ bell's list steps back a page when its page empties.
   may update it (`can.update`: product owner, admin). Archiving is the project's `status` (the settings
   form, or an admin's `DELETE`), so reactivating is the same `PATCH` back to `active`; no endpoint of its
   own. The project then leaves the list and joins the Overview.
+- **Installation (`/installation`, `modules/installation`)** — the admin's brand page, reached from the
+  account menu (beside Users). The installation store (options store) starts from the shell's
+  `#installation`, so the header and `AuthCard` show the logo before anyone signs in; the page loads it
+  again for `can`. Every write applies the answer and rewrites `<style id="brand">` (removed when the
+  palette is empty), so the admin's tab changes at once. The page: the logo (Upload logo; Remove logo
+  behind `ConfirmDialog`) and the five colours as rows, each Default or Set with a native colour picker
+  (a default shows the page's computed colour) and Reset; Reset all and Save send the whole palette.
+  Without `can.update` it reads only.
 - **Users (`/users`, `modules/users`)** — the admin's page, reached from the account menu: the users
   store (an options store, loaded each time the page opens; accounts are not pushed) as rows in a
   `.list-page` card, each with email, project count and "Admin", and Delete behind `ConfirmDialog` where
