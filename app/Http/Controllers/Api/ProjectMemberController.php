@@ -56,7 +56,8 @@ class ProjectMemberController extends Controller
 
         // Invite by email: attach an existing user, or create a passwordless
         // account for someone new (they set a password via forgot-password).
-        $email = $request->input('email');
+        // Addresses are stored lowercased: one person is one user, whatever the case.
+        $email = Str::lower($request->input('email'));
         $user = User::firstOrCreate(
             ['email' => $email],
             ['name' => $request->input('name') ?: Str::before($email, '@'), 'is_admin' => false],

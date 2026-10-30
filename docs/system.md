@@ -66,6 +66,12 @@ Built on **`laravel/fortify`** (no Inertia/Livewire/Jetstream). Email + password
   429 (5/min per email+IP, and per pending login for the challenge).
 - `php artisan make:admin {email} {--password=} {--name=}` creates an admin; nothing accepts a sign-up.
 - `users` carries the Fortify 2FA columns plus an `is_admin` boolean (the global super-user flag).
+- **One person is one user, whatever the case of their address.** Every write path stores the email
+  lowercased, explicitly where it writes (member invite, `make:admin`, the Fortify create and profile
+  actions; `agent:token` looks up lowercased), and the `users` collation is case-insensitive, so the
+  unique index refuses a second user differing only in case and an invite in other capitals finds the
+  existing user. Sign-in lowercases too (`fortify.lowercase_usernames`). Older mixed-case addresses are
+  lowercased by the `lowercase_user_emails` migration.
 - **You stay signed in until you sign out.** The SPA always signs in with `remember` (Laravel's
   remember-me cookie, about 400 days); the session itself still ends after `SESSION_LIFETIME` idle
   minutes. `SpaController` asks the web guard for its user on every page load, which logs a remembered
