@@ -1,0 +1,42 @@
+import { describe, it, expect } from 'vitest';
+import { mount } from '@vue/test-utils';
+import AcceptanceChecklist from '../AcceptanceChecklist.vue';
+
+const last = (wrapper) => wrapper.emitted('update:complete')?.at(-1)?.[0];
+
+describe('AcceptanceChecklist.vue', () => {
+    it('ticks the criteria, then the Definition of Done, and is complete once every box is ticked', async () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
+
+        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Acceptance criteria', 'Definition of Done']);
+        const boxes = wrapper.findAll('input[type="checkbox"]');
+        expect(boxes).toHaveLength(3);
+        expect(wrapper.findAll('fieldset')[0].text()).toContain('A form');
+        expect(last(wrapper)).toBe(false);
+
+        await boxes[2].setValue(true);
+        await boxes[0].setValue(true);
+        expect(last(wrapper)).toBe(false);
+
+        await boxes[1].setValue(true);
+        expect(last(wrapper)).toBe(true);
+
+        await boxes[1].setValue(false);
+        expect(last(wrapper)).toBe(false);
+    });
+
+    it('shows one list alone when the other is empty', () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: ['Tests pass'] } });
+
+        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Definition of Done']);
+        expect(last(wrapper)).toBe(false);
+    });
+
+    it('is complete at once, and renders nothing, with neither list', () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: [] } });
+
+        expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0);
+        expect(wrapper.find('fieldset').exists()).toBe(false);
+        expect(last(wrapper)).toBe(true);
+    });
+});

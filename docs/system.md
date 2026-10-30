@@ -1068,14 +1068,15 @@ bell's list steps back a page when its page empties.
   backlog/shaping stories as checkboxes; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
   name, then a grey meta line led by the slug (`.row__slug`, as the sprint page's line under its title), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
-  pill, the goal on a line of its own (`.row > .prose`) and, for a running sprint, a thin moving progress
+  pill, the goal on a line of its own (`.row > .prose`; a `.checklist` or `.field__error` in a row does the same) and, for a running sprint, a thin moving progress
   line (`.progress--live.progress--thin`) with the claimed work packages
   (`work_packages_in_progress_count`) as its pulsing part. An old link with `?sprint=` is sent on to that
   sprint's page.
 - **Story progress in a sprint** (`storyStatus.js` `storyProgress`, used by the sprint backlog):
   Done once accepted, Ready when all its work packages are done, else "x of y done", or "No work
-  packages" — never "In sprint", which says nothing inside a sprint. **Accept always asks first**
-  (`AcceptStoryDialog`: the criteria and Definition of Done check, or "Accept … as done?" when both are empty).
+  packages" — never "In sprint", which says nothing inside a sprint. **Accept always checks first**
+  (`AcceptanceChecklist`: the criteria and Definition of Done ticks, in `AcceptStoryDialog` or in the
+  sign-off dialog's row; "Accept … as done?" in the dialog when both are empty).
 - **Sprint vocabulary** (`sprintStatus.js`, shared by the list, the panel, the page and the dashboard):
   statuses read as gates — proposed, **running**, **ready for review**, done, cancelled — and
   the status pill is the one place the stage shows. Approve plan moves a proposed
@@ -1134,14 +1135,19 @@ bell's list steps back a page when its page empties.
     loads again when the row's `comment_count` moves.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
-    `StoryAccept`, the one Accept flow used in the sprint backlog, on the story page and in the sign-off
-    dialog: a primary Accept that opens `AcceptStoryDialog` (the story's acceptance criteria, then the
-    Definition of Done, as checkboxes; Accept disabled until all are ticked; plain confirmation when both
-    lists are empty; ticks are not stored, and the server does not check them). The accepted story shows Done in place.
+    `StoryAccept`, the Accept flow of the sprint backlog and the story page: a plain Accept that opens
+    `AcceptStoryDialog` around `AcceptanceChecklist` (the story's acceptance criteria, then the
+    Definition of Done, as checkboxes; `v-model:complete` true once all are ticked, at once when both
+    lists are empty, so the dialog is then a plain confirmation; ticks are not stored, and the server does
+    not check them). The accepted story shows Done in place.
   - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
-    `SprintCloseDialog` (the store's `close` dialog), listing those stories with Accept on each ready one
-    ("Accept the ready ones first to keep them"); an accepted story is the stories store's, so it leaves
-    the list. A refused
+    `SprintCloseDialog` (the store's `close` dialog), which holds the whole decision in one dialog: it
+    lists the stories not accepted, each with **Back to the backlog** (the stories store's `plan` with no
+    sprint; at once, no second confirmation) and, when ready, **Accept**, which unfolds the same
+    `AcceptanceChecklist` in the row (`.row--ready` marks the open row; Not yet folds it; Accept enabled
+    once all is ticked, and with nothing to tick it accepts on the click). A refusal shows in the row. An
+    accepted or moved story is the stories store's and the sprint's story list follows, so it leaves the
+    list; with nothing left ("Every story is accepted") Sign off closes from the same dialog. A refused
     close keeps it open with the error. With every
     story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).

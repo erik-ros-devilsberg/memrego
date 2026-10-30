@@ -26,9 +26,12 @@
   background: var(--surface-solid);
 }
 
-/* Text to read in a row (a sprint card's goal) takes a line of its own, under
-   the title and the pill. */
-.row > .prose { flex: 1 0 100%; }
+/* Text to read in a row (a sprint card's goal), a checklist unfolded in it (the
+   sign-off dialog) or its error takes a line of its own, under the title and
+   the actions. */
+.row > .prose,
+.row > .checklist,
+.row > .field__error { flex: 1 0 100%; }
 
 /* Vertical stack variant (submission bodies). */
 .row--stack {

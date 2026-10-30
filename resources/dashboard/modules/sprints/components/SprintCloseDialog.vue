@@ -1,14 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
 import { useSprintsStore } from '../stores/sprints.js';
-import StoryAccept from './StoryAccept.vue';
+import { useStoriesStore } from '../../stories/stores/stories.js';
+import AcceptanceChecklist from './AcceptanceChecklist.vue';
 
 // Signing off (closing) a sprint: every story not accepted goes back to the
-// backlog, and work packages stay with the closed sprint. This dialog shows
-// what goes back, offers Accept on each ready one so a finished story is never
-// sent back by accident, and asks to confirm. It is the sprints store's
-// `close` dialog: it closes through the store and shows the store's last
-// failure. An accepted story is the stories store's, so it leaves the list.
+// backlog, and work packages stay with the closed sprint. This dialog holds
+// the whole decision: it lists what is not accepted; on each ready story,
+// Accept unfolds the acceptance checklist in the row (no second dialog), so a
+// finished story is never sent back by accident; Back to the backlog moves a
+// story out of the sprint at once. It is the sprints store's `close` dialog:
+// it closes through the store and shows the store's last failure. An accepted
+// or moved story is the stories store's (and the sprint's list follows), so it
+// leaves the list.
 const props = defineProps({
     sprint: { type: Object, required: true },
     // The sprint's stories, the stories store's rows.
@@ -22,11 +26,58 @@ const props = defineProps({
 const emit = defineEmits(['confirm']);
 
 const sprintsStore = useSprintsStore();
+const storiesStore = useStoriesStore();
 const cancel = () => sprintsStore.show(null);
 
 const returning = computed(() => props.stories.filter((s) => s.status !== 'done'));
 const isReady = (story) => props.readySlugs.includes(story.slug);
 const anyReady = computed(() => returning.value.some(isReady));
+
+// The one row with its checklist unfolded (by slug), whether its ticks are
+// complete, the story being written, and the last refusal per story.
+const state = reactive({ checking: null, complete: false, busy: null, errors: {} });
+
+const criteria = (story) => story.acceptance_criteria ?? [];
+const hasChecks = (story) => criteria(story).length > 0 || props.definitionOfDone.length > 0;
+
+function startAccept(story) {
+    state.errors[story.slug] = null;
+    if (!hasChecks(story)) {
+        accept(story);
+        return;
+    }
+    state.checking = story.slug;
+    state.complete = false;
+}
+
+function fold() {
+    state.checking = null;
+}
+
+async function accept(story) {
+    if (await write(story, () => storiesStore.accept(story.slug), 'Could not accept the story. Please try again.')) {
+        fold();
+    }
+}
+
+// Out of the sprint at once: the dialog is the decision, no second confirmation.
+function sendBack(story) {
+    return write(story, () => storiesStore.plan(story.slug, null), 'Could not move the story. Please try again.');
+}
+
+async function write(story, call, failure) {
+    state.busy = story.slug;
+    state.errors[story.slug] = null;
+    try {
+        await call();
+        return true;
+    } catch {
+        state.errors[story.slug] = failure;
+        return false;
+    } finally {
+        state.busy = null;
+    }
+}
 
 function onKey(e) {
     if (e.key === 'Escape') {
@@ -46,17 +97,38 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
             <template v-if="returning.length">
                 <p class="modal__message">
-                    These stories are not accepted. They go back to the backlog to be planned again.
-                    <template v-if="anyReady">Accept the ready ones first to keep them.</template>
+                    These stories are not accepted.
+                    <template v-if="anyReady">Accept the ready ones to keep them, or send</template>
+                    <template v-else>Send</template>
+                    a story back to the backlog now; signing off sends back the rest.
                 </p>
                 <ul class="rows rows--plain">
-                    <li v-for="s in returning" :key="s.slug" class="row">
+                    <li v-for="s in returning" :key="s.slug" class="row" :class="{ 'row--ready': state.checking === s.slug }">
                         <span class="row__title">{{ s.title }}</span>
-                        <StoryAccept
-                            v-if="isReady(s)"
-                            :story="s"
-                            :definition-of-done="definitionOfDone"
+                        <span class="row__end">
+                            <template v-if="state.checking === s.slug">
+                                <button type="button" class="btn" @click="fold">Not yet</button>
+                                <button
+                                    type="button"
+                                    class="btn btn--primary"
+                                    :disabled="!state.complete || state.busy === s.slug"
+                                    @click="accept(s)"
+                                >Accept</button>
+                            </template>
+                            <!-- Plain: they repeat on every story; the dialog's one primary is Sign off. -->
+                            <template v-else>
+                                <button type="button" class="btn" :disabled="state.busy === s.slug" @click="sendBack(s)">Back to the backlog</button>
+                                <button v-if="isReady(s)" type="button" class="btn" :disabled="state.busy === s.slug" @click="startAccept(s)">Accept</button>
+                            </template>
+                        </span>
+                        <AcceptanceChecklist
+                            v-if="state.checking === s.slug"
+                            :key="s.slug"
+                            v-model:complete="state.complete"
+                            :criteria="criteria(s)"
+                            :items="definitionOfDone"
                         />
+                        <p v-if="state.errors[s.slug]" class="field__error" role="alert">{{ state.errors[s.slug] }}</p>
                     </li>
                 </ul>
             </template>

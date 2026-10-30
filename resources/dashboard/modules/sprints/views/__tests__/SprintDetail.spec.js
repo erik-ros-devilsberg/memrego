@@ -466,7 +466,7 @@ describe('SprintDetail.vue', () => {
             await button(wrapper, 'Sign off').trigger('click');
             await flushPromises();
             const dialog = wrapper.find('[aria-label="Sign off sprint"]');
-            expect(dialog.text()).toContain('go back to the backlog');
+            expect(dialog.text()).toContain('back to the backlog');
             expect(dialog.findAll('li .row__title').map((t) => t.text())).toEqual(['Login flow']);
             expect(dialog.find('select').exists()).toBe(false);
 

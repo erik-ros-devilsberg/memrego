@@ -1,10 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import AcceptanceChecklist from './AcceptanceChecklist.vue';
 
 // The product owner's acceptance of a finished story, checked against its own
-// acceptance criteria and then the project's Definition of Done: every item of
-// both must be ticked before Accept is enabled. The ticks are not stored; they
-// are the moment of checking. With neither list it is a plain confirmation.
+// acceptance criteria and then the project's Definition of Done
+// (AcceptanceChecklist): Accept is enabled once every item is ticked. With
+// neither list it is a plain confirmation.
 const props = defineProps({
     story: { type: Object, required: true },
     items: { type: Array, default: () => [] },
@@ -15,13 +16,9 @@ const props = defineProps({
 const emit = defineEmits(['confirm', 'cancel']);
 
 const criteria = computed(() => props.story.acceptance_criteria ?? []);
+const checking = computed(() => criteria.value.length > 0 || props.items.length > 0);
 
-// The ticks, one per criterion and one per Definition of Done item.
-const state = reactive({
-    criteria: criteria.value.map(() => false),
-    done: props.items.map(() => false),
-});
-const complete = computed(() => [...state.criteria, ...state.done].every(Boolean));
+const state = reactive({ complete: !checking.value });
 
 function onKey(e) {
     if (e.key === 'Escape') {
@@ -39,22 +36,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             <button type="button" class="modal__close" aria-label="Close" @click="emit('cancel')">&times;</button>
             <h3 class="modal__heading">Accept {{ story.title }}</h3>
 
-            <template v-if="criteria.length || items.length">
+            <template v-if="checking">
                 <p class="modal__message">Check the story against its acceptance criteria and the Definition of Done.</p>
-                <fieldset v-if="criteria.length" class="checklist">
-                    <legend class="field__label">Acceptance criteria</legend>
-                    <label v-for="(item, index) in criteria" :key="index" class="checklist__item">
-                        <input v-model="state.criteria[index]" type="checkbox" />
-                        <span>{{ item }}</span>
-                    </label>
-                </fieldset>
-                <fieldset v-if="items.length" class="checklist">
-                    <legend class="field__label">Definition of Done</legend>
-                    <label v-for="(item, index) in items" :key="index" class="checklist__item">
-                        <input v-model="state.done[index]" type="checkbox" />
-                        <span>{{ item }}</span>
-                    </label>
-                </fieldset>
+                <AcceptanceChecklist v-model:complete="state.complete" :criteria="criteria" :items="items" />
             </template>
             <p v-else class="modal__message">Accept {{ story.title }} as done?</p>
 
@@ -65,7 +49,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                 <button
                     type="button"
                     class="btn btn--primary"
-                    :disabled="!complete || busy"
+                    :disabled="!state.complete || busy"
                     @click="emit('confirm')"
                 >Accept</button>
             </div>
