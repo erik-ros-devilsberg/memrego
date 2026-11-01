@@ -136,3 +136,31 @@ describe('changed items (tints and tab pills)', () => {
         expect(store.count('kw', 'requests')).toBe(0);
     });
 });
+
+describe('the live connection in the store', () => {
+    it('holds the live connection\'s state, connecting until told otherwise', () => {
+        const store = useLiveEventsStore();
+        expect(store.connection).toEqual({ status: 'connecting', reason: null, reconnectedAt: null });
+
+        store.connectionChanged({ status: 'offline', reason: 'dropped', reconnected: false });
+
+        expect(store.connection).toEqual({ status: 'offline', reason: 'dropped', reconnectedAt: null });
+    });
+
+    it('remembers when the connection came back', () => {
+        const store = useLiveEventsStore();
+        store.connectionChanged({ status: 'connected', reason: null, reconnected: true });
+
+        expect(store.connection.status).toBe('connected');
+        expect(store.connection.reconnectedAt).toBeTypeOf('number');
+    });
+
+    it('forgets the connection on sign out', () => {
+        const store = useLiveEventsStore();
+        store.connectionChanged({ status: 'offline', reason: 'unavailable', reconnected: false });
+
+        store.clear();
+
+        expect(store.connection.status).toBe('connecting');
+    });
+});

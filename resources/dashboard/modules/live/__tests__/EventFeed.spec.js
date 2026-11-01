@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import EventFeed from '../components/EventFeed.vue';
 import { useLiveEventsStore } from '../stores/liveEvents.js';
 
@@ -143,3 +145,94 @@ describe('EventFeed.vue (the header\'s event log)', () => {
         expect(panel.findAll('.event-feed__item')[0].text()).toContain('Request 6');
     });
 });
+
+// The rules of one selector in the app's stylesheet.
+function rule(selector) {
+    const css = readFileSync(resolve(__dirname, '../../../../css/app.css'), 'utf8');
+    const match = css.match(new RegExp(`\\n${selector.replace('.', '\\.')} \\{([^}]*)\\}`));
+    return match ? match[1] : '';
+}
+
+const status = (wrapper) => line(wrapper).find('.event-feed__status');
+
+describe('EventFeed.vue: readable lines and the connection', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('shows a long line in full: no truncation in the markup or the stylesheet', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        const long = `Request #12 "${'A very long request title '.repeat(8).trim()}" moved to done`;
+        store.receive({ ...change(12), messages: [long] });
+        await nextTick();
+
+        expect(line(wrapper).get('.event-feed__text').text()).toContain(long);
+        expect(rule('.event-feed__text')).toContain('white-space: normal');
+        expect(rule('.event-feed__text')).not.toContain('ellipsis');
+        expect(rule('.event-feed__item')).toContain('overflow-wrap: anywhere');
+    });
+
+    it('says nothing about the connection while it first connects or is up', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        expect(status(wrapper).exists()).toBe(false);
+
+        store.connectionChanged({ status: 'connected', reason: null, reconnected: false });
+        await nextTick();
+
+        expect(status(wrapper).exists()).toBe(false);
+    });
+
+    it('says it is offline, and why, in the line and in the bell\'s list', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        store.connectionChanged({ status: 'offline', reason: 'unconfigured', reconnected: false });
+        await nextTick();
+
+        expect(status(wrapper).text()).toBe('Offline');
+        expect(status(wrapper).attributes('title')).toBe('Live updates are offline: this build is not set up for them.');
+
+        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        expect(wrapper.get('.event-feed__panel').text()).toContain('Live updates are offline: this build is not set up for them.');
+    });
+
+    it('tells each reason it can be offline', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+
+        store.connectionChanged({ status: 'offline', reason: 'unavailable', reconnected: false });
+        await nextTick();
+        expect(status(wrapper).attributes('title')).toBe('Live updates are offline: the live server cannot be reached.');
+
+        store.connectionChanged({ status: 'offline', reason: 'dropped', reconnected: false });
+        await nextTick();
+        expect(status(wrapper).attributes('title')).toBe('Live updates are offline: the connection dropped.');
+    });
+
+    it('says it is reconnecting after a drop', async () => {
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        store.connectionChanged({ status: 'connecting', reason: 'dropped', reconnected: false });
+        await nextTick();
+
+        expect(status(wrapper).text()).toBe('Reconnecting');
+    });
+
+    it('says it reconnected, in the line and in the bell\'s list, for a few seconds', async () => {
+        vi.useFakeTimers();
+        const store = useLiveEventsStore();
+        const wrapper = mountFeed();
+        store.connectionChanged({ status: 'offline', reason: 'dropped', reconnected: false });
+        await nextTick();
+
+        store.connectionChanged({ status: 'connected', reason: null, reconnected: true });
+        await nextTick();
+        expect(status(wrapper).text()).toBe('Reconnected');
+        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        expect(wrapper.get('.event-feed__panel').text()).toContain('Live updates reconnected.');
+
+        vi.advanceTimersByTime(5000);
+        await nextTick();
+        expect(status(wrapper).exists()).toBe(false);
+    });
+});
+

@@ -3,7 +3,7 @@ import { watch } from 'vue';
 import { useAuthStore } from '../modules/auth/stores/auth.js';
 import LicenseBar from '../modules/installation/components/LicenseBar.vue';
 import { useProjectsStore } from '../modules/projects/stores/projects.js';
-import { onLiveEvent, startLive, stopLive } from './live.js';
+import { onLiveConnection, onLiveEvent, startLive, stopLive } from './live.js';
 import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 
 // The page frame. The header's project switcher and the Overview both read the
@@ -12,7 +12,8 @@ import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 // connection (live.js) is open exactly while someone is signed in.
 // Every pushed change goes into the header's event log, which is emptied when
 // the user signs out, and to the projects store, which takes the changes about
-// projects whatever project is open (the project layout takes the rest).
+// projects whatever project is open (the project layout takes the rest). The
+// connection's state goes to the event log too, so it can say it is offline.
 // Above every page, the license reminder while the installation has none.
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
@@ -21,6 +22,7 @@ onLiveEvent((event) => {
     liveEvents.receive(event);
     (event.changes ?? []).forEach((change) => projectsStore.take(change));
 });
+onLiveConnection((state) => liveEvents.connectionChanged(state));
 watch(() => auth.user?.id, (id) => {
     if (id) {
         projectsStore.load();

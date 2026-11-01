@@ -1,7 +1,7 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
-import { startLive, stopLive, useLive, socketId, onChat } from '../live.js';
+import { startLive, stopLive, useLive, socketId, onChat, onLiveConnection } from '../live.js';
 
 // A stand-in for Echo: records the channel and handler, and lets a test push
 // an event or change the connection state.
@@ -45,6 +45,12 @@ function host(projectSlug, refresh) {
     }));
 }
 
+// The tab hidden or shown, as the browser tells it.
+function setVisibility(state) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+}
+
 // A notification: one call's changes in a project.
 const event = ({ project = 'alpha', types = ['sprint'] } = {}) => ({
     project,
@@ -53,7 +59,10 @@ const event = ({ project = 'alpha', types = ['sprint'] } = {}) => ({
 });
 
 describe('live updates', () => {
-    afterEach(() => stopLive());
+    afterEach(() => {
+        stopLive();
+        setVisibility('visible');
+    });
 
     it('listens on the signed-in user\'s own channel', () => {
         const echo = fakeEcho();
@@ -134,6 +143,66 @@ describe('live updates', () => {
         off();
     });
 
+    it('reloads after a connection that went connecting and came back (a phone waking)', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const refresh = vi.fn();
+        host('alpha', refresh);
+        echo.connectionHandler('connected');
+
+        echo.connectionHandler('connecting');
+        echo.connectionHandler('connected');
+
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledWith({ resync: true });
+    });
+
+    it('reloads once when a hidden tab is shown again', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const refresh = vi.fn();
+        host('alpha', refresh);
+        echo.connectionHandler('connected');
+
+        setVisibility('hidden');
+        expect(refresh).not.toHaveBeenCalled();
+        setVisibility('visible');
+        setVisibility('visible');
+
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledWith({ resync: true });
+    });
+
+    it('leaves a shown tab to its reconnect when the connection is not up', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const refresh = vi.fn();
+        host('alpha', refresh);
+        echo.connectionHandler('connected');
+
+        setVisibility('hidden');
+        echo.connectionHandler('disconnected');
+        setVisibility('visible');
+        expect(refresh).not.toHaveBeenCalled();
+
+        echo.connectionHandler('connected');
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops watching the tab once signed out', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const refresh = vi.fn();
+        host('alpha', refresh);
+        echo.connectionHandler('connected');
+        stopLive();
+
+        setVisibility('hidden');
+        setVisibility('visible');
+
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
     it('knows its socket id while connected, so the API can skip this tab', () => {
         expect(socketId()).toBeNull();
         startLive(7, { createEcho: () => fakeEcho() });
@@ -150,5 +219,91 @@ describe('live updates', () => {
         expect(echo.left).toBe(true);
         expect(echo.disconnected).toBe(true);
         expect(socketId()).toBeNull();
+    });
+});
+
+describe('the connection state', () => {
+    let states;
+    let off;
+    beforeEach(() => {
+        states = [];
+        off = onLiveConnection((state) => states.push(state));
+    });
+    afterEach(() => {
+        stopLive();
+        off();
+        vi.unstubAllEnvs();
+    });
+
+    const offline = (reason) => ({ status: 'offline', reason, reconnected: false });
+
+    it('is offline, not set up, for a build without the Reverb values', () => {
+        vi.stubEnv('VITE_REVERB_APP_KEY', '');
+        vi.stubEnv('VITE_REVERB_HOST', '');
+
+        startLive(7);
+
+        expect(states).toEqual([offline('unconfigured')]);
+        expect(socketId()).toBeNull();
+    });
+
+    it('is connecting from the start, then connected', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        expect(states).toEqual([{ status: 'connecting', reason: null, reconnected: false }]);
+
+        echo.connectionHandler('connected');
+        expect(states.at(-1)).toEqual({ status: 'connected', reason: null, reconnected: false });
+    });
+
+    it('is offline, unavailable, when the server cannot be reached', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+
+        echo.connectionHandler('failed');
+
+        expect(states.at(-1)).toEqual(offline('unavailable'));
+    });
+
+    it('is offline, dropped, when an open connection goes', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        echo.connectionHandler('connected');
+
+        echo.connectionHandler('disconnected');
+
+        expect(states.at(-1)).toEqual(offline('dropped'));
+    });
+
+    it('says a connection that comes back is reconnected', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        echo.connectionHandler('connected');
+        echo.connectionHandler('disconnected');
+
+        echo.connectionHandler('connected');
+
+        expect(states.at(-1)).toEqual({ status: 'connected', reason: null, reconnected: true });
+    });
+
+    it('tells each state once, however often Echo repeats it', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+
+        echo.connectionHandler('connected');
+        echo.connectionHandler('connected');
+
+        expect(states.map((state) => state.status)).toEqual(['connecting', 'connected']);
+    });
+
+    it('tells nothing once signed out', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        echo.connectionHandler('connected');
+        stopLive();
+
+        echo.connectionHandler('disconnected');
+
+        expect(states.at(-1).status).toBe('connected');
     });
 });

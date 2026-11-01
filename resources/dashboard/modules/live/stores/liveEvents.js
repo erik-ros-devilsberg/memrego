@@ -12,8 +12,14 @@
 // is closed; a milestone change marks its roadmap. A tab's pill counts its own kind;
 // work packages count through their sprint. Interacting with a request also
 // drops the lines about it (its notifications that led with it): they have been read.
+//
+// It also holds the live connection's state (live.js), so the feed can say
+// when it is offline: its status, why it is offline, and when it last came
+// back after a drop.
 import { defineStore } from 'pinia';
 import { eventLink } from '../eventText.js';
+
+const CONNECTING = { status: 'connecting', reason: null, reconnectedAt: null };
 
 const TAB_PREFIX = { requests: 'request:', stories: 'story:', sprints: 'sprint:', roadmaps: 'roadmap:' };
 
@@ -35,6 +41,7 @@ export const useLiveEventsStore = defineStore('liveEvents', {
         events: [],
         // `${project}|${key}` -> the story slug of a work package, else true.
         changed: {},
+        connection: { ...CONNECTING },
     }),
 
     getters: {
@@ -96,9 +103,14 @@ export const useLiveEventsStore = defineStore('liveEvents', {
             this.unmark(project, key);
         },
 
+        connectionChanged({ status, reason, reconnected }) {
+            this.connection = { status, reason, reconnectedAt: reconnected ? Date.now() : this.connection.reconnectedAt };
+        },
+
         clear() {
             this.events = [];
             this.changed = {};
+            this.connection = { ...CONNECTING };
         },
     },
 });

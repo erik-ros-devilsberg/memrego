@@ -9,6 +9,9 @@ import { useLiveEventsStore } from '../stores/liveEvents.js';
 // bell shows, opening the latest five. A new event jumps the line to it and
 // flashes once. Inside a project only its own changes show. When lines leave
 // (a request was read), the line keeps the event it showed, or the nearest one.
+// Lines wrap, so nothing is cut off. When live updates are not connected the
+// feed says so (a pill in the line, the reason first in the bell's list), and
+// for a few seconds that they reconnected.
 const props = defineProps({
     project: { type: String, default: null },
 });
@@ -19,10 +22,42 @@ const events = computed(() => store.forProject(props.project));
 // The feed's own state: which event the line shows (0 is the newest), where
 // the bell's list starts, the one flash on arrival, and whether the bell's
 // list is open.
-const state = reactive({ position: 0, listStart: 0, flashing: false, open: false });
+const state = reactive({ position: 0, listStart: 0, flashing: false, open: false, reconnected: false });
 const PAGE = 5;
+const RECONNECTED_FOR = 5000;
 const current = computed(() => events.value[state.position] ?? null);
 const page = computed(() => events.value.slice(state.listStart, state.listStart + PAGE));
+
+const OFFLINE_BECAUSE = {
+    unconfigured: 'this build is not set up for them',
+    unavailable: 'the live server cannot be reached',
+    dropped: 'the connection dropped',
+};
+
+// What the feed says about the connection, if anything: nothing while it first
+// connects or is up.
+const connection = computed(() => {
+    const { status, reason } = store.connection;
+    if (status === 'offline') {
+        return { label: 'Offline', detail: `Live updates are offline: ${OFFLINE_BECAUSE[reason]}.` };
+    }
+    if (status === 'connecting' && reason) {
+        return { label: 'Reconnecting', detail: 'Live updates are reconnecting.' };
+    }
+    if (status === 'connected' && state.reconnected) {
+        return { label: 'Reconnected', detail: 'Live updates reconnected.' };
+    }
+    return null;
+});
+
+let reconnectedTimer = null;
+watch(() => store.connection.reconnectedAt, (at) => {
+    clearTimeout(reconnectedTimer);
+    state.reconnected = Boolean(at);
+    if (at) {
+        reconnectedTimer = setTimeout(() => { state.reconnected = false; }, RECONNECTED_FOR);
+    }
+});
 
 const time = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -76,13 +111,17 @@ function toggle() {
     document.addEventListener('mousedown', onOutside);
 }
 
-onBeforeUnmount(close);
+onBeforeUnmount(() => {
+    close();
+    clearTimeout(reconnectedTimer);
+});
 </script>
 
 <template>
     <div class="event-feed">
         <div class="event-feed__line" :class="{ 'event-feed--flash': state.flashing }" @animationend="state.flashing = false">
-            <router-link v-if="current" class="event-feed__text" :to="current.href" :title="current.text">
+            <span v-if="connection" class="badge event-feed__status" role="status" :title="connection.detail">{{ connection.label }}</span>
+            <router-link v-if="current" class="event-feed__text" :to="current.href">
                 <span class="event-feed__time">{{ time(current.at) }}</span> {{ current.text }}
             </router-link>
             <span v-else class="event-feed__text">No events yet</span>
@@ -110,6 +149,7 @@ onBeforeUnmount(close);
                 <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 12.5V8a4.5 4.5 0 0 1 9 0v4.5l1.2 1.5H3.3zM7.3 15.5a1.8 1.8 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
             </button>
             <div v-if="state.open" class="card menu account-menu__panel event-feed__panel" role="menu" aria-label="Latest events">
+                <p v-if="connection" class="menu__item event-feed__item row__meta" role="status">{{ connection.detail }}</p>
                 <router-link
                     v-for="event in page"
                     :key="`${event.at}-${event.changes[0].type}-${event.changes[0].id}`"

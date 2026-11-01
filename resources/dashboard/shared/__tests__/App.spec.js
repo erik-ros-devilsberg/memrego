@@ -2,10 +2,11 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import App from '../App.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
-import { onLiveEvent, startLive, stopLive } from '../live.js';
+import { onLiveConnection, onLiveEvent, startLive, stopLive } from '../live.js';
 import { useProjectsStore } from '../../modules/projects/stores/projects.js';
+import { useLiveEventsStore } from '../../modules/live/stores/liveEvents.js';
 
-vi.mock('../live.js', () => ({ startLive: vi.fn(), stopLive: vi.fn(), onLiveEvent: vi.fn() }));
+vi.mock('../live.js', () => ({ startLive: vi.fn(), stopLive: vi.fn(), onLiveEvent: vi.fn(), onLiveConnection: vi.fn() }));
 
 // The shell is just the page frame: it loads the projects for every page's
 // header once someone is signed in. Who that is lives in the auth store.
@@ -83,4 +84,15 @@ describe('App shell', () => {
         expect(take).toHaveBeenCalledWith(removed);
         expect(take).toHaveBeenCalledWith(story);
     });
+
+    it('hands the live connection\'s state to the live events store, for the event log', async () => {
+        useAuthStore().user = null;
+        mount(App, { global: mountGlobal });
+        const handler = onLiveConnection.mock.calls.at(-1)[0];
+
+        handler({ status: 'offline', reason: 'unavailable', reconnected: false });
+
+        expect(useLiveEventsStore().connection.status).toBe('offline');
+    });
 });
+

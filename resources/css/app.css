@@ -93,18 +93,20 @@
   padding-left: 0.5rem;
   border-radius: var(--radius-sm);
 }
+/* A line wraps rather than being cut off: nothing is lost to truncation. */
 .event-feed__text {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--ink);
   font-family: var(--font);
   font-size: 0.85rem;
+  line-height: 1.3;
   text-decoration: none;
 }
 .event-feed__text:hover { text-decoration: underline; }
 .event-feed__time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.event-feed__status { flex: none; }
 .event-feed__position { flex: none; font-family: var(--font); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 /* Newer/older: the project switcher's up/down chevrons, one 16px icon, unfilled,
    cut in two so each chevron is its own button (top newer, bottom older). The
@@ -138,7 +140,7 @@
   .event-feed__compact .event-feed__panel { left: 0; width: auto; }
 }
 /* The list reads like the menu tabs: small and light, the time muted. */
-.event-feed__item { font-size: 0.85rem; font-weight: 300; line-height: 1.4; }
+.event-feed__item { font-size: 0.85rem; font-weight: 300; line-height: 1.4; overflow-wrap: anywhere; }
 .event-feed__foot {
   display: flex;
   align-items: center;

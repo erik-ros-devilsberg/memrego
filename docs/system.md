@@ -821,7 +821,7 @@ scaling stays off (one Reverb process).
      `REVERB_PORT=443`, `REVERB_SCHEME=https`, and the `VITE_REVERB_*` lines copying them
      (`VITE_REVERB_PORT="${REVERB_PORT}"`, …), not values of their own.
   3. **Deploy with `npm run build`** after every change to those values: they are baked into the SPA, and a
-     build without them never connects, silently (request #84). Then `config:cache`, `reverb:restart`,
+     build without them never connects (the event feed says Offline, "not set up"). Then `config:cache`, `reverb:restart`,
      `queue:restart`; a queue worker sends the review emails.
   4. **Check.** The built `app-*.js` carries `VITE_REVERB_HOST`/`PORT`/`SCHEME` (`ws.…`, `443`, `https`); a
      websocket request to `https://ws.…/app/<anything>` over HTTP/1.1 answers `101` with
@@ -985,8 +985,15 @@ secret to the component for a single ephemeral reveal.
 **Live updates — by push (`shared/live.js`).** `App.vue` opens one Echo connection (Reverb, `pusher-js`)
 while someone is signed in and listens on that user's private channel `user.{id}` for `.project.changed`.
 The project layout calls **`useLive(projectSlug, refresh)`**; a notification for that project calls
-`refresh(notification)`. After a dropped connection comes back every listener gets `{ resync: true }`
-once (nothing was pushed while it was gone). `api.js` sends the socket id as
+`refresh(notification)`. After a dropped connection comes back every listener (the `onChat` ones too) gets `{ resync: true }`
+once (nothing was pushed while it was gone). **Any connected that went away is a drop**, a plain
+reconnect too (a phone waking goes connected, connecting, connected), and **a tab shown again after being
+hidden resyncs once** while connected (else its reconnect does): phones suspend the socket in the
+background and pusher-js can still say connected. The connection's state goes to
+`onLiveConnection` handlers, each change once: `{ status: connecting | connected | offline, reason,
+reconnected }`; offline says why (`unconfigured`: no `VITE_REVERB_APP_KEY`/`HOST` in the build, so no
+Echo is made at all; `unavailable`: Echo's `failed`; `dropped`), and a connecting after a drop says
+`dropped` too. `App.vue` hands it to the `liveEvents` store (`connection`, with `reconnectedAt`). `api.js` sends the socket id as
 `X-Socket-ID` on every write (`setSocketIdProvider`), so the tab that made a change does not hear it back
 (it has the write's response); the same user's other tabs do. Who listens:
 - **The project layout (`ProjectDetail`) is the only listener.** It hands each change, in order, to its
@@ -1015,7 +1022,11 @@ item loses its mark. Interacting with a request also drops its lines from the lo
 stays). The feed then keeps showing the event it showed (its position follows), else the nearest one, and the
 bell's list steps back a page when its page empties.
 - **`EventFeed.vue`** (in the header, before the account menu): one line with the latest event (time,
-  text, linked), its position ("1/3") and up/down steps (the switcher's chevrons cut in two). When the
+  text, linked), its position ("1/3") and up/down steps (the switcher's chevrons cut in two). Lines wrap
+  (in the line and the bell's list): nothing is cut off. **The connection state** shows as a `.badge` first
+  in the line (Offline, Reconnecting, or Reconnected for 5 seconds; the reason in its title) and as the
+  first row of the bell's list ("Live updates are offline: the connection dropped."); nothing while it
+  first connects or is up. The bell itself carries no offline mark. When the
   header has no room (`@container (max-width: 14rem)`) only a bell shows, opening the latest five with
   paging. A new event jumps to the newest and flashes once (`.event-feed--flash`, three pulses of
   `--pale-oak`). Inside a project only its own changes show; on the Overview all of them.
