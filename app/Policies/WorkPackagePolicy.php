@@ -6,6 +6,7 @@ use App\Models\ProjectRole;
 use App\Models\Sprint;
 use App\Models\User;
 use App\Models\WorkPackage;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * Work package permissions. Any member reads; product-owners and developers create and
@@ -19,8 +20,14 @@ use App\Models\WorkPackage;
  */
 class WorkPackagePolicy
 {
-    public function before(User $user, string $ability): ?bool
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
     {
+        if ($this->writesToArchived($ability, $arguments)) {
+            return false;
+        }
+
         return $user->is_admin ? true : null;
     }
 

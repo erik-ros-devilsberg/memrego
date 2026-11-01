@@ -66,10 +66,10 @@ onMounted(async () => {
     }
 });
 
-// Only a product owner (or an admin) links requests to a story; the API
-// refuses anyone else. The role comes from the project layout.
+// Only a product owner (or an admin) links requests to a story, and not in an
+// archived project: the project row's `can.update` (from the project layout).
 const project = inject('project', null);
-const canLink = computed(() => ['product-owner', 'admin'].includes(project?.value?.role));
+const canLink = computed(() => project?.value?.can?.update === true);
 // A stakeholder sees no sprint (the API sends none): no Sprint fact either.
 const seesSprints = computed(() => project?.value?.can?.view_sprints !== false);
 

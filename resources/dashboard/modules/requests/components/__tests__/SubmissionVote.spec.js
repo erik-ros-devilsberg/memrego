@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import SubmissionVote from '../SubmissionVote.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 
-const submission = (overrides = {}) => ({ id: 24, status: 'new', up_votes: 0, down_votes: 0, my_vote: null, ...overrides });
+const submission = (overrides = {}) => ({ id: 24, status: 'new', up_votes: 0, down_votes: 0, my_vote: null, can: { vote: true }, ...overrides });
 const mountVote = (overrides) => mount(SubmissionVote, { props: { submission: submission(overrides) } });
 const upButton = (wrapper) => wrapper.get('button[aria-label="Vote up"]');
 
@@ -35,6 +35,10 @@ describe('SubmissionVote.vue', () => {
         expect(upButton(mountVote({ status: 'done' })).attributes('disabled')).toBeDefined();
         expect(upButton(mountVote({ status: 'declined' })).attributes('disabled')).toBeDefined();
         expect(upButton(mountVote({ status: 'new' })).attributes('disabled')).toBeUndefined();
+    });
+
+    it('locks the tally where the viewer may not vote (an archived project)', () => {
+        expect(upButton(mountVote({ status: 'new', can: { vote: false } })).attributes('disabled')).toBeDefined();
     });
 
     it('locks the tally while a vote is saving, and frees it after a failure', async () => {

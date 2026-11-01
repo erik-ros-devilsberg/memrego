@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\ProjectRole;
 use App\Models\SubmissionComment;
 use App\Models\User;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * Request comment permissions, the same as on stories. Seeing and adding
@@ -15,6 +16,13 @@ use App\Models\User;
  */
 class SubmissionCommentPolicy
 {
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
+    {
+        return $this->writesToArchived($ability, $arguments) ? false : null;
+    }
+
     public function update(User $user, SubmissionComment $comment): bool
     {
         return $comment->user_id !== null && $comment->user_id === $user->id;

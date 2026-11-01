@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Policies\Concerns\GuardsArchivedProjects;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -14,8 +15,14 @@ use Laravel\Sanctum\PersonalAccessToken;
  */
 class UserStoryPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
     {
+        if ($this->writesToArchived($ability, $arguments)) {
+            return false;
+        }
+
         return $user->is_admin ? true : null;
     }
 

@@ -4,8 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import ArchivedProjects from '../ArchivedProjects.vue';
 import { useProjectsStore } from '../../stores/projects.js';
 
-const OLD = { id: 2, slug: 'old', name: 'Old', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: true } };
-const KEPT = { id: 3, slug: 'kept', name: 'Kept', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: false } };
+const OLD = { id: 2, slug: 'old', name: 'Old', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: false, reactivate: true } };
+const KEPT = { id: 3, slug: 'kept', name: 'Kept', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: false, reactivate: false } };
 
 // The projects are the store's (loaded once); the page reads them and writes
 // the reactivation through the store.
@@ -33,7 +33,7 @@ describe('ArchivedProjects.vue', () => {
         expect(rows(wrapper)[1].findComponent(RouterLinkStub).props('to')).toBe('/projects/old');
     });
 
-    it('offers Reactivate only to who may update the project, and the project leaves the list', async () => {
+    it('offers Reactivate only to who may reactivate the project, and the project leaves the list', async () => {
         const writes = [];
         global.fetch = vi.fn(async (url, opts = {}) => {
             if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };

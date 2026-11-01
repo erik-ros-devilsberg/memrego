@@ -134,7 +134,20 @@ Every resource copies one canonical pattern. Projects are the central entity; us
 sprints, and submissions hang off a project.
 
 **The policy pattern:**
-- `Policy::before()` returns true for `is_admin` (short-circuits everything).
+- `Policy::before()` returns true for `is_admin` (short-circuits everything), after the archived guard.
+- **An archived project is read only** (`Project::isArchived()`), admins included. Two guards, one rule:
+  every project-scoped policy (project, story, sprint, work package, request, roadmap and the five comment
+  policies) calls `GuardsArchivedProjects::writesToArchived()` first in `before()`: any ability but the reads
+  (`view*`) and `reactivate` is refused when any argument belongs to an archived project (it finds the
+  project behind a story, work package, comment, a move's target…). That turns every row's `can` block
+  false. The route side is the `project.writable` middleware on both surfaces: every non-GET route
+  under a project is a 403 on an archived one, so a route that checks no write policy (comments, votes,
+  images) cannot slip through. A non-member passes on to the controller's 404 (no leak). The one
+  exception is `PATCH /api/projects/{project}`: on an archived project it takes reactivation only
+  (`reactivate`: product owner, admin; the body exactly `{status: active}`, else 403).
+  `ArchivedProjectWritesTest` sweeps the live route table (both surfaces, admin and agent; every write
+  works again after reactivation); `ArchivedProjectCanBlocksTest` reads every session GET route and
+  asserts every `can` and `meta.can_*` flag is false but `reactivate` and the `view_*` ones.
 - Membership + role resolve through **one lookup, `User::roleOn($project)`**. It reads the user's
   `projects` relation as a property, so Eloquent loads the memberships once and every later check in the
   request answers from memory (the CREW-CRAFT `$user->privileges` pattern). Every policy,
@@ -197,8 +210,8 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 **Agent-token management.** The project's agent tokens are managed through the tokens API (below), gated by
 `viewTokens`/`createToken` (any member) and `manageProjectTokens` (product-owner; admins bypass) on
 `ProjectPolicy`. Any member mints a token they own; a developer/stakeholder sees and revokes only their own,
-an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
-(owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
+an owner/admin sees and revokes every token on the project. Per token, `revokeToken` (owner or manager) and
+`configureToken` (its owner alone: the one ability `before()` gives an admin no bypass on). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
 
 **The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, license_code?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
@@ -489,7 +502,7 @@ written by create or update. Milestones are ordered by `position` (`max + 1` on 
 rewrites them). **Comments** — `roadmap_comments` and `milestone_comments`, the story comments' shape and
 rules (`RoadmapCommentPolicy`, `MilestoneCommentPolicy`; both controllers share `ManagesRoadmapComments`).
 A comment touches and tells its owner (the roadmap, or the milestone: not its roadmap). **No agent
-surface**, and no archived-project guard (none exists yet for any type).
+surface**.
 
 Status vocabularies are `final` const classes (not PHP enums); status columns store plain strings.
 
@@ -500,7 +513,9 @@ Two surfaces, strictly separated by auth mechanism.
 **Human API** (`auth:sanctum` + `authvia:session`, session-only):
 - `/api/projects` — index (admin all, else attached), show (404 if not attached), store (admin only;
   attaches creator as `product-owner` in a transaction), `PATCH` (product-owner writes, others read),
-  destroy (admin, archives). All responses serialise through `ProjectResource` with a `can:{update}` block
+  destroy (admin, archives). All responses serialise through `ProjectResource` with a `can` block
+  (`update`, `edit_definition_of_done`, `reactivate` (archived only), `comment` (any member: the comment
+  boxes), `view_sprints`, `view_roadmaps`)
   and the overview card's numbers: `counts:{requests,stories,sprints}` (active ones: requests new or
   promoted, stories not done or archived, sprints in progress or in review) and `work:{total,done,
   in_progress}` (the work packages of the sprints in progress or in review). They are `withCount`
@@ -597,7 +612,7 @@ Two surfaces, strictly separated by auth mechanism.
   submission, 204 on the agent surface), the writes `update`, on both surfaces; `{image}` is scoped to the
   submission.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
-  `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage}` and the covering story as a lean
+  `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage,vote,move}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
   query). A `user_story_id` on another project is a 422 whose message does not reveal whether that
   story exists (the `exists` rule is constrained by `project_id` rather than checked afterwards).
@@ -1091,9 +1106,15 @@ bell's list steps back a page when its page empties.
   ("2 projects") when the viewer can see any archived project; no menu item leads there.
 - **Archived projects (`/archived`, `ArchivedProjects.vue`)** — the store's archived projects as rows in a
   `.list-page` card, each linking to its project (deep links keep working) with **Reactivate** for whoever
-  may update it (`can.update`: product owner, admin). Archiving is the project's `status` (the settings
-  form, or an admin's `DELETE`), so reactivating is the same `PATCH` back to `active`; no endpoint of its
+  may (`can.reactivate`: product owner, admin). Archiving is the project's `status` (the settings
+  form, or an admin's `DELETE`), so reactivating is a `PATCH` back to `active`; no endpoint of its
   own. The project then leaves the list and joins the Overview.
+- **An archived project's pages** are read only: the project layout shows a `.page-bar` under the menu
+  (an Archived badge, "This project is archived and read only.", Reactivate for `can.reactivate`), and every
+  write control is hidden by its `can` flag (the comment boxes by the project's `can.comment`, voting by
+  the request's `can.vote`, linking a request on the story page by the project's `can.update`). When the
+  project's status changes (here or pushed) the layout reloads every store silently, as on a resync, so
+  every row's `can` block follows.
 - **Installation (`/installation`, `modules/installation`)** — the admin's brand page, reached from the
   account menu (beside Users). The installation store (options store) starts from the shell's
   `#installation`, so the header and `AuthCard` show the logo before anyone signs in; the page loads it

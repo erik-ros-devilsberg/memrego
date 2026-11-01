@@ -44,7 +44,9 @@ use Illuminate\Support\Facades\Route;
 // signs in. Its URL is versioned by the file (`?v=`).
 Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->name('api.installation.logo.show');
 
-Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
+// `project.writable`: an archived project is read only (every write under it is
+// a 403, reactivation aside), on this surface and the agent's.
+Route::middleware(['auth:sanctum', 'authvia:session', 'project.writable'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
     // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
     Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
@@ -216,7 +218,7 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
     // Agent equivalent of the human whoami probe: identity + token scope.
     Route::get('/whoami', WhoamiController::class)->name('api.agent.whoami');
 
-    Route::prefix('projects/{project:slug}')->middleware('project.scope')->scopeBindings()->group(function () {
+    Route::prefix('projects/{project:slug}')->middleware(['project.scope', 'project.writable'])->scopeBindings()->group(function () {
         // Full CRUD on user stories — authorized by the owner's role per request.
         Route::get('stories', [AgentUserStoryController::class, 'index']);
         Route::post('stories', [AgentUserStoryController::class, 'store']);

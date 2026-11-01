@@ -18,7 +18,7 @@ function submission(overrides = {}) {
         user_story_id: null,
         user_story: null,
         created_at: new Date(Date.now() - id * 60 * 1000).toISOString(),
-        can: { update: true, triage: false },
+        can: { update: true, triage: false, vote: true },
         ...overrides,
     };
 }

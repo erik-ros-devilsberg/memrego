@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\ProjectRole;
 use App\Models\User;
 use App\Models\WorkPackageComment;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * Work package comment permissions. Reading and adding follow the work package
@@ -13,6 +14,13 @@ use App\Models\WorkPackageComment;
  */
 class WorkPackageCommentPolicy
 {
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
+    {
+        return $this->writesToArchived($ability, $arguments) ? false : null;
+    }
+
     public function delete(User $user, WorkPackageComment $comment): bool
     {
         if ($user->is_admin || ($comment->user_id !== null && $comment->user_id === $user->id)) {

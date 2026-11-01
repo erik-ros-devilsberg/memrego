@@ -4,6 +4,7 @@ import StoryPage from '../StoryPage.vue';
 import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useStoriesStore } from '../../stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
+import { useProjectsStore } from '../../../projects/stores/projects.js';
 import CommentThread from '../../../comments/components/CommentThread.vue';
 import StoryEditDialog from '../../components/StoryEditDialog.vue';
 import StorySprintPicker from '../../components/StorySprintPicker.vue';
@@ -46,6 +47,7 @@ function mockApi(show) {
 // The project layout selects the project (its stories store) before the page
 // mounts; `rows` are the stories it already holds.
 function selectProject(rows = []) {
+    useProjectsStore().apply({ id: 1, slug: 'kw', name: 'KW', status: 'active', can: { comment: true } });
     const store = useStoriesStore();
     store.project = 'kw';
     rows.forEach((row) => store.apply(row));
@@ -429,7 +431,7 @@ describe('StoryPage.vue linking requests', () => {
 
     const open = { id: 7, title: 'Make the board calmer', type: 'feature', status: 'new', user_story: null, can: { triage: true } };
 
-    async function mountAs(role, puts = []) {
+    async function mountAs(role, puts = [], { archived = false } = {}) {
         global.fetch = vi.fn(async (url, opts = {}) => {
             const method = opts.method ?? 'GET';
             if (url.includes('/comments')) return { ok: true, status: 200, json: async () => ({ data: [] }) };
@@ -443,7 +445,8 @@ describe('StoryPage.vue linking requests', () => {
         selectProject();
         const wrapper = mount(StoryPage, {
             props: { slug: 'kw', storySlug: '01-first' },
-            global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role } } } },
+            // The project row's `can.update` is the product owner's (an admin's), false once archived.
+            global: { stubs: { RouterLink: RouterLinkStub }, provide: { project: { value: { role, can: { update: role === 'product-owner' && !archived } } } } },
             attachTo: document.body,
         });
         await flushPromises();
@@ -468,6 +471,12 @@ describe('StoryPage.vue linking requests', () => {
         expect(tab(wrapper, 'Requests').get('.badge--count').text()).toBe('1');
         // The link's response is applied: no list or story refetch.
         expect(global.fetch.mock.calls.filter(([url]) => /\/(submissions|stories\/01-first)$/.test(url))).toHaveLength(1);
+    });
+
+    it('offers no link on an archived project, the product owner included', async () => {
+        const wrapper = await mountAs('product-owner', [], { archived: true });
+
+        expect(wrapper.find('button[aria-label="Link a request"]').exists()).toBe(false);
     });
 
     it('shows the linked requests read-only to everyone else', async () => {

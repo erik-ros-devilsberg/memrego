@@ -61,6 +61,11 @@ class ProjectResource extends JsonResource
             'can' => [
                 'update' => (bool) $user?->can('update', $this->resource),
                 'edit_definition_of_done' => (bool) $user?->can('editDefinitionOfDone', $this->resource),
+                // An archived project is read only: every flag above is false, and
+                // reactivating it is the one change offered.
+                'reactivate' => $this->resource->isArchived() && (bool) $user?->can('reactivate', $this->resource),
+                // The comment box on its stories, requests, roadmaps and milestones.
+                'comment' => (bool) $user?->can('comment', $this->resource),
                 // What the dashboard shows: a stakeholder sees no sprints, but reads the roadmaps.
                 'view_sprints' => (bool) $user?->can('viewSprints', [Sprint::class, $this->resource]),
                 'view_roadmaps' => (bool) $user?->can('viewRoadmaps', [Roadmap::class, $this->resource]),

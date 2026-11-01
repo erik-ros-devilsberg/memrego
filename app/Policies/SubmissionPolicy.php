@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\User;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * Intake submission permissions.
@@ -16,8 +17,14 @@ use App\Models\User;
  */
 class SubmissionPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
     {
+        if ($this->writesToArchived($ability, $arguments)) {
+            return false;
+        }
+
         return $user->is_admin ? true : null;
     }
 
@@ -35,6 +42,15 @@ class SubmissionPolicy
     public function create(User $user, Project $project): bool
     {
         return $user->roleOn($project) !== null;
+    }
+
+    /**
+     * Voting on a request: any member (an open request only, checked at write
+     * time). The request row's `can.vote` follows it.
+     */
+    public function vote(User $user, Submission $submission): bool
+    {
+        return $user->roleOn($submission->project) !== null;
     }
 
     /**

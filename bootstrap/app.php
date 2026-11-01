@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAuthMechanism;
 use App\Http\Middleware\EnsureProjectScope;
+use App\Http\Middleware\EnsureProjectWritable;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -27,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'project.scope' => EnsureProjectScope::class,
+            'project.writable' => EnsureProjectWritable::class,
             'authvia' => EnsureAuthMechanism::class,
         ]);
     })

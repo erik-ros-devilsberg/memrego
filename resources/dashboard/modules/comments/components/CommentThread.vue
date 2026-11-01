@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, watch } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { useCommentsStore } from '../stores/comments.js';
+import { useProjectsStore } from '../../projects/stores/projects.js';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -23,6 +24,10 @@ const props = defineProps({
 const MAX_LENGTH = 2000;
 
 const commentsStore = useCommentsStore();
+const projectsStore = useProjectsStore();
+
+// The comment box shows where the project takes comments (not once archived).
+const canComment = computed(() => projectsStore.find(props.slug)?.can?.comment === true);
 
 // The panel's own state: the comment being written, the one being edited, the
 // one waiting on the delete confirmation, and how the last action went.
@@ -165,7 +170,7 @@ async function confirmDelete() {
         </ul>
 
         <!-- The box sits under the conversation it adds to. -->
-        <form class="form" @submit.prevent="add">
+        <form v-if="canComment" class="form" @submit.prevent="add">
             <textarea
                 class="field__input"
                 name="body"

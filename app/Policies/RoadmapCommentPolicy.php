@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\ProjectRole;
 use App\Models\RoadmapComment;
 use App\Models\User;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * As StoryCommentPolicy: reading and adding follow project visibility (checked
@@ -13,6 +14,13 @@ use App\Models\User;
  */
 class RoadmapCommentPolicy
 {
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
+    {
+        return $this->writesToArchived($ability, $arguments) ? false : null;
+    }
+
     public function update(User $user, RoadmapComment $comment): bool
     {
         return $comment->user_id !== null && $comment->user_id === $user->id;

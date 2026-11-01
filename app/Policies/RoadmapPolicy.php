@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\ProjectRole;
 use App\Models\Roadmap;
 use App\Models\User;
+use App\Policies\Concerns\GuardsArchivedProjects;
 
 /**
  * Every member reads roadmaps and comments on them (stakeholders follow where
@@ -15,8 +16,14 @@ use App\Models\User;
  */
 class RoadmapPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
     {
+        if ($this->writesToArchived($ability, $arguments)) {
+            return false;
+        }
+
         return $user->is_admin ? true : null;
     }
 

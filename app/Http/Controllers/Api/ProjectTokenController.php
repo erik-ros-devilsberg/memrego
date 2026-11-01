@@ -69,9 +69,7 @@ class ProjectTokenController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->guardTokenOnProject($project, $token);
 
-        if (! $this->isOwner($request, $token)) {
-            abort(403);
-        }
+        $this->authorize('configureToken', [$project, $token]);
 
         $data = $request->validate(['human_sends_to_review' => ['required', 'boolean']]);
         $token->forceFill($data)->save();
@@ -84,9 +82,7 @@ class ProjectTokenController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->guardTokenOnProject($project, $token);
 
-        if (! $this->isOwner($request, $token) && ! $this->actor($request)->can('manageProjectTokens', $project)) {
-            abort(403);
-        }
+        $this->authorize('revokeToken', [$project, $token]);
 
         $token->delete();
 
@@ -102,11 +98,6 @@ class ProjectTokenController extends Controller
         if (! in_array("project:{$project->slug}", $token->abilities ?? [], true)) {
             abort(404);
         }
-    }
-
-    private function isOwner(Request $request, PersonalAccessToken $token): bool
-    {
-        return $token->tokenable_type === User::class && $token->tokenable_id === $this->actor($request)->id;
     }
 
     /**

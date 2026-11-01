@@ -24,12 +24,12 @@ const route = useRoute();
 const router = useRouter();
 const projectsStore = useProjectsStore();
 
-// The layout's own state: whether the project is loading or out of reach, and
-// which one it is. The project is read from the store, so a save on the
+// The layout's own state: whether the project is loading or out of reach,
+// which one it is, and how a reactivation is going. The project is read from the store, so a save on the
 // Settings page shows up here at once. Tracked by id, not slug: a slug rename
 // replaces the store entry before the URL catches up, and a slug lookup would
 // briefly find nothing.
-const state = reactive({ loading: true, noAccess: false, projectId: null });
+const state = reactive({ loading: true, noAccess: false, projectId: null, reactivating: false, reactivateError: null });
 const project = computed(() => projectsStore.findById(state.projectId));
 
 // Child pages (Settings) read the loaded project from here.
@@ -74,6 +74,21 @@ watch([activeMenu, menuNav], async () => {
     await nextTick();
     menuNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 }, { immediate: true });
+
+// An archived project is read only; whoever may reactivates it from here.
+const archived = computed(() => project.value?.status === 'archived');
+
+async function reactivate() {
+    state.reactivating = true;
+    state.reactivateError = null;
+    try {
+        await projectsStore.update(props.slug, { status: 'active' });
+    } catch {
+        state.reactivateError = 'Could not reactivate the project. Please try again.';
+    } finally {
+        state.reactivating = false;
+    }
+}
 
 function linkTo(item) {
     return item.path ? `/projects/${props.slug}/${item.path}` : `/projects/${props.slug}`;
@@ -140,20 +155,30 @@ onUnmounted(onChat((event) => chatsStore.take(event)));
 // removed. A change to the project reloads the roster when it is held (members
 // are part of the project). After a dropped connection everything reloads
 // once, the work packages of each sprint and the roster held too.
+// Every store again, silently: after a dropped connection, and when the
+// project is archived or reactivated (every row's `can` block follows it).
+function reloadAll(loaded) {
+    submissionsStore.load(loaded.slug, { silent: true });
+    if (membersStore.project === loaded.slug && membersStore.loaded) membersStore.load(loaded.slug, { silent: true });
+    storiesStore.load(loaded.slug, { silent: true });
+    if (loaded.can?.view_roadmaps) roadmapsStore.load(loaded.slug, { silent: true });
+    if (loaded.can?.view_sprints) {
+        sprintsStore.load(loaded.slug, { silent: true });
+        Object.keys(workPackagesStore.loads)
+            .filter((sprintSlug) => workPackagesStore.loaded(sprintSlug))
+            .forEach((sprintSlug) => workPackagesStore.load(loaded.slug, sprintSlug, { silent: true }));
+    }
+}
+
+watch(() => project.value?.status, (now, before) => {
+    if (before && now && now !== before && !state.noAccess) reloadAll(project.value);
+});
+
 useLive(props.slug, async (event) => {
     const loaded = project.value;
     if (!loaded || state.noAccess) return;
     if (event.resync) {
-        submissionsStore.load(loaded.slug, { silent: true });
-        if (membersStore.project === loaded.slug && membersStore.loaded) membersStore.load(loaded.slug, { silent: true });
-        storiesStore.load(loaded.slug, { silent: true });
-        if (loaded.can?.view_roadmaps) roadmapsStore.load(loaded.slug, { silent: true });
-        if (loaded.can?.view_sprints) {
-            sprintsStore.load(loaded.slug, { silent: true });
-            Object.keys(workPackagesStore.loads)
-                .filter((sprintSlug) => workPackagesStore.loaded(sprintSlug))
-                .forEach((sprintSlug) => workPackagesStore.load(loaded.slug, sprintSlug, { silent: true }));
-        }
+        reloadAll(loaded);
         return;
     }
     for (const change of event.changes) {
@@ -200,6 +225,18 @@ useLive(props.slug, async (event) => {
         </div>
 
         <template v-else-if="!pageHidden">
+            <div v-if="archived" class="page-bar" data-archived>
+                <span class="badge">Archived</span>
+                <span class="row__meta">This project is archived and read only.</span>
+                <button
+                    v-if="project.can?.reactivate"
+                    type="button"
+                    class="btn page-bar__end"
+                    :disabled="state.reactivating"
+                    @click="reactivate"
+                >Reactivate</button>
+            </div>
+            <p v-if="state.reactivateError" class="field__error" role="alert">{{ state.reactivateError }}</p>
             <!-- Keyed by path so moving between two stories (or sprints) remounts
                  the page and loads the new record. -->
             <router-view :key="$route.path" />

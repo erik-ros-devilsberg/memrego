@@ -54,9 +54,20 @@ class ProjectController extends Controller
         return (new ProjectResource($project->loadCounts()))->response()->setStatusCode(201);
     }
 
+    /**
+     * An archived project is read only: the one change it takes is reactivation,
+     * its status back to active and nothing else (403 otherwise).
+     */
     public function update(UpdateProjectRequest $request, Project $project): JsonResponse
     {
-        $this->authorize('update', $project);
+        if ($project->isArchived()) {
+            $this->authorize('reactivate', $project);
+            if ($request->validated() !== ['status' => 'active']) {
+                abort(403, 'This project is archived and read only: reactivate it first.');
+            }
+        } else {
+            $this->authorize('update', $project);
+        }
 
         $project->update($request->validated());
         ProjectChanged::send($project, $project);

@@ -16,7 +16,7 @@ function submission(overrides = {}) {
         decline_reason: null,
         filed_by: { id: 3, name: 'Ada' },
         created_at: '2026-09-24T10:00:00Z',
-        can: { update: true, triage: true },
+        can: { update: true, triage: true, vote: true },
         ...overrides,
     };
 }

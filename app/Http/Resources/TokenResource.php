@@ -25,10 +25,6 @@ class TokenResource extends JsonResource
         $project = $request->route('project');
         $actor = $request->user();
 
-        // The owner may revoke their own token; a product-owner/admin may revoke any.
-        $isOwner = $this->tokenable_type === User::class && $this->tokenable_id === $actor?->id;
-        $canRevoke = $isOwner || (bool) $actor?->can('manageProjectTokens', $project);
-
         // Tokens are only ever issued to users.
         /** @var User|null $owner */
         $owner = $this->tokenable;
@@ -46,8 +42,9 @@ class TokenResource extends JsonResource
             'created_at' => $this->created_at,
             'last_used_at' => $this->last_used_at,
             'can' => [
-                'revoke' => $canRevoke,
-                'configure' => $isOwner,
+                // The owner revokes their own token, a product owner or admin any.
+                'revoke' => (bool) $actor?->can('revokeToken', [$project, $this->resource]),
+                'configure' => (bool) $actor?->can('configureToken', [$project, $this->resource]),
             ],
         ];
     }

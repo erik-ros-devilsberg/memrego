@@ -4,6 +4,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import CommentThread from '../CommentThread.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 import { useCommentsStore } from '../../stores/comments.js';
+import { useProjectsStore } from '../../../projects/stores/projects.js';
 import { ApiError } from '../../../../shared/api.js';
 
 function comment(overrides = {}) {
@@ -19,7 +20,9 @@ function comment(overrides = {}) {
 }
 
 // Seed the store directly and stub load, so the panel renders a known list.
-function seed(items) {
+// The project says whether the viewer may comment (an archived one: no).
+function seed(items, { comment: canComment = true } = {}) {
+    useProjectsStore().apply({ id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', status: 'active', can: { comment: canComment } });
     const store = useCommentsStore();
     store.project = 'kopplr-werkt';
     store.type = 'story';
@@ -64,6 +67,15 @@ describe('CommentThread.vue', () => {
 
         const html = wrapper.html();
         expect(html.indexOf('<li')).toBeLessThan(html.indexOf('aria-label="Add a comment"'));
+    });
+
+    it('offers no comment box where the project takes no comments (an archived one)', async () => {
+        seed([comment()], { comment: false });
+        const wrapper = mount(CommentThread, mountOpts);
+        await flushPromises();
+
+        expect(wrapper.find('textarea[name="body"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('A thought');
     });
 
     it('shows an empty state when there are no comments', async () => {

@@ -49,6 +49,7 @@ trait PresentsRequests
             'can' => [
                 'update' => $this->actor($request)->can('update', $submission),
                 'triage' => $this->actor($request)->can('triage', $submission),
+                'vote' => $this->actor($request)->can('vote', $submission),
                 // Offered while no story is attached; the target is the mover's choice.
                 'move' => $submission->user_story_id === null && $this->actor($request)->can('move', $submission),
             ],

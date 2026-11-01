@@ -505,3 +505,60 @@ describe('ProjectDetail.vue (counter pills)', () => {
         expect(pill(wrapper, 'Requests').exists()).toBe(false);
     });
 });
+
+// An archived project is read only: its pages say so, and whoever may
+// reactivate it can do it from there.
+describe('ProjectDetail.vue on an archived project', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const archived = { status: 'archived', can: { update: false, reactivate: true, view_sprints: true, view_roadmaps: true } };
+    const notice = (wrapper) => wrapper.find('[data-archived]');
+
+    it('says on every page that the project is archived and read only', async () => {
+        global.fetch = mockApi({ projectOverrides: archived });
+        const { wrapper, router } = await mountAt('/projects/kopplr-werkt/stories');
+
+        expect(notice(wrapper).text()).toContain('archived and read only');
+        await router.push('/projects/kopplr-werkt/settings');
+        await flushPromises();
+        expect(notice(wrapper).exists()).toBe(true);
+    });
+
+    it('says nothing of the kind on an active project', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt/stories');
+
+        expect(notice(wrapper).exists()).toBe(false);
+    });
+
+    it('reactivates it for whoever may', async () => {
+        global.fetch = mockApi({ projectOverrides: archived });
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+        document.cookie = 'XSRF-TOKEN=test-token';
+        const answer = global.fetch.getMockImplementation();
+        global.fetch.mockImplementation(async (url, init = {}) => (init.method === 'PATCH'
+            ? json({ data: project({ status: 'active', updated_at: '2026-11-01T10:00:00.000000Z' }) })
+            : answer(url, init)));
+
+        const storyLoads = () => global.fetch.mock.calls.filter(([url]) => url.startsWith(`${PROJECT_URL}/stories`)).length;
+        const before = storyLoads();
+        await notice(wrapper).get('button').trigger('click');
+        await flushPromises();
+
+        // Every row's `can` block follows the project's status: the stores reload.
+        expect(storyLoads()).toBe(before + 1);
+        const patches = global.fetch.mock.calls.filter(([, init]) => init?.method === 'PATCH');
+        expect(patches).toHaveLength(1);
+        expect(patches[0][0]).toBe(PROJECT_URL);
+        expect(JSON.parse(patches[0][1].body)).toEqual({ status: 'active' });
+        expect(notice(wrapper).exists()).toBe(false);
+    });
+
+    it('offers no reactivation to someone who may not', async () => {
+        global.fetch = mockApi({ projectOverrides: { ...archived, can: { ...archived.can, reactivate: false } } });
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+
+        expect(notice(wrapper).text()).toContain('archived and read only');
+        expect(notice(wrapper).find('button').exists()).toBe(false);
+    });
+});

@@ -5,8 +5,8 @@ import { useProjectsStore } from '../stores/projects.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 
 // The archived projects, reached from the Archived card on the Overview: each
-// links to its project, and whoever may update a project (product owner,
-// admin) reactivates it, which is the same write as archiving it. The
+// links to its project, and whoever may reactivate a project (product owner,
+// admin; `can.reactivate`) does it here, the project's status back to active. The
 // projects are the store's, so a reactivated one leaves this list and joins
 // the Overview at once.
 const projectsStore = useProjectsStore();
@@ -46,7 +46,7 @@ onMounted(() => projectsStore.load());
                         <span class="row__slug">{{ project.slug }}</span>
                     </router-link>
                     <button
-                        v-if="project.can?.update"
+                        v-if="project.can?.reactivate"
                         type="button"
                         class="btn"
                         :disabled="state.busy === project.slug"

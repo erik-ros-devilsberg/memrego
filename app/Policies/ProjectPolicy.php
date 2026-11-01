@@ -5,13 +5,22 @@ namespace App\Policies;
 use App\Models\Project;
 use App\Models\ProjectRole;
 use App\Models\User;
+use App\Policies\Concerns\GuardsArchivedProjects;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class ProjectPolicy
 {
-    public function before(User $user, string $ability): ?bool
+    use GuardsArchivedProjects;
+
+    public function before(User $user, string $ability, mixed ...$arguments): ?bool
     {
-        // System admins (`is_admin = true`) bypass all per-project checks.
-        return $user->is_admin ? true : null;
+        if ($this->writesToArchived($ability, $arguments)) {
+            return false;
+        }
+
+        // System admins (`is_admin = true`) bypass all per-project checks, except
+        // configuring a token: that stays its owner's alone.
+        return $user->is_admin && $ability !== 'configureToken' ? true : null;
     }
 
     public function viewAny(User $user): bool
@@ -47,6 +56,24 @@ class ProjectPolicy
     public function delete(User $user, Project $project): bool
     {
         return false; // Only admins archive; handled by `before()`.
+    }
+
+    /**
+     * Setting an archived project back to active: the one write an archived
+     * project takes. The product owner's call, as any setting; admins bypass.
+     */
+    public function reactivate(User $user, Project $project): bool
+    {
+        return $user->roleOn($project) === ProjectRole::PRODUCT_OWNER;
+    }
+
+    /**
+     * Commenting on the project's stories, requests, roadmaps and milestones:
+     * any member (the dashboard's comment box follows it).
+     */
+    public function comment(User $user, Project $project): bool
+    {
+        return $user->roleOn($project) !== null;
     }
 
     // --- Membership management (project authorisation tab) ---
@@ -131,5 +158,27 @@ class ProjectPolicy
     public function manageProjectTokens(User $user, Project $project): bool
     {
         return $user->roleOn($project) === ProjectRole::PRODUCT_OWNER;
+    }
+
+    /**
+     * Revoking one token on the project: its owner, or whoever manages the
+     * project's tokens.
+     */
+    public function revokeToken(User $user, Project $project, PersonalAccessToken $token): bool
+    {
+        return $this->ownsToken($user, $token) || $this->manageProjectTokens($user, $project);
+    }
+
+    /**
+     * Configuring one token (who sends its sprints to review): its owner alone.
+     */
+    public function configureToken(User $user, Project $project, PersonalAccessToken $token): bool
+    {
+        return $this->ownsToken($user, $token);
+    }
+
+    private function ownsToken(User $user, PersonalAccessToken $token): bool
+    {
+        return $token->tokenable_type === User::class && $token->tokenable_id === $user->id;
     }
 }
