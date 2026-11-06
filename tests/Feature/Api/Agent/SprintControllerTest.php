@@ -93,8 +93,8 @@ class SprintControllerTest extends TestCase
             ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.work_packages', [
-                ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN, 'assignee_id' => null, 'story' => null],
-                ['id' => $second->id, 'title' => 'Second', 'status' => WorkPackageStatus::IN_PROGRESS, 'assignee_id' => $assignee->id, 'story' => $story->slug],
+                ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN, 'assignee_id' => null, 'story' => null, 'repository' => null],
+                ['id' => $second->id, 'title' => 'Second', 'status' => WorkPackageStatus::IN_PROGRESS, 'assignee_id' => $assignee->id, 'story' => $story->slug, 'repository' => null],
             ])
             ->assertJsonMissingPath('data.work_packages.0.description')
             ->assertJsonMissingPath('data.work_packages.0.checklist');
@@ -152,7 +152,7 @@ class SprintControllerTest extends TestCase
     public function test_store_creates_sprint_and_links_stories(): void
     {
         $project = Project::factory()->create();
-        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::READY]);
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
         $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
@@ -209,7 +209,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $story = UserStory::factory()->create([
-            'project_id' => $project->id, 'slug' => 'joins', 'status' => UserStoryStatus::BACKLOG,
+            'project_id' => $project->id, 'slug' => 'joins', 'status' => UserStoryStatus::READY,
         ]);
 
         $this->asAgent($this->agentToken($project, 'write'))

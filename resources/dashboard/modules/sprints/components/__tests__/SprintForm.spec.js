@@ -10,6 +10,7 @@ const STORIES = [
     { id: 2, slug: '02-signup', title: 'Signup', status: 'shaping' },
     { id: 3, slug: '03-old', title: 'Old', status: 'done' },
     { id: 4, slug: '04-busy', title: 'Busy', status: 'in_sprint' },
+    { id: 5, slug: '05-ready', title: 'Ready', status: 'ready' },
 ];
 
 // Stories GET answers STORIES; the sprint POST answers `respond(body)`.
@@ -48,9 +49,9 @@ describe('SprintForm.vue', () => {
         const wrapper = await mountForm();
 
         const offered = wrapper.findAll('input[type="checkbox"]').map((c) => c.element.value);
-        expect(offered).toEqual(['01-login', '02-signup']);
+        expect(offered).toEqual(['01-login', '02-signup', '05-ready']);
         // Each offered story shows its slug under its title.
-        expect(wrapper.findAll('.checklist__item .row__slug').map((n) => n.text())).toEqual(['01-login', '02-signup']);
+        expect(wrapper.findAll('.checklist__item .row__slug').map((n) => n.text())).toEqual(['01-login', '02-signup', '05-ready']);
     });
 
     it('proposes the sprint with its slug from the name and the picked stories', async () => {

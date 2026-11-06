@@ -75,7 +75,7 @@ class UserStory extends Model
      */
     public function touchWorkPackages(): Collection
     {
-        return $this->workPackages()->with(['sprint', 'story', 'assignee'])->withCount('comments')->orderBy('id')->get()
+        return $this->workPackages()->with(['sprint', 'story', 'assignee', 'repository'])->withCount('comments')->orderBy('id')->get()
             ->each(fn (WorkPackage $workPackage) => $workPackage->touch());
     }
 

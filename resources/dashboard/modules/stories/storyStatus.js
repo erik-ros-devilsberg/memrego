@@ -5,6 +5,7 @@
 export const STATUS_LABELS = {
     backlog: 'backlog',
     shaping: 'shaping',
+    ready: 'ready for implementation',
     in_sprint: 'in sprint',
     done: 'done',
     archived: 'archived',
@@ -16,6 +17,7 @@ export const STORY_STATUS_FILTERS = [
     { value: 'active', label: 'Active' },
     { value: 'backlog', label: 'Backlog' },
     { value: 'shaping', label: 'Shaping' },
+    { value: 'ready', label: 'Ready for implementation' },
     { value: 'in_sprint', label: 'In sprint' },
     { value: 'done', label: 'Done' },
     { value: 'archived', label: 'Archived' },

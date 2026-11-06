@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The agent-facing sprints surface. Authorization is the token owner's own — the
@@ -51,13 +52,14 @@ class SprintController extends Controller
         // so the response must not grow with the item bodies. The text of a work
         // package lives on its own resource.
         return response()->json(['data' => $sprint->load('stories')->toArray() + [
-            'work_packages' => $sprint->workPackages()->with('story')->orderBy('position')->get()
+            'work_packages' => $sprint->workPackages()->with(['story', 'repository'])->orderBy('position')->get()
                 ->map(fn (WorkPackage $workPackage) => [
                     'id' => $workPackage->id,
                     'title' => $workPackage->title,
                     'status' => $workPackage->status,
                     'assignee_id' => $workPackage->assignee_id,
                     'story' => $workPackage->story?->slug,
+                    'repository' => $workPackage->repository?->name,
                 ])->values()->all(),
             'definition_of_done' => $project->definition_of_done ?? [],
         ]]);
@@ -67,6 +69,7 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('create', [Sprint::class, $project]);
+        $this->refuseStoriesNotReady($project, null, $request->input('stories'));
 
         $sprint = $project->sprints()->create(
             $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id],
@@ -83,6 +86,7 @@ class SprintController extends Controller
     {
         $this->guardProjectVisible($request, $project);
         $this->authorize('update', $sprint);
+        $this->refuseStoriesNotReady($project, $sprint, $request->input('stories'));
 
         $sprint->update($request->safe()->except('stories'));
 
@@ -93,6 +97,32 @@ class SprintController extends Controller
         ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
 
         return response()->json(['data' => $sprint->freshOrFail()->load('stories')]);
+    }
+
+    /**
+     * Agents plan only from stories a product owner marked ready. Stories already
+     * in the sprint have moved on from ready and are left alone. All or nothing:
+     * this runs before anything is written.
+     *
+     * @param  array<int, string>|null  $slugs
+     */
+    private function refuseStoriesNotReady(Project $project, ?Sprint $sprint, ?array $slugs): void
+    {
+        if ($slugs === null) {
+            return;
+        }
+
+        $notReady = $project->stories()
+            ->whereIn('slug', array_diff($slugs, $sprint?->stories()->pluck('slug')->all() ?? []))
+            ->where('status', '!=', UserStoryStatus::READY)
+            ->orderBy('slug')
+            ->pluck('slug');
+
+        if ($notReady->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'stories' => 'These stories are not ready: '.$notReady->implode(', ').'. A product owner marks a story ready in the dashboard.',
+            ]);
+        }
     }
 
     public function destroy(Request $request, Project $project, Sprint $sprint): Response

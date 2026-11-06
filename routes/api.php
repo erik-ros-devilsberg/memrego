@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Agent\DefinitionOfDoneController as AgentDefinitionOfDoneController;
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
+use App\Http\Controllers\Api\Agent\RepositoryController as AgentRepositoryController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Api\MilestoneController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\ProjectMemberController;
 use App\Http\Controllers\Api\ProjectTokenController;
+use App\Http\Controllers\Api\RepositoryController;
 use App\Http\Controllers\Api\RoadmapCommentController;
 use App\Http\Controllers\Api\RoadmapController;
 use App\Http\Controllers\Api\SprintController;
@@ -57,6 +59,12 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::delete('/projects/{project:slug}', [ProjectController::class, 'destroy'])->name('api.projects.destroy');
     Route::put('/projects/{project:slug}/definition-of-done', [ProjectController::class, 'definitionOfDone'])->name('api.projects.definition-of-done');
     Route::put('/projects/{project:slug}/module-tags', [ProjectController::class, 'moduleTags'])->name('api.projects.module-tags');
+    // A project's repositories, read on the project row; {repository} is scoped to them.
+    Route::scopeBindings()->group(function () {
+        Route::post('/projects/{project:slug}/repositories', [RepositoryController::class, 'store'])->name('api.projects.repositories.store');
+        Route::patch('/projects/{project:slug}/repositories/{repository}', [RepositoryController::class, 'update'])->name('api.projects.repositories.update');
+        Route::delete('/projects/{project:slug}/repositories/{repository}', [RepositoryController::class, 'destroy'])->name('api.projects.repositories.destroy');
+    });
     // The project dashboard's numbers, counted server-side.
 
     // Stories nested under a project; the project binds by its slug route key,
@@ -242,6 +250,8 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::post('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'store']);
 
         // The project's module tags: any member reads them, a product owner sets them.
+        // Any member reads the repositories; writing them is for the dashboard.
+        Route::get('repositories', [AgentRepositoryController::class, 'index']);
         Route::get('module-tags', [AgentModuleTagController::class, 'index']);
         Route::put('module-tags', [AgentModuleTagController::class, 'update']);
 

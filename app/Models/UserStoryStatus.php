@@ -14,6 +14,11 @@ final class UserStoryStatus
 
     public const SHAPING = 'shaping';
 
+    /**
+     * Ready for implementation: the product owner's word that agents may plan it.
+     */
+    public const READY = 'ready';
+
     public const IN_SPRINT = 'in_sprint';
 
     public const DONE = 'done';
@@ -31,7 +36,7 @@ final class UserStoryStatus
      */
     public static function all(): array
     {
-        return [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::DONE, self::ARCHIVED];
+        return [self::BACKLOG, self::SHAPING, self::READY, self::IN_SPRINT, self::DONE, self::ARCHIVED];
     }
 
     /**
@@ -41,7 +46,7 @@ final class UserStoryStatus
      */
     public static function active(): array
     {
-        return [self::BACKLOG, self::SHAPING, self::IN_SPRINT];
+        return [self::BACKLOG, self::SHAPING, self::READY, self::IN_SPRINT];
     }
 
     /**
@@ -61,8 +66,9 @@ final class UserStoryStatus
      * @var array<string, list<string>>
      */
     private const TRANSITIONS = [
-        self::BACKLOG => [self::SHAPING, self::IN_SPRINT, self::ARCHIVED],
-        self::SHAPING => [self::BACKLOG, self::IN_SPRINT, self::ARCHIVED],
+        self::BACKLOG => [self::SHAPING, self::READY, self::IN_SPRINT, self::ARCHIVED],
+        self::SHAPING => [self::BACKLOG, self::READY, self::IN_SPRINT, self::ARCHIVED],
+        self::READY => [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::ARCHIVED],
         self::IN_SPRINT => [self::SHAPING, self::DONE, self::BACKLOG, self::ARCHIVED],
         self::DONE => [self::ARCHIVED], // out of `done` to an active state needs reopen
         self::ARCHIVED => [self::BACKLOG], // restore

@@ -46,10 +46,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories update 45-example-story --status
 ```
 
 Story statuses and allowed moves:
-- `backlog` → `shaping`, `in_sprint`, `archived`
-- `shaping` → `backlog`, `in_sprint`, `archived`
+- `backlog` → `shaping`, `archived`, and `ready` by a human only
+- `shaping` → `backlog`, `archived`, and `ready` by a human only
+- `ready` → `backlog`, `shaping`, `in_sprint`, `archived`
 - `in_sprint` → `shaping`, `backlog`, `archived`
 - `done` → `archived`; back to `backlog` only with `--reopen`
+
+**`ready` is human-only**: a product owner marks a story ready for implementation in the dashboard, and an
+agent can never set it (422). Editing a ready story leaves it ready. Find them with `stories list --status ready`.
 
 **`done` is human-only**: the product owner accepts a finished story in the dashboard. An agent can
 never set it (422); when a story's work is finished, say so and leave it `in_sprint`.
@@ -70,7 +74,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage
 ```
 
-Create a sprint from shaped stories. `--story` attaches a story by slug and repeats:
+Create a sprint from ready stories: a story that is not ready is refused (422, naming it), and nothing is
+created. Stories already in the sprint are left alone on update. `--story` attaches a story by slug and repeats:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --start 2026-09-28 --end 2026-10-02 --goal "Product owners triage requests in the dashboard." --risks "None" --story 41-human-request-triage
 ```

@@ -80,7 +80,9 @@ means something when they happen with the work. Never catch up in a batch afterw
 Link each work package to the sprint story it delivers (`--story`, a story of that sprint; 422
 otherwise). Keep them small and along module lines, so parallel agents don't get in each other's way:
 tag each with one of the project's module tags (`--module`; `module-tags list` shows them, a product
-owner sets them with `module-tags set --tag api --tag ui`). A short title; the detail goes in
+owner sets them with `module-tags set --tag api --tag ui`). Each names the repository it is built in
+(`--repo`; `repositories list` shows them): the project's only one by default, required when it has several,
+and work across repositories is one work package per repository. A short title; the detail goes in
 `--description` and the steps in the checklist (`--item` and `--done-item`, in order; on update they
 replace the whole checklist, `--no-checklist` clears it):
 ```

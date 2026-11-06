@@ -25,7 +25,8 @@ request.
    `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. **New work is always a
    request**, never a story. A story is made only from existing requests, when shaping (one story may
    bundle several), and every request it answers is attached to it.
-2. **Shape** stories into a hub sprint (`proposed`) with work packages, then **stop**: the human
+2. **Shape** stories the product owner marked ready into a hub sprint (`proposed`) with work packages,
+   then **stop**: the human
    approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
    the project's Definition of Done applies to every story.
@@ -69,6 +70,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 | 2026-10-30 | `one-user-per-email` | 1 story (91), 3 work packages: tests pinning the case-insensitive collation, lowercase on three write paths plus a data migration (not run), docs; 7 files changed, 2 new | 3 min | |
 | 2026-10-30 | `story-page-orientation` | 2 stories (78, 90), 4 work packages: linked request unfolds on the story page (requests store's `openId`, cleared on mount and unmount), sprint button group, story 78 checked (no code), docs; 4 files changed | 6 min | |
 | 2026-11-06 | `small-frictions` | 3 stories (97, 98, 99), 5 work packages: action group wraps at 390px, functional colour names, cerulean dropped with saved palettes tolerated, vote control inside the request rows, docs; 25 files changed, 2 new | 21 min | |
+| 2026-11-06 | `repositories-and-ready-stories` | 2 stories (94, 96), 10 work packages: repositories table with `repo_url` dropped, session API, a work package names its repository on both surfaces, agent read with hub CLI 0.7.0, settings tab, dialog and row, `ready` status, agents plan only from ready stories, Mark ready on the story page, docs; 68 files changed, 16 new | not measured (paused) | |
 
 - Rough rate: ~1–3 min build per work package; one design round with the human (mockup approval,
   open questions) is included where there was one.

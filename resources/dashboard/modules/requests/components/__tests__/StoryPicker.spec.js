@@ -7,6 +7,7 @@ import { useStoriesStore } from '../../../stories/stores/stories.js';
 const stories = [
     { id: 12, slug: 'dark-mode', title: 'Dark mode', status: 'backlog' },
     { id: 13, slug: 'members', title: 'Members', status: 'in_sprint' },
+    { id: 16, slug: 'ready-one', title: 'Ready one', status: 'ready' },
     { id: 14, slug: 'old', title: 'Old work', status: 'done' },
     { id: 15, slug: 'shelved', title: 'Shelved idea', status: 'archived' },
 ];

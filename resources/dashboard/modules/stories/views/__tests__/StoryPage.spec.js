@@ -267,6 +267,68 @@ describe('StoryPage.vue', () => {
         expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(false);
     });
 
+    describe('ready for implementation', () => {
+        const button = (wrapper, label) => wrapper.findAll('button').find((b) => b.text() === label);
+        const answers = (status) => {
+            const writes = [];
+            global.fetch = vi.fn(async (url, opts = {}) => {
+                if (url.includes('/sanctum/')) return { ok: true, status: 204, json: async () => null };
+                if (opts.method === 'PATCH') writes.push({ method: opts.method, url, body: JSON.parse(opts.body) });
+                return { ok: true, status: 200, json: async () => ({ data: story({ status, updated_at: '2026-10-02T10:00:00.000000Z' }), requests: [] }) };
+            });
+            return writes;
+        };
+
+        it.each(['backlog', 'shaping'])('a product owner marks a %s story ready', async (status) => {
+            const wrapper = await mountPage(story({ status }));
+            const writes = answers('ready');
+
+            await button(wrapper, 'Mark ready').trigger('click');
+            await flushPromises();
+
+            expect(writes).toEqual([{ method: 'PATCH', url: '/api/projects/kw/stories/01-first', body: { status: 'ready' } }]);
+            expect(wrapper.find('[data-header]').text()).toContain('Ready for implementation');
+            expect(button(wrapper, 'Not ready')).toBeDefined();
+            expect(button(wrapper, 'Mark ready')).toBeUndefined();
+        });
+
+        it('takes the mark away, back to the backlog', async () => {
+            const wrapper = await mountPage(story({ status: 'ready' }));
+            const writes = answers('backlog');
+
+            await button(wrapper, 'Not ready').trigger('click');
+            await flushPromises();
+
+            expect(writes[0].body).toEqual({ status: 'backlog' });
+            expect(button(wrapper, 'Mark ready')).toBeDefined();
+        });
+
+        it('says so when it fails', async () => {
+            const wrapper = await mountPage(story());
+            global.fetch = vi.fn(async (url) => (url.includes('/sanctum/')
+                ? { ok: true, status: 204, json: async () => null }
+                : { ok: false, status: 500, json: async () => ({}) }));
+
+            await button(wrapper, 'Mark ready').trigger('click');
+            await flushPromises();
+
+            expect(wrapper.text()).toContain('Could not save the change.');
+        });
+
+        it.each(['in_sprint', 'done', 'archived'])('offers neither on a story that is %s', async (status) => {
+            const wrapper = await mountPage(story({ status }));
+
+            expect(button(wrapper, 'Mark ready')).toBeUndefined();
+            expect(button(wrapper, 'Not ready')).toBeUndefined();
+        });
+
+        it('offers neither to someone who may not edit the story', async () => {
+            const wrapper = await mountPage(story({ can: {} }));
+
+            expect(button(wrapper, 'Mark ready')).toBeUndefined();
+        });
+    });
+
     it('restores an archived story through the store, and says so when it fails', async () => {
         const wrapper = await mountPage(story({ status: 'archived' }));
         global.fetch = vi.fn(async (url) => (url.includes('/sanctum/')
@@ -283,7 +345,7 @@ describe('StoryPage.vue', () => {
         const wrapper = await mountPage(story({ can: { update: false, delete: false } }));
 
         expect(wrapper.find('button[aria-label="Edit story"]').exists()).toBe(false);
-        expect(wrapper.findAll('button').some((b) => ['Add to sprint', 'Archive'].includes(b.text()))).toBe(false);
+        expect(wrapper.findAll('button').some((b) => ['Mark ready', 'Add to sprint', 'Archive'].includes(b.text()))).toBe(false);
         expect(wrapper.findComponent(CommentThread).exists()).toBe(true);
     });
 
@@ -425,7 +487,7 @@ describe('StoryPage.vue actions', () => {
         const wrapper = await mountPage();
 
         expect(wrapper.get('[data-story-bar]').classes()).toContain('page-bar--tabs');
-        expect(wrapper.get('[data-story-bar] [data-actions]').findAll('button').map((b) => b.text())).toEqual(['Add to sprint', 'Archive']);
+        expect(wrapper.get('[data-story-bar] [data-actions]').findAll('button').map((b) => b.text())).toEqual(['Mark ready', 'Add to sprint', 'Archive']);
         expect(wrapper.find('[aria-label="Story facts"]').exists()).toBe(false);
     });
 });

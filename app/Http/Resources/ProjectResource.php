@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Project;
+use App\Models\Repository;
 use App\Models\Roadmap;
 use App\Models\Sprint;
 use Illuminate\Http\Request;
@@ -36,12 +37,14 @@ class ProjectResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'status' => $this->status,
-            'repo_url' => $this->repo_url,
             'config' => $this->config,
             'goals' => $this->goals,
             'priorities' => $this->priorities,
             'definition_of_done' => $this->definition_of_done ?? [],
             'module_tags' => $this->module_tags ?? [],
+            'repositories' => $this->repositories
+                ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url', 'default_branch']))
+                ->values(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'role' => $role,

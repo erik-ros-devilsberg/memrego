@@ -44,7 +44,7 @@ class WorkPackageController extends Controller
             ->when($statuses !== null, fn ($q) => $q->whereIn('work_packages.status', $statuses))
             ->orderBy('sprints.slug')
             ->orderBy('work_packages.position')
-            ->with(['assignee', 'sprint', 'story'])
+            ->with(['assignee', 'sprint', 'story', 'repository'])
             ->withCount('comments')
             ->get();
 
@@ -132,6 +132,7 @@ class WorkPackageController extends Controller
             'description' => $workPackage->description,
             'checklist' => $workPackage->checklist ?? [],
             'module' => $workPackage->module,
+            'repository' => $workPackage->repository?->name,
             'comment_count' => $workPackage->comments_count ?? $workPackage->comments()->count(),
             'status' => $workPackage->status,
             'story' => $workPackage->story?->slug,

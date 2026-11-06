@@ -19,7 +19,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 
-const OPEN = ['backlog', 'shaping', 'in_sprint'];
+const OPEN = ['backlog', 'shaping', 'ready', 'in_sprint'];
 const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();

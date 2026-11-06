@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property-read Sprint $sprint
  */
-#[Fillable(['sprint_id', 'user_story_id', 'position', 'title', 'description', 'checklist', 'module', 'status', 'assignee_id'])]
+#[Fillable(['sprint_id', 'user_story_id', 'repository_id', 'position', 'title', 'description', 'checklist', 'module', 'status', 'assignee_id'])]
 class WorkPackage extends Model
 {
     /** @use HasFactory<WorkPackageFactory> */
@@ -35,6 +35,12 @@ class WorkPackage extends Model
             'position' => 'integer',
             'checklist' => 'array',
         ];
+    }
+
+    /** @return BelongsTo<Repository, $this> */
+    public function repository(): BelongsTo
+    {
+        return $this->belongsTo(Repository::class);
     }
 
     /** @return BelongsTo<Sprint, $this> */

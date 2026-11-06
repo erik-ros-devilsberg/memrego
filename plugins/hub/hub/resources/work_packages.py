@@ -29,7 +29,7 @@ def show(client, args):
 
 def body(args):
     data = body_from(args, {"title": "title", "description": "description", "checklist": "checklist",
-                            "module": "module", "story": "story"})
+                            "module": "module", "story": "story", "repo": "repository"})
     if getattr(args, "no_story", False):
         data["story"] = None
     if getattr(args, "no_description", False):
@@ -89,6 +89,7 @@ def add_details(parser):
     module = parser.add_mutually_exclusive_group()
     module.add_argument("--module", metavar="TAG", help="one of the project's module tags")
     module.add_argument("--no-module", action="store_true", help="clear the module tag")
+    parser.add_argument("--repo", metavar="NAME", help="one of the project's repositories")
 
 
 def add_target(parser):

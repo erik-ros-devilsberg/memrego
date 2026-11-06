@@ -8,7 +8,6 @@ function project(overrides = {}) {
         name: 'Kopplr Werkt',
         description: 'A thing.',
         status: 'active',
-        repo_url: null,
         config: {},
         goals: 'Long-term direction.',
         priorities: 'What matters now.',

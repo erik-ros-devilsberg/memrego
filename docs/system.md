@@ -155,7 +155,7 @@ sprints, and submissions hang off a project.
 - Testing `create` (which takes a `Project`, no instance yet) uses the array form:
   `can('create', [Sprint::class, $project])` — the argument's type picks the policy.
 
-**Projects** — `projects(slug unique, name, description, status, repo_url?, goals?, priorities?,
+**Projects** — `projects(slug unique, name, description, status, goals?, priorities?,
 definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
 column for per-project tweaks. `definition_of_done` is the team's **Definition of Done**: an ordered
 list of strings (`[]` by default; MariaDB gives a JSON column no default, so the model's `$attributes`
@@ -166,6 +166,15 @@ project row's `can.edit_definition_of_done`), stakeholders read it; every other 
 project `update` policy (product owner, admin). `module_tags` is the same kind of
 list (`[]` by default): the names a work package can carry (below). Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
+
+**Repositories** — `repositories(project_id, name unique in the project, url, default_branch)`: a project may
+run several in one Scrum environment. The URL is any remote, so also `git@host:...`, and is not checked as a
+URL. A work package names one (`work_packages.repository_id`, null while it has none); stories and sprints name
+none, as they may span repositories. Any member reads them on the project row (`repositories`, one query for a
+list) or through the agent API; a product owner writes them, in the dashboard only (project `update` policy). A
+repository with work packages cannot be deleted (422 on `repository`), and renaming one tells its work packages,
+which show the name. They were added by hand when `projects.repo_url` was dropped, so older work packages may
+have none.
 
 **Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
@@ -222,9 +231,16 @@ status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` i
 strings** like the Definition of Done (`[]` by default through the model's `$attributes`; at most 500
 characters an item). Writes on both surfaces take the list; text is still taken for older clients and
 split one line per item, list markers and checkboxes dropped, and `null` clears it
-(`TakesAcceptanceCriteria`). The migration converted the old markdown the same way. `UserStoryStatus` is the one real state machine: `backlog|shaping|in_sprint|done|
+(`TakesAcceptanceCriteria`). The migration converted the old markdown the same way. `UserStoryStatus` is the one real state machine: `backlog|shaping|ready|in_sprint|done|
 archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can't silently regress;
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
+**`ready` is a product owner's word** that a story is ready for implementation: agents plan only from those. A
+person gives it in the dashboard (Mark ready and Not ready on the story page, the status label "Ready for
+implementation"; the sprint page's own "Ready" pill still means all of a story's work is done). On the agent
+surface a story cannot be set to `ready`, created as `ready` or `in_sprint`, or moved to `in_sprint` except from
+`ready` (422), and sprint create and update refuse a newly attached story that is not ready, naming it, before
+writing anything; stories already in the sprint are left alone. The dashboard is not held to this. Editing a ready
+story leaves it ready; one that leaves a sprint goes to `backlog` and is marked again.
 **`done` is the product owner's acceptance**, not a plain status: `UserStoryStatus::assignable()` (all
 but `done`) is what store/update accept on both surfaces, so no plain write, human or agent, sets it.
 Only the session-only `accept` action does, and only from `in_sprint` (422 otherwise);
@@ -286,7 +302,9 @@ sprint. **A work package belongs to a sprint and, optionally, to one of that spr
 added on the sprint page (linked or loose) or on the story page (linked to that story).
 - **Details**: `title` (required; the old `text` column, renamed: existing work packages kept their text as
   the title), a markdown `description`, a `checklist` of `{text, done}` items in order (`[]` by default,
-  replaced whole on write) and a `module`: one of the project's `module_tags`, by name (a 422 otherwise).
+  replaced whole on write) and a `module`: one of the project's `module_tags`, by name (a 422 otherwise), and a `repository`, by name, one of
+  the project's: on create the only one by default, required among several, refused while there are none; on update
+  it may move, never to none. Reads carry the name; agents are not filtered by it, as they see everything.
   **Gotcha:** removing a tag from the project leaves it on the work packages that carry it; the dialog still
   shows it. Writes still accept `text` as the title, for hub CLIs older than 0.3.0.
 - **Story link**: optional, and only to a story of the **same sprint**. Writes send `story` (a slug, or
@@ -471,7 +489,7 @@ Two surfaces, strictly separated by auth mechanism.
   `UserStory::scopeWithRowFor($userId, $seesSprints)` for lists, or `PresentsStories::storyRow()` (which
   uses `loadRowFor`) for one story; the index stays constant in queries.
 - `/api/projects/{project:slug}/stories` — `apiResource` scoped by slug within the project; index adds
-  `meta.can_create`. The index takes `?status=` (a status, or `active` = backlog, shaping, in sprint,
+  `meta.can_create`. The index takes `?status=` (a status, or `active` = backlog, shaping, ready, in sprint,
   `UserStoryStatus::active()`) and `?q=` (title, slug or description; `%`/`_` literal) from the shared
   `UserStory::filtered` scope, which the agent index uses too, and pages on request (`PagesOnRequest`,
   as submissions). Show and every write on this controller answer `{data: row, requests: [...]}`:
@@ -517,6 +535,8 @@ Two surfaces, strictly separated by auth mechanism.
 - `PUT /api/projects/{project:slug}/definition-of-done {items: string[]}` — replaces the project's
   Definition of Done (`present` list, so `[]` clears it); product owner, developer or admin
   (`editDefinitionOfDone`), 404 for a non-member. Returns the project and notifies it.
+- `POST /api/projects/{project:slug}/repositories`, `PATCH` and `DELETE …/repositories/{repository}` — write the
+  repositories (project `update` policy); each answers with the project row.
 - `PUT /api/projects/{project:slug}/module-tags {items: string[]}` — replaces the module tags the same way
   (distinct, at most 100 characters each; `UpdateModuleTagsRequest`), but product owner or admin only
   (project `update`).
@@ -619,7 +639,7 @@ the human requests, so starting a sprint and `done` are rejected 422.
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
   sprint and story slugs. Comments: list and add (no delete). `GET`/`PUT /api/agent/projects/{p}/module-tags`
-  read (any member) and replace (product owner) the module tags; `GET`/`PUT …/definition-of-done` read
+  read (any member) and replace (product owner) the module tags; `GET …/repositories` reads the repositories (any member; no agent write); `GET`/`PUT …/definition-of-done` read
   (any member) and replace (product owner, developer) the Definition of Done, which the sprint show
   carries too.
 - An out-of-scope token is refused with **403** by `project.scope` on every agent route. A non-visible
@@ -654,7 +674,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   - `work` — the work-package loop, one at a time and updated as the work happens (the sprint's
     progress bar follows it; no catching up in a batch): `--mine`, claim, `in_progress`, `done` (naming
     who did it when nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
-    `--module`, with a description and checklist; comments; the module tags.
+    `--module` and `--repo`, with a description and checklist; comments; the module tags; `repositories list`.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
 - `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
@@ -665,7 +685,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
   `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
-  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`,
+  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`, `repositories`,
   `definition_of_done` → `definition-of-done`), each registering its
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
@@ -1072,11 +1092,11 @@ bell's list steps back a page when its page empties.
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
   - **`ProjectSettings.vue`** is the Settings page, in the same centred column as the list pages
-    (`.list-page`): a `Project | Definition of Done | Module tags | Authorisation | Agent
+    (`.list-page`): a `Project | Definition of Done | Module tags | Repositories | Authorisation | Agent
     tokens` tab bar ("Saved." sits beside the Save button, in `ProjectForm` and `DefinitionOfDone`), and a `router.replace` to `/projects/<new>/settings` on a slug
     rename. `DefinitionOfDone.vue` edits the list in the shared `ListEditor` (text rows with Remove, "Add
     item"; empty rows dropped on Save by `keptItems`) through the projects store's `saveDefinitionOfDone`
-    (PUT); without `can.edit_definition_of_done` (a stakeholder) it is a read-only list. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
+    (PUT); without `can.edit_definition_of_done` (a stakeholder) it is a read-only list. `Repositories.vue` lists the repositories and, for a product owner, adds, edits and removes them (behind `ConfirmDialog`), through the projects store. `ModuleTags.vue` edits the module tags the same way (`saveModuleTags`; trimmed, empty and
     repeated tags dropped).
 - **`ProjectMembers.vue`** (Authorisation tab) — the roster from the members store as rows
   (name, email, role pill), driven by the response's `can`/`meta` hints: a remove icon (`can.remove`) behind
@@ -1223,6 +1243,7 @@ bell's list steps back a page when its page empties.
     work package offers neither Claim nor Release) and the
     icons (delete through `ConfirmDialog`; on a proposed sprint (`planning`) a link icon reveals the story
     select to move it); on a phone each group wraps whole. No pen: a work package is edited in its dialog.
+  - The row names the repository when the project has several. The dialog has a repository select when it has any: required for new work, preselected when there is one, optional on older work that has none.
   - **`WorkPackageDialog`** (mockup `mockups/work-package.html`): the shared modal, opened by the store's
     `dialog` from a row's title or any add. **Details**: title, description, the story (new only), the
     module (the project's tags; a removed tag still shows) and the checklist (tick, edit, move up, remove,

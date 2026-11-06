@@ -40,7 +40,7 @@ function retry() {
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const base = computed(() => `/projects/${props.slug}`);
 
-const backlog = computed(() => storiesStore.items.filter((s) => s.status === 'backlog' || s.status === 'shaping').length);
+const backlog = computed(() => storiesStore.items.filter((s) => ['backlog', 'shaping', 'ready'].includes(s.status)).length);
 const waiting = computed(() => ({
     to_approve: sprintsStore.items.filter((s) => s.status === 'proposed').length,
     in_review: sprintsStore.items.filter((s) => s.status === 'review').length,

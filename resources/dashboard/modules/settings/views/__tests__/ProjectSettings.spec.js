@@ -11,7 +11,6 @@ function project(overrides = {}) {
         description: 'A brand.',
         status: 'active',
         role: 'product-owner',
-        repo_url: null,
         goals: '',
         priorities: '',
         config: [],

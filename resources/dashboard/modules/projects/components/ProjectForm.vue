@@ -33,7 +33,6 @@ const state = reactive({
         name: props.project?.name ?? '',
         description: props.project?.description ?? '',
         status: props.project?.status ?? 'active',
-        repo_url: props.project?.repo_url ?? '',
         goals: props.project?.goals ?? '',
         priorities: props.project?.priorities ?? '',
         // Config is free-form JSON; edit it as text and parse on submit. An empty
@@ -115,7 +114,6 @@ async function submit() {
             name: form.name,
             description: form.description,
             status: form.status,
-            repo_url: form.repo_url,
             goals: form.goals,
             priorities: form.priorities,
             config,
@@ -208,11 +206,6 @@ async function submit() {
                 >{{ s }}</button>
             </div>
         </div>
-
-        <label class="field">
-            <span class="field__label">Repo URL</span>
-            <input class="field__input" name="repo_url" v-model="form.repo_url" type="url">
-        </label>
 
         <label class="field">
             <span class="field__label">Goals</span>

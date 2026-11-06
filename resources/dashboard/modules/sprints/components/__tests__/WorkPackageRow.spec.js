@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
+import { computed } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import WorkPackageRow from '../WorkPackageRow.vue';
 import { useAuthStore } from '../../../auth/stores/auth.js';
@@ -66,6 +67,15 @@ describe('WorkPackageRow.vue', () => {
         expect(useWorkPackagesStore().dialog).toEqual({ id: 3 });
     });
 
+    it('names its repository only when the project has several', () => {
+        const meta = (repositories) => mount(WorkPackageRow, {
+            props: { sprintSlug: 'w40', workPackage: workPackage({ repository: 'api' }) },
+            global: { provide: { project: computed(() => ({ repositories })) } },
+        }).find('.row__meta').text();
+
+        expect(meta([{ name: 'api' }, { name: 'web' }])).toContain('api');
+        expect(meta([{ name: 'api' }])).not.toContain('api');
+    });
     it('says its module, checklist progress and comments after the status and assignee', () => {
         const wrapper = mountRow(workPackage({
             assignee: ME,

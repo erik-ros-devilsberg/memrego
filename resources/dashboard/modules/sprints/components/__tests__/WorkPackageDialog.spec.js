@@ -151,6 +151,73 @@ describe('WorkPackageDialog.vue', () => {
         } });
     });
 
+    describe('the repository', () => {
+        const REPOSITORIES = [{ id: 1, name: 'api' }, { id: 2, name: 'web' }];
+        const created = () => ({ ok: true, status: 201, json: async () => ({ data: workPackage() }) });
+        afterEach(() => { delete project.repositories; });
+
+        it('is not asked for while the project has none', () => {
+            const wrapper = mountDialog(null, { id: null });
+
+            expect(wrapper.find('select[name="repository"]').exists()).toBe(false);
+        });
+
+        it('is preselected when the project has one', async () => {
+            project.repositories = [REPOSITORIES[0]];
+            const writes = mockApi(created);
+            const wrapper = mountDialog(null, { id: null });
+
+            expect(wrapper.get('select[name="repository"]').element.value).toBe('api');
+            await wrapper.get('input[name="title"]').setValue('New one');
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body.repository).toBe('api');
+        });
+
+        it('must be chosen for new work among several', async () => {
+            project.repositories = REPOSITORIES;
+            const writes = mockApi(created);
+            const wrapper = mountDialog(null, { id: null });
+            const select = wrapper.get('select[name="repository"]');
+
+            expect(select.element.value).toBe('');
+            expect(select.attributes('required')).toBeDefined();
+            await select.setValue('web');
+            await wrapper.get('input[name="title"]').setValue('New one');
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body.repository).toBe('web');
+        });
+
+        it('starts from the work package\'s own, and moves it', async () => {
+            project.repositories = REPOSITORIES;
+            const writes = mockApi(() => ({ ok: true, status: 200, json: async () => ({ data: workPackage() }) }));
+            const wrapper = mountDialog(workPackage({ repository: 'api' }));
+            const select = wrapper.get('select[name="repository"]');
+
+            expect(select.element.value).toBe('api');
+            await select.setValue('web');
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body.repository).toBe('web');
+        });
+
+        it('leaves work from before the repositories without one when not chosen', async () => {
+            project.repositories = REPOSITORIES;
+            const writes = mockApi(() => ({ ok: true, status: 200, json: async () => ({ data: workPackage() }) }));
+            const wrapper = mountDialog(workPackage({ repository: null }));
+
+            expect(wrapper.get('select[name="repository"]').attributes('required')).toBeUndefined();
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body).not.toHaveProperty('repository');
+        });
+    });
+
     it('shows the comments on their own tab', async () => {
         mockApi(() => null, { data: [{ id: 1, body: 'Takes a slug', author: { id: 7, name: 'Ada' }, created_at: '2026-10-25T10:00:00Z', can: { delete: false } }] });
         const wrapper = mountDialog(workPackage({ comment_count: 1 }));

@@ -37,7 +37,7 @@ trait ManagesWorkPackages
 
         return $sprint->workPackages()
             ->orderBy('position')
-            ->with(['assignee', 'story'])
+            ->with(['assignee', 'story', 'repository'])
             ->withCount('comments')
             ->get()
             ->each(fn (WorkPackage $workPackage) => $workPackage->setRelation('sprint', $sprint));
@@ -55,12 +55,17 @@ trait ManagesWorkPackages
         $data = $request->validate([
             'title' => ['required', 'string', 'max:1000'],
             'story' => ['sometimes', 'nullable', 'string'],
+            // Among several the work package must say which; the only one is the default.
+            'repository' => [$project->repositories->count() > 1 ? 'required' : 'sometimes', 'string', Rule::in($project->repositories->pluck('name')->all())],
             ...$this->detailRules($project),
         ]);
 
         $workPackage = $sprint->workPackages()->create([
-            ...Arr::except($data, 'story'),
+            ...Arr::except($data, ['story', 'repository']),
             'user_story_id' => $this->storyIdFor($sprint, $data['story'] ?? null),
+            'repository_id' => isset($data['repository'])
+                ? $this->repositoryIdFor($project, $data['repository'])
+                : ($project->repositories->count() === 1 ? $project->repositories->first()?->id : null),
             'position' => (int) $sprint->workPackages()->max('position') + 1,
             'status' => WorkPackageStatus::OPEN,
         ]);
@@ -85,6 +90,8 @@ trait ManagesWorkPackages
             'title' => ['sometimes', 'required', 'string', 'max:1000'],
             'status' => ['sometimes', 'required', Rule::in(WorkPackageStatus::all())],
             'story' => ['sometimes', 'nullable', 'string'],
+            // It may move to another repository, never to none.
+            'repository' => ['sometimes', 'required', 'string', Rule::in($project->repositories->pluck('name')->all())],
             'assignee_id' => ['sometimes', 'integer'],
             ...$this->detailRules($project),
         ]);
@@ -97,6 +104,10 @@ trait ManagesWorkPackages
         if (array_key_exists('story', $data)) {
             $data['user_story_id'] = $this->storyIdFor($sprint, $data['story']);
             unset($data['story']);
+        }
+        if (array_key_exists('repository', $data)) {
+            $data['repository_id'] = $this->repositoryIdFor($project, $data['repository']);
+            unset($data['repository']);
         }
         if (array_key_exists('assignee_id', $data)) {
             $this->nameWhoDidIt($project, $workPackage, $data);
@@ -123,7 +134,7 @@ trait ManagesWorkPackages
         }
 
         $workPackage->update($data);
-        ProjectChanged::send($project, $workPackage->load('story'));
+        ProjectChanged::send($project, $workPackage->load(['story', 'repository']));
 
         return $workPackage;
     }
@@ -184,6 +195,11 @@ trait ManagesWorkPackages
         }
 
         return $workPackage->load('assignee');
+    }
+
+    private function repositoryIdFor(Project $project, string $name): ?int
+    {
+        return $project->repositories->firstWhere('name', $name)?->id;
     }
 
     /**

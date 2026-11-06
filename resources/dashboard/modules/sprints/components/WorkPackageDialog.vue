@@ -27,6 +27,7 @@ const wp = computed(() => (store.dialog?.id ? store.find(store.dialog.id) : null
 const isNew = computed(() => !store.dialog?.id);
 const can = computed(() => (isNew.value ? { update: true } : wp.value?.can ?? {}));
 const tags = computed(() => project?.value?.module_tags ?? []);
+const repositories = computed(() => project?.value?.repositories ?? []);
 // Who may hold work: the project's developers and product owners.
 const holders = computed(() => members.items
     .filter((m) => m.role === 'developer' || m.role === 'product-owner'));
@@ -41,6 +42,8 @@ const state = reactive({
         title: wp.value?.title ?? '',
         description: wp.value?.description ?? '',
         module: wp.value?.module ?? '',
+        // New work starts on the project's only repository, if it has just one.
+        repository: wp.value?.repository ?? (isNew.value && repositories.value.length === 1 ? repositories.value[0].name : ''),
         story: store.dialog?.story ?? '',
         assignee: wp.value?.assignee?.id ?? '',
         checklist: (wp.value?.checklist ?? []).map((item) => ({ ...item })),
@@ -81,6 +84,7 @@ async function save() {
         title: state.form.title.trim(),
         description: state.form.description.trim() || null,
         module: state.form.module || null,
+        ...(state.form.repository ? { repository: state.form.repository } : {}),
         checklist: state.form.checklist
             .map((item) => ({ text: item.text.trim(), done: item.done }))
             .filter((item) => item.text),
@@ -161,6 +165,14 @@ async function save() {
                             <option v-if="state.form.module && !tags.includes(state.form.module)" :value="state.form.module">{{ state.form.module }}</option>
                         </select>
                         <span v-if="state.errors.module" class="field__error">{{ state.errors.module[0] }}</span>
+                    </label>
+                    <label v-if="repositories.length" class="field">
+                        <span class="field__label">Repository</span>
+                        <select v-model="state.form.repository" class="field__select" name="repository" :required="isNew">
+                            <option v-if="!state.form.repository" value="">Choose a repository</option>
+                            <option v-for="repository in repositories" :key="repository.id" :value="repository.name">{{ repository.name }}</option>
+                        </select>
+                        <span v-if="state.errors.repository" class="field__error">{{ state.errors.repository[0] }}</span>
                     </label>
                     <label v-if="wp?.can?.reassign" class="field">
                         <span class="field__label">Assignee</span>

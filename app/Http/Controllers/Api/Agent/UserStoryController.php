@@ -57,6 +57,13 @@ class UserStoryController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('create', [UserStory::class, $project]);
 
+        $status = $request->input('status');
+        if ($status === UserStoryStatus::READY || $status === UserStoryStatus::IN_SPRINT) {
+            throw ValidationException::withMessages([
+                'status' => "A new story cannot start as {$status}: a product owner marks it ready in the dashboard.",
+            ]);
+        }
+
         $story = $project->stories()->create($request->validated() + [
             'status' => $request->input('status', UserStoryStatus::BACKLOG),
             // The token's owning human is recorded as the author.
@@ -84,6 +91,7 @@ class UserStoryController extends Controller
                         .($story->status === UserStoryStatus::DONE ? ' Pass reopen=true to reopen a done story.' : ''),
                 ]);
             }
+            $this->refuseUnlessMarkedReady($story, $target);
         }
 
         $story->update($request->safe()->except('reopen'));
@@ -91,6 +99,27 @@ class UserStoryController extends Controller
         ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
         return response()->json(['data' => $story->freshOrFail()]);
+    }
+
+    /**
+     * Ready is the product owner's word, given in the dashboard: an agent acts as
+     * its human, but cannot give it, and starts work only from a story that has it.
+     */
+    private function refuseUnlessMarkedReady(UserStory $story, string $target): void
+    {
+        if ($target === $story->status) {
+            return;
+        }
+        if ($target === UserStoryStatus::READY) {
+            throw ValidationException::withMessages([
+                'status' => 'Only a product owner marks a story ready, in the dashboard.',
+            ]);
+        }
+        if ($target === UserStoryStatus::IN_SPRINT && $story->status !== UserStoryStatus::READY) {
+            throw ValidationException::withMessages([
+                'status' => "This story is {$story->status}, not ready: a product owner marks it ready in the dashboard.",
+            ]);
+        }
     }
 
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse

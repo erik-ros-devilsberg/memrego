@@ -17,10 +17,10 @@ use PHPUnit\Framework\TestCase;
  */
 class UserStoryStatusTest extends TestCase
 {
-    public function test_all_returns_exactly_the_five_known_statuses(): void
+    public function test_all_returns_exactly_the_known_statuses(): void
     {
         $this->assertSame(
-            ['backlog', 'shaping', 'in_sprint', 'done', 'archived'],
+            ['backlog', 'shaping', 'ready', 'in_sprint', 'done', 'archived'],
             UserStoryStatus::all(),
         );
     }

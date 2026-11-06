@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed, inject, reactive } from 'vue';
 import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useAuthStore } from '../../auth/stores/auth.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -7,8 +7,8 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import { DELETED_USER } from '../../../shared/text.js';
 
 // One work package in the sprint backlog: its title (which opens the work
-// package dialog, where it is read and edited), then status, assignee, module
-// tag, checklist progress and comments, and what this viewer may do with it in
+// package dialog, where it is read and edited), then status, assignee, repository,
+// module tag, checklist progress and comments, and what this viewer may do with it in
 // place. Its `can` block decides: claim or release it, move its status (Start
 // only when `can.start`: assigned, in a running sprint), delete it
 // (behind ConfirmDialog), and while planning, move it to another story.
@@ -31,6 +31,7 @@ const NEXT = {
 
 const store = useWorkPackagesStore();
 const auth = useAuthStore();
+const project = inject('project', null);
 const user = computed(() => auth.user);
 
 const wp = computed(() => props.workPackage);
@@ -44,6 +45,8 @@ const next = computed(() => {
 // What the meta line says after the status and assignee.
 const details = computed(() => {
     const parts = [];
+    // Only worth saying when the project has several to tell apart.
+    if (wp.value.repository && project?.value?.repositories?.length > 1) parts.push(wp.value.repository);
     if (wp.value.module) parts.push(wp.value.module);
     const list = wp.value.checklist ?? [];
     if (list.length) parts.push(`${list.filter((item) => item.done).length}/${list.length}`);

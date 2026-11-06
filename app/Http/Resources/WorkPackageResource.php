@@ -35,6 +35,7 @@ class WorkPackageResource extends JsonResource
             'description' => $this->description,
             'checklist' => $this->checklist ?? [],
             'module' => $this->module,
+            'repository' => $this->repository?->name,
             'comment_count' => $this->comments_count ?? $this->comments()->count(),
             'status' => $this->status,
             'story' => $this->story ? [

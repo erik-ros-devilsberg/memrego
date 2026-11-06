@@ -120,6 +120,9 @@ async function run(cfg, cdp) {
         await page('Page.navigate', { url: cfg.baseUrl + path });
         await loaded;
         await sleep(1500); // the SPA fetches and renders after load
+        // On a busy machine that takes longer: give a page still loading up to 15s more.
+        for (let i = 0; i < 30 && await evaluate(`/Loading/.test(document.body.innerText)`); i++) await sleep(500);
+        await sleep(300);
     };
     const size = (w, h) => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
 
@@ -183,6 +186,7 @@ async function run(cfg, cdp) {
         ['sprint-details', `${base}/sprints/${running.slug}`, `[...document.querySelectorAll('[data-sprint-bar] [role="tab"]')].find((t) => t.textContent.trim() === 'Details')?.click()`],
         ['settings', `${base}/settings`],
         ['settings-dod', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Definition'))?.click()`],
+        ['settings-repositories', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Repositories'))?.click()`],
         ['settings-members', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Authorisation'))?.click()`],
         ['settings-tokens', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('tokens'))?.click()`],
         ['account-menu', base, click('button[aria-label="Account"]')],

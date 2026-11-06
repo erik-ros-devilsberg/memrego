@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 /**
  * @property-read object{role: string} $pivot Present when read through a user's `projects()`.
  */
-#[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
+#[Fillable(['slug', 'name', 'description', 'status', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
 {
     use FreshOrFail;
@@ -69,6 +69,12 @@ class Project extends Model
         return $this->hasMany(Submission::class);
     }
 
+    /** @return HasMany<Repository, $this> */
+    public function repositories(): HasMany
+    {
+        return $this->hasMany(Repository::class)->orderBy('name');
+    }
+
     /** @return HasManyThrough<WorkPackage, Sprint, $this> */
     public function workPackages(): HasManyThrough
     {
@@ -95,7 +101,7 @@ class Project extends Model
      */
     public function scopeWithCounts(Builder $query): void
     {
-        $query->withCount($this->cardCounts());
+        $query->with('repositories')->withCount($this->cardCounts());
     }
 
     /**
@@ -103,7 +109,7 @@ class Project extends Model
      */
     public function loadCounts(): static
     {
-        return $this->loadCount($this->cardCounts());
+        return $this->load('repositories')->loadCount($this->cardCounts());
     }
 
     /**
@@ -119,7 +125,7 @@ class Project extends Model
 
         return [
             'submissions as active_requests_count' => fn ($q) => $q->whereIn('status', [SubmissionStatus::NEW, SubmissionStatus::PROMOTED]),
-            'stories as active_stories_count' => fn ($q) => $q->whereIn('status', [UserStoryStatus::BACKLOG, UserStoryStatus::SHAPING, UserStoryStatus::IN_SPRINT]),
+            'stories as active_stories_count' => fn ($q) => $q->whereIn('status', UserStoryStatus::active()),
             'sprints as active_sprints_count' => fn ($q) => $q->whereIn('status', [SprintStatus::IN_PROGRESS, SprintStatus::REVIEW]),
             'workPackages as work_total_count' => $running,
             'workPackages as work_done_count' => fn ($q) => $running($q)->where('work_packages.status', WorkPackageStatus::DONE),

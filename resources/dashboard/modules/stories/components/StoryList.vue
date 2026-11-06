@@ -34,10 +34,10 @@ const narrowed = computed(() => current.value.status !== DEFAULT_STORY_STATUS ||
 // The project's stories are the stories store's, loaded when the project was
 // selected; status, search and paging happen here in the browser, so changing
 // them never asks the server. `all` is the UI's word for "no status filter";
-// `active` is backlog, shaping and in sprint, as the API reads it. Search looks
+// `active` is backlog, shaping, ready and in sprint, as the API reads it. Search looks
 // in the title, the slug and the description.
 
-const ACTIVE = ['backlog', 'shaping', 'in_sprint'];
+const ACTIVE = ['backlog', 'shaping', 'ready', 'in_sprint'];
 const filtered = computed(() => {
     const { status, q } = current.value;
     const needle = q.trim().toLowerCase();

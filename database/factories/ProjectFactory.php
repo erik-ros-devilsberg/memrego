@@ -22,7 +22,6 @@ class ProjectFactory extends Factory
             'name' => $name,
             'description' => fake()->sentence(),
             'status' => 'active',
-            'repo_url' => null,
             'config' => [],
         ];
     }

@@ -279,6 +279,13 @@ class WorkPackageDetailsTest(CommandCase):
             "module": "sprints",
         })
 
+    def test_names_its_repository(self):
+        opener = self.call("work-packages", "create", "hub-cli", "--title", "Modal", "--repo", "api")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages", body={"title": "Modal", "repository": "api"})
+
+        opener = self.call("work-packages", "update", "hub-cli", "3", "--repo", "web")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/work-packages/3", body={"repository": "web"})
+
     def test_update_clears_details(self):
         opener = self.call("work-packages", "update", "hub-cli", "3", "--no-checklist", "--no-module", "--no-description")
         self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli/work-packages/3",
@@ -301,6 +308,12 @@ class WorkPackageDetailsTest(CommandCase):
         opener = self.call("work-packages", "comment", "hub-cli", "3", "--body", "Takes a slug")
         self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/work-packages/3/comments",
                             body={"body": "Takes a slug"})
+
+
+class RepositoriesTest(CommandCase):
+    def test_list(self):
+        opener = self.call("repositories", "list")
+        self.assert_request(opener, "GET", PROJECT + "/repositories")
 
 
 class ModuleTagsTest(CommandCase):

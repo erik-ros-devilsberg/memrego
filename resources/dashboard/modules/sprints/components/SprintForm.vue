@@ -17,7 +17,7 @@ const close = () => sprintsStore.show(null);
 const storiesStore = useStoriesStore();
 
 // Only stories nobody has planned yet can join a new sprint.
-const offered = computed(() => storiesStore.items.filter((s) => s.status === 'backlog' || s.status === 'shaping'));
+const offered = computed(() => storiesStore.items.filter((s) => ['backlog', 'shaping', 'ready'].includes(s.status)));
 
 // The dialog's draft: what is typed and how the last save went.
 const state = reactive({

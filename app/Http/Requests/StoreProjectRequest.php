@@ -22,7 +22,6 @@ class StoreProjectRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'status' => ['nullable', Rule::in(['active', 'paused', 'archived'])],
-            'repo_url' => ['nullable', 'url'],
             'config' => ['nullable', 'array'],
             'goals' => ['nullable', 'string'],
             'priorities' => ['nullable', 'string'],

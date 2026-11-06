@@ -52,6 +52,7 @@ const state = reactive({
     noAccess: false,
     linking: false,
     restoring: false,
+    marking: false,
 });
 
 onMounted(async () => {
@@ -116,6 +117,9 @@ const canEdit = computed(() => story.value?.can?.update === true);
 const canArchive = computed(() => story.value?.can?.delete === true);
 const archived = computed(() => story.value?.status === 'archived');
 const plannable = computed(() => canEdit.value && !['done', 'archived'].includes(story.value?.status));
+// A product owner's word that it is ready for implementation; agents plan only from those.
+const canMarkReady = computed(() => canEdit.value && ['backlog', 'shaping'].includes(story.value?.status));
+const canUnmarkReady = computed(() => canEdit.value && story.value?.status === 'ready');
 // The sprint group: the story's sprint, a button named after it that opens it,
 // and beside it a button to change it; without a sprint only Add to sprint.
 const sprintButton = computed(() => seesSprints.value && story.value?.sprint);
@@ -127,6 +131,18 @@ const created = computed(() =>
         .filter(Boolean)
         .join(' '),
 );
+
+async function mark(status) {
+    state.marking = true;
+    storiesStore.fail(null);
+    try {
+        await storiesStore.update(props.storySlug, { status });
+    } catch {
+        storiesStore.fail('Could not save the change. Please try again.');
+    } finally {
+        state.marking = false;
+    }
+}
 
 async function restore() {
     state.restoring = true;
@@ -196,12 +212,14 @@ const tabs = computed(() => [
                         @click="tab = t.key"
                     >{{ t.label }}<span v-if="t.count !== undefined" class="badge badge--count">{{ t.count }}</span></button>
                 </nav>
-                <div v-if="showAccept || showSprintGroup || canArchive || (archived && canEdit)" class="action-group" data-actions>
+                <div v-if="showAccept || canMarkReady || canUnmarkReady || showSprintGroup || canArchive || (archived && canEdit)" class="action-group" data-actions>
                     <StoryAccept
                         v-if="showAccept"
                         :story="story"
                         :definition-of-done="project?.value?.definition_of_done ?? []"
                     />
+                    <button v-if="canMarkReady" type="button" class="btn" :disabled="state.marking" @click="mark('ready')">Mark ready</button>
+                    <button v-if="canUnmarkReady" type="button" class="btn" :disabled="state.marking" @click="mark('backlog')">Not ready</button>
                     <div v-if="showSprintGroup" class="segmented" data-sprint>
                         <template v-if="sprintButton">
                             <router-link

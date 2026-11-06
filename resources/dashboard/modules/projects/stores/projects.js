@@ -9,7 +9,7 @@
 // viewer was removed from it) leaves the list, any other is fetched unless
 // that version is held (one the viewer was just added to is fetched too).
 import { defineStore } from 'pinia';
-import { apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
 
 // The load in flight per store, so the callers mounting at once share one
 // request (keyed by store, so a new Pinia never inherits an old load).
@@ -116,6 +116,19 @@ export const useProjectsStore = defineStore('projects', {
 
         async saveModuleTags(slug, items) {
             return this.apply((await apiPut(`/api/projects/${slug}/module-tags`, { items })).data);
+        },
+
+        // The project's repositories (product owner); each write answers with the project.
+        async addRepository(slug, repository) {
+            return this.apply((await apiPost(`/api/projects/${slug}/repositories`, repository)).data);
+        },
+
+        async updateRepository(slug, id, repository) {
+            return this.apply((await apiPatch(`/api/projects/${slug}/repositories/${id}`, repository)).data);
+        },
+
+        async removeRepository(slug, id) {
+            return this.apply((await apiDelete(`/api/projects/${slug}/repositories/${id}`)).data);
         },
     },
 });

@@ -45,7 +45,7 @@ class UserStoryIndexFilterTest extends TestCase
         $this->index()->assertOk()->assertJsonCount(count(UserStoryStatus::all()), 'data');
     }
 
-    public function test_active_means_backlog_shaping_and_in_sprint(): void
+    public function test_active_means_everything_not_done_or_archived(): void
     {
         foreach (UserStoryStatus::all() as $status) {
             $this->story($status, ['slug' => "s-{$status}"]);
@@ -53,7 +53,7 @@ class UserStoryIndexFilterTest extends TestCase
 
         $slugs = collect($this->index(['status' => 'active'])->assertOk()->json('data'))->pluck('slug')->sort()->values()->all();
 
-        $this->assertSame(['s-backlog', 's-in_sprint', 's-shaping'], $slugs);
+        $this->assertSame(['s-backlog', 's-in_sprint', 's-ready', 's-shaping'], $slugs);
     }
 
     public function test_a_single_status_filters_to_it(): void

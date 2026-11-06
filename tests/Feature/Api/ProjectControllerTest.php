@@ -63,7 +63,7 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    ['id', 'slug', 'name', 'description', 'status', 'repo_url', 'config', 'created_at', 'updated_at',
+                    ['id', 'slug', 'name', 'description', 'status', 'config', 'created_at', 'updated_at',
                         'counts' => ['requests', 'stories', 'sprints'],
                         'work' => ['total', 'done', 'in_progress'],
                     ],
@@ -384,7 +384,7 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    'id', 'slug', 'name', 'description', 'status', 'repo_url',
+                    'id', 'slug', 'name', 'description', 'status',
                     'config', 'goals', 'priorities', 'role', 'can' => ['update'],
                     'created_at', 'updated_at',
                 ],

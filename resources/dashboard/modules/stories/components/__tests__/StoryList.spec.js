@@ -61,6 +61,19 @@ describe('StoryList.vue', () => {
         expect(urls).toEqual(['/api/projects/kw/stories']);
     });
 
+    it('counts a ready story as active, and filters to it', async () => {
+        mockApi({ items:  [
+            story({ id: 1, slug: '01-r', title: 'Ready one', status: 'ready' }),
+        ] });
+        const titles = (wrapper) => wrapper.findAll('[data-story] .row__title').map((t) => t.text());
+
+        expect(titles(await mountList({ status: 'active', q: '', page: 1 }))).toEqual(['Ready one']);
+        const wrapper = await mountList({ status: 'ready', q: '', page: 1 });
+        expect(titles(wrapper)).toEqual(['Ready one']);
+        expect(wrapper.get('[data-story]').text()).toContain('Ready for implementation');
+        expect(wrapper.get('select[aria-label="Filter by status"]').findAll('option').map((o) => o.element.value)).toContain('ready');
+    });
+
     it('filters by status: Active is backlog, shaping and in sprint; All shows every story', async () => {
         mockApi({ items: [
             story({ id: 1, slug: '01-b', title: 'Backlog one', status: 'backlog' }),
@@ -136,7 +149,7 @@ describe('StoryList.vue', () => {
         const wrapper = await mountList();
 
         const options = wrapper.get('select[aria-label="Filter by status"]').findAll('option').map((o) => o.text());
-        expect(options).toEqual(['Active', 'Backlog', 'Shaping', 'In sprint', 'Done', 'Archived', 'All statuses']);
+        expect(options).toEqual(['Active', 'Backlog', 'Shaping', 'Ready for implementation', 'In sprint', 'Done', 'Archived', 'All statuses']);
     });
 
     it('emits a filter change for the status select and the search button', async () => {

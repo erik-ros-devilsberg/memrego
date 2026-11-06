@@ -60,6 +60,8 @@ class UiCheckSeeder extends Seeder
                 ],
             ]);
             $project->users()->attach($admin->id, ['role' => 'product-owner']);
+            $project->repositories()->create(['name' => 'api', 'url' => 'git@example.com:ui-check/api.git', 'default_branch' => 'main']);
+            $project->repositories()->create(['name' => 'dashboard-with-a-rather-long-repository-name', 'url' => 'https://example.com/ui-check/dashboard-with-a-rather-long-repository-name-that-keeps-going.git', 'default_branch' => 'trunk']);
             $project->users()->attach($developer->id, ['role' => 'developer']);
 
             $stories = $this->stories($project, $admin);
@@ -155,11 +157,13 @@ class UiCheckSeeder extends Seeder
     private function workPackages(Sprint $sprint, User $developer, array $stories): void
     {
         $position = 1;
+        $repositories = $sprint->project->repositories->all();
         foreach ($stories as $n => $story) {
             foreach (['open', 'in_progress', 'done'] as $k => $status) {
                 WorkPackage::create([
                     'sprint_id' => $sprint->id,
                     'user_story_id' => $story->id,
+                    'repository_id' => $repositories[$k % 2]->id,
                     'position' => $position++,
                     'title' => $k === 0 ? 'A work package '.self::LONG : "Work package {$n}.{$k}",
                     'description' => $k === 1 ? 'Why it is needed and how it is checked. '.self::LONG : null,
