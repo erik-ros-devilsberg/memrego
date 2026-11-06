@@ -27,7 +27,14 @@ const state = reactive({
     confirmingRemove: false,
 });
 
-const label = (name) => name.replace('-', ' ').replace(/^./, (c) => c.toUpperCase());
+// Each colour by what it paints; the token names are the stored ones.
+const NAMES = {
+    'pitch-black': 'Text',
+    'pale-oak': 'Highlight',
+    'rosy-copper': 'Danger button',
+    'oak-brown': 'Primary button',
+};
+const label = (name) => NAMES[name];
 
 function startEditing() {
     state.draft = { ...palette.value };

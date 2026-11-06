@@ -100,7 +100,7 @@ describe('SubmissionList.vue', () => {
         expect(second.text()).toContain('Dark Mode');
     });
 
-    it('shows the up votes and the comments on each row, and nothing when there are none', async () => {
+    it('shows the comments on each row, and nothing when there are none', async () => {
         global.fetch = mockApi({
             index: [
                 submission({ id: 1, title: 'Login broken', up_votes: 4, comment_count: 1 }),
@@ -111,10 +111,25 @@ describe('SubmissionList.vue', () => {
         await flushPromises();
 
         const [first, second] = rows(wrapper);
-        expect(first.find('.row__meta').text()).toContain('▲ 4');
         expect(first.find('.row__meta').text()).toContain('1 comment');
-        expect(second.find('.row__meta').text()).not.toContain('▲');
         expect(second.find('.row__meta').text()).not.toContain('comment');
+    });
+
+    it('votes from a closed row, and the row stays closed', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1, status: 'new', up_votes: 4 })] });
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
+        await flushPromises();
+        const vote = vi.spyOn(useSubmissionsStore(), 'vote').mockResolvedValue(submission());
+
+        const row = wrapper.get('li .row');
+        expect(row.find('.vote-control__count').text()).toBe('4');
+        await row.get('button[aria-label="Vote up"]').trigger('click');
+        await flushPromises();
+
+        expect(vote).toHaveBeenCalledWith(1, 'up');
+        expect(rows(wrapper)[0].attributes('aria-expanded')).toBe('false');
+        // The control sits beside the row's button: buttons cannot nest.
+        expect(rows(wrapper)[0].find('.vote-control').exists()).toBe(false);
     });
 
     it('folds the open request out under its own row and marks it open', async () => {
@@ -378,9 +393,9 @@ describe('SubmissionList.vue changed rows', () => {
 
         useLiveEventsStore().receive({ project: 'kopplr-werkt', messages: ['x'], changes: [{ type: 'request', id: 1, deleted: false }] });
         await flushPromises();
-        expect(rows(wrapper)[0].classes()).toContain('row--changed');
+        expect(wrapper.get('li .row').classes()).toContain('row--changed');
 
         await rows(wrapper)[0].trigger('click');
-        expect(rows(wrapper)[0].classes()).not.toContain('row--changed');
+        expect(wrapper.get('li .row').classes()).not.toContain('row--changed');
     });
 });

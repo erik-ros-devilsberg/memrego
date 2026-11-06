@@ -40,6 +40,32 @@
   gap: 0.4rem;
 }
 
+/* A row with a control of its own: it keeps its look and size, and the button
+   that opens the thing fills all but the control's room (buttons cannot nest). */
+.row--split {
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 0;
+}
+.row__open {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row__open + * {
+  flex: none;
+  margin-right: 0.75rem;
+}
+
 /* A whole row is the click target (it opens or selects the thing). */
 .row--link {
   cursor: pointer;

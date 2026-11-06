@@ -25,7 +25,6 @@ class BrandFoundationTest extends TestCase
     private const PALETTE = [
         '--pitch-black' => '#14110f',
         '--pale-oak' => '#d9c5b2',
-        '--cerulean' => '#397390',
         '--rosy-copper' => '#db504a',
     ];
 

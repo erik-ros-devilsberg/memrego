@@ -11,10 +11,10 @@ class InstallationUpdateTest extends InstallationTestCase
         $admin = $this->admin();
 
         $this->actingAs($admin)->patchJson(route('api.installation.update'), [
-            'palette' => ['pitch-black' => '#0A0B0C', 'cerulean' => '#123456'],
+            'palette' => ['pitch-black' => '#0A0B0C', 'oak-brown' => '#123456'],
         ])
             ->assertOk()
-            ->assertJsonPath('data.palette', ['pitch-black' => '#0a0b0c', 'cerulean' => '#123456']);
+            ->assertJsonPath('data.palette', ['pitch-black' => '#0a0b0c', 'oak-brown' => '#123456']);
 
         $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['rosy-copper' => '#ff0000']])
             ->assertOk()
@@ -26,7 +26,7 @@ class InstallationUpdateTest extends InstallationTestCase
 
     public function test_an_empty_palette_resets_to_the_default_look(): void
     {
-        Installation::create(['palette' => ['cerulean' => '#112233']]);
+        Installation::create(['palette' => ['oak-brown' => '#112233']]);
 
         $this->actingAs($this->admin())->patchJson(route('api.installation.update'), ['palette' => []])
             ->assertOk()
@@ -39,17 +39,17 @@ class InstallationUpdateTest extends InstallationTestCase
 
         $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['hot-pink' => '#ff00ff']])
             ->assertUnprocessable()->assertJsonValidationErrors('palette');
-        $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['cerulean' => 'blue']])
-            ->assertUnprocessable()->assertJsonValidationErrors('palette.cerulean');
-        $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['cerulean' => '#fff']])
-            ->assertUnprocessable()->assertJsonValidationErrors('palette.cerulean');
+        $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['oak-brown' => 'blue']])
+            ->assertUnprocessable()->assertJsonValidationErrors('palette.oak-brown');
+        $this->actingAs($admin)->patchJson(route('api.installation.update'), ['palette' => ['oak-brown' => '#fff']])
+            ->assertUnprocessable()->assertJsonValidationErrors('palette.oak-brown');
         $this->actingAs($admin)->patchJson(route('api.installation.update'), [])
             ->assertUnprocessable()->assertJsonValidationErrors('palette');
     }
 
     public function test_a_non_admin_is_forbidden(): void
     {
-        $this->actingAs($this->user())->patchJson(route('api.installation.update'), ['palette' => ['cerulean' => '#123456']])
+        $this->actingAs($this->user())->patchJson(route('api.installation.update'), ['palette' => ['oak-brown' => '#123456']])
             ->assertForbidden();
 
         $this->assertSame(0, Installation::count());

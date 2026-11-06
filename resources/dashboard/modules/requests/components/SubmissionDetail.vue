@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive } from 'vue';
+import { computed } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
@@ -8,7 +8,6 @@ import DeclineDialog from './DeclineDialog.vue';
 import ImageLightbox from './ImageLightbox.vue';
 import MoveDialog from './MoveDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
-import VoteControl from '../../../shared/components/VoteControl.vue';
 import CommentThread from '../../comments/components/CommentThread.vue';
 import StoryPicker from './StoryPicker.vue';
 import SubmissionForm from './SubmissionForm.vue';
@@ -20,8 +19,7 @@ import SubmissionForm from './SubmissionForm.vue';
 // request is a record of what shipped it. The submitter or a product owner moves
 // a request filed in the wrong project (no story attached) to one of theirs. Its images show as thumbnails under
 // the body; one opens large in the lightbox. Which dialog is open, and which
-// image, is the store's (`dialog`, `viewing`). Any member votes up or down on an
-// open (new or promoted) request; a done or declined one shows its tally only.
+// image, is the store's (`dialog`, `viewing`). The row above it carries the votes.
 // The comment thread closes the detail, for every viewer.
 const props = defineProps({
     slug: { type: String, required: true },
@@ -36,21 +34,6 @@ const canEdit = computed(() => props.submission.can?.update === true && !done.va
 // The server offers Move only while no story is attached (the story's project owns it).
 const canMove = computed(() => props.submission.can?.move === true && !done.value);
 const storyLabel = computed(() => `Story: ${props.submission.user_story?.title}`);
-
-// The component's own state: whether a vote is on its way.
-const state = reactive({ voting: false });
-const votable = computed(() => ['new', 'promoted'].includes(props.submission.status));
-
-async function cast(write) {
-    state.voting = true;
-    try {
-        await write();
-    } catch {
-        // Non-critical: the tally stays; the next load reconciles.
-    } finally {
-        state.voting = false;
-    }
-}
 
 const facts = computed(() => [
     `filed by ${props.submission.filed_by?.name ?? DELETED_USER}`,
@@ -71,15 +54,6 @@ async function reopen() {
     <section class="submission-detail" aria-label="Open request">
         <div class="page-bar">
             <p class="row__meta"><span class="row__slug">{{ requestNumber(submission) }}</span> · {{ facts }}</p>
-            <VoteControl
-                class="page-bar__end"
-                :up="submission.up_votes ?? 0"
-                :down="submission.down_votes ?? 0"
-                :mine="submission.my_vote ?? null"
-                :disabled="!votable || state.voting"
-                @vote="(direction) => cast(() => submissionsStore.vote(submission.id, direction))"
-                @withdraw="cast(() => submissionsStore.withdrawVote(submission.id))"
-            />
         </div>
 
         <p v-if="submission.body" class="prose">{{ submission.body }}</p>

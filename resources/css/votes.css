@@ -3,8 +3,8 @@
    ========================================== */
 
 /* Up/down vote control — one tinted pill surface: up arrow, up count, a slash,
-   down count, down arrow. Arrows are muted glyph buttons that turn cerulean when
-   the viewer's own vote is on that direction. On the request detail. */
+   down count, down arrow. Arrows are muted glyph buttons that turn primary when
+   the viewer's own vote is on that direction. In a request's row. */
 .vote-control {
   display: inline-flex;
   align-items: center;

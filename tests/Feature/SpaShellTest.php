@@ -137,12 +137,22 @@ class SpaShellTest extends TestCase
     #[DataProvider('uiRoutes')]
     public function test_the_shell_carries_the_brand_on_every_page(string $path): void
     {
-        Installation::create(['palette' => ['cerulean' => '#123456', 'pitch-black' => '#0a0b0c'], 'logo_path' => 'installation/logo-abc.webp', 'logo_width' => 400, 'logo_height' => 100]);
+        Installation::create(['palette' => ['oak-brown' => '#123456', 'pitch-black' => '#0a0b0c'], 'logo_path' => 'installation/logo-abc.webp', 'logo_width' => 400, 'logo_height' => 100]);
 
         $this->get($path)
             ->assertOk()
             // Higher than :root, so the colours win over app.css whatever the load order.
-            ->assertSee('<style id="brand">html:root{--cerulean:#123456;--pitch-black:#0a0b0c}</style>', false)
+            ->assertSee('<style id="brand">html:root{--oak-brown:#123456;--pitch-black:#0a0b0c}</style>', false)
             ->assertSee('"logo":{"url":"\\/api\\/installation\\/logo?v=logo-abc","width":400,"height":100}', false);
+    }
+
+    public function test_the_shell_leaves_out_a_saved_colour_no_longer_on_offer(): void
+    {
+        Installation::create(['palette' => ['cerulean' => '#123456', 'oak-brown' => '#0a0b0c']]);
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('<style id="brand">html:root{--oak-brown:#0a0b0c}</style>', false)
+            ->assertDontSee('cerulean', false);
     }
 }

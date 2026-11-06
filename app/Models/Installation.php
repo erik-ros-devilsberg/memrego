@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
 class Installation extends Model
 {
     /** The brand colours an admin may set, as CSS custom property names. */
-    public const PALETTE = ['pitch-black', 'pale-oak', 'cerulean', 'rosy-copper', 'oak-brown'];
+    public const PALETTE = ['pitch-black', 'pale-oak', 'rosy-copper', 'oak-brown'];
 
     protected $attributes = [
         'palette' => '{}',
@@ -55,13 +55,24 @@ class Installation extends Model
     }
 
     /**
+     * The saved colours still on offer: one dropped from the palette may linger in
+     * a saved row.
+     *
+     * @return array<string, string>
+     */
+    public function colours(): array
+    {
+        return array_intersect_key($this->palette ?? [], array_flip(self::PALETTE));
+    }
+
+    /**
      * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null}
      */
     public function present(): array
     {
         return [
             // An object even when empty, so the client reads a map.
-            'palette' => (object) ($this->palette ?? []),
+            'palette' => (object) $this->colours(),
             'logo' => $this->logo_path === null ? null : [
                 'url' => $this->logoUrl(),
                 'width' => $this->logo_width,

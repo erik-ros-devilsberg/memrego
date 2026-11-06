@@ -193,8 +193,8 @@ an owner/admin sees and revokes every token on the project. Per-token revoke is 
 **The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
 writes). It holds the **brand** an admin sets: `palette` is only the brand colours that differ from the
-default, by token name (`Installation::PALETTE`: `pitch-black`, `pale-oak`, `cerulean`, `rosy-copper`,
-`oak-brown`; six-digit hex, stored lowercase; `{}` is the default look), and the logo is a WebP
+default, by token name (`Installation::PALETTE`: `pitch-black`, `pale-oak`, `rosy-copper`, `oak-brown`;
+six-digit hex, stored lowercase; `{}` is the default look; a saved colour no longer in the palette is left out when read, `Installation::colours()`), and the logo is a WebP
 (`WebpEncoder`) on the request images disk, raster only (an SVG can carry script and the logo is public).
 `InstallationPolicy`: anyone signed in views, an admin (`before()`) updates. **The SPA shell carries the
 brand** so it shows before anyone signs in and without a flash of the default look: `<style id="brand">`
@@ -1012,7 +1012,7 @@ bell's list steps back a page when its page empties.
   `#installation`, so the header and `AuthCard` show the logo before anyone signs in; the page loads it
   again for `can`. Every write applies the answer and rewrites `<style id="brand">` (removed when the
   palette is empty), so the admin's tab changes at once. The page: the logo (Upload logo; Remove logo
-  behind `ConfirmDialog`) and the five colours as rows, each Default or Set with a native colour picker
+  behind `ConfirmDialog`) and the four colours as rows, named for what they paint (Text, Highlight, Danger button, Primary button; the stored token names stay), each Default or Set with a native colour picker
   (a default shows the page's computed colour) and Reset; Reset all and Save send the whole palette.
   Without `can.update` it reads only.
 - **Users (`/users`, `modules/users`)** — the admin's page, reached from the account menu: the users
@@ -1270,8 +1270,11 @@ bell's list steps back a page when its page empties.
     `GET …/submissions`, no filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
     body) and paging (10 a page) happen in the browser, so changing them never calls the server.
   - **List.** A row shows the title, one pill with its status (`requestPill`: "New"; a bug shows by the
-    pill's danger outline), and the covering story, the up votes ("▲ 4"), the comment count and the age
-    (`timeAgo`) on the meta line (zeros left out);
+    pill's danger outline), and the covering story, the comment count and the age
+    (`timeAgo`) on the meta line (zeros left out), and at its end the votes: `SubmissionVote` around the shared
+    `VoteControl` (up/down arrows and both counts, `aria-pressed` on the viewer's own direction; clicking it again
+    withdraws; through the submissions store's `vote`/`withdrawVote`; disabled on a done or declined request and
+    while a vote is saving). The row is a `.row--split`, so voting never folds it. Only here: a request unfolded on the story page takes no votes;
     the open request's row drops the age (its detail shows the date). At phone width the pill is hidden
     (`mobile.css`): it broke the row.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
@@ -1294,9 +1297,7 @@ bell's list steps back a page when its page empties.
     end, and the arrow keys step through the request's images; "Image x of y" under it; Escape, the X or a
     click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
     inside it (`object-fit: contain`), so nothing moves.
-  - **Detail** (the fold body). "filed by <name> · <date>" with the shared `VoteControl` at the end of that
-    line (up/down arrows and both counts, `aria-pressed` on the viewer's own direction; clicking it again
-    withdraws; through the submissions store's `vote`/`withdrawVote`; disabled on a done or declined request),
+  - **Detail** (the fold body). "filed by <name> · <date>",
     the body, and the decline reason on a declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
     Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
     and Add to story (`link`; opens `StoryPicker`) while no story is attached; once attached a label
@@ -1343,7 +1344,7 @@ self-contained.
     `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, up, reopen). `.btn--label` carries a name on
     one line with an ellipsis.
   - `rows.css`: `.row` (wraps its trailing part under the main part when there is no room) plus `--link`
-    (whole row clickable), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
+    (whole row clickable), `--split` (a row with a control of its own: `.row__open` is the button that opens the thing and fills all but the control's room, as buttons cannot nest), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
     / `.fold__body`, `.rows--plain`, `button.row`, `.row__main/__title/__meta/__end/__head` (`__head`: a
     stacked row's title line, its pill at the far end, hidden on a phone; `__clamp`: text cut at two lines
     with an ellipsis, at body weight). A title straight in a row takes
@@ -1369,8 +1370,8 @@ self-contained.
     on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a value shown once, with its copy
     button). Error text anywhere is `.field__error`; muted status text anywhere is `.row__meta`.
 - **Fits on a phone (360px up), by the primitives:** a row's title takes the room but wraps its trailing
-  part under it (`flex: 1 1 12rem`); joined buttons (`.segmented`) and a row's trailing groups
-  (`.row__end`) wrap as whole groups; a split actions row (`.form__actions--split`) puts its left part
+  part under it (`flex: 1 1 12rem`); joined buttons (`.segmented`, on one line when they hold a label button, whose name gives way), a row's trailing groups
+  (`.row__end`) and the buttons of an `.action-group` wrap as whole groups; a split actions row (`.form__actions--split`) puts its left part
   above the buttons; a modal never outgrows its overlay; a toolbar's `__fill` control may shrink so its
   button stays beside it; a label button is at most the width of its card; every tab bar fades at the
   right edge when it scrolls sideways, and the project menu keeps its active item in view. In the header
@@ -1392,7 +1393,7 @@ self-contained.
   (`.my-view .row__title`). A layout fix goes into the primitive. A genuinely new primitive is agreed
   with the product owner first and documented here.
 - Theme is light and neutral. Palette: pitch-black, pale-oak, oak-brown (pale-oak's deep shade),
-  cerulean, rosy-copper, plus sea-green as
+  rosy-copper, plus sea-green as
   a functional outcome colour. Text is pitch-black (`--ink`); the page is near-white and panels
   (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
   input; lines are a light grey (`--border`), never heavy. **Go is brown, no is grey, danger is
@@ -1412,8 +1413,8 @@ self-contained.
   `php artisan db:seed --class=UiCheckSeeder`, not in the default seed; needs `UI_CHECK_PASSWORD`) makes a
   UI-check admin, a demo developer and the `ui-check-demo` project with stress content (long titles and
   names, 28 requests, 18 stories, a sprint in every status, work packages, comments); a rerun resets only
-  that project. `scripts/shots/run.mjs` starts headless Chromium (`SHOTS_CHROMIUM`; a snap Chromium gets
-  its profile under `~/snap/chromium/common/`), drives it over the DevTools protocol with Node's built-in
+  that project. `scripts/shots/run.mjs` starts headless Chromium (`SHOTS_CHROMIUM`; a snap Chromium needs its
+  full path, `/snap/bin/chromium`, to get its profile under `~/snap/chromium/common/`, or it does not start), drives it over the DevTools protocol with Node's built-in
   WebSocket, signs in through the SPA's form, and saves a full-page PNG of every main screen (lists,
   open items, the sprint page, settings tabs, the new-request modal, the menus, 2FA setup) at 390px and
   1280px into `SHOTS_DIR` (default `storage/shots`, gitignored). Each screen also runs

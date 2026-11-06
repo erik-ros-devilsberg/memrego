@@ -161,6 +161,8 @@ describe('StoryPage.vue', () => {
         expect(row.find('.row__meta .row__slug').text()).toBe('#4');
         expect(row.text()).toContain('Promoted');
         expect(row.text()).not.toContain('feature');
+        // Requests are voted on from the requests page; a story takes no votes.
+        expect(panel.find('.vote-control').exists()).toBe(false);
         // The row unfolds on this page: no link away to the requests page.
         expect(panel.findAllComponents(RouterLinkStub)).toHaveLength(0);
     });

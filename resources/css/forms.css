@@ -110,6 +110,12 @@
   gap: 0;
 }
 
+/* Joined to a label button, the group stays on one line: the name gives way. */
+.segmented:has(> .btn--label) {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
 .segmented .btn {
   border-radius: 0;
 }

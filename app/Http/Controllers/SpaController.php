@@ -64,7 +64,7 @@ class SpaController extends Controller
         $json = json_encode($present, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
         $tags = '<script type="application/json" id="installation">'.$json.'</script>';
 
-        $palette = $installation->palette ?? [];
+        $palette = $installation->colours();
         if ($palette !== []) {
             $rules = collect($palette)->map(fn (string $hex, string $name) => "--{$name}:{$hex}")->implode(';');
             $tags = '<style id="brand">html:root{'.$rules.'}</style>'.$tags;

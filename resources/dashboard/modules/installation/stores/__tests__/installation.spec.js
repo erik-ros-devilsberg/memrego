@@ -27,11 +27,11 @@ describe('installation store', () => {
     afterEach(() => { vi.restoreAllMocks(); document.head.innerHTML = ''; });
 
     it('starts from the brand the shell carries', () => {
-        shell({ palette: { cerulean: '#123456' }, logo: LOGO });
+        shell({ palette: { 'oak-brown': '#123456' }, logo: LOGO });
         setActivePinia(createPinia());
 
         const store = useInstallationStore();
-        expect(store.palette).toEqual({ cerulean: '#123456' });
+        expect(store.palette).toEqual({ 'oak-brown': '#123456' });
         expect(store.logoUrl).toBe(LOGO.url);
     });
 
@@ -53,23 +53,23 @@ describe('installation store', () => {
     });
 
     it('saves the palette and applies it to the page at once', async () => {
-        answer({ palette: { cerulean: '#123456', 'pitch-black': '#0a0b0c' }, logo: null, can: { update: true } });
+        answer({ palette: { 'oak-brown': '#123456', 'pitch-black': '#0a0b0c' }, logo: null, can: { update: true } });
         const store = useInstallationStore();
 
-        await store.savePalette({ cerulean: '#123456', 'pitch-black': '#0a0b0c' });
+        await store.savePalette({ 'oak-brown': '#123456', 'pitch-black': '#0a0b0c' });
 
         const [url, opts] = lastCall();
         expect(url).toBe('/api/installation');
         expect(opts.method).toBe('PATCH');
-        expect(JSON.parse(opts.body)).toEqual({ palette: { cerulean: '#123456', 'pitch-black': '#0a0b0c' } });
-        expect(brandStyle().textContent).toBe('html:root{--cerulean:#123456;--pitch-black:#0a0b0c}');
+        expect(JSON.parse(opts.body)).toEqual({ palette: { 'oak-brown': '#123456', 'pitch-black': '#0a0b0c' } });
+        expect(brandStyle().textContent).toBe('html:root{--oak-brown:#123456;--pitch-black:#0a0b0c}');
     });
 
     it('drops the brand style when the palette is reset', async () => {
-        shell({ palette: { cerulean: '#123456' }, logo: null });
+        shell({ palette: { 'oak-brown': '#123456' }, logo: null });
         const style = document.createElement('style');
         style.id = 'brand';
-        style.textContent = 'html:root{--cerulean:#123456}';
+        style.textContent = 'html:root{--oak-brown:#123456}';
         document.head.appendChild(style);
         setActivePinia(createPinia());
         answer({ palette: {}, logo: null, can: { update: true } });
@@ -102,7 +102,7 @@ describe('installation store', () => {
         answer(null, 422);
         const store = useInstallationStore();
 
-        await expect(store.savePalette({ cerulean: '#123456' })).rejects.toThrow();
+        await expect(store.savePalette({ 'oak-brown': '#123456' })).rejects.toThrow();
         expect(store.palette).toEqual({});
     });
 });

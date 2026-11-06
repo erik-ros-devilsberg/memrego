@@ -31,26 +31,37 @@ describe('Installation.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; document.head.innerHTML = ''; });
 
-    it('lists the five brand colours, saying which are set', async () => {
-        mockApi({ palette: { cerulean: '#123456' }, logo: null, can: { update: true } });
+    it('names each colour for what it paints', async () => {
+        mockApi({ palette: {}, logo: null, can: { update: true } });
+        const wrapper = await mountPage();
+        const name = (token) => colour(wrapper, token).find('.row__title').text();
+
+        expect(name('pitch-black')).toBe('Text');
+        expect(name('pale-oak')).toBe('Highlight');
+        expect(name('rosy-copper')).toBe('Danger button');
+        expect(name('oak-brown')).toBe('Primary button');
+    });
+
+    it('lists the four brand colours, saying which are set', async () => {
+        mockApi({ palette: { 'oak-brown': '#123456' }, logo: null, can: { update: true } });
         const wrapper = await mountPage();
 
         expect(wrapper.findAll('[data-colour]').map((row) => row.attributes('data-colour')))
-            .toEqual(['pitch-black', 'pale-oak', 'cerulean', 'rosy-copper', 'oak-brown']);
-        expect(colour(wrapper, 'cerulean').text()).toContain('Set');
-        expect(colour(wrapper, 'cerulean').find('input[type="color"]').element.value).toBe('#123456');
+            .toEqual(['pitch-black', 'pale-oak', 'rosy-copper', 'oak-brown']);
+        expect(colour(wrapper, 'oak-brown').text()).toContain('Set');
+        expect(colour(wrapper, 'oak-brown').find('input[type="color"]').element.value).toBe('#123456');
         expect(colour(wrapper, 'pale-oak').text()).toContain('Default');
         expect(button(colour(wrapper, 'pale-oak'), 'Reset')).toBeUndefined();
     });
 
     it('saves the colours picked and reset', async () => {
-        const writes = mockApi({ palette: { cerulean: '#123456' }, logo: null, can: { update: true } },
+        const writes = mockApi({ palette: { 'oak-brown': '#123456' }, logo: null, can: { update: true } },
             (write) => ({ status: 200, data: { palette: JSON.parse(write.body).palette, logo: null, can: { update: true } } }));
         const wrapper = await mountPage();
 
         await colour(wrapper, 'rosy-copper').find('input[type="color"]').setValue('#ff0000');
         expect(colour(wrapper, 'rosy-copper').text()).toContain('Set');
-        await button(colour(wrapper, 'cerulean'), 'Reset').trigger('click');
+        await button(colour(wrapper, 'oak-brown'), 'Reset').trigger('click');
         await button(wrapper, 'Save').trigger('click');
         await flushPromises();
 
@@ -62,7 +73,7 @@ describe('Installation.vue', () => {
     });
 
     it('resets every colour to the default look', async () => {
-        const writes = mockApi({ palette: { cerulean: '#123456', 'oak-brown': '#222222' }, logo: null, can: { update: true } },
+        const writes = mockApi({ palette: { 'oak-brown': '#123456', 'oak-brown': '#222222' }, logo: null, can: { update: true } },
             () => ({ status: 200, data: { palette: {}, logo: null, can: { update: true } } }));
         const wrapper = await mountPage();
 
@@ -77,7 +88,7 @@ describe('Installation.vue', () => {
         mockApi({ palette: {}, logo: null, can: { update: true } }, () => ({ status: 422, data: null }));
         const wrapper = await mountPage();
 
-        await colour(wrapper, 'cerulean').find('input[type="color"]').setValue('#123456');
+        await colour(wrapper, 'oak-brown').find('input[type="color"]').setValue('#123456');
         await button(wrapper, 'Save').trigger('click');
         await flushPromises();
 

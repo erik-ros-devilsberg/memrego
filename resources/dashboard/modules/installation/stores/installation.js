@@ -9,7 +9,7 @@ import { defineStore } from 'pinia';
 import { apiDelete, apiGet, apiPatch, apiPost } from '../../../shared/api.js';
 
 // The brand colours, in the order the page shows them (Installation::PALETTE).
-export const PALETTE = ['pitch-black', 'pale-oak', 'cerulean', 'rosy-copper', 'oak-brown'];
+export const PALETTE = ['pitch-black', 'pale-oak', 'rosy-copper', 'oak-brown'];
 
 function fromShell() {
     const tag = typeof document === 'undefined' ? null : document.getElementById('installation');

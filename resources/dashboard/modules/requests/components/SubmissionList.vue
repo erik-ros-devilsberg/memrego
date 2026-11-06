@@ -8,6 +8,7 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
+import SubmissionVote from './SubmissionVote.vue';
 import { closesFold } from '../../../shared/fold.js';
 
 // The requests list: the URL's filters and page, the toolbar and the pager.
@@ -91,12 +92,11 @@ const isOpen = (s) => !submissionsStore.selecting && s.id === submissionsStore.o
 
 const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
 
-// The story, the up votes and the comments, then the age. The open request's
+// The story and the comments, then the age. The open request's
 // header drops its age: the folded-out detail shows the date.
 function meta(s) {
     return [
         s.user_story?.title,
-        s.up_votes ? `▲ ${s.up_votes}` : '',
         count(s.comment_count, 'comment'),
         isOpen(s) ? null : timeAgo(s.created_at),
     ].filter(Boolean).join(' · ');
@@ -187,21 +187,22 @@ function closeOnBody(event) {
                     </span>
                     <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
                 </label>
-                <button
-                    v-else
-                    type="button"
-                    class="row row--stack row--link"
-                    :class="{ 'row--changed': live.isChanged(slug, `request:${s.id}`) }"
-                    :aria-expanded="isOpen(s) ? 'true' : 'false'"
-                    data-request
-                    @click="toggle(s.id)"
-                >
-                    <span class="row__head">
-                        <span class="row__title">{{ s.title }}</span>
-                        <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
-                    </span>
-                    <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
-                </button>
+                <div v-else class="row row--split row--link" :class="{ 'row--changed': live.isChanged(slug, `request:${s.id}`) }">
+                    <button
+                        type="button"
+                        class="row__open"
+                        :aria-expanded="isOpen(s) ? 'true' : 'false'"
+                        data-request
+                        @click="toggle(s.id)"
+                    >
+                        <span class="row__head">
+                            <span class="row__title">{{ s.title }}</span>
+                            <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
+                        </span>
+                        <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
+                    </button>
+                    <SubmissionVote :submission="s" />
+                </div>
                 <div v-if="isOpen(s)" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />
                 </div>

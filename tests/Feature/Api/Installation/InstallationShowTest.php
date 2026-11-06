@@ -21,11 +21,20 @@ class InstallationShowTest extends InstallationTestCase
 
     public function test_it_reads_what_was_set(): void
     {
-        Installation::create(['palette' => ['cerulean' => '#112233']]);
+        Installation::create(['palette' => ['oak-brown' => '#112233']]);
 
         $this->actingAs($this->user())->getJson(route('api.installation.show'))
             ->assertOk()
-            ->assertJsonPath('data.palette', ['cerulean' => '#112233']);
+            ->assertJsonPath('data.palette', ['oak-brown' => '#112233']);
+    }
+
+    public function test_a_saved_colour_no_longer_on_offer_is_left_out(): void
+    {
+        Installation::create(['palette' => ['cerulean' => '#112233', 'oak-brown' => '#445566']]);
+
+        $this->actingAs($this->user())->getJson(route('api.installation.show'))
+            ->assertOk()
+            ->assertJsonPath('data.palette', ['oak-brown' => '#445566']);
     }
 
     public function test_a_guest_is_unauthorised(): void
