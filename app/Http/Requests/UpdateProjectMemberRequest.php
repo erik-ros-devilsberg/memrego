@@ -13,6 +13,9 @@ class UpdateProjectMemberRequest extends FormRequest
         return true; // Policy gates run in the controller.
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         return [

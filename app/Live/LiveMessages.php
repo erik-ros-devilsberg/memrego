@@ -57,7 +57,11 @@ class LiveMessages
         }, $groups));
     }
 
-    /** What happened to the item, in words: created, deleted, a status move, or edited. */
+    /**
+     * What happened to the item, in words: created, deleted, a status move, or edited.
+     *
+     * @param  array<string, mixed>  $change
+     */
     private static function what(array $change): string
     {
         return match (true) {

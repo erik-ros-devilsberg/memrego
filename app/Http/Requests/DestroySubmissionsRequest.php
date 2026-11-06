@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,8 +17,12 @@ class DestroySubmissionsRequest extends FormRequest
         return true; // the controller authorises against the project
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
+        /** @var Project $project */
         $project = $this->route('project');
 
         return [

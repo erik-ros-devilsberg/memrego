@@ -36,7 +36,7 @@ class DefinitionOfDoneController extends Controller
 
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

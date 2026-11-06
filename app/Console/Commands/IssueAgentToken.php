@@ -93,6 +93,6 @@ class IssueAgentToken extends Command
             }
         }
 
-        return $slugs;
+        return array_values($slugs);
     }
 }

@@ -26,12 +26,15 @@ class ProjectInvitation extends Notification implements ShouldQueue
         public ?string $passwordToken = null,
     ) {}
 
+    /**
+     * @return list<string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function toMail(User $notifiable): MailMessage
     {
         $role = str_replace('-', ' ', $this->role);
         $mail = (new MailMessage)

@@ -55,7 +55,7 @@ class Installation extends Model
     }
 
     /**
-     * @return array{palette: object, logo: array{url: string, width: int, height: int}|null}
+     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null}
      */
     public function present(): array
     {

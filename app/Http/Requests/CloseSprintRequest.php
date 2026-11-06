@@ -20,7 +20,7 @@ class CloseSprintRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        abort_unless($this->user()->can('view', $this->route('project')), 404);
+        abort_unless((bool) $this->user()?->can('view', $this->route('project')), 404);
 
         return $this->user()->can('close', $this->route('sprint'));
     }

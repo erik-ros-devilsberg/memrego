@@ -90,7 +90,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 - `npm run test:vue` — Vitest component tests
 - `python3 -m unittest discover plugins/hub/tests` — the hub CLI's tests
 - `vendor/bin/pint` — PHP formatter (source of truth for whitespace)
-- `vendor/bin/phpstan analyse` — Larastan, level 5, must stay at zero errors
+- `vendor/bin/phpstan analyse` — Larastan, level 8, must stay at zero errors
 - `php artisan make:admin <email>` — create a login (public registration is disabled)
 - `php artisan agent:token <email> --project=<slug>` (repeatable, or `--all`) — mint an agent token
 

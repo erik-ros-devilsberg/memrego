@@ -29,15 +29,15 @@ class ProjectTokenController extends Controller
         $tokens = $this->tokensForProject($project);
 
         // Developers/stakeholders see only the tokens they created; owners/admins see all.
-        if (! $request->user()->can('manageProjectTokens', $project)) {
-            $tokens = $tokens->where('tokenable_id', $request->user()->id)
+        if (! $this->actor($request)->can('manageProjectTokens', $project)) {
+            $tokens = $tokens->where('tokenable_id', $this->actor($request)->id)
                 ->where('tokenable_type', User::class)
                 ->values();
         }
 
         return TokenResource::collection($tokens)
             ->additional(['meta' => [
-                'can_create' => $request->user()->can('createToken', $project),
+                'can_create' => $this->actor($request)->can('createToken', $project),
             ]])
             ->response();
     }
@@ -49,7 +49,7 @@ class ProjectTokenController extends Controller
 
         // The token is minted on the acting user, so its reach is exactly that
         // human's live role on this project — no elevation.
-        $new = $request->user()->createToken($request->input('name'), ["project:{$project->slug}"]);
+        $new = $this->actor($request)->createToken($request->input('name'), ["project:{$project->slug}"]);
         $new->accessToken->forceFill(['description' => $request->input('description')])->save();
 
         // The plaintext value is shown exactly once, here, and never stored.
@@ -84,7 +84,7 @@ class ProjectTokenController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->guardTokenOnProject($project, $token);
 
-        if (! $this->isOwner($request, $token) && ! $request->user()->can('manageProjectTokens', $project)) {
+        if (! $this->isOwner($request, $token) && ! $this->actor($request)->can('manageProjectTokens', $project)) {
             abort(403);
         }
 
@@ -106,7 +106,7 @@ class ProjectTokenController extends Controller
 
     private function isOwner(Request $request, PersonalAccessToken $token): bool
     {
-        return $token->tokenable_type === User::class && $token->tokenable_id === $request->user()->id;
+        return $token->tokenable_type === User::class && $token->tokenable_id === $this->actor($request)->id;
     }
 
     /**
@@ -115,7 +115,7 @@ class ProjectTokenController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

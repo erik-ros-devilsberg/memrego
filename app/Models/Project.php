@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\FreshOrFail;
 use Database\Factories\ProjectFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 #[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
 {
+    use FreshOrFail;
+
     /** @use HasFactory<ProjectFactory> */
     use HasFactory;
 
@@ -87,6 +90,8 @@ class Project extends Model
     /**
      * The numbers on a project's overview card (ProjectResource `counts` and
      * `work`), batched so the index costs a fixed number of queries.
+     *
+     * @param  Builder<Project>  $query
      */
     public function scopeWithCounts(Builder $query): void
     {

@@ -84,6 +84,7 @@ class MilestoneController extends Controller
         $moved = DB::transaction(function () use ($ids, $milestones) {
             $moved = [];
             foreach (array_values($ids) as $index => $id) {
+                /** @var Milestone $milestone */
                 $milestone = $milestones[(int) $id];
                 $milestone->position = $index + 1;
                 if ($milestone->isDirty('position')) {

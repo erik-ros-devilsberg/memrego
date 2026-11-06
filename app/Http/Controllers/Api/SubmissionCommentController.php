@@ -47,7 +47,7 @@ class SubmissionCommentController extends Controller
         $this->guardVisible($request, $project, $submission);
 
         $comment = $submission->comments()->create($this->validated($request) + [
-            'user_id' => $request->user()->id,
+            'user_id' => $this->actor($request)->id,
         ]);
         $submission->touch();
         ProjectChanged::send($project, $submission);
@@ -80,7 +80,7 @@ class SubmissionCommentController extends Controller
         $submission->touch();
         ProjectChanged::send($project, $submission);
 
-        return response()->json(['request' => $this->presentRequest($request, $submission->fresh()->setRelation('project', $project))]);
+        return response()->json(['request' => $this->presentRequest($request, $submission->freshOrFail()->setRelation('project', $project))]);
     }
 
     /**
@@ -103,7 +103,7 @@ class SubmissionCommentController extends Controller
     private function guardVisible(Request $request, Project $project, Submission $submission): void
     {
         $submission->setRelation('project', $project);
-        if (! $request->user()->can('view', $project) || ! $request->user()->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $project) || ! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
     }
@@ -118,7 +118,7 @@ class SubmissionCommentController extends Controller
 
         return response()->json([
             'data' => (new SubmissionCommentResource($comment))->resolve($request),
-            'request' => $this->presentRequest($request, $submission->fresh()->setRelation('project', $project)),
+            'request' => $this->presentRequest($request, $submission->freshOrFail()->setRelation('project', $project)),
         ], $status);
     }
 }

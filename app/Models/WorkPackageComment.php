@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * agents coordinate on the work itself. On both surfaces. The author may be
  * null once their account is deleted; the comment stays. Comments are added and
  * deleted, never edited.
+ *
+ * @property-read WorkPackage $workPackage
  */
 #[Fillable(['work_package_id', 'user_id', 'body'])]
 class WorkPackageComment extends Model

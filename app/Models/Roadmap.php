@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * One scenario for a project's future: a name, a description and milestones in
  * order. A project may hold several; a product owner marks one chosen (at most
  * one per project, kept by the choose endpoint). Rules live in RoadmapPolicy.
+ *
+ * @property-read Project $project
  */
 #[Fillable(['project_id', 'name', 'description', 'chosen', 'created_by'])]
 class Roadmap extends Model
@@ -59,6 +61,8 @@ class Roadmap extends Model
     /**
      * What the roadmap row reads, batched so a list costs a fixed number of
      * queries.
+     *
+     * @param  Builder<Roadmap>  $query
      */
     public function scopeWithRow(Builder $query): void
     {

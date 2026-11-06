@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * stored as a signed value (1 up, -1 down) so the counts are plain aggregates;
  * the unique (request, user) index makes a re-vote replace the prior one.
  * Votes are human-only: the vote routes live on the session surface.
+ *
+ * @property-read Submission $submission
  */
 #[Fillable(['submission_id', 'user_id', 'value'])]
 class SubmissionVote extends Model

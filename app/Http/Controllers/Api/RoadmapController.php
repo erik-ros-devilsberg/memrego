@@ -36,7 +36,7 @@ class RoadmapController extends Controller
 
         return response()->json([
             'data' => RoadmapResource::collection($roadmaps)->resolve($request),
-            'meta' => ['can_create' => $request->user()->can('create', [Roadmap::class, $project])],
+            'meta' => ['can_create' => $this->actor($request)->can('create', [Roadmap::class, $project])],
         ]);
     }
 
@@ -53,7 +53,7 @@ class RoadmapController extends Controller
         $this->authorize('create', [Roadmap::class, $project]);
 
         $roadmap = $project->roadmaps()->create($this->validated($request, true) + [
-            'created_by' => $request->user()->id,
+            'created_by' => $this->actor($request)->id,
         ]);
         ProjectChanged::send($project, $roadmap);
 

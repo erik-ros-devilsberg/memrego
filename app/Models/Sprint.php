@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\FreshOrFail;
 use Database\Factories\SprintFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,10 +16,13 @@ use Illuminate\Support\Carbon;
 /**
  * @property Carbon|null $start_date
  * @property Carbon|null $end_date
+ * @property-read Project $project
  */
 #[Fillable(['project_id', 'slug', 'name', 'goal', 'start_date', 'end_date', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'closed_by', 'closed_at'])]
 class Sprint extends Model
 {
+    use FreshOrFail;
+
     /** @use HasFactory<SprintFactory> */
     use HasFactory;
 
@@ -65,6 +69,8 @@ class Sprint extends Model
     /**
      * Everything the sprint row (SprintResource) reads, batched so a list costs
      * a fixed number of queries.
+     *
+     * @param  Builder<Sprint>  $query
      */
     public function scopeWithRow(Builder $query): void
     {

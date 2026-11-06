@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * delivers. It carries a title, a markdown description, a checklist of
  * {text, done} items, one of its project's module tags and comments. Assignment, status and link rules live in WorkPackagePolicy and the
  * ManagesWorkPackages trait.
+ *
+ * @property-read Sprint $sprint
  */
 #[Fillable(['sprint_id', 'user_story_id', 'position', 'title', 'description', 'checklist', 'module', 'status', 'assignee_id'])]
 class WorkPackage extends Model

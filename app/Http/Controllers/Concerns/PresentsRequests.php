@@ -27,7 +27,7 @@ trait PresentsRequests
         // A single request read or write hydrates here; a list hydrates once
         // with Submission::withRowFor().
         if (! $submission->hasRow()) {
-            $submission->loadRowFor($request->user()->id);
+            $submission->loadRowFor($this->actor($request)->id);
         }
         $story = $submission->loadMissing('userStory')->userStory;
         $filer = $submission->loadMissing('submitter:id,name')->submitter;
@@ -47,10 +47,10 @@ trait PresentsRequests
                 'status' => $story->status,
             ],
             'can' => [
-                'update' => $request->user()->can('update', $submission),
-                'triage' => $request->user()->can('triage', $submission),
+                'update' => $this->actor($request)->can('update', $submission),
+                'triage' => $this->actor($request)->can('triage', $submission),
                 // Offered while no story is attached; the target is the mover's choice.
-                'move' => $submission->user_story_id === null && $request->user()->can('move', $submission),
+                'move' => $submission->user_story_id === null && $this->actor($request)->can('move', $submission),
             ],
         ]);
     }

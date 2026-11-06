@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $edited_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Roadmap $roadmap
  */
 #[Fillable(['roadmap_id', 'user_id', 'body', 'edited_at'])]
 class RoadmapComment extends Model

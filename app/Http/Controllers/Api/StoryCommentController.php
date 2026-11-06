@@ -48,7 +48,7 @@ class StoryCommentController extends Controller
         $this->guardProjectVisible($request, $project);
 
         $comment = $story->comments()->create($this->validated($request) + [
-            'user_id' => $request->user()->id,
+            'user_id' => $this->actor($request)->id,
         ]);
         // The comment count is part of the story: a comment changes the story.
         $story->touch();
@@ -106,7 +106,7 @@ class StoryCommentController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

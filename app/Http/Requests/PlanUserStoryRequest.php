@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Project;
 use App\Models\SprintStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -22,6 +23,9 @@ class PlanUserStoryRequest extends FormRequest
      */
     public function rules(): array
     {
+        /** @var Project $project */
+        $project = $this->route('project');
+
         return [
             // Constrained by project and status, so a sprint elsewhere or a
             // closed one fails as plainly invalid.
@@ -30,7 +34,7 @@ class PlanUserStoryRequest extends FormRequest
                 'nullable',
                 'string',
                 Rule::exists('sprints', 'slug')
-                    ->where('project_id', $this->route('project')->id)
+                    ->where('project_id', $project->id)
                     ->whereIn('status', SprintStatus::open()),
             ],
         ];

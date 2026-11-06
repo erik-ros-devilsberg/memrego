@@ -37,7 +37,7 @@ class SubmissionVoteController extends Controller
         $this->guardOpen($submission);
 
         $submission->votes()->updateOrCreate(
-            ['user_id' => $request->user()->id],
+            ['user_id' => $this->actor($request)->id],
             ['value' => $direction === 'up' ? SubmissionVote::UP : SubmissionVote::DOWN],
         );
 
@@ -52,7 +52,7 @@ class SubmissionVoteController extends Controller
         $this->guardVisible($request, $submission);
         $this->guardOpen($submission);
 
-        $submission->votes()->where('user_id', $request->user()->id)->first()?->delete();
+        $submission->votes()->where('user_id', $this->actor($request)->id)->first()?->delete();
 
         return $this->respondWith($request, $project, $submission);
     }
@@ -62,7 +62,7 @@ class SubmissionVoteController extends Controller
      */
     private function guardVisible(Request $request, Submission $submission): void
     {
-        if (! $request->user()->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
     }
@@ -84,6 +84,6 @@ class SubmissionVoteController extends Controller
         $submission->setRelation('project', $project);
         ProjectChanged::send($project, $submission);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh()->setRelation('project', $project))]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail()->setRelation('project', $project))]);
     }
 }

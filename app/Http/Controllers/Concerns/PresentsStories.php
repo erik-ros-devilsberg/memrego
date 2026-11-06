@@ -39,7 +39,7 @@ trait PresentsStories
     protected function storyRequests(Request $request, UserStory $story): array
     {
         return $story->submissions()
-            ->withRowFor($request->user()->id)
+            ->withRowFor($this->actor($request)->id)
             ->latest()
             ->get()
             ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $story->project)))
@@ -57,14 +57,14 @@ trait PresentsStories
     protected function storiesWithRequests(Request $request, Project $project, array $storyIds): array
     {
         $stories = $project->stories()
-            ->withRowFor($request->user()->can('viewSprints', [Sprint::class, $project]))
+            ->withRowFor($this->actor($request)->can('viewSprints', [Sprint::class, $project]))
             ->whereKey($storyIds)
             ->orderBy('slug')
             ->get()
             ->each(fn (UserStory $story) => $story->setRelation('project', $project));
 
         $requests = Submission::whereIn('user_story_id', $storyIds)
-            ->withRowFor($request->user()->id)
+            ->withRowFor($this->actor($request)->id)
             ->latest()
             ->get()
             ->map(fn (Submission $submission) => $this->presentRequest($request, $submission->setRelation('project', $project)));
@@ -78,6 +78,6 @@ trait PresentsStories
     /** Whether the viewer sees sprints (a stakeholder does not). */
     protected function seesSprints(Request $request, UserStory $story): bool
     {
-        return $request->user()->can('viewSprints', [Sprint::class, $story->project]);
+        return $this->actor($request)->can('viewSprints', [Sprint::class, $story->project]);
     }
 }

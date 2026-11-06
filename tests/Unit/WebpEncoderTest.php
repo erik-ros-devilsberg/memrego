@@ -63,4 +63,11 @@ class WebpEncoderTest extends TestCase
 
         WebpEncoder::encode('not an image');
     }
+
+    public function test_empty_bytes_are_refused_as_unreadable(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        WebpEncoder::encode('');
+    }
 }

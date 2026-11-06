@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A plain-text comment by one member on one request. Members write them on the
  * session surface; agents only read them. The author may be null once their
  * account is deleted; the comment stays.
+ *
+ * @property-read Submission $submission
  */
 #[Fillable(['submission_id', 'user_id', 'body', 'edited_at'])]
 class SubmissionComment extends Model

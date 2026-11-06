@@ -40,7 +40,7 @@ class WorkPackageController extends Controller
             ->select('work_packages.*')
             ->join('sprints', 'sprints.id', '=', 'work_packages.sprint_id')
             ->where('sprints.project_id', $project->id)
-            ->when($request->query('assignee') === 'me', fn ($q) => $q->where('work_packages.assignee_id', $request->user()->id))
+            ->when($request->query('assignee') === 'me', fn ($q) => $q->where('work_packages.assignee_id', $this->actor($request)->id))
             ->when($statuses !== null, fn ($q) => $q->whereIn('work_packages.status', $statuses))
             ->orderBy('sprints.slug')
             ->orderBy('work_packages.position')
@@ -173,7 +173,7 @@ class WorkPackageController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

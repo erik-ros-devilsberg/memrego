@@ -53,7 +53,11 @@ class WebpEncoder
         $height = imagesy($image);
         if (max($width, $height) > $side) {
             $scale = $side / max($width, $height);
-            $image = imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale)), IMG_BICUBIC);
+            $scaled = imagescale($image, max(1, (int) round($width * $scale)), max(1, (int) round($height * $scale)), IMG_BICUBIC);
+            if ($scaled === false) {
+                throw new InvalidArgumentException('Not a readable image.');
+            }
+            $image = $scaled;
         }
         imagealphablending($image, false);
         imagesavealpha($image, true);

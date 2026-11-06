@@ -18,7 +18,7 @@ class ProjectController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $user = $this->actor($request);
 
         $projects = $user->is_admin
             ? Project::withCounts()->orderBy('name')->get()
@@ -30,7 +30,7 @@ class ProjectController extends Controller
     public function show(Request $request, Project $project): JsonResponse
     {
         // 404 (rather than 403) when not visible — don't leak existence.
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
 
@@ -45,7 +45,7 @@ class ProjectController extends Controller
         // transaction, so a new project always has someone who can run it.
         $project = DB::transaction(function () use ($request) {
             $project = Project::create($request->validated() + ['config' => $request->input('config', [])]);
-            $project->users()->attach($request->user()->id, ['role' => 'product-owner']);
+            $project->users()->attach($this->actor($request)->id, ['role' => 'product-owner']);
 
             return $project;
         });
@@ -61,7 +61,7 @@ class ProjectController extends Controller
         $project->update($request->validated());
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()->loadCounts()))->response();
+        return (new ProjectResource($project->freshOrFail()->loadCounts()))->response();
     }
 
     /**
@@ -70,7 +70,7 @@ class ProjectController extends Controller
      */
     public function definitionOfDone(UpdateDefinitionOfDoneRequest $request, Project $project): JsonResponse
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
         $this->authorize('editDefinitionOfDone', $project);
@@ -78,12 +78,12 @@ class ProjectController extends Controller
         $project->update(['definition_of_done' => $request->validated('items')]);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()->loadCounts()))->response();
+        return (new ProjectResource($project->freshOrFail()->loadCounts()))->response();
     }
 
     public function moduleTags(UpdateModuleTagsRequest $request, Project $project): JsonResponse
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
         $this->authorize('update', $project);
@@ -91,7 +91,7 @@ class ProjectController extends Controller
         $project->update(['module_tags' => $request->validated('items')]);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()->loadCounts()))->response();
+        return (new ProjectResource($project->freshOrFail()->loadCounts()))->response();
     }
 
     public function destroy(Request $request, Project $project): JsonResponse
@@ -101,6 +101,6 @@ class ProjectController extends Controller
         $project->update(['status' => 'archived']);
         ProjectChanged::send($project, $project);
 
-        return (new ProjectResource($project->fresh()->loadCounts()))->response();
+        return (new ProjectResource($project->freshOrFail()->loadCounts()))->response();
     }
 }

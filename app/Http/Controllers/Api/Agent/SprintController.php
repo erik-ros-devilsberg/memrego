@@ -69,14 +69,14 @@ class SprintController extends Controller
         $this->authorize('create', [Sprint::class, $project]);
 
         $sprint = $project->sprints()->create(
-            $request->safe()->except('stories') + ['shaped_by' => $request->user()->id],
+            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id],
         );
 
         $linked = $this->syncStories($sprint, $project, $request->input('stories'));
         ProjectChanged::send($project, $sprint, $linked);
 
         // Reload so the DB default (status `proposed`) is reflected in the response.
-        return response()->json(['data' => $sprint->fresh()->load('stories')], 201);
+        return response()->json(['data' => $sprint->freshOrFail()->load('stories')], 201);
     }
 
     public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
@@ -92,7 +92,7 @@ class SprintController extends Controller
         $this->tellOwnersWhenReadyForReview($sprint);
         ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
 
-        return response()->json(['data' => $sprint->fresh()->load('stories')]);
+        return response()->json(['data' => $sprint->freshOrFail()->load('stories')]);
     }
 
     public function destroy(Request $request, Project $project, Sprint $sprint): Response
@@ -122,7 +122,7 @@ class SprintController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

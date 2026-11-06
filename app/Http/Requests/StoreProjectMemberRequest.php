@@ -13,6 +13,9 @@ class StoreProjectMemberRequest extends FormRequest
         return true; // Policy gates run in the controller.
     }
 
+    /**
+     * @return array<string, mixed>
+     */
     public function rules(): array
     {
         // Members are added by email so an owner can invite someone who has no

@@ -41,7 +41,7 @@ class UserStoryController extends Controller
         // a story often, so the response must not grow with the item bodies. The
         // sprint is the one the dashboard row shows (open over closed, latest
         // first), hidden from a stakeholder as on the human surface.
-        $sprint = $request->user()->can('viewSprints', [Sprint::class, $project])
+        $sprint = $this->actor($request)->can('viewSprints', [Sprint::class, $project])
             ? $story->load(['sprints' => fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.status')])->shownSprint()
             : null;
 
@@ -60,7 +60,7 @@ class UserStoryController extends Controller
         $story = $project->stories()->create($request->validated() + [
             'status' => $request->input('status', UserStoryStatus::BACKLOG),
             // The token's owning human is recorded as the author.
-            'created_by' => $request->user()->id,
+            'created_by' => $this->actor($request)->id,
         ]);
         ProjectChanged::send($project, $story);
 
@@ -90,7 +90,7 @@ class UserStoryController extends Controller
         $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
         ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return response()->json(['data' => $story->fresh()]);
+        return response()->json(['data' => $story->freshOrFail()]);
     }
 
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
@@ -102,7 +102,7 @@ class UserStoryController extends Controller
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
         ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return response()->json(['data' => $story->fresh()]);
+        return response()->json(['data' => $story->freshOrFail()]);
     }
 
     /**
@@ -111,7 +111,7 @@ class UserStoryController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

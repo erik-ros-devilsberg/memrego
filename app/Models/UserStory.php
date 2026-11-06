@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\FreshOrFail;
 use Database\Factories\UserStoryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,9 +13,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property-read Project $project
+ */
 #[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
 class UserStory extends Model
 {
+    use FreshOrFail;
+
     /** @use HasFactory<UserStoryFactory> */
     use HasFactory;
 

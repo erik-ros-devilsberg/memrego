@@ -40,8 +40,8 @@ class ProjectMemberController extends Controller
             'meta' => [
                 // Drive the editable-vs-read-only tab and the role picker without
                 // the SPA re-deriving the rules.
-                'can_manage' => $request->user()->can('manageMembers', $project),
-                'assignable_roles' => ProjectRole::assignableBy($request->user(), $project),
+                'can_manage' => $this->actor($request)->can('manageMembers', $project),
+                'assignable_roles' => ProjectRole::assignableBy($this->actor($request), $project),
             ],
         ]);
     }
@@ -77,7 +77,7 @@ class ProjectMemberController extends Controller
 
         // Tell them. Someone without a password yet gets a link to set one.
         $token = $user->password === null ? Password::broker()->createToken($user) : null;
-        $user->notify(new ProjectInvitation($project, $request->input('role'), $request->user(), $token));
+        $user->notify(new ProjectInvitation($project, $request->input('role'), $this->actor($request), $token));
 
         return (new MemberResource($this->member($project, $user->id)))
             ->response()
@@ -154,7 +154,7 @@ class ProjectMemberController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

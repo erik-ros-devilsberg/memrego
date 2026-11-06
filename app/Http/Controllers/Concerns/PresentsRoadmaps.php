@@ -19,7 +19,7 @@ trait PresentsRoadmaps
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('viewRoadmaps', [Roadmap::class, $project])) {
+        if (! $this->actor($request)->can('viewRoadmaps', [Roadmap::class, $project])) {
             abort(404);
         }
     }

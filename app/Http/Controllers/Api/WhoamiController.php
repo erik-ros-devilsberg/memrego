@@ -11,7 +11,7 @@ class WhoamiController extends Controller
 {
     public function __invoke(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $user = $this->actor($request);
         $token = $user->currentAccessToken();
 
         // An agent authenticates with a personal access token; a human at the

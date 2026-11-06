@@ -19,6 +19,9 @@ class SprintReadyForReview extends Notification implements ShouldQueue
 
     public function __construct(public Sprint $sprint) {}
 
+    /**
+     * @return list<string>
+     */
     public function via(object $notifiable): array
     {
         return ['mail'];

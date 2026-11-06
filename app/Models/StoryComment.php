@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * A plain-text comment by one member on one user story. Human-only — the comment
  * routes live on the session surface, so an agent token never reaches them. The
  * author may be null once their account is deleted; the comment stays.
+ *
+ * @property-read UserStory $userStory
  */
 #[Fillable(['user_story_id', 'user_id', 'body', 'edited_at'])]
 class StoryComment extends Model

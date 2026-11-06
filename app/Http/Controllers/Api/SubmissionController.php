@@ -49,7 +49,7 @@ class SubmissionController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $user = $request->user();
+        $user = $this->actor($request);
         // Every member sees the whole queue. Eager-load the row (covering story,
         // filer, images, votes) so a queue of N submissions costs constant queries.
         $query = $project->submissions()->withRowFor($user->id)->latest();
@@ -77,7 +77,7 @@ class SubmissionController extends Controller
 
         // A submission the caller may not see is hidden entirely (404), matching
         // the don't-leak-existence stance used for projects and stories.
-        if (! $request->user()->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
 
@@ -90,7 +90,7 @@ class SubmissionController extends Controller
         $this->authorize('create', [Submission::class, $project]);
 
         $submission = $project->submissions()->create($request->validated() + [
-            'user_id' => $request->user()->id,
+            'user_id' => $this->actor($request)->id,
             'status' => SubmissionStatus::NEW,
         ]);
         ProjectChanged::send($project, $submission);
@@ -107,7 +107,7 @@ class SubmissionController extends Controller
         $submission->update($request->validated());
         ProjectChanged::send($project, $submission);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     /**
@@ -121,7 +121,7 @@ class SubmissionController extends Controller
 
         $this->addImage($request, $submission);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())], 201);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())], 201);
     }
 
     public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
@@ -142,7 +142,7 @@ class SubmissionController extends Controller
 
         $this->removeImage($submission, $image);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
@@ -152,7 +152,7 @@ class SubmissionController extends Controller
 
         $this->promoteWithStory($submission, $request->integer('user_story_id'));
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     public function detachStory(Request $request, Project $project, Submission $submission): JsonResponse
@@ -162,7 +162,7 @@ class SubmissionController extends Controller
 
         $this->demoteWithoutStory($submission);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     /**
@@ -187,7 +187,7 @@ class SubmissionController extends Controller
         $submission->update(['project_id' => $target->id]);
         ProjectChanged::sendMoved($submission, $project, $target);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
@@ -197,7 +197,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     public function reopen(Request $request, Project $project, Submission $submission): JsonResponse
@@ -207,7 +207,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::NEW);
 
-        return response()->json(['data' => $this->presentRequest($request, $submission->fresh())]);
+        return response()->json(['data' => $this->presentRequest($request, $submission->freshOrFail())]);
     }
 
     /**
@@ -216,7 +216,7 @@ class SubmissionController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

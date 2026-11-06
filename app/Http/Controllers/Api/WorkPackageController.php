@@ -31,7 +31,7 @@ class WorkPackageController extends Controller
 
         return response()->json([
             'data' => WorkPackageResource::collection($this->workPackagesFor($project, $sprint))->resolve($request),
-            'meta' => ['can_create' => $request->user()->can('create', [WorkPackage::class, $sprint])],
+            'meta' => ['can_create' => $this->actor($request)->can('create', [WorkPackage::class, $sprint])],
         ]);
     }
 
@@ -107,7 +107,7 @@ class WorkPackageController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

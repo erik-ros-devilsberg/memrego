@@ -39,7 +39,7 @@ class SprintController extends Controller
 
         return response()->json([
             'data' => SprintResource::collection($sprints)->resolve($request),
-            'meta' => ['can_create' => $request->user()->can('create', [Sprint::class, $project])],
+            'meta' => ['can_create' => $this->actor($request)->can('create', [Sprint::class, $project])],
         ]);
     }
 
@@ -57,14 +57,14 @@ class SprintController extends Controller
         $this->authorize('create', [Sprint::class, $project]);
 
         $sprint = $project->sprints()->create(
-            $request->safe()->except('stories') + ['shaped_by' => $request->user()->id],
+            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id],
         );
 
         $linked = $this->syncStories($sprint, $project, $request->input('stories'));
         ProjectChanged::send($project, $sprint, $linked);
 
         // Fresh, so the DB default (status `proposed`) is reflected in the response.
-        return $this->respondWith($request, $project, $sprint->fresh(), status: 201);
+        return $this->respondWith($request, $project, $sprint->freshOrFail(), status: 201);
     }
 
     public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
@@ -93,7 +93,7 @@ class SprintController extends Controller
     {
         $sprint->update([
             'status' => SprintStatus::IN_PROGRESS,
-            'approved_by' => $request->user()->id,
+            'approved_by' => $this->actor($request)->id,
             'approved_at' => now(),
         ]);
 
@@ -114,7 +114,7 @@ class SprintController extends Controller
         DB::transaction(function () use ($request, $project, $sprint) {
             $sprint->update([
                 'status' => SprintStatus::DONE,
-                'closed_by' => $request->user()->id,
+                'closed_by' => $this->actor($request)->id,
                 'closed_at' => now(),
             ]);
 
@@ -175,7 +175,7 @@ class SprintController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

@@ -60,7 +60,7 @@ class SubmissionController extends Controller
 
         // A submission the owner may not see is hidden entirely (404), matching
         // the human surface's don't-leak-existence stance.
-        if (! $request->user()->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
 
@@ -74,7 +74,7 @@ class SubmissionController extends Controller
     public function comments(Request $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardProjectVisible($request, $project);
-        if (! $request->user()->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
 
@@ -97,7 +97,7 @@ class SubmissionController extends Controller
 
         $submission = $project->submissions()->create($request->validated() + [
             // The token's owning human is recorded as the submitter.
-            'user_id' => $request->user()->id,
+            'user_id' => $this->actor($request)->id,
             'status' => SubmissionStatus::NEW,
         ]);
         ProjectChanged::send($project, $submission);
@@ -114,7 +114,7 @@ class SubmissionController extends Controller
         $submission->update($request->validated());
         ProjectChanged::send($project, $submission);
 
-        return response()->json(['data' => $this->present($submission->fresh())]);
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
 
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
@@ -124,7 +124,7 @@ class SubmissionController extends Controller
 
         $this->promoteWithStory($submission, $request->integer('user_story_id'));
 
-        return response()->json(['data' => $this->present($submission->fresh())]);
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
 
     public function detachStory(Request $request, Project $project, Submission $submission): JsonResponse
@@ -134,7 +134,7 @@ class SubmissionController extends Controller
 
         $this->demoteWithoutStory($submission);
 
-        return response()->json(['data' => $this->present($submission->fresh())]);
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
 
     public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
@@ -144,7 +144,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
-        return response()->json(['data' => $this->present($submission->fresh())]);
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
 
     public function reopen(Request $request, Project $project, Submission $submission): JsonResponse
@@ -154,7 +154,7 @@ class SubmissionController extends Controller
 
         $this->setUnlinkedStatus($submission, SubmissionStatus::NEW);
 
-        return response()->json(['data' => $this->present($submission->fresh())]);
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
 
     /**
@@ -168,7 +168,7 @@ class SubmissionController extends Controller
 
         $this->addImage($request, $submission);
 
-        return response()->json(['data' => $this->present($submission->fresh())], 201);
+        return response()->json(['data' => $this->present($submission->freshOrFail())], 201);
     }
 
     public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
@@ -207,7 +207,7 @@ class SubmissionController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

@@ -36,7 +36,7 @@ class UserStoryController extends Controller
         // Batch everything the row needs (engagement, creator, sprints for who
         // sees them) so the list carries it without an N+1.
         $query = $project->stories()
-            ->withRowFor($request->user()->can('viewSprints', [Sprint::class, $project]))
+            ->withRowFor($this->actor($request)->can('viewSprints', [Sprint::class, $project]))
             ->filtered($request->only(['status', 'q']))
             ->orderBy('slug');
 
@@ -49,7 +49,7 @@ class UserStoryController extends Controller
             'data' => UserStoryResource::collection($stories)->resolve($request),
             'meta' => [
                 // Drives the "New story" button in the SPA without it having to guess.
-                'can_create' => $request->user()->can('create', [UserStory::class, $project]),
+                'can_create' => $this->actor($request)->can('create', [UserStory::class, $project]),
                 ...$paging,
             ],
         ]);
@@ -69,11 +69,11 @@ class UserStoryController extends Controller
 
         $story = $project->stories()->create($request->validated() + [
             'status' => $request->input('status', UserStoryStatus::BACKLOG),
-            'created_by' => $request->user()->id,
+            'created_by' => $this->actor($request)->id,
         ]);
         ProjectChanged::send($project, $story);
 
-        return $this->respondWith($request, $story->fresh(), 201);
+        return $this->respondWith($request, $story->freshOrFail(), 201);
     }
 
     public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
@@ -97,7 +97,7 @@ class UserStoryController extends Controller
         $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
         ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh(), workPackages: $workPackages);
+        return $this->respondWith($request, $story->freshOrFail(), workPackages: $workPackages);
     }
 
     /**
@@ -118,7 +118,7 @@ class UserStoryController extends Controller
         $story->update(['status' => UserStoryStatus::DONE]);
         ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh());
+        return $this->respondWith($request, $story->freshOrFail());
     }
 
     /**
@@ -161,7 +161,7 @@ class UserStoryController extends Controller
         });
         ProjectChanged::send($project, $story, $changed, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh(), sprints: $changed);
+        return $this->respondWith($request, $story->freshOrFail(), sprints: $changed);
     }
 
     public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
@@ -172,7 +172,7 @@ class UserStoryController extends Controller
         $story->update(['status' => UserStoryStatus::ARCHIVED]);
         ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
 
-        return $this->respondWith($request, $story->fresh());
+        return $this->respondWith($request, $story->freshOrFail());
     }
 
     /**
@@ -180,7 +180,7 @@ class UserStoryController extends Controller
      */
     private function guardProjectVisible(Request $request, Project $project): void
     {
-        if (! $request->user()->can('view', $project)) {
+        if (! $this->actor($request)->can('view', $project)) {
             abort(404);
         }
     }

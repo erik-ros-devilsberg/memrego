@@ -11,6 +11,9 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
   server for live updates (see "Live updates").
 - Tests run against the MariaDB `central_planning_test` database (`phpunit.xml`), not SQLite —
   so DB-level behaviour (foreign keys, `ON DELETE SET NULL`) is exercised as it ships.
+- **Larastan** (`phpstan.neon`, level 8, no baseline) checks `app`, `database` and `routes`, not `tests`.
+  Model `@property` tags carry what it cannot read: owners behind a non-nullable foreign key, counted
+  columns, the membership pivot. They are not checked at runtime, so keep them true to the migrations.
 - One **Vue 3 SPA** (Vue Router, `createWebHistory('/')`) is the **whole UI**, sign-in included,
   built by Vite. No SSR, **no Blade**: there is no `resources/views`, and `config/view.php` sets
   `paths` to `[]` so `artisan optimize` (view:cache) does not fail on deploy. Public registration

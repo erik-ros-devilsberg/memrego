@@ -48,7 +48,7 @@ trait ManagesWorkPackageComments
             'body' => ['required', 'string', 'max:2000'],
         ]);
 
-        $comment = $workPackage->comments()->create($data + ['user_id' => $request->user()->id]);
+        $comment = $workPackage->comments()->create($data + ['user_id' => $this->actor($request)->id]);
         $workPackage->touch();
         ProjectChanged::send($project, $workPackage);
 

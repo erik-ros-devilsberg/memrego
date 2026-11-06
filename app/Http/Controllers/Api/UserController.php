@@ -37,7 +37,7 @@ class UserController extends Controller
             'projects_count' => $user->projects_count,
             'created_at' => $user->created_at,
             'can' => [
-                'delete' => $request->user()->can('delete', $user) && ! ($user->is_admin && $lastAdmin),
+                'delete' => $this->actor($request)->can('delete', $user) && ! ($user->is_admin && $lastAdmin),
             ],
         ])]);
     }
@@ -74,7 +74,7 @@ class UserController extends Controller
         });
 
         // Deleting your own account signs you out, as Fortify's logout does.
-        if ($request->user()->is($user)) {
+        if ($this->actor($request)->is($user)) {
             Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

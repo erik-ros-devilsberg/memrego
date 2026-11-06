@@ -45,9 +45,9 @@ return new class extends Migration
     public function items(?string $text): array
     {
         $items = [];
-        foreach (preg_split('/\R/', (string) $text) as $line) {
+        foreach (preg_split('/\R/', (string) $text) ?: [] as $line) {
             // `- `, `* `, `+ `, `1. `, `1) `, then an optional `[ ]` / `[x]`.
-            $item = trim(preg_replace('/^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\]\s*)?/', '', $line));
+            $item = trim((string) preg_replace('/^\s*(?:[-*+]|\d+[.)])?\s*(?:\[[ xX]\]\s*)?/', '', $line));
             if ($item !== '') {
                 $items[] = $item;
             }

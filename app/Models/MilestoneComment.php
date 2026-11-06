@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $edited_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property-read Milestone $milestone
  */
 #[Fillable(['milestone_id', 'user_id', 'body', 'edited_at'])]
 class MilestoneComment extends Model

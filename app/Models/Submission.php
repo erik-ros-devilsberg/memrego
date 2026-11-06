@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\FreshOrFail;
 use Database\Factories\SubmissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,10 +22,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read int|null $up_votes Counted by `scopeWithRowFor`.
  * @property-read int|null $down_votes Counted by `scopeWithRowFor`.
  * @property-read int|null $comment_count Counted by `scopeWithRowFor`.
+ * @property-read Project $project
  */
 #[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status', 'decline_reason'])]
 class Submission extends Model
 {
+    use FreshOrFail;
+
     /** @use HasFactory<SubmissionFactory> */
     use HasFactory;
 
@@ -173,6 +177,7 @@ class Submission extends Model
      * `q` (a case-insensitive match on title or body; `%` and `_` are literal).
      * Empty values are ignored.
      *
+     * @param  Builder<Submission>  $query
      * @param  array<string, mixed>  $filters
      */
     public function scopeFiltered(Builder $query, array $filters): void

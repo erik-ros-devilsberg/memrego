@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,8 +19,10 @@ trait PagesOnRequest
     private const DEFAULT_PER_PAGE = 20;
 
     /**
-     * @return array{0: Collection, 1: array<string, int>} the rows, and the
-     *                                                     paging meta (empty when not paged)
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>|Relation<TModel, *, *>  $query
+     * @return array{0: Collection<int, TModel>, 1: array<string, int>} the rows, and the paging meta (empty when not paged)
      */
     protected function pageOnRequest(Builder|Relation $query, Request $request): array
     {
@@ -34,7 +37,10 @@ trait PagesOnRequest
 
         $page = $query->paginate((int) $request->input('per_page', self::DEFAULT_PER_PAGE));
 
-        return [collect($page->items()), [
+        /** @var list<TModel> $rows */
+        $rows = $page->items();
+
+        return [collect($rows), [
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
             'per_page' => $page->perPage(),

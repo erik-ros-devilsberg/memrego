@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
  * roadmap.
  *
  * @property Carbon|null $target_date
+ * @property-read Roadmap $roadmap
  */
 #[Fillable(['roadmap_id', 'position', 'title', 'description', 'target_date'])]
 class Milestone extends Model

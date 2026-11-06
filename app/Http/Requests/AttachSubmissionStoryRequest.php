@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,6 +22,9 @@ class AttachSubmissionStoryRequest extends FormRequest
      */
     public function rules(): array
     {
+        /** @var Project $project */
+        $project = $this->route('project');
+
         return [
             // Constraining the exists rule rather than checking after the fact
             // means a story from another project fails as plainly "invalid" —
@@ -28,7 +32,7 @@ class AttachSubmissionStoryRequest extends FormRequest
             'user_story_id' => [
                 'required',
                 'integer',
-                Rule::exists('user_stories', 'id')->where('project_id', $this->route('project')->id),
+                Rule::exists('user_stories', 'id')->where('project_id', $project->id),
             ],
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Project;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -21,11 +22,14 @@ class MoveSubmissionRequest extends FormRequest
      */
     public function rules(): array
     {
+        /** @var Project $project */
+        $project = $this->route('project');
+
         return [
             'project' => [
                 'required',
                 'string',
-                Rule::exists('projects', 'slug')->whereNot('id', $this->route('project')->id),
+                Rule::exists('projects', 'slug')->whereNot('id', $project->id),
             ],
         ];
     }

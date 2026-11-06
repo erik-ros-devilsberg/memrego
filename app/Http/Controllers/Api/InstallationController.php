@@ -50,7 +50,7 @@ class InstallationController extends Controller
         $this->authorize('update', $installation);
 
         try {
-            $webp = WebpEncoder::encode($request->file('logo')->get());
+            $webp = WebpEncoder::encode((string) $request->file('logo')->get());
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['logo' => 'The logo could not be read.']);
         }
@@ -100,7 +100,7 @@ class InstallationController extends Controller
     private function respond(Request $request, Installation $installation, int $status): JsonResponse
     {
         return response()->json(['data' => $installation->present() + [
-            'can' => ['update' => $request->user()->can('update', $installation)],
+            'can' => ['update' => $this->actor($request)->can('update', $installation)],
         ]], $status);
     }
 }

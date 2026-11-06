@@ -22,7 +22,7 @@ trait ManagesSubmissionImages
     protected function addImage(StoreSubmissionImageRequest $request, Submission $submission): SubmissionImage
     {
         try {
-            $webp = WebpEncoder::encode($request->file('image')->get());
+            $webp = WebpEncoder::encode((string) $request->file('image')->get());
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['image' => 'The image could not be read.']);
         }

@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Storage;
  * An image on a request: a WebP file on a private disk. Nobody reaches the file
  * directly; readers get it through the request's image endpoint, which checks
  * they may see the request. Deleting the row deletes the file.
+ *
+ * @property-read Submission $submission
  */
 #[Fillable(['submission_id', 'path', 'width', 'height', 'size'])]
 class SubmissionImage extends Model

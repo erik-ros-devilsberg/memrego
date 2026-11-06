@@ -142,14 +142,14 @@ trait ManagesWorkPackages
             'user_id' => ['present', 'nullable', 'integer'],
         ]);
 
-        $target = $data['user_id'] === null ? null : User::find($data['user_id']);
+        $target = $data['user_id'] === null ? null : User::find((int) $data['user_id']);
         $this->authorize('assign', [$workPackage, $target]);
         if ($target !== null && $target->id !== $workPackage->assignee_id) {
             $this->refuseUnlessRunning($sprint, 'user_id');
         }
 
         $done = $workPackage->status === WorkPackageStatus::DONE;
-        if ($done && ($target === null || ! $request->user()->can('reassign', $workPackage))) {
+        if ($done && ($target === null || ! $this->actor($request)->can('reassign', $workPackage))) {
             throw ValidationException::withMessages([
                 'user_id' => 'A done work package keeps who did it. Only a product owner corrects its assignee.',
             ]);
@@ -234,6 +234,9 @@ trait ManagesWorkPackages
         }
     }
 
+    /**
+     * @param  array<string, mixed>  $data
+     */
     private function nameWhoDidIt(Project $project, WorkPackage $workPackage, array $data): void
     {
         if (($data['status'] ?? null) !== WorkPackageStatus::DONE) {
@@ -242,7 +245,7 @@ trait ManagesWorkPackages
             ]);
         }
 
-        $target = User::find($data['assignee_id']);
+        $target = User::find((int) $data['assignee_id']);
         $this->authorize('assign', [$workPackage, $target]);
         if (! $this->canHoldWorkPackages($target, $project)) {
             throw ValidationException::withMessages([

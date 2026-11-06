@@ -19,7 +19,7 @@ class Presence
     {
         try {
             $broadcaster = Broadcast::connection();
-            if (! method_exists($broadcaster, 'getPusher')) {
+            if (! is_object($broadcaster) || ! method_exists($broadcaster, 'getPusher')) {
                 return false;
             }
 
