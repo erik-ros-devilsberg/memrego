@@ -16,6 +16,7 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * Live updates: what one API call changed in a project (the project itself
@@ -149,6 +150,7 @@ class ProjectChanged implements ShouldBroadcastNow
             $item instanceof Submission => 'request',
             $item instanceof Roadmap => 'roadmap',
             $item instanceof Milestone => 'milestone',
+            default => throw new LogicException('No change type for '.$item::class),
         };
         $action = match (true) {
             ! $item->exists => 'deleted',

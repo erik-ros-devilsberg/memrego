@@ -35,21 +35,25 @@ class WorkPackage extends Model
         ];
     }
 
+    /** @return BelongsTo<Sprint, $this> */
     public function sprint(): BelongsTo
     {
         return $this->belongsTo(Sprint::class);
     }
 
+    /** @return BelongsTo<UserStory, $this> */
     public function story(): BelongsTo
     {
         return $this->belongsTo(UserStory::class, 'user_story_id');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assignee_id');
     }
 
+    /** @return HasMany<WorkPackageComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(WorkPackageComment::class);

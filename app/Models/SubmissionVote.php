@@ -26,11 +26,13 @@ class SubmissionVote extends Model
         ];
     }
 
+    /** @return BelongsTo<Submission, $this> */
     public function submission(): BelongsTo
     {
         return $this->belongsTo(Submission::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

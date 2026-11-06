@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Storage;
  * name; the logo is a WebP on the request images disk, served publicly (the
  * sign-in page shows it). Reading never writes: without a row, `current()` is
  * an unsaved default.
+ *
+ * @property array<string, string> $palette
  */
 #[Fillable(['palette', 'logo_path', 'logo_width', 'logo_height'])]
 class Installation extends Model
@@ -33,7 +35,7 @@ class Installation extends Model
 
     public static function current(): self
     {
-        return static::query()->first() ?? new static;
+        return static::query()->first() ?? new self;
     }
 
     public static function disk(): Filesystem

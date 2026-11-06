@@ -189,6 +189,9 @@ class UserStoryController extends Controller
      * The story row plus the story's requests, complete: every story response
      * (show and each write) has this shape, so the SPA applies the row to its
      * stories store and the requests to its requests store.
+     *
+     * @param  Collection<int, Sprint>|null  $sprints
+     * @param  Collection<int, WorkPackage>|null  $workPackages
      */
     private function respondWith(Request $request, UserStory $story, int $status = 200, ?Collection $sprints = null, ?Collection $workPackages = null): JsonResponse
     {

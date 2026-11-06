@@ -21,11 +21,13 @@ class SubmissionComment extends Model
         ];
     }
 
+    /** @return BelongsTo<Submission, $this> */
     public function submission(): BelongsTo
     {
         return $this->belongsTo(Submission::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

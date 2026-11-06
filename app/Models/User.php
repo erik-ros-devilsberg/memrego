@@ -11,13 +11,26 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\TransientToken;
 
+/**
+ * @property-read object{role: string, project_id: int} $pivot Present when read through a project's `users()`.
+ */
 #[Fillable(['name', 'email', 'password', 'is_admin'])]
 #[Hidden(['password', 'remember_token', 'two_factor_recovery_codes', 'two_factor_secret'])]
 class User extends Authenticatable
 {
+    /**
+     * An agent's request carries a personal access token; a session request
+     * carries Sanctum's transient token, or none.
+     *
+     * @use HasApiTokens<PersonalAccessToken|TransientToken>
+     */
+    use HasApiTokens;
+
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, TwoFactorAuthenticatable;
 
     /**
      * @return array<string, string>
@@ -32,6 +45,7 @@ class User extends Authenticatable
         ];
     }
 
+    /** @return BelongsToMany<Project, $this> */
     public function projects(): BelongsToMany
     {
         return $this->belongsToMany(Project::class)
@@ -48,7 +62,10 @@ class User extends Authenticatable
      */
     public function roleOn(Project $project): ?string
     {
-        return $this->projects->firstWhere('id', $project->id)?->pivot->role;
+        /** @var Project|null $membership */
+        $membership = $this->projects->firstWhere('id', $project->id);
+
+        return $membership?->pivot->role;
     }
 
     public function belongsToProject(Project|string $project): bool

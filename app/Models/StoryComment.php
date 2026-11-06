@@ -21,11 +21,13 @@ class StoryComment extends Model
         ];
     }
 
+    /** @return BelongsTo<UserStory, $this> */
     public function userStory(): BelongsTo
     {
         return $this->belongsTo(UserStory::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

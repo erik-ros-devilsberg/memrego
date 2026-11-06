@@ -15,11 +15,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['work_package_id', 'user_id', 'body'])]
 class WorkPackageComment extends Model
 {
+    /** @return BelongsTo<WorkPackage, $this> */
     public function workPackage(): BelongsTo
     {
         return $this->belongsTo(WorkPackage::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function author(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');

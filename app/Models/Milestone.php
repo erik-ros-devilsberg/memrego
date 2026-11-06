@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * One step on a roadmap: a title, a description and an optional target date,
  * at its position in the roadmap. Who may write it is who may update its
  * roadmap.
+ *
+ * @property Carbon|null $target_date
  */
 #[Fillable(['roadmap_id', 'position', 'title', 'description', 'target_date'])]
 class Milestone extends Model
@@ -28,11 +31,13 @@ class Milestone extends Model
         ];
     }
 
+    /** @return HasMany<MilestoneComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(MilestoneComment::class);
     }
 
+    /** @return BelongsTo<Roadmap, $this> */
     public function roadmap(): BelongsTo
     {
         return $this->belongsTo(Roadmap::class);

@@ -26,6 +26,7 @@ class SubmissionImage extends Model
         return Storage::disk(config('filesystems.request_images.disk'));
     }
 
+    /** @return BelongsTo<Submission, $this> */
     public function submission(): BelongsTo
     {
         return $this->belongsTo(Submission::class);

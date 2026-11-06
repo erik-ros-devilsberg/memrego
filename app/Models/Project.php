@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
+/**
+ * @property-read object{role: string} $pivot Present when read through a user's `projects()`.
+ */
 #[Fillable(['slug', 'name', 'description', 'status', 'repo_url', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
 {
@@ -37,6 +40,7 @@ class Project extends Model
         ];
     }
 
+    /** @return BelongsToMany<User, $this> */
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)
@@ -44,31 +48,37 @@ class Project extends Model
             ->withTimestamps();
     }
 
+    /** @return HasMany<UserStory, $this> */
     public function stories(): HasMany
     {
         return $this->hasMany(UserStory::class);
     }
 
+    /** @return HasMany<Sprint, $this> */
     public function sprints(): HasMany
     {
         return $this->hasMany(Sprint::class);
     }
 
+    /** @return HasMany<Submission, $this> */
     public function submissions(): HasMany
     {
         return $this->hasMany(Submission::class);
     }
 
+    /** @return HasManyThrough<WorkPackage, Sprint, $this> */
     public function workPackages(): HasManyThrough
     {
         return $this->hasManyThrough(WorkPackage::class, Sprint::class);
     }
 
+    /** @return HasMany<Roadmap, $this> */
     public function roadmaps(): HasMany
     {
         return $this->hasMany(Roadmap::class);
     }
 
+    /** @return HasManyThrough<Milestone, Roadmap, $this> */
     public function milestones(): HasManyThrough
     {
         return $this->hasManyThrough(Milestone::class, Roadmap::class);

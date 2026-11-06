@@ -29,15 +29,19 @@ class TokenResource extends JsonResource
         $isOwner = $this->tokenable_type === User::class && $this->tokenable_id === $actor?->id;
         $canRevoke = $isOwner || (bool) $actor?->can('manageProjectTokens', $project);
 
+        // Tokens are only ever issued to users.
+        /** @var User|null $owner */
+        $owner = $this->tokenable;
+
         return [
             'id' => $this->id,
             'name' => $this->name,
             'description' => $this->description,
             'human_sends_to_review' => (bool) $this->human_sends_to_review,
             'owner' => [
-                'id' => $this->tokenable?->id,
-                'name' => $this->tokenable?->name,
-                'email' => $this->tokenable?->email,
+                'id' => $owner?->id,
+                'name' => $owner?->name,
+                'email' => $owner?->email,
             ],
             'created_at' => $this->created_at,
             'last_used_at' => $this->last_used_at,

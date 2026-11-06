@@ -32,21 +32,25 @@ class Roadmap extends Model
         ];
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return HasMany<RoadmapComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(RoadmapComment::class);
     }
 
+    /** @return HasMany<Milestone, $this> */
     public function milestones(): HasMany
     {
         return $this->hasMany(Milestone::class)->orderBy('position')->orderBy('id');

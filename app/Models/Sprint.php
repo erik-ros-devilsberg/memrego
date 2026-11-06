@@ -10,7 +10,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property Carbon|null $start_date
+ * @property Carbon|null $end_date
+ */
 #[Fillable(['project_id', 'slug', 'name', 'goal', 'start_date', 'end_date', 'risks', 'status', 'shaped_by', 'approved_by', 'approved_at', 'closed_by', 'closed_at'])]
 class Sprint extends Model
 {
@@ -32,11 +37,13 @@ class Sprint extends Model
         ];
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return BelongsToMany<UserStory, $this> */
     public function stories(): BelongsToMany
     {
         // Pivot is `sprint_story` (not Eloquent's default `sprint_user_story`).
@@ -47,6 +54,8 @@ class Sprint extends Model
     /**
      * The sprint's work packages. Unordered: callers that list them order by position
      * themselves, so grouped aggregates stay valid under ONLY_FULL_GROUP_BY.
+     *
+     * @return HasMany<WorkPackage, $this>
      */
     public function workPackages(): HasMany
     {
@@ -104,16 +113,19 @@ class Sprint extends Model
         return $this->status === SprintStatus::IN_PROGRESS;
     }
 
+    /** @return BelongsTo<User, $this> */
     public function shapedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'shaped_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function approvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    /** @return BelongsTo<User, $this> */
     public function closedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'closed_by');

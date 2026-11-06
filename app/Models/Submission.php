@@ -17,6 +17,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * submission is never a backlog item. It is filed as `new`; the product owner
  * triages it (attach a story, decline), and from then on its status follows the
  * attached story.
+ *
+ * @property-read int|null $up_votes Counted by `scopeWithRowFor`.
+ * @property-read int|null $down_votes Counted by `scopeWithRowFor`.
+ * @property-read int|null $comment_count Counted by `scopeWithRowFor`.
  */
 #[Fillable(['project_id', 'user_id', 'user_story_id', 'type', 'title', 'body', 'status', 'decline_reason'])]
 class Submission extends Model
@@ -31,11 +35,13 @@ class Submission extends Model
         static::deleting(fn (Submission $submission) => $submission->images->each->delete());
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function submitter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
@@ -44,6 +50,8 @@ class Submission extends Model
     /**
      * The user story that covers this request, or null when it has not been
      * triaged (or the covering story was deleted outright).
+     *
+     * @return BelongsTo<UserStory, $this>
      */
     public function userStory(): BelongsTo
     {
@@ -52,17 +60,21 @@ class Submission extends Model
 
     /**
      * Its images, oldest first, kept apart from the body.
+     *
+     * @return HasMany<SubmissionImage, $this>
      */
     public function images(): HasMany
     {
         return $this->hasMany(SubmissionImage::class)->oldest('id');
     }
 
+    /** @return HasMany<SubmissionVote, $this> */
     public function votes(): HasMany
     {
         return $this->hasMany(SubmissionVote::class);
     }
 
+    /** @return HasMany<SubmissionComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(SubmissionComment::class);
@@ -109,7 +121,7 @@ class Submission extends Model
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array<int|string, mixed>
      */
     private function rowCounts(): array
     {

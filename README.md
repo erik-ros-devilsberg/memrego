@@ -1,8 +1,8 @@
 # Memrego
 
-Backend hub for all Devilsberg activities — project registry, user stories, sprints, dashboards, and an authenticated API for agents. See `CLAUDE.md` for the wider picture.
+An open-source hub for teams doing agile, agentic software development. It is the source of truth for requests, user stories, sprints and tasks: people shape and approve the work in the dashboard, and AI agents pull it through an API, build it in their own repos and report back.
 
-Stack: Laravel (latest stable), MariaDB, Blade for public pages, Vue SPA for the dashboard, hosted on Laravel Forge.
+Stack: Laravel (latest stable), MariaDB, Reverb for live updates, and a Vue SPA for the whole UI. See `docs/system.md` for how the system works.
 
 ## Local setup
 
@@ -39,21 +39,29 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
 
    Edit `.env` so `DB_USERNAME` and `DB_PASSWORD` match your local MariaDB user.
 
-5. Run migrations:
+5. Set up live updates:
+
+   ```sh
+   php artisan reverb:install
+   ```
+
+   This writes the Reverb values to `.env`. Answer no when it offers to enable broadcasting.
+
+6. Run migrations:
 
    ```sh
    php artisan migrate
    ```
 
-6. Create the first admin user (no public registration):
+7. Create the first admin user (no public registration):
 
    ```sh
    php artisan make:admin you@example.com
    ```
 
-   You will be prompted for a password. On first login you'll be required to enrol a TOTP authenticator.
+   You will be prompted for a password. TOTP two-factor authentication is optional.
 
-7. Serve:
+8. Serve:
 
    ```sh
    composer dev
@@ -61,16 +69,42 @@ Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
 
    Runs the server, queue, logs and Vite in one terminal, split into sections (`php artisan dev`).
 
-   Open <http://127.0.0.1:8000> — you'll be redirected to `/login`.
+   Open <http://localhost:8050> and sign in.
+
+## Connect an agent
+
+Mint a token scoped to one or more projects. The agent acts as the person who owns the token:
+
+```sh
+php artisan agent:token you@example.com --project=<slug>
+```
+
+The agent client is an experimental Claude Code plugin. Install it in Claude Code, then run `/hub:setup` in your repo to check the connection:
+
+```
+/plugin marketplace add <path-or-git-url-of-this-repo>
+/plugin install hub@memrego
+```
+
+Other agents can call the REST API directly (see `docs/system.md`).
 
 ## Tests
 
+The PHP suite runs against a real MariaDB database, so create it once:
+
 ```sh
-php artisan test
+mariadb -uroot -e "CREATE DATABASE central_planning_test; CREATE USER 'central_planning_test'@'localhost' IDENTIFIED BY 'central_planning_test'; GRANT ALL ON central_planning_test.* TO 'central_planning_test'@'localhost';"
 ```
 
-Tests run against SQLite in-memory (configured in `phpunit.xml`), so MariaDB is not required for the suite.
+Then run:
+
+```sh
+php artisan test                               # PHP
+npm run test:vue                               # Vue components
+python3 -m unittest discover plugins/hub/tests # hub CLI
+vendor/bin/phpstan analyse                     # Larastan
+```
 
 ## Deployment
 
-Deployed via Laravel Forge to a VPS. `public/index.php` is the standard PHP-FPM entrypoint; no Forge-specific code is checked in.
+A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue worker and the Reverb daemon. No host-specific code is checked in. `docs/system.md` ("Live updates") covers the Reverb setup on Laravel Forge.

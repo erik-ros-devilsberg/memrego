@@ -31,11 +31,13 @@ class UserStory extends Model
         ];
     }
 
+    /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -44,12 +46,15 @@ class UserStory extends Model
     /**
      * Every sprint the story was planned into; closed sprints keep the link as
      * history. Pivot is `sprint_story`.
+     *
+     * @return BelongsToMany<Sprint, $this>
      */
     public function sprints(): BelongsToMany
     {
         return $this->belongsToMany(Sprint::class, 'sprint_story')->withTimestamps();
     }
 
+    /** @return HasMany<WorkPackage, $this> */
     public function workPackages(): HasMany
     {
         return $this->hasMany(WorkPackage::class);
@@ -68,6 +73,7 @@ class UserStory extends Model
             ->each(fn (WorkPackage $workPackage) => $workPackage->touch());
     }
 
+    /** @return HasMany<StoryComment, $this> */
     public function comments(): HasMany
     {
         return $this->hasMany(StoryComment::class);
@@ -76,6 +82,8 @@ class UserStory extends Model
     /**
      * The intake requests this story answers. Several submissions may point at
      * the same story; deleting the story clears the link but keeps them.
+     *
+     * @return HasMany<Submission, $this>
      */
     public function submissions(): HasMany
     {
