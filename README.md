@@ -105,6 +105,14 @@ python3 -m unittest discover plugins/hub/tests # hub CLI
 vendor/bin/phpstan analyse                     # Larastan
 ```
 
+## Gates
+
+```sh
+composer gates
+```
+
+Runs Pint, Larastan, all three test suites and `composer audit`. It runs every check even if one fails, then exits non-zero if any did.
+
 ## Deployment
 
 A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue worker and the Reverb daemon. No host-specific code is checked in. `docs/system.md` ("Live updates") covers the Reverb setup on Laravel Forge.
