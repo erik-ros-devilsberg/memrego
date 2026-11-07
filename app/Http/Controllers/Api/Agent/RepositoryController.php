@@ -21,7 +21,7 @@ class RepositoryController extends Controller
         }
 
         return response()->json(['data' => $project->repositories
-            ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url', 'default_branch']))
+            ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url']))
             ->values()]);
     }
 }

@@ -22,7 +22,7 @@ const canEdit = computed(() => props.project.can?.update === true);
 const state = reactive({
     open: false,
     editing: null,
-    form: { name: '', url: '', default_branch: '' },
+    form: { name: '', url: '' },
     saving: false,
     formError: null,
     removing: null,
@@ -38,7 +38,6 @@ function openForm(repository = null) {
     state.form = {
         name: repository?.name ?? '',
         url: repository?.url ?? '',
-        default_branch: repository?.default_branch ?? 'main',
     };
     state.formError = null;
     state.error = null;
@@ -85,7 +84,7 @@ async function confirmRemove() {
             <li v-for="repository in repositories" :key="repository.id" class="row" :data-repository="repository.name">
                 <span class="row__main">
                     <span class="row__title">{{ repository.name }}</span>
-                    <span class="row__meta">{{ repository.url }} · {{ repository.default_branch }}</span>
+                    <span class="row__meta">{{ repository.url }}</span>
                 </span>
                 <div v-if="canEdit" class="row__end">
                     <IconButton icon="edit" :label="`Edit ${repository.name}`" @click="openForm(repository)" />
@@ -111,10 +110,6 @@ async function confirmRemove() {
                     <label class="field">
                         <span class="field__label">Remote URL</span>
                         <input v-model="state.form.url" class="field__input" name="url" maxlength="255" required>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">Default branch</span>
-                        <input v-model="state.form.default_branch" class="field__input" name="default_branch" maxlength="255" required>
                     </label>
                     <div class="form__actions">
                         <button type="button" class="btn" @click="state.open = false">Cancel</button>

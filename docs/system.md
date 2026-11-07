@@ -167,8 +167,9 @@ project `update` policy (product owner, admin). `module_tags` is the same kind o
 list (`[]` by default): the names a work package can carry (below). Archive (status → `archived`), never hard-delete. `project_user(project_id,
 user_id, role)` unique on `(project_id, user_id)`.
 
-**Repositories** — `repositories(project_id, name unique in the project, url, default_branch)`: a project may
-run several in one Scrum environment. The URL is any remote, so also `git@host:...`, and is not checked as a
+**Repositories** — `repositories(project_id, name unique in the project, url)`: a project may
+run several in one Scrum environment. No branch is kept: teams use git differently, and the hub implies no
+branching model. The URL is any remote, so also `git@host:...`, and is not checked as a
 URL. A work package names one (`work_packages.repository_id`, null while it has none); stories and sprints name
 none, as they may span repositories. Any member reads them on the project row (`repositories`, one query for a
 list) or through the agent API; a product owner writes them, in the dashboard only (project `update` policy). A
@@ -239,7 +240,8 @@ person gives it in the dashboard (Mark ready and Not ready on the story page, th
 implementation"; the sprint page's own "Ready" pill still means all of a story's work is done). On the agent
 surface a story cannot be set to `ready`, created as `ready` or `in_sprint`, or moved to `in_sprint` except from
 `ready` (422), and sprint create and update refuse a newly attached story that is not ready, naming it, before
-writing anything; stories already in the sprint are left alone. The dashboard is not held to this. Editing a ready
+writing anything; stories already in the sprint are left alone. The dashboard is not held to this, on purpose: a product owner may
+put a story in a sprint while still finishing it, so attaching does not mark it ready. Editing a ready
 story leaves it ready; one that leaves a sprint goes to `backlog` and is marked again.
 **`done` is the product owner's acceptance**, not a plain status: `UserStoryStatus::assignable()` (all
 but `done`) is what store/update accept on both surfaces, so no plain write, human or agent, sets it.

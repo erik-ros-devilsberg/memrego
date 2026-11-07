@@ -29,7 +29,6 @@ class StoreRepositoryRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:100', Rule::unique('repositories', 'name')->where('project_id', $project->id)],
             'url' => ['required', 'string', 'max:255'],
-            'default_branch' => ['required', 'string', 'max:255'],
         ];
     }
 }

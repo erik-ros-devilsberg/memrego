@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property-read Project $project
  */
-#[Fillable(['project_id', 'name', 'url', 'default_branch'])]
+#[Fillable(['project_id', 'name', 'url'])]
 class Repository extends Model
 {
     /** @use HasFactory<RepositoryFactory> */

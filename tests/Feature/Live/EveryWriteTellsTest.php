@@ -604,9 +604,9 @@ class EveryWriteTellsTest extends TestCase
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.definition-of-done', $this->project), ['items' => ['Tests pass']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.module-tags', $this->project), ['items' => ['api']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asAgent()->putJson("/api/agent/projects/{$this->project->slug}/definition-of-done", ['items' => ['Reviewed']])));
-        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->postJson(route('api.projects.repositories.store', $this->project), ['name' => 'api', 'url' => 'git@example.com:a/api.git', 'default_branch' => 'main'])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->postJson(route('api.projects.repositories.store', $this->project), ['name' => 'api', 'url' => 'git@example.com:a/api.git'])));
         $repository = $this->project->repositories()->firstOrFail();
-        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson(route('api.projects.repositories.update', [$this->project, $repository]), ['default_branch' => 'trunk'])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson(route('api.projects.repositories.update', [$this->project, $repository]), ['url' => 'git@example.com:a/web.git'])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->deleteJson(route('api.projects.repositories.destroy', [$this->project, $repository]))));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->actingAs($this->admin)->deleteJson(route('api.projects.destroy', $this->project))));
     }

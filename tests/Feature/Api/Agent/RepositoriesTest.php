@@ -28,7 +28,7 @@ class RepositoriesTest extends TestCase
     {
         $project = Project::factory()->create();
         Repository::factory()->for($project)->create(['name' => 'web']);
-        Repository::factory()->for($project)->create(['name' => 'api', 'url' => 'git@example.com:a/api.git', 'default_branch' => 'trunk']);
+        Repository::factory()->for($project)->create(['name' => 'api', 'url' => 'git@example.com:a/api.git']);
         Repository::factory()->create(['name' => 'elsewhere']);
 
         $this->asAgent('stakeholder', $project)->getJson("/api/agent/projects/{$project->slug}/repositories")
@@ -36,7 +36,7 @@ class RepositoriesTest extends TestCase
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.name', 'api')
             ->assertJsonPath('data.0.url', 'git@example.com:a/api.git')
-            ->assertJsonPath('data.0.default_branch', 'trunk')
+            ->assertJsonMissingPath('data.0.default_branch')
             ->assertJsonPath('data.1.name', 'web');
     }
 

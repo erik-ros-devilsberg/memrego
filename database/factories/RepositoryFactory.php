@@ -22,7 +22,6 @@ class RepositoryFactory extends Factory
             'project_id' => Project::factory(),
             'name' => $name,
             'url' => "https://example.com/{$name}.git",
-            'default_branch' => 'main',
         ];
     }
 }

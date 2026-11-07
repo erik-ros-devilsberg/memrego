@@ -60,8 +60,8 @@ class UiCheckSeeder extends Seeder
                 ],
             ]);
             $project->users()->attach($admin->id, ['role' => 'product-owner']);
-            $project->repositories()->create(['name' => 'api', 'url' => 'git@example.com:ui-check/api.git', 'default_branch' => 'main']);
-            $project->repositories()->create(['name' => 'dashboard-with-a-rather-long-repository-name', 'url' => 'https://example.com/ui-check/dashboard-with-a-rather-long-repository-name-that-keeps-going.git', 'default_branch' => 'trunk']);
+            $project->repositories()->create(['name' => 'api', 'url' => 'git@example.com:ui-check/api.git']);
+            $project->repositories()->create(['name' => 'dashboard-with-a-rather-long-repository-name', 'url' => 'https://example.com/ui-check/dashboard-with-a-rather-long-repository-name-that-keeps-going.git']);
             $project->users()->attach($developer->id, ['role' => 'developer']);
 
             $stories = $this->stories($project, $admin);

@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import Repositories from '../Repositories.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 
-const API = { id: 3, name: 'api', url: 'git@example.com:a/api.git', default_branch: 'main' };
+const API = { id: 3, name: 'api', url: 'git@example.com:a/api.git' };
 const project = (overrides = {}) => ({ id: 1, slug: 'kw', name: 'KW', repositories: [API], can: { update: true }, ...overrides });
 
 function mockApi(respond) {
@@ -24,13 +24,12 @@ describe('Repositories.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-    it('lists each repository with its URL and default branch', () => {
+    it('lists each repository with its URL', () => {
         const wrapper = mount(Repositories, { props: { project: project() } });
         const row = wrapper.get('[data-repository="api"]');
 
         expect(row.find('.row__title').text()).toBe('api');
-        expect(row.text()).toContain('git@example.com:a/api.git');
-        expect(row.text()).toContain('main');
+        expect(row.find('.row__meta').text()).toBe('git@example.com:a/api.git');
     });
 
     it('says so when there are none', () => {
@@ -51,12 +50,11 @@ describe('Repositories.vue', () => {
         expect(wrapper.find('[data-repository="api"]').exists()).toBe(false);
     });
 
-    it('adds a repository, starting on the main branch', async () => {
+    it('adds a repository by name and remote URL', async () => {
         const writes = mockApi(answers(project(), 201));
         const wrapper = mount(Repositories, { props: { project: project({ repositories: [] }) } });
 
         await button(wrapper, 'Add repository').trigger('click');
-        expect(wrapper.get('input[name="default_branch"]').element.value).toBe('main');
         await wrapper.get('input[name="name"]').setValue('api');
         await wrapper.get('input[name="url"]').setValue('git@example.com:a/api.git');
         await wrapper.get('form').trigger('submit');
@@ -65,7 +63,7 @@ describe('Repositories.vue', () => {
         expect(writes).toEqual([{
             method: 'POST',
             url: '/api/projects/kw/repositories',
-            body: { name: 'api', url: 'git@example.com:a/api.git', default_branch: 'main' },
+            body: { name: 'api', url: 'git@example.com:a/api.git' },
         }]);
         expect(wrapper.find('form').exists()).toBe(false);
     });
@@ -76,14 +74,14 @@ describe('Repositories.vue', () => {
 
         await button(wrapper, 'Edit api').trigger('click');
         expect(wrapper.get('input[name="name"]').element.value).toBe('api');
-        await wrapper.get('input[name="default_branch"]').setValue('trunk');
+        await wrapper.get('input[name="url"]').setValue('git@example.com:a/web.git');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
         expect(writes).toEqual([{
             method: 'PATCH',
             url: '/api/projects/kw/repositories/3',
-            body: { name: 'api', url: 'git@example.com:a/api.git', default_branch: 'trunk' },
+            body: { name: 'api', url: 'git@example.com:a/web.git' },
         }]);
     });
 

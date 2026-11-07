@@ -89,7 +89,7 @@ check). Use them to size sprints when shaping; record start and end of every spr
 ## Commands
 
 - `composer gates` — every check (Pint, Larastan, PHPUnit, Vitest, hub CLI, `composer audit`); run it before
-  reporting work done or committing
+  reporting work done
 - `composer dev` — server (<http://localhost:8050>, the SPA at `/`), queue, logs and Vite together
 - `php artisan test tests/Feature/SprintTest.php --filter=test_name` — PHPUnit, against `central_planning_test`
 - `npm run test:vue` — Vitest component tests

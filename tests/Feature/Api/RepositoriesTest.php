@@ -22,7 +22,7 @@ class RepositoriesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const NEW = ['name' => 'api', 'url' => 'git@github.com:acme/api.git', 'default_branch' => 'main'];
+    private const NEW = ['name' => 'api', 'url' => 'git@github.com:acme/api.git'];
 
     private function member(string $role, Project $project): User
     {
@@ -35,14 +35,14 @@ class RepositoriesTest extends TestCase
     public function test_the_project_row_lists_its_repositories_by_name(): void
     {
         $project = Project::factory()->create();
-        Repository::factory()->for($project)->create(['name' => 'web', 'url' => 'https://example.com/web.git', 'default_branch' => 'trunk']);
+        Repository::factory()->for($project)->create(['name' => 'web', 'url' => 'https://example.com/web.git']);
         Repository::factory()->for($project)->create(['name' => 'api']);
 
         $response = $this->actingAs($this->member('stakeholder', $project))->getJson(route('api.projects.show', $project))->assertOk();
 
         $this->assertSame(['api', 'web'], array_column($response->json('data.repositories'), 'name'));
         $response->assertJsonPath('data.repositories.1.url', 'https://example.com/web.git')
-            ->assertJsonPath('data.repositories.1.default_branch', 'trunk');
+            ->assertJsonMissingPath('data.repositories.1.default_branch');
     }
 
     public function test_listing_projects_reads_repositories_in_one_query(): void
@@ -134,7 +134,7 @@ class RepositoriesTest extends TestCase
         $url = route('api.projects.repositories.store', $project);
 
         $this->actingAs($owner)->postJson($url, [])
-            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'url', 'default_branch']);
+            ->assertUnprocessable()->assertJsonValidationErrors(['name', 'url'])->assertJsonMissingValidationErrors('default_branch');
         $this->actingAs($owner)->postJson($url, self::NEW)
             ->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->actingAs($owner)->postJson($url, ['name' => 'web'] + self::NEW)->assertCreated();
@@ -146,9 +146,10 @@ class RepositoriesTest extends TestCase
         $repository = Repository::factory()->for($project)->create(['name' => 'api']);
 
         $this->actingAs($this->member('product-owner', $project))
-            ->patchJson(route('api.projects.repositories.update', [$project, $repository]), ['name' => 'api', 'default_branch' => 'trunk'])
+            ->patchJson(route('api.projects.repositories.update', [$project, $repository]), ['name' => 'api', 'url' => 'git@example.com:a/api.git'])
             ->assertOk()
-            ->assertJsonPath('data.repositories.0.default_branch', 'trunk');
+            ->assertJsonPath('data.repositories.0.url', 'git@example.com:a/api.git')
+            ->assertJsonMissingPath('data.repositories.0.default_branch');
     }
 
     public function test_a_repository_of_another_project_is_not_found(): void

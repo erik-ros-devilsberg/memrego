@@ -43,7 +43,7 @@ class ProjectResource extends JsonResource
             'definition_of_done' => $this->definition_of_done ?? [],
             'module_tags' => $this->module_tags ?? [],
             'repositories' => $this->repositories
-                ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url', 'default_branch']))
+                ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url']))
                 ->values(),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

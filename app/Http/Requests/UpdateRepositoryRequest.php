@@ -31,7 +31,6 @@ class UpdateRepositoryRequest extends FormRequest
         return [
             'name' => ['sometimes', 'required', 'string', 'max:100', Rule::unique('repositories', 'name')->where('project_id', $project->id)->ignore($repository)],
             'url' => ['sometimes', 'required', 'string', 'max:255'],
-            'default_branch' => ['sometimes', 'required', 'string', 'max:255'],
         ];
     }
 }
