@@ -203,3 +203,20 @@
 }
 .thumbs__remove .icon { width: 0.75rem; height: 0.75rem; }
 .thumbs__remove:hover { background: var(--surface-hover); }
+
+/* A quiet strip across the top of the page for an installation-wide notice
+   (the license reminder): muted small text, its button at the end, wrapping
+   under the text on a phone. */
+.notice-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  padding: 0.35rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}

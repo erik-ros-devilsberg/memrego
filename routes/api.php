@@ -48,6 +48,10 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
     Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');
     Route::post('/installation/logo', [InstallationController::class, 'storeLogo'])->name('api.installation.logo.store');
     Route::delete('/installation/logo', [InstallationController::class, 'destroyLogo'])->name('api.installation.logo.destroy');
+    // The DBADB license: anyone signed in enters a code or pays (mocked); an admin removes it.
+    Route::put('/installation/license', [InstallationController::class, 'updateLicense'])->name('api.installation.license.update');
+    Route::post('/installation/license/payment', [InstallationController::class, 'payLicense'])->name('api.installation.license.payment');
+    Route::delete('/installation/license', [InstallationController::class, 'destroyLicense'])->name('api.installation.license.destroy');
     // Accounts: the admin's list; deleting one (an admin any, a user their own). Human-only.
     Route::get('/users', [UserController::class, 'index'])->name('api.users.index');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('api.users.destroy');

@@ -200,7 +200,7 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 an owner/admin sees and revokes every token on the project. Per-token revoke is authorised in the controller
 (owner-or-manager). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
 
-**The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?)`, **one row**
+**The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, license_code?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
 writes). It holds the **brand** an admin sets: `palette` is only the brand colours that differ from the
 default, by token name (`Installation::PALETTE`: `pitch-black`, `pale-oak`, `rosy-copper`, `oak-brown`;
@@ -210,9 +210,21 @@ six-digit hex, stored lowercase; `{}` is the default look; a saved colour no lon
 brand** so it shows before anyone signs in and without a flash of the default look: `<style id="brand">`
 sets the custom properties on `html:root` (outranks app.css's `:root` whatever loads last; Vite injects the
 CSS late in development) and `<script type="application/json" id="installation">` holds
-`{palette, logo:{url,width,height}|null}` for the SPA. The colours are validated hex, so they go into the
+`{palette, logo:{url,width,height}|null, license:{active, expires_on}}` for the SPA. The colours are validated hex, so they go into the
 CSS as they are. The brand belongs to no project, so a change is **not pushed**: other tabs see it on their
 next page load. A new logo replaces the old file (deleted by the controller after the save).
+
+**The DBADB license** — Memrego asks 10 euro a year per installation; one license, no tiers. The check
+helps people be honest and is **not protection** (accepted): a code can be forged and the code changed.
+A code (`App\Support\LicenseCode`) is `DBADB-YYYYMMDD-<16 hex>`, valid **through** that date; the hex is
+an HMAC-SHA256 over the date with a key in the source. Read in any case and trimmed, stored upper case in
+`installations.license_code`, never sent to the SPA. `Installation::licenseExpiresOn()` re-reads the code
+(a code that no longer verifies counts as none); `licensed()` is true through the expiry day. **Anyone
+signed in licenses the installation** (`InstallationPolicy::license`), by a code or by paying; only an
+admin removes a license. **Payment is mocked**: it always succeeds and makes a code a year on, from the
+last day of an active license or else from today. `php artisan license:make {expires?}` (YYYY-MM-DD, a
+year from today by default) prints a code for someone who paid offline or got a waiver. Like the brand,
+a license change is not pushed: other tabs see it on their next page load.
 
 **Deleting a user** (`UserController::destroy`, `UserPolicy`) — an admin deletes any account, a user their
 own, nobody else; the last admin cannot be deleted (422 on `user`). The endpoint does the cleanup itself,
@@ -619,6 +631,10 @@ Two surfaces, strictly separated by auth mechanism.
   `DELETE` (admin) removes it; both answer the brand. **`GET /api/installation/logo` is public** (outside
   the session group: the sign-in page shows it), 404 without a logo, `Cache-Control: public, immutable`;
   its URL is versioned by the file (`?v=`), so a new logo is a new URL. No agent route.
+- `PUT /api/installation/license` `{code}` (anyone signed in) stores a license code: 422 on `code` for
+  "This is not a license code." or "This code expired on <date>.". `POST /api/installation/license/payment`
+  (anyone signed in; mocked, 201) licenses for a year. `DELETE /api/installation/license` (admin). All
+  answer the installation, `license:{active, expires_on}` included. No agent route.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
@@ -1036,7 +1052,14 @@ bell's list steps back a page when its page empties.
   palette is empty), so the admin's tab changes at once. The page: the logo (Upload logo; Remove logo
   behind `ConfirmDialog`) and the four colours as rows, named for what they paint (Text, Highlight, Danger button, Primary button; the stored token names stay), each Default or Set with a native colour picker
   (a default shows the page's computed colour) and Reset; Reset all and Save send the whole palette.
-  Without `can.update` it reads only.
+  Below them, the license: "Licensed through", "Expired on" or "No license", and for an admin Remove
+  license behind `ConfirmDialog`. Without `can.update` it reads only.
+- **License bar (`LicenseBar.vue`, `modules/installation`, in `App.vue` above `<main>`)** — while someone
+  is signed in and the store's `unlicensed` (`license.active === false`; no reminder while unknown), a
+  `.notice-bar` says the installation has no license, or when it expired, and that it is 10 euro a year.
+  Get a license opens a dialog: Pay 10 euro (a test payment, nothing charged) or a code ("Paid another
+  way, or got a waiver?"); a refused code keeps the dialog open with the server's message. The answer
+  updates the store, so the bar goes at once.
 - **Users (`/users`, `modules/users`)** — the admin's page, reached from the account menu: the users
   store (an options store, loaded each time the page opens; accounts are not pushed) as rows in a
   `.list-page` card, each with email, project count and "Admin", and Delete behind `ConfirmDialog` where
@@ -1359,7 +1382,7 @@ self-contained.
     `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
     60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
-    `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles). Inside a `.stack` or a `.fold__body` the gap spaces things: a
+    `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles), `.notice-bar` (a quiet strip across the top of the page for an installation-wide notice, its button wrapping under the text on a phone). Inside a `.stack` or a `.fold__body` the gap spaces things: a
     `.page-bar` drops its margin, a `.section-title` sits apart from what is above and close to what it heads.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead; a disabled one is faded with a not-allowed cursor. `.btn--icon` is a square icon button (use

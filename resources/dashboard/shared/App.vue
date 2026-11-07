@@ -1,6 +1,7 @@
 <script setup>
 import { watch } from 'vue';
 import { useAuthStore } from '../modules/auth/stores/auth.js';
+import LicenseBar from '../modules/installation/components/LicenseBar.vue';
 import { useProjectsStore } from '../modules/projects/stores/projects.js';
 import { onLiveEvent, startLive, stopLive } from './live.js';
 import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
@@ -12,6 +13,7 @@ import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 // Every pushed change goes into the header's event log, which is emptied when
 // the user signs out, and to the projects store, which takes the changes about
 // projects whatever project is open (the project layout takes the rest).
+// Above every page, the license reminder while the installation has none.
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const liveEvents = useLiveEventsStore();
@@ -32,6 +34,7 @@ watch(() => auth.user?.id, (id) => {
 
 <template>
     <div class="dashboard-shell">
+        <LicenseBar />
         <main class="dashboard-shell__main">
             <!-- Keyed by project so moving to another project remounts the view
                  and the old project's data never stays on screen. Within one

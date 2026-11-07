@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreInstallationLogoRequest;
+use App\Http\Requests\UpdateInstallationLicenseRequest;
 use App\Http\Requests\UpdateInstallationRequest;
 use App\Models\Installation;
+use App\Support\LicenseCode;
 use App\Support\WebpEncoder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,8 +17,9 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The installation's brand: anyone signed in reads it, an admin sets the
- * palette and the logo. It belongs to no project, so no project notification
+ * The installation's brand and license: anyone signed in reads them, an admin
+ * sets the palette and the logo; anyone signed in licenses it, an admin removes
+ * the license. It belongs to no project, so no project notification
  * is sent: the brand applies on the next page load (the admin's own tab
  * applies it at once).
  */
@@ -77,6 +80,44 @@ class InstallationController extends Controller
         }
         if ($old !== null) {
             Installation::disk()->delete($old);
+        }
+
+        return $this->respond($request, $installation, 200);
+    }
+
+    public function updateLicense(UpdateInstallationLicenseRequest $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('license', $installation);
+
+        $installation->fill(['license_code' => $request->code()])->save();
+
+        return $this->respond($request, $installation, 200);
+    }
+
+    /**
+     * The payment is mocked: paying always succeeds and licenses the
+     * installation for a year, from the last day of an active license or else
+     * from today.
+     */
+    public function payLicense(Request $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('license', $installation);
+
+        $from = $installation->licensed() ? $installation->licenseExpiresOn() : null;
+        $installation->fill(['license_code' => LicenseCode::make(($from ?? today()->toImmutable())->addYear())])->save();
+
+        return $this->respond($request, $installation, 201);
+    }
+
+    public function destroyLicense(Request $request): JsonResponse
+    {
+        $installation = Installation::current();
+        $this->authorize('update', $installation);
+
+        if ($installation->exists) {
+            $installation->fill(['license_code' => null])->save();
         }
 
         return $this->respond($request, $installation, 200);

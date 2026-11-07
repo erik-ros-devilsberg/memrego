@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive } from 'vue';
+import { computed, onMounted, reactive } from 'vue';
 import { storeToRefs } from 'pinia';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
@@ -8,10 +8,12 @@ import { PALETTE, useInstallationStore } from '../stores/installation.js';
 // The admin's Installation page, reached from the account menu: the brand for
 // the whole installation. The logo (raster, shown in the header and on the
 // sign-in page; Remove behind a confirmation) and the five brand colours, each
-// Default or Set; Save sends the whole palette, Reset all clears it. Someone
-// who may not change it reads it.
+// Default or Set; Save sends the whole palette, Reset all clears it. Then the
+// DBADB license: whether it is active and through when, and for an admin Remove
+// (behind a confirmation); getting one is the license bar's job. Someone who
+// may not change it reads it.
 const installation = useInstallationStore();
-const { palette, logo, can, loaded, error } = storeToRefs(installation);
+const { palette, logo, license, can, loaded, error } = storeToRefs(installation);
 
 // The page's own state: the colours being edited (only the set ones), the
 // colour each picker shows for a default (read from the page when it opens),
@@ -25,7 +27,24 @@ const state = reactive({
     logoBusy: false,
     logoError: null,
     confirmingRemove: false,
+    confirmingRemoveLicense: false,
+    licenseError: null,
 });
+
+const licenseStatus = computed(() => {
+    if (license.value?.active) return `Licensed through ${license.value.expires_on}.`;
+    return license.value?.expires_on ? `Expired on ${license.value.expires_on}.` : 'No license.';
+});
+
+async function removeLicense() {
+    state.confirmingRemoveLicense = false;
+    state.licenseError = null;
+    try {
+        await installation.removeLicense();
+    } catch {
+        state.licenseError = 'Could not remove the license. Please try again.';
+    }
+}
 
 // Each colour by what it paints; the token names are the stored ones.
 const NAMES = {
@@ -158,6 +177,15 @@ onMounted(async () => {
                     </div>
                 </form>
             </section>
+
+            <section class="card stack" aria-label="License">
+                <h2 class="section-title">License</h2>
+                <p class="row__meta">{{ licenseStatus }}</p>
+                <div v-if="can.update && license?.expires_on" class="action-group">
+                    <button type="button" class="btn" @click="state.confirmingRemoveLicense = true">Remove license</button>
+                </div>
+                <p v-if="state.licenseError" class="field__error" role="alert">{{ state.licenseError }}</p>
+            </section>
         </template>
     </div>
 
@@ -168,5 +196,14 @@ onMounted(async () => {
         confirm-label="Remove"
         @confirm="removeLogo"
         @cancel="state.confirmingRemove = false"
+    />
+
+    <ConfirmDialog
+        v-if="state.confirmingRemoveLicense"
+        title="Remove license"
+        message="Remove the license? The reminder shows again on every page."
+        confirm-label="Remove"
+        @confirm="removeLicense"
+        @cancel="state.confirmingRemoveLicense = false"
     />
 </template>

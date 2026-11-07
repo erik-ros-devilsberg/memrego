@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Installation;
 use App\Models\User;
+use App\Support\LicenseCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -131,7 +132,17 @@ class SpaShellTest extends TestCase
         $this->get('/login')
             ->assertOk()
             ->assertDontSee('<style id="brand">', false)
-            ->assertSee('<script type="application/json" id="installation">{"palette":{},"logo":null}</script>', false);
+            ->assertSee('<script type="application/json" id="installation">{"palette":{},"logo":null,"license":{"active":false,"expires_on":null}}</script>', false);
+    }
+
+    public function test_the_shell_says_whether_the_installation_is_licensed_and_through_when(): void
+    {
+        Installation::create(['license_code' => LicenseCode::make(today()->toImmutable()->addMonth())]);
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('"license":{"active":true,"expires_on":"'.today()->addMonth()->toDateString().'"}', false)
+            ->assertDontSee('DBADB-', false);
     }
 
     #[DataProvider('uiRoutes')]

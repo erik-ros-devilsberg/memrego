@@ -22,6 +22,15 @@ class InstallationPolicy
     }
 
     /**
+     * Anyone signed in licenses it, by a code or a (mocked) payment: paying is
+     * not an admin's job. Removing a license is an update.
+     */
+    public function license(User $user, Installation $installation): bool
+    {
+        return true;
+    }
+
+    /**
      * Only an admin changes it (via `before()`).
      */
     public function update(User $user, Installation $installation): bool

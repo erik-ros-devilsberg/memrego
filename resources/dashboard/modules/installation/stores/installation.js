@@ -1,12 +1,13 @@
 // The installation store: the brand an admin sets once for the whole
 // installation (the palette colours that differ from the default, and the
-// logo). It starts from what the SPA shell carries (`#installation`), so the
+// logo), and its DBADB license (whether it is active and through when; null
+// until known). It starts from what the SPA shell carries (`#installation`), so the
 // sign-in page has the logo before anyone signs in; the Installation page loads
 // it again for `can`. Every write applies the answer and re-applies the colours
 // to this page (the shell's `<style id="brand">`); other tabs see the new brand
 // on their next page load. The brand belongs to no project, so nothing is pushed.
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPatch, apiPost } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
 
 // The brand colours, in the order the page shows them (Installation::PALETTE).
 export const PALETTE = ['pitch-black', 'pale-oak', 'rosy-copper', 'oak-brown'];
@@ -43,6 +44,7 @@ export const useInstallationStore = defineStore('installation', {
         return {
             palette: shell.palette ?? {},
             logo: shell.logo ?? null,
+            license: shell.license ?? null,
             can: {},
             loaded: false,
             error: false,
@@ -51,12 +53,15 @@ export const useInstallationStore = defineStore('installation', {
 
     getters: {
         logoUrl: (state) => state.logo?.url ?? null,
+        // Only a known answer counts: no reminder while the license is unknown.
+        unlicensed: (state) => state.license?.active === false,
     },
 
     actions: {
         apply(row) {
             this.palette = row.palette ?? {};
             this.logo = row.logo ?? null;
+            this.license = row.license ?? null;
             this.can = row.can ?? {};
             applyPalette(this.palette);
             return row;
@@ -86,6 +91,20 @@ export const useInstallationStore = defineStore('installation', {
 
         async removeLogo() {
             return this.apply((await apiDelete('/api/installation/logo')).data);
+        },
+
+        // A code for those who paid another way or got a waiver. Throws on a refusal.
+        async enterLicense(code) {
+            return this.apply((await apiPut('/api/installation/license', { code })).data);
+        },
+
+        // The payment is mocked on the server: it always licenses for a year.
+        async payLicense() {
+            return this.apply((await apiPost('/api/installation/license/payment')).data);
+        },
+
+        async removeLicense() {
+            return this.apply((await apiDelete('/api/installation/license')).data);
         },
     },
 });

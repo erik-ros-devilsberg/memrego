@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Support\LicenseCode;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * The whole installation's settings, one row: the brand an admin sets. The
+ * The whole installation's settings, one row: the brand an admin sets, and the
+ * DBADB license (a LicenseCode, valid through its date). The
  * palette holds only the colours that differ from the default look, by token
  * name; the logo is a WebP on the request images disk, served publicly (the
  * sign-in page shows it). Reading never writes: without a row, `current()` is
@@ -16,7 +19,7 @@ use Illuminate\Support\Facades\Storage;
  *
  * @property array<string, string> $palette
  */
-#[Fillable(['palette', 'logo_path', 'logo_width', 'logo_height'])]
+#[Fillable(['palette', 'logo_path', 'logo_width', 'logo_height', 'license_code'])]
 class Installation extends Model
 {
     /** The brand colours an admin may set, as CSS custom property names. */
@@ -66,7 +69,22 @@ class Installation extends Model
     }
 
     /**
-     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null}
+     * The last day the license is valid, or null without one.
+     */
+    public function licenseExpiresOn(): ?CarbonImmutable
+    {
+        return $this->license_code === null ? null : LicenseCode::expiry($this->license_code);
+    }
+
+    public function licensed(): bool
+    {
+        $expires = $this->licenseExpiresOn();
+
+        return $expires !== null && ! $expires->endOfDay()->isPast();
+    }
+
+    /**
+     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null, license: array{active: bool, expires_on: string|null}}
      */
     public function present(): array
     {
@@ -77,6 +95,11 @@ class Installation extends Model
                 'url' => $this->logoUrl(),
                 'width' => $this->logo_width,
                 'height' => $this->logo_height,
+            ],
+            // Whether and through when, never the code itself.
+            'license' => [
+                'active' => $this->licensed(),
+                'expires_on' => $this->licenseExpiresOn()?->toDateString(),
             ],
         ];
     }
