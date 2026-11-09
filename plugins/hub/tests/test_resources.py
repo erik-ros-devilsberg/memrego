@@ -316,6 +316,20 @@ class WorkPackageDetailsTest(CommandCase):
                             body={"body": "Takes a slug"})
 
 
+class ChatTest(CommandCase):
+    def test_read_takes_what_came_since_the_last_turn(self):
+        opener = self.call("chat", "read")
+        self.assert_request(opener, "GET", PROJECT + "/chat")
+
+    def test_read_all_takes_the_history(self):
+        opener = self.call("chat", "read", "--all")
+        self.assert_request(opener, "GET", PROJECT + "/chat", query={"all": ["1"]})
+
+    def test_post_reports_progress(self):
+        opener = self.call("chat", "post", "--body", "Work package 3 done")
+        self.assert_request(opener, "POST", PROJECT + "/chat", body={"body": "Work package 3 done"})
+
+
 class RepositoriesTest(CommandCase):
     def test_list(self):
         opener = self.call("repositories", "list")

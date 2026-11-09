@@ -95,7 +95,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         <button
             ref="button"
             type="button"
-            class="btn account-menu__button"
+            class="btn app-header__button"
             aria-label="Account"
             title="Account"
             aria-haspopup="menu"

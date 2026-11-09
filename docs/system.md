@@ -469,6 +469,15 @@ other write is on the session surface. Both story comment controllers share `Man
   user-constrained `votes` relation, so there is no N+1). `presentRequest` hydrates a row that was not, so every
   request response carries the tally and a store never takes a row with zeros.
 
+**Agent chat** — `chat_messages(project_id, token_id, sender[agent|human], body, read_at?)`: the turn-based
+chat between a human and their agent, **one per project per agent token** (a developer running several
+agents has one chat each). The agent reports its progress there each turn and reads the replies on its
+next; questions about the work go to story and work package comments, never the chat. A chat is
+**private to the token's owner**: no product owner or admin reaches another's (404). `token_id` cascades
+from `personal_access_tokens`, so **revoking a token deletes its chat**. `read_at` is when the other side
+read it: the agent on its next `GET`, the human on opening the chat; marking stops at the last message
+returned, so one sent meanwhile stays unread. Both controllers share `ManagesChat`.
+
 **Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
 created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, ...)`, both
 cascading (project → roadmaps → milestones); a deleted author nulls `created_by`. `RoadmapPolicy`: **every
@@ -657,6 +666,12 @@ the human requests, so starting a sprint and `done` are rejected 422.
   stakeholder) and `submissions` as `{id, type, title, status}`. The text of a work package is read on
   `GET .../work-packages/{id}`. A new agent read follows the same rule: references on `show`,
   nothing embedded on `index`. (Request #127: an absent collection read as an empty one.)
+- **Chat.** Agent: `GET /api/agent/projects/{p}/chat` (what the human wrote since the token's last
+  read, now read; `?all=1` the whole chat, oldest first) and `POST …/chat` (a report). Human:
+  `GET /api/projects/{p}/chats` (the viewer's own tokens scoped to the project: `{token_id, name, unread}`),
+  `GET …/chats/{token}/messages` (the whole chat, oldest first; the agent's messages become read) and
+  `POST …/chats/{token}/messages` (a reply). A message is `{id, sender, body, created_at, read_at}`, body
+  at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
@@ -696,7 +711,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   - `work` — the work-package loop, one at a time and updated as the work happens (the sprint's
     progress bar follows it; no catching up in a batch): `--mine`, claim, `in_progress`, `done` (naming
     who did it when nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
-    `--module` and `--repo`, with a description and checklist; comments; the module tags; `repositories list`.
+    `--module` and `--repo`, with a description and checklist; comments; the module tags; `repositories list`;
+    the turn-based chat (`chat read` each turn, `chat post` the progress; questions go to comments).
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
 - `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
@@ -707,7 +723,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
   `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
-  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `module_tags` → `module-tags`, `repositories`,
+  (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `chat`, `module_tags` → `module-tags`, `repositories`,
   `definition_of_done` → `definition-of-done`), each registering its
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
@@ -778,6 +794,10 @@ scaling stays off (one Reverb process).
   response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
   reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
   `rescue` closure (no arrow function returning it).
+- **A chat has its own event, `ChatChanged`** (`chat.changed`, `{ project, token_id }`), to the token's
+  owner alone: a message posted, or messages read (only when something became read). It is deliberately
+  not a `ProjectChanged`, so a chat message never reaches the event feed or the tray; it shows as the pill
+  on the header's chat icon. Same `toOthers` and `rescue` rules.
 - **Sprint ready for review** (`tellOwnersWhenReadyForReview` in `SyncsSprintStories`, called by both
   sprint update endpoints): product owners in the app see it pushed like any
   change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
@@ -953,6 +973,12 @@ sprint) only when its sprint's work packages are held. It also holds the open wo
 package open in the dialog (oldest first), loaded each time the dialog shows them; a write hands the
 returned work package row to the work packages store (its `comment_count`).
 
+**The chats store (`modules/chat/stores/chats.js`)** holds the viewer's chats in the open project
+(`{token_id, name, unread}`; `unread` and `hasAgent` getters for the header) and the open chat's
+messages (`timeline`, oldest first). The project layout loads it with the other stores and hands it
+`live.js`'s `onChat` events: `take` reloads the list, and the open chat when it changed; a resync
+reloads both. Opening a chat reads it, so its count drops to 0.
+
 The **agent-token** plaintext is returned once on create; the store keeps only metadata and hands the
 secret to the component for a single ephemeral reveal.
 
@@ -1013,6 +1039,14 @@ bell's list steps back a page when its page empties.
     in a project, the project menu (`.tabs.tabs--header`). Under 40rem the menu wraps onto its own row
     and scrolls sideways within itself.
   - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
+- **`ChatButton.vue`** (`modules/chat`, in the header between the event feed and the account menu, in a
+  project only) — the one entrance to the viewer's chats with their agents in that project
+  (`/projects/:slug/chat`). A `.badge--count` pill counts the agents' unread messages. Without an agent
+  token on the project it is a disabled button ("No agent token on this project").
+- **Chat page (`ChatPage.vue`, `/projects/:slug/chat`, no menu item)** — the timeline (the agent by its
+  token's name, the viewer as "You") with an input and Send at the bottom. With more than one agent token
+  the agents are listed on the left (`.columns--narrow-first`, the open one `.row--selected`, each with its
+  unread pill) and choose the chat; with one there is no list. Leaving closes the chat.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
   "Set up two-factor" while 2FA is off, "Users" for an admin (`/users`), Log out (auth store, then a reload
@@ -1383,8 +1417,8 @@ self-contained.
     `.action-group` on the right and one line under both, the actions first on a phone; a link in a page
     bar's quiet `.row__meta` line takes the ink), `.breadcrumb`
     (the small line above a detail page's title; the current name cut short with an ellipsis),
-    `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; one column under
-    60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
+    `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; `--narrow-first` for a
+    list that chooses what the wide column shows; one column under 60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
     `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles), `.notice-bar` (a quiet strip across the top of the page for an installation-wide notice, its button wrapping under the text on a phone). Inside a `.stack` or a `.fold__body` the gap spaces things: a
     `.page-bar` drops its margin, a `.section-title` sits apart from what is above and close to what it heads.
@@ -1435,7 +1469,8 @@ self-contained.
   per-row action (Accept) is plain. A request's pill says its status only; a bug shows by the pill's
   danger outline. On a phone a list page's rows sit on the page, not inside a panel.
 - **Outside the generic set** only: the app shell in `app.css` (`dashboard-shell`, `app-header`,
-  `account-menu`, `project-switcher`, `event-feed`), and one-off widgets with no primitive, each saying why in its file:
+  `account-menu`, `project-switcher`, `event-feed`; `.app-header__button` is the round icon button the
+  account menu, the chat and the event feed's bell share, a count pill on its upper right edge), and one-off widgets with no primitive, each saying why in its file:
   the `vote-control` (`votes.css`), the
   overview's 3/2/1-column grid (`overview.css`, a tier `.columns` lacks). `mobile.css` holds the phone overrides.
 - **Convention:** use the bare primitive by default; a modifier or element only for a real visual

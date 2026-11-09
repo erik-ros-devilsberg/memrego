@@ -189,6 +189,7 @@ async function run(cfg, cdp) {
         ['settings-repositories', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Repositories'))?.click()`],
         ['settings-members', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('Authorisation'))?.click()`],
         ['settings-tokens', `${base}/settings`, `[...document.querySelectorAll('[role="tab"]')].find((t) => t.textContent.includes('tokens'))?.click()`],
+        ['chat', `${base}/chat`],
         ['account-menu', base, click('button[aria-label="Account"]')],
         ['project-switcher', base, click('.project-switcher__button')],
         ['two-factor-setup', '/two-factor/setup'],

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Seeders;
 
+use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
 use Database\Seeders\UiCheckSeeder;
@@ -54,6 +55,17 @@ class UiCheckSeederTest extends TestCase
         $running = $project->sprints()->where('status', 'in_progress')->firstOrFail();
         $this->assertGreaterThanOrEqual(6, $running->workPackages()->count());
         $this->assertNotEmpty($project->definition_of_done);
+    }
+
+    public function test_the_ui_check_account_chats_with_two_agents_and_reruns_keep_two(): void
+    {
+        $this->seed(UiCheckSeeder::class);
+        $this->seed(UiCheckSeeder::class);
+
+        $owner = User::where('email', 'ui-check@memrego.local')->firstOrFail();
+        $project = Project::where('slug', UiCheckSeeder::PROJECT_SLUG)->firstOrFail();
+        $this->assertSame(2, $owner->tokens()->where('name', 'like', 'ui-check-%')->count());
+        $this->assertSame(3, ChatMessage::where('project_id', $project->id)->count());
     }
 
     public function test_running_it_again_resets_only_its_own_project(): void

@@ -167,7 +167,10 @@
 /* Account menu: the signed-in user behind one round button, opening the same
    panel as the project switcher, anchored to the right edge instead. */
 .account-menu { position: relative; }
-.account-menu__button {
+/* The header's round icon buttons: the account menu, the chat and the event
+   feed's bell. A count pill sits on the button's upper right edge. */
+.app-header__button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -175,6 +178,11 @@
   height: 2.25rem;
   padding: 0;
   border-radius: var(--radius-pill);
+}
+.app-header__button > .badge--count {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.45rem;
 }
 .account-menu__panel { right: 0; left: auto; }
 .account-menu__who { padding: 0.45rem 0.6rem; }

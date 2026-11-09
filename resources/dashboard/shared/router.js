@@ -10,6 +10,7 @@ import ProjectSprints from '../modules/sprints/views/ProjectSprints.vue';
 import ProjectStories from '../modules/stories/views/ProjectStories.vue';
 import ProjectRoadmaps from '../modules/roadmaps/views/ProjectRoadmaps.vue';
 import ProjectSettings from '../modules/settings/views/ProjectSettings.vue';
+import ChatPage from '../modules/chat/views/ChatPage.vue';
 import StoryPage from '../modules/stories/views/StoryPage.vue';
 import SprintDetail from '../modules/sprints/views/SprintDetail.vue';
 import Users from '../modules/users/views/Users.vue';
@@ -39,6 +40,8 @@ export const routes = [
             { path: 'sprints', name: 'project-sprints', component: ProjectSprints, props: true, meta: { menu: 'sprints' } },
             { path: 'roadmaps', name: 'project-roadmaps', component: ProjectRoadmaps, props: true, meta: { menu: 'roadmaps' } },
             { path: 'settings', name: 'project-settings', component: ProjectSettings, props: true, meta: { menu: 'settings' } },
+            // The viewer's chat with their agents, from the header's chat icon (no menu item).
+            { path: 'chat', name: 'project-chat', component: ChatPage, props: true, meta: { menu: null } },
             // The story page: read view, edits in modals.
             { path: 'stories/:storySlug', name: 'story-page', component: StoryPage, props: true, meta: { menu: 'stories' } },
             // Sprint review/edit/approve view (story 12).

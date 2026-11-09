@@ -2,6 +2,7 @@
 import { computed, reactive } from 'vue';
 import { useRoute } from 'vue-router';
 import AccountMenu from './AccountMenu.vue';
+import ChatButton from '../../modules/chat/components/ChatButton.vue';
 import EventFeed from '../../modules/live/components/EventFeed.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
 import { useInstallationStore } from '../../modules/installation/stores/installation.js';
@@ -11,9 +12,10 @@ import ProjectSwitcher from '../../modules/projects/components/ProjectSwitcher.v
 // The header row every page starts with, one calm row: the logo (the
 // installation's when an admin set one; home to the Overview), the project switcher (named after the current project), then the
 // default slot (a project's menu, and the page's visually hidden h1), and on
-// the right the event log (what changed this session, pushed live) beside the
-// account menu (the signed-in user, their role on the current project, Log
-// out). It replaces the old left sidebar.
+// the right the event log (what changed this session, pushed live), inside a
+// project the chat with the viewer's agents, and the account menu (the
+// signed-in user, their role on the current project, Log out). It replaces the
+// old left sidebar.
 defineProps({
     // The viewer's role on the current project, for the account menu; null
     // outside a project.
@@ -54,9 +56,11 @@ const state = reactive({ creating: false });
 
         <slot />
 
-        <!-- Right: what changed this session, and the signed-in user. -->
+        <!-- Right: what changed this session, the chat with the viewer's agents
+             (in a project), and the signed-in user. -->
         <div class="app-header__user">
             <EventFeed :project="currentSlug" />
+            <ChatButton v-if="currentSlug" :project="currentSlug" />
             <AccountMenu :role="role" />
         </div>
 

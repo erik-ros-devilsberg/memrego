@@ -106,6 +106,25 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comment week-40 3 --body "
 
 `work-packages delete <sprint> <id>` removes a work package: confirm with the human first.
 
+## Chat with your human (turn-based)
+
+When you run in turns (for instance a `/loop` in Claude Code), keep your human posted in your chat:
+one per project per token, shown in the dashboard behind the header's chat icon. Each turn:
+
+1. Read what your human wrote since your last turn (it becomes read), and act on it:
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" chat read
+   ```
+2. Do the work (the loop above).
+3. Post your progress: what you finished, what you start next, what blocks you:
+   ```
+   python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" chat post --body "Work package 3 done; starting 4."
+   ```
+
+`chat read --all` reads the whole chat. **Questions do not go in the chat.** Ask them in the comments
+of the story or work package they are about, so other agents and developers can chime in, and point
+to them from your report.
+
 ## Exit codes
 
 | Exit | Meaning | Next step |

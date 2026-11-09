@@ -9,6 +9,10 @@
 // After a dropped connection comes back, every listener gets `{ resync: true }`
 // once: what changed while it was gone was never pushed. The socket id goes on
 // every write (api.js), so the tab that made a change does not hear it back.
+//
+// A chat with an agent changing comes as its own event, `chat.changed`
+// ({ project, token_id }), to the chat listeners only (`onChat`): it is a pill
+// on the header's chat icon, never a line in the event feed.
 import { onMounted, onUnmounted } from 'vue';
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
@@ -17,6 +21,7 @@ import { apiPost, setSocketIdProvider } from './api.js';
 let echo = null;
 const listeners = new Set();
 const received = new Set();
+const chatListeners = new Set();
 
 // Echo against this app's Reverb; private channels are authorised through the
 // SPA's own session (api.js primes CSRF and sends the cookie).
@@ -46,16 +51,21 @@ function createReverbEcho() {
 export function startLive(userId, { createEcho = createReverbEcho } = {}) {
     stopLive();
     echo = createEcho();
-    echo.private(`user.${userId}`).listen('.project.changed', (event) => {
-        listeners.forEach((listener) => listener.take(event));
-        received.forEach((handler) => handler(event));
-    });
+    echo.private(`user.${userId}`)
+        .listen('.project.changed', (event) => {
+            listeners.forEach((listener) => listener.take(event));
+            received.forEach((handler) => handler(event));
+        })
+        .listen('.chat.changed', (event) => {
+            chatListeners.forEach((handler) => handler(event));
+        });
     let connected = false;
     let dropped = false;
     echo.connector.onConnectionChange((status) => {
         if (status === 'connected') {
             if (dropped) {
                 listeners.forEach((listener) => listener.resync());
+                chatListeners.forEach((handler) => handler({ resync: true }));
             }
             connected = true;
             dropped = false;
@@ -84,6 +94,12 @@ setSocketIdProvider(socketId);
 export function onLiveEvent(handler) {
     received.add(handler);
     return () => received.delete(handler);
+}
+
+// Every chat change, and `{ resync: true }` after a dropped connection.
+export function onChat(handler) {
+    chatListeners.add(handler);
+    return () => chatListeners.delete(handler);
 }
 
 export function useLive(projectSlug, refresh) {

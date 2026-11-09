@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Agent\ChatController as AgentChatController;
 use App\Http\Controllers\Api\Agent\DefinitionOfDoneController as AgentDefinitionOfDoneController;
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\RepositoryController as AgentRepositoryController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionContro
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
+use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\InstallationController;
 use App\Http\Controllers\Api\MilestoneCommentController;
 use App\Http\Controllers\Api\MilestoneController;
@@ -184,6 +186,13 @@ Route::middleware(['auth:sanctum', 'authvia:session'])->group(function () {
         Route::delete('/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'destroy'])->name('api.projects.members.destroy');
     });
 
+    // The viewer's chats with their agents, one per agent token of theirs on the
+    // project. {token} binds by id; the controller 404s unless it is the viewer's
+    // and scoped to the project.
+    Route::get('/projects/{project:slug}/chats', [ChatController::class, 'index'])->name('api.projects.chats.index');
+    Route::get('/projects/{project:slug}/chats/{token}/messages', [ChatController::class, 'messages'])->name('api.projects.chats.messages.index');
+    Route::post('/projects/{project:slug}/chats/{token}/messages', [ChatController::class, 'reply'])->name('api.projects.chats.messages.store');
+
     // Agent tokens scoped to a project (agent-tokens tab). Not under scopeBindings:
     // {token} is a personal access token bound by id, not a project relation —
     // the controller verifies the token's project scope and 404s otherwise.
@@ -257,6 +266,12 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::delete('sprints/{sprint:slug}/work-packages/{workPackage}', [AgentWorkPackageController::class, 'destroy']);
         Route::get('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'index']);
         Route::post('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'store']);
+
+        // The chat with the token's human, one per project per token: each turn
+        // the agent reads what its human wrote since its last turn and posts its
+        // progress. Questions go to story and work package comments instead.
+        Route::get('chat', [AgentChatController::class, 'index']);
+        Route::post('chat', [AgentChatController::class, 'store']);
 
         // The project's module tags: any member reads them, a product owner sets them.
         // Any member reads the repositories; writing them is for the dashboard.

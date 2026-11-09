@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, provide, reactive, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onUnmounted, provide, reactive, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useProjectsStore } from '../stores/projects.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
@@ -9,7 +9,8 @@ import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import { useMembersStore } from '../../settings/stores/members.js';
 import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
-import { useLive } from '../../../shared/live.js';
+import { onChat, useLive } from '../../../shared/live.js';
+import { useChatsStore } from '../../chat/stores/chats.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 
 // The project layout: the header row (with this project's identity), the project menu, and the page for the
@@ -114,16 +115,22 @@ const sprintsStore = useSprintsStore();
 const workPackagesStore = useWorkPackagesStore();
 const membersStore = useMembersStore();
 const roadmapsStore = useRoadmapsStore();
+const chatsStore = useChatsStore();
 watch(() => (state.noAccess ? null : project.value), (loaded) => {
     if (!loaded) return;
     submissionsStore.load(loaded.slug);
     storiesStore.load(loaded.slug);
+    chatsStore.load(loaded.slug);
     if (loaded.can?.view_sprints) sprintsStore.load(loaded.slug);
     if (loaded.can?.view_roadmaps) roadmapsStore.load(loaded.slug);
 }, { immediate: true });
 watch(() => (sprintsStore.project === props.slug ? sprintsStore.running?.slug : null), (running) => {
     if (running) workPackagesStore.load(props.slug, running);
 }, { immediate: true });
+
+// The viewer's chats with their agents change on their own event (never the
+// event feed): the chats store takes it, and reloads after a dropped connection.
+onUnmounted(onChat((event) => chatsStore.take(event)));
 
 // Live: one notification per call, listing what it changed (live.js). Each
 // changed sprint, request, story, roadmap or milestone goes to its store, in order: the first one

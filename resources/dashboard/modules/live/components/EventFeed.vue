@@ -99,7 +99,7 @@ onBeforeUnmount(close);
         <div ref="root" class="event-feed__compact" @keydown="onKeydown">
             <button
                 type="button"
-                class="btn account-menu__button event-feed__bell"
+                class="btn app-header__button event-feed__bell"
                 :class="{ 'event-feed--flash': state.flashing }"
                 aria-label="Events"
                 title="Events"

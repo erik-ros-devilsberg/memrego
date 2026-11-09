@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
-import { startLive, stopLive, useLive, socketId } from '../live.js';
+import { startLive, stopLive, useLive, socketId, onChat } from '../live.js';
 
 // A stand-in for Echo: records the channel and handler, and lets a test push
 // an event or change the connection state.
@@ -10,12 +10,23 @@ function fakeEcho() {
         channelName: null,
         eventName: null,
         handler: null,
+        handlers: {},
         connectionHandler: null,
         left: false,
         disconnected: false,
         private(name) {
             fake.channelName = name;
-            return { listen: (event, handler) => { fake.eventName = event; fake.handler = handler; } };
+            const channel = {
+                listen: (event, handler) => {
+                    fake.handlers[event] = handler;
+                    if (event === '.project.changed') {
+                        fake.eventName = event;
+                        fake.handler = handler;
+                    }
+                    return channel;
+                },
+            };
+            return channel;
         },
         connector: { onConnectionChange: (handler) => { fake.connectionHandler = handler; } },
         socketId: () => '123.456',
@@ -89,6 +100,38 @@ describe('live updates', () => {
         echo.connectionHandler('disconnected');
         echo.connectionHandler('connected');
         expect(refresh).toHaveBeenCalledWith({ resync: true });
+    });
+
+    it('hands a chat change to the chat listeners only, never to the project listeners', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const refresh = vi.fn();
+        host('alpha', refresh);
+        const chat = vi.fn();
+        const off = onChat(chat);
+
+        echo.handlers['.chat.changed']({ project: 'alpha', token_id: 3 });
+
+        expect(chat).toHaveBeenCalledWith({ project: 'alpha', token_id: 3 });
+        expect(refresh).not.toHaveBeenCalled();
+
+        off();
+        echo.handlers['.chat.changed']({ project: 'alpha', token_id: 3 });
+        expect(chat).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the chat listeners to reload after the connection comes back', () => {
+        const echo = fakeEcho();
+        startLive(7, { createEcho: () => echo });
+        const chat = vi.fn();
+        const off = onChat(chat);
+
+        echo.connectionHandler('connected');
+        echo.connectionHandler('disconnected');
+        echo.connectionHandler('connected');
+
+        expect(chat).toHaveBeenCalledWith({ resync: true });
+        off();
     });
 
     it('knows its socket id while connected, so the API can skip this tab', () => {

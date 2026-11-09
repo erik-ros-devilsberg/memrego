@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\StoryComment;
@@ -67,7 +68,27 @@ class UiCheckSeeder extends Seeder
             $stories = $this->stories($project, $admin);
             $this->sprints($project, $admin, $developer, $stories);
             $this->requests($project, $admin, $stories);
+            $this->chats($project, $admin);
         });
+    }
+
+    /**
+     * Two agent tokens of the UI-check account on the demo project, so the chat
+     * page shows its agent list, and a turn-based chat with long lines.
+     */
+    private function chats(Project $project, User $owner): void
+    {
+        $owner->tokens()->where('name', 'like', 'ui-check-%')->delete();
+        $builder = $owner->createToken('ui-check-builder-agent-with-a-rather-long-name', ["project:{$project->slug}"])->accessToken;
+        $owner->createToken('ui-check-reviewer', ["project:{$project->slug}"]);
+
+        foreach ([
+            ['agent', 'Claimed work package 3 and started it. '.self::LONG, now()],
+            ['human', 'Skip the docs for now; run the gates before you report.', now()],
+            ['agent', 'Gates green. Work package 3 done; starting 4.', null],
+        ] as [$sender, $body, $readAt]) {
+            ChatMessage::create(['project_id' => $project->id, 'token_id' => $builder->id, 'sender' => $sender, 'body' => $body, 'read_at' => $readAt]);
+        }
     }
 
     /** @return array<int, UserStory> */

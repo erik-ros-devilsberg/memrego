@@ -80,10 +80,13 @@
 }
 .columns--half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .columns--wide-first { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+/* A narrow list that chooses what the wide column shows (the chat's agents). */
+.columns--narrow-first { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
 @media (max-width: 60rem) {
   .columns,
   .columns--half,
-  .columns--wide-first { grid-template-columns: 1fr; }
+  .columns--wide-first,
+  .columns--narrow-first { grid-template-columns: 1fr; }
 }
 
 /* A list page (Requests, Stories, Sprints): one list column, centred. In a

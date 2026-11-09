@@ -298,7 +298,15 @@ describe('ProjectDetail.vue (live updates)', () => {
     beforeEach(() => {
         startLive(1, {
             createEcho: () => ({
-                private: () => ({ listen: (event, handler) => { push = handler; } }),
+                private: () => {
+                    const channel = {
+                        listen: (event, handler) => {
+                            if (event === '.project.changed') push = handler;
+                            return channel;
+                        },
+                    };
+                    return channel;
+                },
                 connector: { onConnectionChange: (handler) => { reconnect = handler; } },
                 socketId: () => null,
                 leaveAllChannels: () => {},
