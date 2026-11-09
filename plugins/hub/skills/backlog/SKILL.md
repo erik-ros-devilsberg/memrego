@@ -23,6 +23,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories list --status active --search bo
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories show 41-human-request-triage
 ```
 
+Story comments are where the product owner, the developers and their agents talk about the story.
+Read them before shaping or working on a story (`comment_count` on `stories show` tells whether there
+are any), and ask there when the story is unclear. A comment is written as the token's human:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories comments 41-human-request-triage
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" stories comment 41-human-request-triage --body "Should a declined request stay visible?"
+```
+
 Create. Slug is `NN-kebab-name`; the description is markdown. The acceptance criteria are a list:
 one `--criterion` per item, in order (the product owner ticks them one by one when accepting the
 story). On update they replace the whole list; `--no-criteria` clears it:

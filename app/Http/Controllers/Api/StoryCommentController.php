@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Events\ProjectChanged;
+use App\Http\Controllers\Concerns\ManagesStoryComments;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\StoryCommentResource;
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
  */
 class StoryCommentController extends Controller
 {
+    use ManagesStoryComments;
     use PresentsStories;
 
     /**
@@ -30,13 +32,7 @@ class StoryCommentController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $story->setRelation('project', $project);
-        $comments = $story->comments()
-            ->with('author')
-            ->latest()
-            ->orderByDesc('id')
-            ->get()
-            ->each(fn (StoryComment $comment) => $comment->setRelation('userStory', $story));
+        $comments = $this->commentsFor($project, $story);
 
         return response()->json([
             'data' => StoryCommentResource::collection($comments)->resolve($request),
@@ -47,12 +43,7 @@ class StoryCommentController extends Controller
     {
         $this->guardProjectVisible($request, $project);
 
-        $comment = $story->comments()->create($this->validated($request) + [
-            'user_id' => $this->actor($request)->id,
-        ]);
-        // The comment count is part of the story: a comment changes the story.
-        $story->touch();
-        ProjectChanged::send($project, $story);
+        $comment = $this->addComment($request, $project, $story);
 
         return $this->respondWith($request, $comment, $project, $story, 201);
     }

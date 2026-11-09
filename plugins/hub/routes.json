@@ -20,6 +20,8 @@
     {"method": "GET", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "show", "login"]},
     {"method": "PATCH", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "update", "login", "--status", "done"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/stories/{story}", "example": ["stories", "delete", "login"]},
+    {"method": "GET", "uri": "api/agent/projects/{project}/stories/{story}/comments", "example": ["stories", "comments", "login"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/stories/{story}/comments", "example": ["stories", "comment", "login", "--body", "Which endpoint takes the slug?"]},
 
     {"method": "GET", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "list"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/sprints", "example": ["sprints", "create", "--slug", "hub-cli", "--name", "Hub CLI", "--start", "2026-09-28", "--end", "2026-10-02", "--goal", "Works", "--story", "login"]},

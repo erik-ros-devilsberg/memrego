@@ -367,7 +367,7 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   instant can tie. That is accepted as cosmetic.
 - **Comments** — `work_package_comments(work_package_id, user_id?, body)`, plain text up to 2000
   characters, cascading with the work package; a deleted author nulls `user_id`. On **both surfaces**
-  (agents coordinate through them), unlike story comments. Read by whoever sees sprints, added under
+  (agents coordinate through them). Read by whoever sees sprints, added under
   `WorkPackagePolicy::comment`, deleted by the author, a product-owner or an admin
   (`WorkPackageCommentPolicy`); never edited. Adding or deleting one `touch()`es the work package and
   notifies it, so its `comment_count` moves. Both controllers share `ManagesWorkPackageComments`.
@@ -442,9 +442,12 @@ own request. Both controllers share `UpdateSubmissionRequest`, `AttachSubmission
 `TriagesSubmissions` trait (the state changes). Edits after triage are not recorded anywhere yet
 (story `45-request-change-log`).
 
-**Votes and comments** — the members' voice. **Votes are on requests** (what people ask for), not on
-stories; **comments are on both**. Every route that writes them is on the session surface; agents read
-comments only (stories: story 87; requests: below).
+**Votes and comments** — each level has its own audience. **Requests** are the stakeholders' voice:
+they vote and comment there. **Story comments** are the thread between the product owner, the
+developers and their agents. **Work package comments** (above) are the developers'. Votes are on
+requests only. Agents read and add story comments and read request comments (Agent API below); every
+other write is on the session surface. Both story comment controllers share `ManagesStoryComments`
+(read, add); edit and delete are human-only.
 - `submission_votes(submission_id, user_id, value)`. `value` is a signed `±1` (`SubmissionVote::UP/DOWN`), and
   a unique `(request, user)` index makes a re-vote replace rather than duplicate. Votes cascade on request and
   user delete. Any member votes on an **open** request (`new` or `promoted`); a done or declined one keeps
@@ -641,9 +644,10 @@ sprints, and submissions, each mirroring the human controllers' authorization (o
 `guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
 payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
-(all human-only), no vote route and no comment writes; agents read a request's comments
-(`GET …/submissions/{submission}/comments`, newest first, lean: `{id, body, author, created_at, edited}`), and
-every agent request read carries `comment_count`; agent sprint writes share
+(all human-only) and no vote route. Comments, lean `{id, body, author, created_at, edited}` and newest
+first: agents read a request's (`GET …/submissions/{submission}/comments`; no write) and read and add a
+story's (`GET`/`POST …/stories/{story}/comments`, written as the token's human, touching the story and
+telling the project). Every agent request read and the agent story read carry `comment_count`; agent sprint writes share
 the human requests, so starting a sprint and `done` are rejected 422.
 - **Agent reads embed references, never bodies; lists embed nothing.** An agent reads a sprint or a
   story many times per session and every byte lands in its context window, so a single read names

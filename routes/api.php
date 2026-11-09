@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Agent\DefinitionOfDoneController as AgentDefinition
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\RepositoryController as AgentRepositoryController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
+use App\Http\Controllers\Api\Agent\StoryCommentController as AgentStoryCommentController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
@@ -213,6 +214,10 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::get('stories/{story:slug}', [AgentUserStoryController::class, 'show']);
         Route::match(['put', 'patch'], 'stories/{story:slug}', [AgentUserStoryController::class, 'update']);
         Route::delete('stories/{story:slug}', [AgentUserStoryController::class, 'destroy']);
+        // Story comments: the product owner, the developers and their agents talk
+        // there, so agents read and add them. Edit and delete are for the dashboard.
+        Route::get('stories/{story:slug}/comments', [AgentStoryCommentController::class, 'index']);
+        Route::post('stories/{story:slug}/comments', [AgentStoryCommentController::class, 'store']);
 
         // Full CRUD on submissions plus the triage endpoints, matching the human
         // surface; `destroy` (hard delete) is the one extra power, still bounded

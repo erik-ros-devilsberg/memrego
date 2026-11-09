@@ -44,6 +44,14 @@ def delete(client, args):
     return client.request("DELETE", client.project_path("stories", args.slug))
 
 
+def comments(client, args):
+    return client.request("GET", client.project_path("stories", args.slug, "comments"))
+
+
+def comment(client, args):
+    return client.request("POST", client.project_path("stories", args.slug, "comments"), body={"body": args.body})
+
+
 def add_fields(parser):
     parser.add_argument("--description")
     items = parser.add_mutually_exclusive_group()
@@ -77,3 +85,10 @@ def register(resources, common):
 
     parser = add_action(actions, common, "delete", "delete a story", delete)
     parser.add_argument("slug")
+
+    parser = add_action(actions, common, "comments", "read a story's comments, newest first", comments)
+    parser.add_argument("slug")
+
+    parser = add_action(actions, common, "comment", "add a comment to a story", comment)
+    parser.add_argument("slug")
+    parser.add_argument("--body", required=True)

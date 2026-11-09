@@ -46,6 +46,7 @@ class UserStoryController extends Controller
             : null;
 
         return response()->json(['data' => $story->attributesToArray() + [
+            'comment_count' => $story->comments()->count(),
             'sprint' => $sprint?->only(['slug', 'status']),
             'submissions' => $story->submissions()->orderBy('id')->get(['id', 'type', 'title', 'status'])
                 ->map(fn (Submission $submission) => $submission->only(['id', 'type', 'title', 'status']))->values()->all(),

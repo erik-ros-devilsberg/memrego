@@ -157,6 +157,12 @@ class StoriesTest(CommandCase):
         opener = self.call("stories", "update", "login", "--no-criteria")
         self.assert_request(opener, "PATCH", PROJECT + "/stories/login", body={"acceptance_criteria": []})
 
+    def test_comments_are_listed_and_added(self):
+        opener = self.call("stories", "comments", "login")
+        self.assert_request(opener, "GET", PROJECT + "/stories/login/comments")
+        opener = self.call("stories", "comment", "login", "--body", "Which endpoint?")
+        self.assert_request(opener, "POST", PROJECT + "/stories/login/comments", body={"body": "Which endpoint?"})
+
     def test_criteria_as_text_are_gone(self):
         code, _, _, _ = run(["stories", "create", "--slug", "a", "--title", "A", "--acceptance-criteria", "- works"])
         self.assertNotEqual(code, 0)
