@@ -218,8 +218,8 @@
   gap: 0.25rem 1rem;
   padding: 0.35rem 1rem;
   border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--muted);
+  background: var(--danger);
+  color: var(--ink-inverse);
   font-size: 0.875rem;
   text-align: center;
 }
