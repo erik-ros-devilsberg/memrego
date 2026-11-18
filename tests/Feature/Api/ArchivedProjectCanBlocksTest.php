@@ -85,6 +85,10 @@ class ArchivedProjectCanBlocksTest extends TestCase
             if (! str_starts_with($uri, 'api/projects/{project') || ! in_array('GET', $route->methods(), true) || str_contains($uri, '{image}')) {
                 continue;
             }
+            // Chats carry no `can` flags and are private to the token's owner.
+            if (str_contains($uri, '/chats')) {
+                continue;
+            }
             $url = '/'.preg_replace_callback('/\{(\w+)(?::\w*)?\}/', fn (array $m) => (string) $this->ids[$m[1]], $uri);
             $responses[$url] = $this->actingAs($viewer)->getJson($url)->assertOk();
         }

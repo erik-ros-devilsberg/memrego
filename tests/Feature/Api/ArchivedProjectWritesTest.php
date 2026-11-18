@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Milestone;
 use App\Models\Project;
+use App\Models\Repository;
 use App\Models\Roadmap;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
@@ -64,6 +65,7 @@ class ArchivedProjectWritesTest extends TestCase
             'milestone' => $milestone->id,
             'user' => $developer->id,
             'token' => $token->accessToken->id,
+            'repository' => Repository::factory()->create(['project_id' => $this->project->id])->id,
             'image' => $submission->images()->create(['path' => 'x.webp', 'width' => 1, 'height' => 1, 'size' => 1])->id,
             'stories/comment' => $story->comments()->create($comment)->id,
             'submissions/comment' => $submission->comments()->create($comment)->id,
