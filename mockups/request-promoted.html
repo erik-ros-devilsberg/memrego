@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Promoted request actions</title>
+<link rel="stylesheet" href="../resources/css/app.css">
+<link rel="stylesheet" href="mockups.css">
+</head>
+<body>
+<!-- Proposal for story 101: the actions on a promoted request (a story attached),
+     as a product owner sees them. The same request, opened, four times: today and
+     three variants. Static: nothing is saved. Proposed for the open question:
+     New and Declined take the story off the request; Done keeps it ("Shipped with"). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-edit" viewBox="0 0 16 16"><path d="M11.5 2.5l2 2L6 12H4v-2z M10 4l2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="i-remove" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-link" viewBox="0 0 16 16"><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5L8.5 4M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-reopen" viewBox="0 0 16 16"><path d="M3.5 8a4.5 4.5 0 1 0 1.3-3.2M3.5 2.5v2.5H6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <!-- New icon, not in AppIcon yet: done. -->
+    <symbol id="i-done" viewBox="0 0 16 16"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="dashboard-shell"><main class="dashboard-shell__main">
+<section class="list-page">
+
+    <!-- ===================================================== TODAY -->
+    <p class="section-title">Today (for comparison)</p>
+    <p class="row__meta">One group: the story's name as a label button (its click does nothing: the bug), then Edit. No status change.</p>
+    <section class="card"><ul class="rows">
+        <li class="fold fold--open">
+            <div class="row row--split row--link">
+                <button type="button" class="row__open" aria-expanded="true">
+                    <span class="row__head"><span class="row__title">Request UI issues</span><span class="badge badge--feature">Promoted</span></span>
+                    <span class="row__meta"><span class="row__slug">#154</span> · Request UI fixes · today</span>
+                </button>
+                <div class="vote-control"><button type="button" class="vote-control__btn" aria-label="Vote up">&#9650;</button><span class="vote-control__count">2</span><span class="vote-control__sep">/</span><span class="vote-control__count">0</span><button type="button" class="vote-control__btn" aria-label="Vote down">&#9660;</button></div>
+            </div>
+            <div class="fold__body"><section class="submission-detail">
+                <div class="page-bar"><p class="row__meta"><span class="row__slug">#154</span> · filed by Erik Ros · 18 Nov</p></div>
+                <p class="prose">- status pill and voting buttons are awkwardly aligned ...</p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn btn--label" title="Story: Request UI fixes">Story: Request UI fixes</button>
+                    <button type="button" class="btn btn--icon" aria-label="Edit request" title="Edit request"><svg class="icon"><use href="#i-edit"/></svg></button>
+                </div></div>
+            </section></div>
+        </li>
+    </ul></section>
+
+    <!-- ===================================================== A -->
+    <p class="section-title">A. Story line, status icons</p>
+    <p class="row__meta">The story is a link in the text with a Change story icon beside the status icons. Same icon group as a new request, with the promoted request's own icons: Change story, Back to new, Decline, Done, Edit.</p>
+    <section class="card"><ul class="rows">
+        <li class="fold fold--open">
+            <div class="row row--split row--link">
+                <button type="button" class="row__open" aria-expanded="true">
+                    <span class="row__head"><span class="row__title">Request UI issues</span><span class="badge badge--feature">Promoted</span></span>
+                    <span class="row__meta"><span class="row__slug">#154</span> · Request UI fixes · today</span>
+                </button>
+                <div class="vote-control"><button type="button" class="vote-control__btn" aria-label="Vote up">&#9650;</button><span class="vote-control__count">2</span><span class="vote-control__sep">/</span><span class="vote-control__count">0</span><button type="button" class="vote-control__btn" aria-label="Vote down">&#9660;</button></div>
+            </div>
+            <div class="fold__body"><section class="submission-detail">
+                <div class="page-bar"><p class="row__meta">filed by Erik Ros · 18 Nov</p></div>
+                <p class="prose">- status pill and voting buttons are awkwardly aligned ...</p>
+                <p class="row__meta">Covered by <a href="#"><strong>Request UI fixes</strong></a></p>
+                <div class="action-group"><div class="segmented">
+                    <button type="button" class="btn btn--icon" aria-label="Change story" title="Change story"><svg class="icon"><use href="#i-link"/></svg></button>
+                    <button type="button" class="btn btn--icon" aria-label="Back to new (takes the story off)" title="Back to new (takes the story off)"><svg class="icon"><use href="#i-reopen"/></svg></button>
+                    <button type="button" class="btn btn--icon" aria-label="Decline (takes the story off)" title="Decline (takes the story off)"><svg class="icon"><use href="#i-remove"/></svg></button>
+                    <button type="button" class="btn btn--icon" aria-label="Done" title="Done"><svg class="icon"><use href="#i-done"/></svg></button>
+                    <button type="button" class="btn btn--icon" aria-label="Edit request" title="Edit request"><svg class="icon"><use href="#i-edit"/></svg></button>
+                </div></div>
+            </section></div>
+        </li>
+    </ul></section>
+
+    <!-- ===================================================== B -->
+    <p class="section-title">B. Two groups: story and status</p>
+    <p class="row__meta">The story keeps its label button, which opens the story picker (change or remove). The status is a second group of its own; Edit stands apart.</p>
+    <section class="card"><ul class="rows">
+        <li class="fold fold--open">
+            <div class="row row--split row--link">
+                <button type="button" class="row__open" aria-expanded="true">
+                    <span class="row__head"><span class="row__title">Request UI issues</span><span class="badge badge--feature">Promoted</span></span>
+                    <span class="row__meta"><span class="row__slug">#154</span> · Request UI fixes · today</span>
+                </button>
+                <div class="vote-control"><button type="button" class="vote-control__btn" aria-label="Vote up">&#9650;</button><span class="vote-control__count">2</span><span class="vote-control__sep">/</span><span class="vote-control__count">0</span><button type="button" class="vote-control__btn" aria-label="Vote down">&#9660;</button></div>
+            </div>
+            <div class="fold__body"><section class="submission-detail">
+                <div class="page-bar"><p class="row__meta">filed by Erik Ros · 18 Nov</p></div>
+                <p class="prose">- status pill and voting buttons are awkwardly aligned ...</p>
+                <div class="action-group">
+                    <div class="segmented">
+                        <button type="button" class="btn btn--label" title="Story: Request UI fixes (change or remove)">Story: Request UI fixes</button>
+                    </div>
+                    <div class="segmented">
+                        <button type="button" class="btn btn--icon" aria-label="Back to new (takes the story off)" title="Back to new (takes the story off)"><svg class="icon"><use href="#i-reopen"/></svg></button>
+                        <button type="button" class="btn btn--icon" aria-label="Decline (takes the story off)" title="Decline (takes the story off)"><svg class="icon"><use href="#i-remove"/></svg></button>
+                        <button type="button" class="btn btn--icon" aria-label="Done" title="Done"><svg class="icon"><use href="#i-done"/></svg></button>
+                    </div>
+                    <div class="segmented">
+                        <button type="button" class="btn btn--icon" aria-label="Edit request" title="Edit request"><svg class="icon"><use href="#i-edit"/></svg></button>
+                    </div>
+                </div>
+            </section></div>
+        </li>
+    </ul></section>
+
+    <!-- ===================================================== C -->
+    <p class="section-title">C. Status switch</p>
+    <p class="row__meta">The status as a switch with the current one green; picking another status sets it (New and Declined take the story off, after a confirm). The story is a link with a Change story icon.</p>
+    <section class="card"><ul class="rows">
+        <li class="fold fold--open">
+            <div class="row row--split row--link">
+                <button type="button" class="row__open" aria-expanded="true">
+                    <span class="row__head"><span class="row__title">Request UI issues</span><span class="badge badge--feature">Promoted</span></span>
+                    <span class="row__meta"><span class="row__slug">#154</span> · Request UI fixes · today</span>
+                </button>
+                <div class="vote-control"><button type="button" class="vote-control__btn" aria-label="Vote up">&#9650;</button><span class="vote-control__count">2</span><span class="vote-control__sep">/</span><span class="vote-control__count">0</span><button type="button" class="vote-control__btn" aria-label="Vote down">&#9660;</button></div>
+            </div>
+            <div class="fold__body"><section class="submission-detail">
+                <div class="page-bar"><p class="row__meta">filed by Erik Ros · 18 Nov</p></div>
+                <p class="prose">- status pill and voting buttons are awkwardly aligned ...</p>
+                <p class="row__meta">Covered by <a href="#"><strong>Request UI fixes</strong></a></p>
+                <div class="action-group">
+                    <div class="segmented" role="group" aria-label="Status">
+                        <button type="button" class="btn">New</button>
+                        <button type="button" class="btn btn--primary" aria-pressed="true">Promoted</button>
+                        <button type="button" class="btn">Declined</button>
+                        <button type="button" class="btn">Done</button>
+                    </div>
+                    <div class="segmented">
+                        <button type="button" class="btn btn--icon" aria-label="Change story" title="Change story"><svg class="icon"><use href="#i-link"/></svg></button>
+                        <button type="button" class="btn btn--icon" aria-label="Edit request" title="Edit request"><svg class="icon"><use href="#i-edit"/></svg></button>
+                    </div>
+                </div>
+            </section></div>
+        </li>
+    </ul></section>
+
+</section>
+</main></div>
+</body>
+</html>

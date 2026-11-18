@@ -5,10 +5,12 @@ namespace App\Models;
 /**
  * Status of an intake submission: does it still need attention?
  *
- * `new` needs a decision and `declined` means we are not doing it; both are set
- * by the product owner (decline / reopen) while no story is attached. The other
- * two follow the attached story and are never set by hand: `promoted` while the
- * story is open, `done` once it is done (Submission::followStories).
+ * `new` needs a decision and `declined` means we are not doing it. With a story
+ * attached the status follows the story: `promoted` while the story is open,
+ * `done` once it is done (Submission::followStories). The product owner may set
+ * any of new, declined and done by hand (reopen, decline, done), with or without
+ * a story; an attached story stays, and its next status change sets the status
+ * again.
  */
 final class SubmissionStatus
 {

@@ -65,6 +65,16 @@
   flex: none;
   margin-right: 0.75rem;
 }
+/* Its end column lines up with the button's two lines: the first item (a pill)
+   on the title's line, the last (the votes) on the second line. */
+.row--split > .row__end {
+  align-self: stretch;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  padding: 0.6rem 0 0.45rem;
+}
+.row--split > .row__end > :last-child { margin-top: auto; }
 
 /* A whole row is the click target (it opens or selects the thing). */
 .row--link {

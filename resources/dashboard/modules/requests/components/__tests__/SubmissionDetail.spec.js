@@ -64,8 +64,9 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.find('h2').exists()).toBe(false);
         expect(wrapper.find('.card').exists()).toBe(false);
         expect(wrapper.text()).not.toContain('Render markdown');
-        expect(wrapper.find('.row__meta .row__slug').text()).toBe('#24');
-        expect(wrapper.find('.row__meta').text()).toMatch(/^#24 · filed by Ada/);
+        // The number is on the row above; it is not repeated here.
+        expect(wrapper.find('.row__slug').exists()).toBe(false);
+        expect(wrapper.find('.row__meta').text()).toMatch(/^filed by Ada/);
         expect(wrapper.text()).toMatch(/24.*Sep|Sep.*24/);
         expect(wrapper.text()).toContain('Fields show raw text.');
     });
@@ -73,7 +74,7 @@ describe('SubmissionDetail.vue', () => {
     it('names a deleted submitter as Deleted user', () => {
         const wrapper = mountDetail({ filed_by: null });
 
-        expect(wrapper.find('.row__meta').text()).toMatch(/^#24 · filed by Deleted user/);
+        expect(wrapper.find('.row__meta').text()).toMatch(/^filed by Deleted user/);
     });
 
     it('leaves voting to the row above it', () => {
@@ -120,17 +121,58 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.find('.title-row [aria-label="Edit request"]').exists()).toBe(false);
     });
 
-    it('shows the attached story on the story button, with no Decline', () => {
-        const wrapper = mountDetail({
+    describe('a promoted request, for a triager (mockup B)', () => {
+        const promoted = (overrides = {}) => mountDetail({
             status: 'promoted',
             user_story_id: 12,
             user_story: { slug: '12-markdown', title: 'Render Markdown in the Dashboard', status: 'backlog' },
+            ...overrides,
+        });
+        const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
+
+        it('shows the story on its own button, which opens the story picker', async () => {
+            const wrapper = promoted();
+            const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
+
+            expect(storyButton.attributes('title')).toBe('Story: Render Markdown in the Dashboard');
+            await storyButton.trigger('click');
+
+            expect(useSubmissionsStore().dialog).toBe('story');
+            expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
         });
 
-        const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
-        expect(storyButton.exists()).toBe(true);
-        expect(storyButton.attributes('title')).toBe('Story: Render Markdown in the Dashboard');
-        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
+        it('puts the story, the status and Edit in three groups', () => {
+            const wrapper = promoted();
+            const labels = (group) => group.findAll('button').map((b) => b.attributes('aria-label') ?? b.text());
+
+            expect(groups(wrapper).map(labels)).toEqual([
+                ['Story: Render Markdown in the Dashboard'],
+                ['Back to new', 'Decline', 'Done'],
+                ['Edit request'],
+            ]);
+        });
+
+        it('sets the status by hand, the story staying attached', async () => {
+            const wrapper = promoted();
+
+            await iconButton(wrapper, 'Back to new').trigger('click');
+            await iconButton(wrapper, 'Done').trigger('click');
+            await flushPromises();
+            const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
+            expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/reopen');
+            expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/done');
+
+            await iconButton(wrapper, 'Decline').trigger('click');
+            expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
+        });
+
+        it('offers each status but the one it has', () => {
+            const statuses = (status) => groups(promoted({ status })).at(1).findAll('button').map((b) => b.attributes('aria-label'));
+
+            expect(statuses('declined')).toEqual(['Back to new', 'Done']);
+            expect(statuses('done')).toEqual(['Back to new', 'Decline']);
+            expect(statuses('new')).toEqual(['Decline', 'Done']);
+        });
     });
 
     it('shows a declined request with its reason and lets a triager reopen it', async () => {
@@ -144,17 +186,17 @@ describe('SubmissionDetail.vue', () => {
         expect(reopen[0]).toBe('/api/projects/kopplr-werkt/submissions/24/reopen');
     });
 
-    it('shows a done request as shipped with its story, and no actions', () => {
+    it('shows someone who cannot triage a done request as shipped with its story, and no actions', () => {
         const wrapper = mountDetail({
             status: 'done',
             user_story_id: 9,
             user_story: { slug: '9-sprint-board', title: 'Sprint Board', status: 'done' },
+            can: { update: true, triage: false },
         });
 
         expect(wrapper.text()).toContain('Shipped with');
         expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/9-sprint-board"]').text()).toBe('Sprint Board');
         expect(wrapper.findAll('.action-group button')).toHaveLength(0);
-        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
     });
 
     it('shows someone who cannot triage where their request ended up, without triage actions', () => {

@@ -139,6 +139,7 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'project.writable'])->grou
         Route::post('/projects/{project:slug}/submissions/delete', [SubmissionController::class, 'destroyMany'])->name('api.projects.submissions.destroy-many');
         Route::post('/projects/{project:slug}/submissions/{submission}/decline', [SubmissionController::class, 'decline']);
         Route::post('/projects/{project:slug}/submissions/{submission}/reopen', [SubmissionController::class, 'reopen']);
+        Route::post('/projects/{project:slug}/submissions/{submission}/done', [SubmissionController::class, 'done']);
         // Up/down votes on an open request, human-only like every route here.
         Route::put('/projects/{project:slug}/submissions/{submission}/vote', [SubmissionVoteController::class, 'vote'])->name('api.projects.submissions.vote');
         Route::delete('/projects/{project:slug}/submissions/{submission}/vote', [SubmissionVoteController::class, 'withdraw'])->name('api.projects.submissions.vote.withdraw');
@@ -241,6 +242,7 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(fun
         Route::delete('submissions/{submission}/story', [AgentSubmissionController::class, 'detachStory']);
         Route::post('submissions/{submission}/decline', [AgentSubmissionController::class, 'decline']);
         Route::post('submissions/{submission}/reopen', [AgentSubmissionController::class, 'reopen']);
+        Route::post('submissions/{submission}/done', [AgentSubmissionController::class, 'done']);
         // Comments are read only for agents: the product owner talks to them there.
         Route::get('submissions/{submission}/comments', [AgentSubmissionController::class, 'comments']);
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);

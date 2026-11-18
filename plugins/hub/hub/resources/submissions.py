@@ -1,8 +1,9 @@
 """`hub submissions ...`: requests (bugs and features) filed against a project.
 
 Triage has its own commands, because the status follows the covering story:
-`attach` promotes, `detach` returns the request to `new`, and `decline` /
-`reopen` only work on a request without a story. `images add` and `images
+`attach` promotes and `detach` returns the request to `new`. `decline`,
+`reopen` and `done` set the status by hand, with or without a story; an
+attached story stays, and its next status change sets the status again. `images add` and `images
 remove` manage a request's images; `show` lists them, and `images get` saves
 one to a file (the image endpoint needs the token)."""
 
@@ -45,6 +46,10 @@ def decline(client, args):
 
 def reopen(client, args):
     return client.request("POST", client.project_path("submissions", args.id, "reopen"))
+
+
+def done(client, args):
+    return client.request("POST", client.project_path("submissions", args.id, "done"))
 
 
 def comments(client, args):
@@ -97,11 +102,14 @@ def register(resources, common):
     parser = add_action(actions, common, "detach", "remove the covering story; the request goes back to new", detach)
     parser.add_argument("id", type=int)
 
-    parser = add_action(actions, common, "decline", "decline a request that has no story", decline)
+    parser = add_action(actions, common, "decline", "decline a request; an attached story stays", decline)
     parser.add_argument("id", type=int)
     parser.add_argument("--reason", help="why, shown to the requester")
 
-    parser = add_action(actions, common, "reopen", "set a declined request back to new", reopen)
+    parser = add_action(actions, common, "reopen", "set a request back to new; an attached story stays", reopen)
+    parser.add_argument("id", type=int)
+
+    parser = add_action(actions, common, "done", "mark a request done by hand; an attached story stays", done)
     parser.add_argument("id", type=int)
 
     parser = add_action(actions, common, "comments", "read a request's comments, newest first", comments)

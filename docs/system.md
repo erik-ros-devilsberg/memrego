@@ -436,15 +436,17 @@ and archiving (what `destroy` actually does) leaves the link intact. A hard stor
 leaves a `promoted` request without a story; nothing corrects that automatically.
 
 **The status follows the story.** Attaching a story promotes the request (from `new` or `declined`),
-or makes it `done` if the story already is; detaching returns it to `new`. `promoted` and `done` are
-never set by hand. `Submission::followStories($ids)` is the one sync (`done` while the story is done,
+or makes it `done` if the story already is; detaching returns it to `new`. `promoted` is never set by
+hand. `Submission::followStories($ids)` is the one sync (`done` while the story is done,
 else `promoted`). It returns the requests that changed (one already in line is not saved), for the
 notification. Every endpoint that changes a story's status calls it: story update, accept, plan and
 archive (both surfaces), and the sprint approve, cancel and close. Archiving a done story therefore sends its requests
-back to `promoted` (archiving semantics are still to be decided). Decline and reopen (`new` ⇄
-`declined`) only work while no story is attached (422 on `user_story_id` otherwise: detach first).
+back to `promoted` (archiving semantics are still to be decided). **The product owner may also set the
+status by hand**: decline, reopen (to `new`) and done (`TriagesSubmissions::setStatusByHand`), with or
+without a story. An attached story stays attached, and the story's next status change sets the
+request's status again (`followStories`): a hand status lasts until the story moves.
 A decline may carry an optional `reason` (`DeclineSubmissionRequest`, at most 1000 characters), stored as
-`decline_reason` and shown to the requester; reopening or attaching a story clears it.
+`decline_reason` and shown to the requester; reopen, done or attaching a story clears it.
 Rows from before this rule were not migrated and may still be inconsistent.
 
 **Two abilities, neither frozen by triage.** `update` (content: `type`, `title`, `body`, via `PATCH`)
@@ -612,7 +614,7 @@ Two surfaces, strictly separated by auth mechanism.
   submission, 204 on the agent surface), the writes `update`, on both surfaces; `{image}` is scoped to the
   submission.
   Triage: `PUT …/{submission}/story` `{user_story_id}` attaches, `DELETE …/story` detaches,
-  `POST …/decline` and `POST …/reopen`; each returns the fresh submission. Payloads carry `can:{update,triage,vote,move}` and the covering story as a lean
+  `POST …/decline`, `POST …/reopen` and `POST …/done`; each returns the fresh submission. Payloads carry `can:{update,triage,vote,move}` and the covering story as a lean
   `user_story:{slug,title,status}` block (null when unlinked, eager-loaded so a queue costs one extra
   query). A `user_story_id` on another project is a 422 whose message does not reveal whether that
   story exists (the `exists` rule is constrained by `project_id` rather than checked afterwards).
@@ -717,7 +719,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   - `setup` — check-only: the three variables set (names, never values), `.env` gitignored, `whoami`
     works and the token's scope includes the project; claiming work needs a project role (admins too).
     The human sets the config.
-  - `requests` — submissions: list, file, edit, triage (`attach`/`detach`/`decline`/`reopen`; proposed,
+  - `requests` — submissions: list, file, edit, triage (`attach`/`detach`/`decline`/`reopen`/`done`; proposed,
     not done unasked).
   - `backlog` — stories (with the status transition table; `done` is the product owner's accept) and
     sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
@@ -907,7 +909,7 @@ reworked: the structure keeps writes in actions, there is no `ref`/`reactive` ch
   when the project is selected (`ProjectDetail`); another slug replaces the rows, and a load for a
   project no longer selected is dropped.
 - **Rows come in one way, `apply(row)`, and leave one way, `remove(id)`**: from the load, every write's
-  response (`create`, `update`, `attachStory`, `detachStory`, `decline`, `reopen`, `addImage`,
+  response (`create`, `update`, `attachStory`, `detachStory`, `decline`, `reopen`, `markDone`, `addImage`,
   `removeImage`; `removeMany` removes) and the request a notification names (`take`, below). An older
   version never overwrites a newer one (`updated_at`); the same version is taken again (fresh image links).
 - **Everything else is a getter**: `items` (newest first), `find(id)`, `forStory(storyId)` (grouped once,
@@ -1370,7 +1372,8 @@ bell's list steps back a page when its page empties.
   - **Numbers people use.** Every item is named the same way: its identifier in grey mono (`.row__slug`)
     first on the meta line under the title, never in or before the title. A request's identifier is
     `#id` (`requestNumber`, the number the hub CLI and agent API use; global, so not consecutive within
-    a project): the list, the request picker, the story page's requests and the detail's facts line. A
+    a project): the list, the request picker and the story page's requests (the detail under a row does
+    not repeat it). A
     story's and a sprint's is the whole slug: the stories list, the story page's facts line, the sprint
     backlog's groups, a closed sprint's delivered and returned rows, both story pickers, the sprint cards,
     the sprint page and the dashboard's running sprint.
@@ -1385,14 +1388,15 @@ bell's list steps back a page when its page empties.
   - **Loaded once.** The list reads all of the project's requests from the store (loaded once,
     `GET …/submissions`, no filter or page); status (`active` = new and promoted, as the API reads it), type, search (title and
     body) and paging (10 a page) happen in the browser, so changing them never calls the server.
-  - **List.** A row shows the title, one pill with its status (`requestPill`: "New"; a bug shows by the
-    pill's danger outline), and the covering story, the comment count and the age
-    (`timeAgo`) on the meta line (zeros left out), and at its end the votes: `SubmissionVote` around the shared
+  - **List.** A row shows the title, and the covering story, the comment count and the age
+    (`timeAgo`) on the meta line (zeros left out). Its end column (`.row__end` beside `.row__open`) holds one
+    pill with its status (`requestPill`: "New"; a bug shows by the pill's danger outline) on the title's
+    line and the votes on the meta line: `SubmissionVote` around the shared
     `VoteControl` (up/down arrows and both counts, `aria-pressed` on the viewer's own direction; clicking it again
     withdraws; through the submissions store's `vote`/`withdrawVote`; disabled on a done or declined request and
     while a vote is saving). The row is a `.row--split`, so voting never folds it. Only here: a request unfolded on the story page takes no votes;
     the open request's row drops the age (its detail shows the date). At phone width the pill is hidden
-    (`mobile.css`): it broke the row.
+    (`mobile.css`); the votes stay on the meta line.
     The toolbar has the status select (`REQUEST_STATUS_FILTERS`, Active first, All statuses last), the
     type select and a search box (300 ms debounce, or at once with Enter or the search `IconButton`).
     The foot shows "1–10 of 23" with Previous / Next icon buttons, each hidden where there is nowhere to
@@ -1414,12 +1418,15 @@ bell's list steps back a page when its page empties.
     click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
     inside it (`object-fit: contain`), so nothing moves.
   - **Detail** (the fold body). "filed by <name> · <date>",
-    the body, and the decline reason on a declined request, then one centred `.action-group` of icon buttons. A triager (`can.triage`) gets
-    Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) or Reopen (`reopen`)
-    and Add to story (`link`; opens `StoryPicker`) while no story is attached; once attached a label
-    button reads "Story: <title>" (`.btn--label`) and opens the picker. Edit (`edit`, `can.update`, not on
-    a done request) closes the group. A done request shows "Shipped with <story>" and no actions; anyone else sees
-    "Covered by <story>". The request's `CommentThread` closes the detail, for every viewer.
+    the body, and the decline reason on a declined request, then a centred `.action-group`. Without a story,
+    one group of icon buttons: a triager (`can.triage`) gets Decline (`remove`; opens `DeclineDialog`:
+    optional reason, the requester sees it), or Reopen (`reopen`) on a declined or done request, and Add to
+    story (`link`; opens `StoryPicker`); Edit (`edit`, `can.update`, not on a done request) and Move close
+    the group. **With a story, a triager gets three groups** (mockup B, `mockups/request-promoted.html`):
+    the label button "Story: <title>" (`.btn--label`), which opens the picker (swap or remove the story);
+    the status by hand, Back to new (`reopen`), Decline and Done (`done`, the store's `markDone`), each but
+    the one it has; then Edit. Someone who cannot triage sees "Covered by <story>", or "Shipped with
+    <story>" on a done request, and no triage actions. The request's `CommentThread` closes the detail, for every viewer.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
     ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,
     hidden when one page holds them; a search covers all and goes back to page 1), and
@@ -1457,10 +1464,10 @@ self-contained.
   - `buttons.css`: `.btn` + `--primary/--danger`. No borders, a single solid fill. Filled variants
     brighten on hover; the plain button darkens instead; a disabled one is faded with a not-allowed cursor. `.btn--icon` is a square icon button (use
     `IconButton.vue`, which requires a label and sets `aria-label` + `title`; glyphs come from
-    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, up, reopen). `.btn--label` carries a name on
+    `AppIcon.vue`: edit, delete, remove, archive, search, previous, next, add, link, up, reopen, done). `.btn--label` carries a name on
     one line with an ellipsis.
   - `rows.css`: `.row` (wraps its trailing part under the main part when there is no room) plus `--link`
-    (whole row clickable), `--split` (a row with a control of its own: `.row__open` is the button that opens the thing and fills all but the control's room, as buttons cannot nest), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
+    (whole row clickable), `--split` (a row with a control of its own: `.row__open` is the button that opens the thing and fills all but the control's room, as buttons cannot nest; a `.row__end` beside it is a column whose first item sits on the title's line and last on the second line), `--selected`, `--add`, `--stack`, `--ready` (ready for its next step), `.fold(--open)`
     / `.fold__body`, `.rows--plain`, `button.row`, `.row__main/__title/__meta/__end/__head` (`__head`: a
     stacked row's title line, its pill at the far end, hidden on a phone; `__clamp`: text cut at two lines
     with an ellipsis, at body weight). A title straight in a row takes

@@ -469,7 +469,7 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('data.0.decline_reason', 'Covered by the new sprint page');
     }
 
-    public function test_decline_and_reopen_are_refused_while_a_story_is_attached(): void
+    public function test_a_product_owner_sets_every_status_on_a_promoted_request_and_the_story_stays(): void
     {
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
@@ -480,16 +480,28 @@ class SubmissionControllerTest extends TestCase
             'user_story_id' => $story->id,
         ]);
 
-        foreach (['decline', 'reopen'] as $action) {
+        foreach (['decline' => SubmissionStatus::DECLINED, 'reopen' => SubmissionStatus::NEW, 'done' => SubmissionStatus::DONE] as $action => $status) {
             $this->actingAs($owner)->postJson($this->url($project, $s, $action))
-                ->assertStatus(422)->assertJsonValidationErrors('user_story_id');
+                ->assertOk()
+                ->assertJsonPath('data.status', $status)
+                ->assertJsonPath('data.user_story.slug', $story->slug);
         }
 
-        $this->assertDatabaseHas('submissions', [
-            'id' => $s->id,
-            'status' => SubmissionStatus::PROMOTED,
-            'user_story_id' => $story->id,
-        ]);
+        // Reopen takes a done request back to new, the story still attached.
+        $this->actingAs($owner)->postJson($this->url($project, $s, 'reopen'))
+            ->assertOk()
+            ->assertJsonPath('data.status', SubmissionStatus::NEW);
+        $this->assertSame($story->id, $s->fresh()->user_story_id);
+    }
+
+    public function test_only_a_product_owner_marks_a_request_done(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+        $s = Submission::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($developer)->postJson($this->url($project, $s, 'done'))->assertForbidden();
+        $this->assertSame(SubmissionStatus::NEW, $s->fresh()->status);
     }
 
     public function test_attaching_needs_a_story_on_the_same_project(): void

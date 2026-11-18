@@ -218,9 +218,6 @@ class SubmissionControllerTest extends TestCase
             ->assertJsonPath('data.user_story.slug', $story->slug)
             ->assertJsonMissingPath('data.can');
 
-        // Declining a request that has a story is refused: detach first.
-        $this->asAgent($token)->postJson("{$base}/decline")->assertStatus(422);
-
         $this->asAgent($token)->deleteJson("{$base}/story")
             ->assertStatus(200)
             ->assertJsonPath('data.status', SubmissionStatus::NEW)
@@ -253,6 +250,7 @@ class SubmissionControllerTest extends TestCase
         $this->asAgent($token)->deleteJson("{$base}/story")->assertStatus(403);
         $this->asAgent($token)->postJson("{$base}/decline")->assertStatus(403);
         $this->asAgent($token)->postJson("{$base}/reopen")->assertStatus(403);
+        $this->asAgent($token)->postJson("{$base}/done")->assertStatus(403);
 
         $this->assertDatabaseHas('submissions', [
             'id' => $submission->id,
@@ -326,6 +324,26 @@ class SubmissionControllerTest extends TestCase
         $this->asAgent($token)->postJson("{$url}/reopen")
             ->assertOk()
             ->assertJsonPath('data.decline_reason', null);
+    }
+
+    public function test_an_agent_sets_every_status_on_a_promoted_request_and_the_story_stays(): void
+    {
+        $project = Project::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $project->id]);
+        $s = Submission::factory()->create([
+            'project_id' => $project->id,
+            'status' => SubmissionStatus::PROMOTED,
+            'user_story_id' => $story->id,
+        ]);
+        $token = $this->agentToken($project, 'write');
+        $url = "/api/agent/projects/{$project->slug}/submissions/{$s->id}";
+
+        foreach (['decline' => SubmissionStatus::DECLINED, 'reopen' => SubmissionStatus::NEW, 'done' => SubmissionStatus::DONE] as $action => $status) {
+            $this->asAgent($token)->postJson("{$url}/{$action}")
+                ->assertOk()
+                ->assertJsonPath('data.status', $status);
+        }
+        $this->assertSame($story->id, $s->fresh()->user_story_id);
     }
 
     public function test_index_filters_by_status_type_and_search(): void

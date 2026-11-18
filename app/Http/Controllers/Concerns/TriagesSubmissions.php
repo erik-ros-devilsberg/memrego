@@ -7,14 +7,13 @@ use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Triage state changes, shared by the human and agent submission controllers so
  * both surfaces behave identically. The status follows the covering story:
  * attaching one makes the request `promoted` (or `done` if the story is done),
- * detaching returns it to `new`, and a request with a story can be neither
- * declined nor reopened by hand.
+ * detaching returns it to `new`. The product owner may also set the status by
+ * hand (decline, reopen, done), until the story moves again.
  * Authorization (`triage`) stays in the controllers.
  */
 trait TriagesSubmissions
@@ -44,18 +43,14 @@ trait TriagesSubmissions
     }
 
     /**
-     * Decline or reopen: only for a request without a story, whose status is
-     * then the product owner's call rather than the story's. A decline records
-     * its (optional) reason for the requester; a reopen clears it.
+     * Decline, reopen or done, by hand: the product owner's call, with or
+     * without a story. An attached story stays attached, and its next status
+     * change sets the request's status again (Submission::followStories). A
+     * decline records its (optional) reason for the requester; the others
+     * clear it.
      */
-    protected function setUnlinkedStatus(Submission $submission, string $status, ?string $reason = null): void
+    protected function setStatusByHand(Submission $submission, string $status, ?string $reason = null): void
     {
-        if ($submission->user_story_id !== null) {
-            throw ValidationException::withMessages([
-                'user_story_id' => 'This request has a story attached, so it is promoted. Detach the story first.',
-            ]);
-        }
-
         $submission->update([
             'status' => $status,
             'decline_reason' => $status === SubmissionStatus::DECLINED ? $reason : null,

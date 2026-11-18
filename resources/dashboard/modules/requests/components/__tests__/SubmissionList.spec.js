@@ -90,14 +90,26 @@ describe('SubmissionList.vue', () => {
         await flushPromises();
 
         const [first, second] = rows(wrapper);
+        const pill = (i) => wrapper.findAll('li .row')[i].find('.row__end .badge');
         expect(first.find('.row__title').text()).toBe('Login broken');
         expect(first.find('.row__meta .row__slug').text()).toBe('#1');
         expect(second.find('.row__meta .row__slug').text()).toBe('#2');
-        expect(first.find('.badge').text()).toBe('New');
-        expect(first.find('.badge').classes()).toContain('badge--bug');
+        expect(pill(0).text()).toBe('New');
+        expect(pill(0).classes()).toContain('badge--bug');
         expect(first.text()).toContain('today');
-        expect(second.find('.badge').text()).toBe('Promoted');
+        expect(pill(1).text()).toBe('Promoted');
         expect(second.text()).toContain('Dark Mode');
+    });
+
+    it('puts the pill above the votes, beside the row\'s button (the pill on the title\'s line, the votes on the second)', async () => {
+        global.fetch = mockApi({ index: [submission({ id: 1, title: 'Login broken' })] });
+        const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
+        await flushPromises();
+
+        const row = wrapper.get('li .row');
+        expect(row.find('.row__open .badge').exists()).toBe(false);
+        const end = row.get('.row__open + .row__end');
+        expect(end.findAll(':scope > *').map((el) => el.classes()[0])).toEqual(['badge', 'vote-control']);
     });
 
     it('shows the comments on each row, and nothing when there are none', async () => {

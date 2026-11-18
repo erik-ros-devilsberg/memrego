@@ -100,7 +100,8 @@ class BrandComponentsTest extends TestCase
 
         preg_match('/@media \(max-width: 40rem\)\s*\{(.*)\}\s*$/s', $mobile, $m);
         $this->assertNotEmpty($m, 'No phone-width block in mobile.css.');
-        $this->assertMatchesRegularExpression('/\.row__head > \.badge\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
+        // The pill in a row's head, and in a split row's end column (its votes stay).
+        $this->assertMatchesRegularExpression('/\.row__head > \.badge,\s*\.row--split > \.row__end > \.badge\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
     }
 
     public function test_badges_are_outlined_not_filled(): void

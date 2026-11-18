@@ -234,6 +234,11 @@ export const useSubmissionsStore = defineStore('submissions', {
             return this.write((base) => apiPost(`${base}/${id}/reopen`));
         },
 
+        // Done by hand; an attached story stays, and reopen takes it back to new.
+        markDone(id) {
+            return this.write((base) => apiPost(`${base}/${id}/done`));
+        },
+
         // Up or down on an open request; the request comes back with its tally.
         vote(id, direction) {
             return this.write((base) => apiPut(`${base}/${id}/vote`, { direction }));

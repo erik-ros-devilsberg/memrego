@@ -87,6 +87,9 @@ class SubmissionsTest(CommandCase):
     def test_reopen(self):
         self.assert_request(self.call("submissions", "reopen", "7"), "POST", PROJECT + "/submissions/7/reopen")
 
+    def test_done(self):
+        self.assert_request(self.call("submissions", "done", "7"), "POST", PROJECT + "/submissions/7/done")
+
     def test_comments(self):
         self.assert_request(self.call("submissions", "comments", "7"), "GET", PROJECT + "/submissions/7/comments")
 

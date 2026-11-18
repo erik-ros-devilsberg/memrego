@@ -9,6 +9,7 @@
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}/story", "example": ["submissions", "detach", "7"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/decline", "example": ["submissions", "decline", "7", "--reason", "Out of scope for now"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/reopen", "example": ["submissions", "reopen", "7"]},
+    {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/done", "example": ["submissions", "done", "7"]},
     {"method": "GET", "uri": "api/agent/projects/{project}/submissions/{submission}/comments", "example": ["submissions", "comments", "7"]},
     {"method": "DELETE", "uri": "api/agent/projects/{project}/submissions/{submission}", "example": ["submissions", "delete", "7"]},
     {"method": "POST", "uri": "api/agent/projects/{project}/submissions/{submission}/images", "example": ["submissions", "images", "add", "7", "shot.png"]},

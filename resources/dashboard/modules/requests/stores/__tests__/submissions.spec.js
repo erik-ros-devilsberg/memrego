@@ -234,6 +234,7 @@ describe('submissions store: writes apply their response', () => {
         await store.decline(7, 'Out of scope');
         await store.decline(7);
         await store.reopen(7);
+        await store.markDone(7);
 
         const base = '/api/projects/p/submissions';
         expect(sent).toEqual([
@@ -244,9 +245,10 @@ describe('submissions store: writes apply their response', () => {
             { method: 'POST', url: `${base}/7/decline`, body: { reason: 'Out of scope' } },
             { method: 'POST', url: `${base}/7/decline`, body: null },
             { method: 'POST', url: `${base}/7/reopen`, body: null },
+            { method: 'POST', url: `${base}/7/done`, body: null },
         ]);
         expect(store.find(99).title).toBe('Brand new');
-        expect(store.find(7).status).toBe('after-7');
+        expect(store.find(7).status).toBe('after-8');
         expect(store.items).toHaveLength(2);
     });
 

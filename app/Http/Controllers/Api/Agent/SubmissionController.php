@@ -142,7 +142,7 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
-        $this->setUnlinkedStatus($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
+        $this->setStatusByHand($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
 
         return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }
@@ -152,7 +152,20 @@ class SubmissionController extends Controller
         $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
-        $this->setUnlinkedStatus($submission, SubmissionStatus::NEW);
+        $this->setStatusByHand($submission, SubmissionStatus::NEW);
+
+        return response()->json(['data' => $this->present($submission->freshOrFail())]);
+    }
+
+    /**
+     * Done by hand, with or without a story; reopen takes it back to new.
+     */
+    public function done(Request $request, Project $project, Submission $submission): JsonResponse
+    {
+        $this->guardProjectVisible($request, $project);
+        $this->authorize('triage', $submission);
+
+        $this->setStatusByHand($submission, SubmissionStatus::DONE);
 
         return response()->json(['data' => $this->present($submission->freshOrFail())]);
     }

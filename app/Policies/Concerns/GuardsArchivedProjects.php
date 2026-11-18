@@ -27,7 +27,7 @@ trait GuardsArchivedProjects
     private const READS = ['viewAny', 'view', 'viewSprints', 'viewRoadmaps', 'viewMembers', 'viewTokens', 'reactivate'];
 
     /**
-     * @param  array<int, mixed>  $arguments
+     * @param  array<mixed>  $arguments  a policy's variadic arguments (named ones have string keys)
      */
     private function writesToArchived(string $ability, array $arguments): bool
     {

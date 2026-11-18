@@ -11,6 +11,7 @@
      A white box of text (.card--paper) keeps its padding and its white. */
   .list-page > .card:not(.card--paper) { padding: 0; background: none; }
 
-  /* A stacked row's pill breaks the row on a phone: it drops. */
-  .row__head > .badge { display: none; }
+  /* A row's pill breaks the row on a phone: it drops (a split row's votes stay). */
+  .row__head > .badge,
+  .row--split > .row__end > .badge { display: none; }
 }

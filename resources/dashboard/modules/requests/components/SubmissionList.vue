@@ -197,11 +197,14 @@ function closeOnBody(event) {
                     >
                         <span class="row__head">
                             <span class="row__title">{{ s.title }}</span>
-                            <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
                         </span>
                         <span class="row__meta"><span class="row__slug">{{ requestNumber(s) }}</span><template v-if="meta(s)"> · {{ meta(s) }}</template></span>
                     </button>
-                    <SubmissionVote :submission="s" />
+                    <!-- The pill on the title's line, the votes on the second. -->
+                    <div class="row__end">
+                        <span :class="['badge', `badge--${s.type}`]">{{ requestPill(s) }}</span>
+                        <SubmissionVote :submission="s" />
+                    </div>
                 </div>
                 <div v-if="isOpen(s)" class="fold__body" @click="closeOnBody">
                     <SubmissionDetail :key="s.id" :slug="slug" :submission="s" />

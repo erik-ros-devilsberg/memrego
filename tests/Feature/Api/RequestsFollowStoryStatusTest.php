@@ -66,6 +66,20 @@ class RequestsFollowStoryStatusTest extends TestCase
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
     }
 
+    public function test_a_hand_set_status_lasts_until_the_story_moves(): void
+    {
+        [$story, $request] = $this->storyWithRequest(UserStoryStatus::BACKLOG, SubmissionStatus::PROMOTED);
+        $base = "/api/projects/{$this->project->slug}";
+
+        $this->actingAs($this->owner)->postJson("{$base}/submissions/{$request->id}/decline")->assertOk();
+        $this->actingAs($this->owner)->patchJson("{$base}/stories/{$story->slug}", ['title' => 'Renamed'])->assertOk();
+        $this->assertSame(SubmissionStatus::DECLINED, $request->fresh()->status);
+
+        $this->actingAs($this->owner)->patchJson("{$base}/stories/{$story->slug}", ['status' => UserStoryStatus::SHAPING])->assertOk();
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+        $this->assertSame($story->id, $request->fresh()->user_story_id);
+    }
+
     public function test_human_archive_of_a_done_story_sends_requests_back_to_promoted(): void
     {
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);

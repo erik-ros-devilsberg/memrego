@@ -12,7 +12,9 @@ A request (API: submission) is what someone asks of a project: a `bug` or a `fea
 and a body. Anyone on the project may file one. Its status says whether it needs attention: `new`
 (needs a decision), `promoted` (a story is attached: we are doing it), `done` (that story is done),
 `declined` (we are not). The status follows the story: attaching one promotes the request (or makes
-it `done` if the story is), finishing the story makes it `done`, detaching returns it to `new`.
+it `done` if the story is), finishing the story makes it `done`, detaching returns it to `new`. The
+product owner may also set `new`, `declined` or `done` by hand, with or without a story; an attached
+story stays, and its next status change sets the status again.
 
 The token acts as its human and only reaches the project(s) it was minted for. Run commands from the
 repo root; the project defaults to `AGILE_AGENTIC_PROJECT` (`--project <slug>` overrides).
@@ -60,11 +62,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions attach 5 --story-id 1
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions detach 5
 ```
 
-Decline a request, or reopen a declined one (only while no story is attached; detach first). The
-`--reason` is optional and the requester sees it; reopening clears it:
+Decline a request, reopen it (back to `new`) or mark it done by hand, with or without a story; an
+attached story stays attached. The `--reason` is optional and the requester sees it; the others clear it:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions decline 5 --reason "Out of scope for now"
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions reopen 5
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions done 5
 ```
 
 Edit the text of a request (the submitter or the product owner, at any status):
@@ -79,7 +82,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" submissions delete 5
 
 ## Rules
 
-- Triage (attach, detach, decline, reopen) is the product owner's decision. Propose it; only do it
+- Triage (attach, detach, decline, reopen, done) is the product owner's decision. Propose it; only do it
   when the human asks or clearly delegated it.
 - When a story is written for a request, attach it with `submissions attach`.
 - Types: `bug`, `feature`. Statuses: `new`, `promoted`, `done`, `declined`.

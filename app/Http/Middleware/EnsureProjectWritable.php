@@ -29,7 +29,7 @@ class EnsureProjectWritable
         if ($request->isMethodSafe()
             || ! $project instanceof Project
             || ! $project->isArchived()
-            || $request->route()->getName() === 'api.projects.update'
+            || $request->routeIs('api.projects.update')
             || ! $request->user()?->can('view', $project)) {
             return $next($request);
         }
