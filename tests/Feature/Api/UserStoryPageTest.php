@@ -42,7 +42,7 @@ class UserStoryPageTest extends TestCase
         return UserStory::factory()->for($this->project)->create($attributes + ['status' => UserStoryStatus::BACKLOG]);
     }
 
-    private function sprint(string $status, array $attributes = []): Sprint
+    private function sprint(SprintStatus $status, array $attributes = []): Sprint
     {
         return Sprint::factory()->for($this->project)->create(['status' => $status] + $attributes);
     }
@@ -73,7 +73,7 @@ class UserStoryPageTest extends TestCase
 
         $this->show($story)
             ->assertOk()
-            ->assertJsonPath('data.sprint', ['slug' => 'now', 'name' => 'Now', 'status' => SprintStatus::IN_PROGRESS]);
+            ->assertJsonPath('data.sprint', ['slug' => 'now', 'name' => 'Now', 'status' => SprintStatus::IN_PROGRESS->value]);
     }
 
     public function test_show_has_no_sprint_when_not_planned(): void

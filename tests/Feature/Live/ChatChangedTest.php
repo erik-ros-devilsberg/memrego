@@ -30,7 +30,7 @@ class ChatChangedTest extends TestCase
         $dev = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($dev->id, ['role' => 'developer']);
         $this->member($project);
-        $new = $dev->createToken('agent', ["project:{$project->slug}"]);
+        $new = $dev->createToken('agent', ["project:{$project->id}"]);
 
         return [$project, $dev, $new->accessToken, $new->plainTextToken];
     }

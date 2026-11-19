@@ -54,6 +54,6 @@ trait RequestCommentHelpers
 
     private function bearer(User $user, Project $project): string
     {
-        return $user->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        return $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
     }
 }

@@ -29,7 +29,7 @@ class RoadmapController extends Controller
      */
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
 
         $roadmaps = $project->roadmaps()->withRow()->orderByDesc('chosen')->orderBy('id')->get()
             ->each(fn (Roadmap $roadmap) => $roadmap->setRelation('project', $project));
@@ -42,14 +42,14 @@ class RoadmapController extends Controller
 
     public function show(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
 
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)]);
     }
 
     public function store(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $this->authorize('create', [Roadmap::class, $project]);
 
         $roadmap = $project->roadmaps()->create($this->validated($request, true) + [
@@ -62,7 +62,7 @@ class RoadmapController extends Controller
 
     public function update(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
@@ -77,7 +77,7 @@ class RoadmapController extends Controller
      */
     public function destroy(Request $request, Project $project, Roadmap $roadmap): Response
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('delete', $roadmap);
 
@@ -94,7 +94,7 @@ class RoadmapController extends Controller
      */
     public function choose(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('choose', $roadmap);
 
@@ -118,7 +118,7 @@ class RoadmapController extends Controller
      */
     public function unchoose(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('choose', $roadmap);
 

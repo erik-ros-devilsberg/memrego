@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * @property UserStoryStatus $status
+ * @property list<string> $acceptance_criteria
  * @property-read Project $project
  */
 #[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
@@ -33,6 +35,7 @@ class UserStory extends Model
     {
         return [
             // An ordered list of strings, like the project's Definition of Done.
+            'status' => UserStoryStatus::class,
             'acceptance_criteria' => 'array',
         ];
     }
@@ -83,6 +86,16 @@ class UserStory extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(StoryComment::class);
+    }
+
+    /**
+     * What the product owner ticked each time the story was accepted.
+     *
+     * @return HasMany<StoryAcceptance, $this>
+     */
+    public function acceptances(): HasMany
+    {
+        return $this->hasMany(StoryAcceptance::class);
     }
 
     /**

@@ -38,7 +38,7 @@ class UserStoryReadyTest extends TestCase
     }
 
     #[DataProvider('movesToReady')]
-    public function test_a_product_owner_marks_a_story_ready(string $from): void
+    public function test_a_product_owner_marks_a_story_ready(UserStoryStatus $from): void
     {
         $story = UserStory::factory()->create(['status' => $from]);
 

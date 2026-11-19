@@ -17,7 +17,7 @@
 // dialog open on the page and the last failed action. A dialog's draft (what is
 // typed in it) stays in the dialog, so closing it discards the draft.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiPath, under } from '../../../shared/api.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
@@ -97,7 +97,7 @@ export const useStoriesStore = defineStore('stories', {
             }
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${slug}/stories`);
+                    const payload = await apiGet(apiPath`/api/projects/${slug}/stories`);
                     if (this.project !== slug) return; // another project was selected meanwhile
                     const rows = Array.isArray(payload.data) ? payload.data : [];
                     const listed = new Set(rows.map((row) => row.id));
@@ -134,11 +134,11 @@ export const useStoriesStore = defineStore('stories', {
         // Send a write and apply what it returns.
         async write(call) {
             const slug = this.project;
-            return this.applyResponse(slug, await call(`/api/projects/${slug}/stories`));
+            return this.applyResponse(slug, await call(apiPath`/api/projects/${slug}/stories`));
         },
 
         fetchOne(storySlug) {
-            return this.write((base) => apiGet(`${base}/${storySlug}`));
+            return this.write((base) => apiGet(under(base)`/${storySlug}`));
         },
 
         // A story a notification (live.js) lists as changed in `project`: fetch
@@ -165,22 +165,24 @@ export const useStoriesStore = defineStore('stories', {
         // A status-only change or a full edit (which may carry `reopen`). Throws
         // on failure so callers render the server's inline 422.
         update(storySlug, body) {
-            return this.write((base) => apiPatch(`${base}/${storySlug}`, body));
+            return this.write((base) => apiPatch(under(base)`/${storySlug}`, body));
         },
 
-        // The product owner's acceptance: the story becomes done, its requests follow.
-        accept(storySlug) {
-            return this.write((base) => apiPatch(`${base}/${storySlug}/accept`));
+        // The product owner's acceptance: the story becomes done, its requests
+        // follow. `ticks` ({ criteria, definition_of_done }, by position) is
+        // what was checked; the server records it and never refuses on it.
+        accept(storySlug, ticks) {
+            return this.write((base) => apiPatch(under(base)`/${storySlug}/accept`, ticks));
         },
 
         // Archiving is the API's delete; it returns the archived story.
         archive(storySlug) {
-            return this.write((base) => apiDelete(`${base}/${storySlug}`));
+            return this.write((base) => apiDelete(under(base)`/${storySlug}`));
         },
 
         // Into an open sprint (slug), or back to the backlog (null).
         plan(storySlug, sprintSlug) {
-            return this.write((base) => apiPut(`${base}/${storySlug}/sprint`, { sprint: sprintSlug }));
+            return this.write((base) => apiPut(under(base)`/${storySlug}/sprint`, { sprint: sprintSlug }));
         },
     },
 });

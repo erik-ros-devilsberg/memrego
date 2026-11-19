@@ -21,7 +21,7 @@ class RepositoriesTest extends TestCase
         $user = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($user->id, ['role' => $role]);
 
-        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->slug}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->id}"])->plainTextToken);
     }
 
     public function test_any_member_reads_them_by_name(): void

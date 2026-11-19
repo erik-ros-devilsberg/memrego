@@ -31,7 +31,7 @@ class SprintControllerTest extends TestCase
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        $new = $agent->createToken('agent', ["project:{$project->slug}"]);
+        $new = $agent->createToken('agent', ["project:{$project->id}"]);
         $new->accessToken->forceFill(['human_sends_to_review' => $humanSendsToReview])->save();
 
         return $new->plainTextToken;
@@ -93,8 +93,8 @@ class SprintControllerTest extends TestCase
             ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.work_packages', [
-                ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN, 'assignee_id' => null, 'story' => null, 'repository' => null],
-                ['id' => $second->id, 'title' => 'Second', 'status' => WorkPackageStatus::IN_PROGRESS, 'assignee_id' => $assignee->id, 'story' => $story->slug, 'repository' => null],
+                ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN->value, 'assignee_id' => null, 'story' => null, 'repository' => null],
+                ['id' => $second->id, 'title' => 'Second', 'status' => WorkPackageStatus::IN_PROGRESS->value, 'assignee_id' => $assignee->id, 'story' => $story->slug, 'repository' => null],
             ])
             ->assertJsonMissingPath('data.work_packages.0.description')
             ->assertJsonMissingPath('data.work_packages.0.checklist');
@@ -155,7 +155,7 @@ class SprintControllerTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::READY]);
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
-        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->asAgent($token)
             ->postJson("/api/agent/projects/{$project->slug}/sprints", [
@@ -355,7 +355,7 @@ class SprintControllerTest extends TestCase
         // Even with full write ability, a token cannot start the sprint (the
         // only way in is approval) nor send the old `approved` status, so the
         // approval cascade cannot fire from a token.
-        foreach (['approved', SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+        foreach (['approved', SprintStatus::IN_PROGRESS->value, SprintStatus::REVIEW->value] as $status) {
             $this->asAgent($token)
                 ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
                     'status' => $status,
@@ -380,7 +380,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $token = $this->agentToken($project, 'write');
 
-        foreach (['approved', SprintStatus::IN_PROGRESS, SprintStatus::REVIEW] as $status) {
+        foreach (['approved', SprintStatus::IN_PROGRESS->value, SprintStatus::REVIEW->value] as $status) {
             $this->asAgent($token)
                 ->postJson("/api/agent/projects/{$project->slug}/sprints", [
                     'slug' => "sneaky-{$status}",

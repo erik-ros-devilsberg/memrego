@@ -20,7 +20,7 @@
 // The approve and close gates stay server-side: these actions just call the
 // API, which enforces the human-only policy.
 import { defineStore } from 'pinia';
-import { apiGet, apiPatch, apiPost } from '../../../shared/api.js';
+import { apiGet, apiPatch, apiPost, apiPath, under } from '../../../shared/api.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 
@@ -105,7 +105,7 @@ export const useSprintsStore = defineStore('sprints', {
             }
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${slug}/sprints`);
+                    const payload = await apiGet(apiPath`/api/projects/${slug}/sprints`);
                     if (this.project !== slug) return; // another project was selected meanwhile
                     const rows = Array.isArray(payload.data) ? payload.data : [];
                     const listed = new Set(rows.map((row) => row.id));
@@ -139,11 +139,11 @@ export const useSprintsStore = defineStore('sprints', {
         // Send a write and apply what it returns.
         async write(call) {
             const slug = this.project;
-            return this.applyResponse(slug, await call(`/api/projects/${slug}/sprints`));
+            return this.applyResponse(slug, await call(apiPath`/api/projects/${slug}/sprints`));
         },
 
         fetchOne(sprintSlug) {
-            return this.write((base) => apiGet(`${base}/${sprintSlug}`));
+            return this.write((base) => apiGet(under(base)`/${sprintSlug}`));
         },
 
         // A sprint a notification (live.js) lists as changed in `project`: fetch
@@ -171,21 +171,21 @@ export const useSprintsStore = defineStore('sprints', {
 
         // A field edit, a plain status move (review back to running) or a change of its stories.
         update(sprintSlug, body) {
-            return this.write((base) => apiPatch(`${base}/${sprintSlug}`, body));
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}`, body));
         },
 
         // The product owner approves the plan, which starts the sprint.
         approve(sprintSlug) {
-            return this.write((base) => apiPatch(`${base}/${sprintSlug}/approve`));
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/approve`));
         },
 
         cancel(sprintSlug) {
-            return this.write((base) => apiPatch(`${base}/${sprintSlug}/cancel`));
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/cancel`));
         },
 
         // Closing takes no decisions: accepted stories stay done, the others go back.
         close(sprintSlug) {
-            return this.write((base) => apiPatch(`${base}/${sprintSlug}/close`));
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/close`));
         },
     },
 });

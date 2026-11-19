@@ -52,7 +52,7 @@ class ArchivedProjectWritesTest extends TestCase
         $roadmap = Roadmap::factory()->create(['project_id' => $this->project->id]);
         $milestone = Milestone::factory()->create(['roadmap_id' => $roadmap->id]);
         $comment = ['user_id' => $this->owner->id, 'body' => 'Mine'];
-        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"]);
+        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"]);
         $this->agentToken = $token->plainTextToken;
 
         $this->ids = [

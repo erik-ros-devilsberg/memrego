@@ -14,7 +14,7 @@
 // selection and the last failed action. A dialog's draft (what is typed in it)
 // stays in the dialog, so closing it discards the draft.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiPath, under } from '../../../shared/api.js';
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -159,7 +159,7 @@ export const useSubmissionsStore = defineStore('submissions', {
             }
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${slug}/submissions`);
+                    const payload = await apiGet(apiPath`/api/projects/${slug}/submissions`);
                     if (this.project !== slug) return; // another project was selected meanwhile
                     const rows = Array.isArray(payload.data) ? payload.data : [];
                     const listed = new Set(rows.map((row) => row.id));
@@ -184,12 +184,12 @@ export const useSubmissionsStore = defineStore('submissions', {
         // that is no longer selected is dropped.
         async write(call) {
             const slug = this.project;
-            const payload = await call(`/api/projects/${slug}/submissions`);
+            const payload = await call(apiPath`/api/projects/${slug}/submissions`);
             return slug === this.project ? this.apply(payload.data) : payload.data;
         },
 
         fetchOne(id) {
-            return this.write((base) => apiGet(`${base}/${id}`));
+            return this.write((base) => apiGet(under(base)`/${id}`));
         },
 
         // A request a notification (live.js) lists as changed in `project`:
@@ -214,38 +214,38 @@ export const useSubmissionsStore = defineStore('submissions', {
         },
 
         update(id, body) {
-            return this.write((base) => apiPatch(`${base}/${id}`, body));
+            return this.write((base) => apiPatch(under(base)`/${id}`, body));
         },
 
         attachStory(id, storyId) {
-            return this.write((base) => apiPut(`${base}/${id}/story`, { user_story_id: storyId }));
+            return this.write((base) => apiPut(under(base)`/${id}/story`, { user_story_id: storyId }));
         },
 
         detachStory(id) {
-            return this.write((base) => apiDelete(`${base}/${id}/story`));
+            return this.write((base) => apiDelete(under(base)`/${id}/story`));
         },
 
         // The reason is optional; the requester sees it.
         decline(id, reason = '') {
-            return this.write((base) => apiPost(`${base}/${id}/decline`, reason ? { reason } : undefined));
+            return this.write((base) => apiPost(under(base)`/${id}/decline`, reason ? { reason } : undefined));
         },
 
         reopen(id) {
-            return this.write((base) => apiPost(`${base}/${id}/reopen`));
+            return this.write((base) => apiPost(under(base)`/${id}/reopen`));
         },
 
         // Done by hand; an attached story stays, and reopen takes it back to new.
         markDone(id) {
-            return this.write((base) => apiPost(`${base}/${id}/done`));
+            return this.write((base) => apiPost(under(base)`/${id}/done`));
         },
 
         // Up or down on an open request; the request comes back with its tally.
         vote(id, direction) {
-            return this.write((base) => apiPut(`${base}/${id}/vote`, { direction }));
+            return this.write((base) => apiPut(under(base)`/${id}/vote`, { direction }));
         },
 
         withdrawVote(id) {
-            return this.write((base) => apiDelete(`${base}/${id}/vote`));
+            return this.write((base) => apiDelete(under(base)`/${id}/vote`));
         },
 
         // Move a request to another project. It is this project's no more, so the
@@ -253,7 +253,7 @@ export const useSubmissionsStore = defineStore('submissions', {
         // whoever wants to follow it.
         async move(id, projectSlug) {
             const slug = this.project;
-            const payload = await apiPut(`/api/projects/${slug}/submissions/${id}/project`, { project: projectSlug });
+            const payload = await apiPut(apiPath`/api/projects/${slug}/submissions/${id}/project`, { project: projectSlug });
             if (slug === this.project) {
                 this.remove(id);
                 if (this.openId === id) this.open(null);
@@ -264,17 +264,17 @@ export const useSubmissionsStore = defineStore('submissions', {
         addImage(id, file) {
             const form = new FormData();
             form.append('image', file);
-            return this.write((base) => apiPost(`${base}/${id}/images`, form));
+            return this.write((base) => apiPost(under(base)`/${id}/images`, form));
         },
 
         removeImage(id, imageId) {
-            return this.write((base) => apiDelete(`${base}/${id}/images/${imageId}`));
+            return this.write((base) => apiDelete(under(base)`/${id}/images/${imageId}`));
         },
 
         // Delete several requests in one call (a product owner clearing a batch).
         async removeMany(ids) {
             const slug = this.project;
-            await apiPost(`/api/projects/${slug}/submissions/delete`, { ids });
+            await apiPost(apiPath`/api/projects/${slug}/submissions/delete`, { ids });
             if (slug === this.project) ids.forEach((id) => this.remove(id));
         },
     },

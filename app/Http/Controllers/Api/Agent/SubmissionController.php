@@ -37,8 +37,6 @@ class SubmissionController extends Controller
 
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         // Mirror the human surface: every member's agent sees the whole queue.
         // Eager-load the covering story, the images and the comment count so a
         // queue of N submissions still costs one query each.
@@ -56,8 +54,6 @@ class SubmissionController extends Controller
 
     public function show(Request $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         // A submission the owner may not see is hidden entirely (404), matching
         // the human surface's don't-leak-existence stance.
         if (! $this->actor($request)->can('view', $submission)) {
@@ -73,7 +69,6 @@ class SubmissionController extends Controller
      */
     public function comments(Request $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
@@ -92,7 +87,6 @@ class SubmissionController extends Controller
 
     public function store(StoreSubmissionRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('create', [Submission::class, $project]);
 
         $submission = $project->submissions()->create($request->validated() + [
@@ -107,8 +101,6 @@ class SubmissionController extends Controller
 
     public function update(UpdateSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $this->authorize('update', $submission);
 
         $submission->update($request->validated());
@@ -119,7 +111,6 @@ class SubmissionController extends Controller
 
     public function attachStory(AttachSubmissionStoryRequest $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
         $this->promoteWithStory($submission, $request->integer('user_story_id'));
@@ -129,7 +120,6 @@ class SubmissionController extends Controller
 
     public function detachStory(Request $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
         $this->demoteWithoutStory($submission);
@@ -139,7 +129,6 @@ class SubmissionController extends Controller
 
     public function decline(DeclineSubmissionRequest $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
         $this->setStatusByHand($submission, SubmissionStatus::DECLINED, $request->validated('reason'));
@@ -149,7 +138,6 @@ class SubmissionController extends Controller
 
     public function reopen(Request $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
         $this->setStatusByHand($submission, SubmissionStatus::NEW);
@@ -162,7 +150,6 @@ class SubmissionController extends Controller
      */
     public function done(Request $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('triage', $submission);
 
         $this->setStatusByHand($submission, SubmissionStatus::DONE);
@@ -176,7 +163,6 @@ class SubmissionController extends Controller
      */
     public function storeImage(StoreSubmissionImageRequest $request, Project $project, Submission $submission): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $submission);
 
         $this->addImage($request, $submission);
@@ -186,7 +172,6 @@ class SubmissionController extends Controller
 
     public function showImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): StreamedResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('view', $submission);
 
         return $this->serveImage($image);
@@ -194,7 +179,6 @@ class SubmissionController extends Controller
 
     public function destroyImage(Request $request, Project $project, Submission $submission, SubmissionImage $image): Response
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $submission);
 
         $this->removeImage($submission, $image);
@@ -204,7 +188,6 @@ class SubmissionController extends Controller
 
     public function destroy(Request $request, Project $project, Submission $submission): Response
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('delete', $submission);
 
         // Hard delete — the agent surface can purge the intake queue.
@@ -212,17 +195,6 @@ class SubmissionController extends Controller
         ProjectChanged::send($project, $submission);
 
         return response()->noContent();
-    }
-
-    /**
-     * A project the token owner cannot view returns 404 (don't leak existence),
-     * matching the human surface's read-scoping convention.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 
     /**

@@ -27,7 +27,7 @@ class ProjectTokenControllerTest extends TestCase
     /** Mint a project-scoped token for a user, mirroring what the endpoint does. */
     private function tokenFor(User $user, Project $project, string $description = 'a token'): void
     {
-        $new = $user->createToken('agent', ["project:{$project->slug}"]);
+        $new = $user->createToken('agent', ["project:{$project->id}"]);
         $new->accessToken->forceFill(['description' => $description])->save();
     }
 
@@ -63,7 +63,7 @@ class ProjectTokenControllerTest extends TestCase
 
         $response->assertOk()
             ->assertJsonStructure([
-                'data' => [['id', 'name', 'description', 'owner' => ['id', 'name', 'email'], 'created_at', 'last_used_at', 'can' => ['revoke']]],
+                'data' => [['id', 'name', 'description', 'owner' => ['id', 'name', 'email'], 'created_at', 'expires_at', 'last_used_at', 'can' => ['revoke']]],
                 'meta' => ['can_create'],
             ]);
 
@@ -117,6 +117,7 @@ class ProjectTokenControllerTest extends TestCase
             ->postJson("/api/projects/{$project->slug}/tokens", [
                 'name' => 'ci-agent',
                 'description' => 'Runs the nightly build agent.',
+                'password' => 'password',
             ]);
 
         $response->assertCreated()
@@ -131,7 +132,7 @@ class ProjectTokenControllerTest extends TestCase
             'description' => 'Runs the nightly build agent.',
         ]);
         $token = $developer->tokens()->first();
-        $this->assertSame(["project:{$project->slug}"], $token->abilities);
+        $this->assertSame(["project:{$project->id}"], $token->abilities);
     }
 
     public function test_a_token_can_be_created_without_a_description(): void
@@ -140,7 +141,7 @@ class ProjectTokenControllerTest extends TestCase
         $developer = $this->member('developer', $project);
 
         $this->actingAs($developer)
-            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'no-desc'])
+            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'no-desc', 'password' => 'password'])
             ->assertCreated()
             ->assertJsonPath('data.name', 'no-desc')
             ->assertJsonPath('data.description', null);
@@ -156,13 +157,31 @@ class ProjectTokenControllerTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_creating_a_token_requires_the_current_password(): void
+    {
+        $project = Project::factory()->create();
+        $developer = $this->member('developer', $project);
+
+        $this->actingAs($developer)
+            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'x'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+
+        $this->actingAs($developer)
+            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'x', 'password' => 'wrong'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+
+        $this->assertSame(0, $developer->tokens()->count());
+    }
+
     public function test_a_non_member_cannot_create_a_token(): void
     {
         $project = Project::factory()->create();
         $outsider = $this->member('developer', Project::factory()->create());
 
         $this->actingAs($outsider)
-            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'x', 'description' => 'y'])
+            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'x', 'description' => 'y', 'password' => 'password'])
             ->assertStatus(404);
     }
 
@@ -231,7 +250,7 @@ class ProjectTokenControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $developer = $this->member('developer', $project);
-        $plain = $developer->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $plain = $developer->createToken('agent', ["project:{$project->id}"])->plainTextToken;
         $tokenId = $developer->tokens()->first()->id;
 
         // The token works before revocation.
@@ -322,7 +341,7 @@ class ProjectTokenControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $developer = $this->member('developer', $project);
-        $plain = $developer->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $plain = $developer->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/agent/whoami')
             ->assertOk()

@@ -264,7 +264,7 @@ class SubmissionImageTest extends TestCase
 
     private function asAgentOf(User $owner)
     {
-        $token = $owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

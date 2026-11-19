@@ -9,7 +9,7 @@
 // viewer was removed from it) leaves the list, any other is fetched unless
 // that version is held (one the viewer was just added to is fetched too).
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiPath } from '../../../shared/api.js';
 
 // The load in flight per store, so the callers mounting at once share one
 // request (keyed by store, so a new Pinia never inherits an old load).
@@ -83,7 +83,7 @@ export const useProjectsStore = defineStore('projects', {
 
         // One project by slug, for a deep link before the list has loaded.
         async fetchOne(slug) {
-            return this.apply((await apiGet(`/api/projects/${slug}`)).data);
+            return this.apply((await apiGet(apiPath`/api/projects/${slug}`)).data);
         },
 
         // A change a notification (live.js) names: only projects; see the top.
@@ -106,29 +106,29 @@ export const useProjectsStore = defineStore('projects', {
         },
 
         async update(slug, body) {
-            return this.apply((await apiPatch(`/api/projects/${slug}`, body)).data);
+            return this.apply((await apiPatch(apiPath`/api/projects/${slug}`, body)).data);
         },
 
         // Replace the project's Definition of Done (product owner); the project comes back.
         async saveDefinitionOfDone(slug, items) {
-            return this.apply((await apiPut(`/api/projects/${slug}/definition-of-done`, { items })).data);
+            return this.apply((await apiPut(apiPath`/api/projects/${slug}/definition-of-done`, { items })).data);
         },
 
         async saveModuleTags(slug, items) {
-            return this.apply((await apiPut(`/api/projects/${slug}/module-tags`, { items })).data);
+            return this.apply((await apiPut(apiPath`/api/projects/${slug}/module-tags`, { items })).data);
         },
 
         // The project's repositories (product owner); each write answers with the project.
         async addRepository(slug, repository) {
-            return this.apply((await apiPost(`/api/projects/${slug}/repositories`, repository)).data);
+            return this.apply((await apiPost(apiPath`/api/projects/${slug}/repositories`, repository)).data);
         },
 
         async updateRepository(slug, id, repository) {
-            return this.apply((await apiPatch(`/api/projects/${slug}/repositories/${id}`, repository)).data);
+            return this.apply((await apiPatch(apiPath`/api/projects/${slug}/repositories/${id}`, repository)).data);
         },
 
         async removeRepository(slug, id) {
-            return this.apply((await apiDelete(`/api/projects/${slug}/repositories/${id}`)).data);
+            return this.apply((await apiDelete(apiPath`/api/projects/${slug}/repositories/${id}`)).data);
         },
     },
 });

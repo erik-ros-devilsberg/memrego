@@ -41,7 +41,7 @@ class SprintRowTest extends TestCase
     }
 
     /** A sprint with one story (and one request on it) per given slug => status. */
-    private function sprintWith(string $status, array $stories): Sprint
+    private function sprintWith(SprintStatus $status, array $stories): Sprint
     {
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
         foreach ($stories as $slug => $storyStatus) {
@@ -140,7 +140,7 @@ class SprintRowTest extends TestCase
 
         $this->assertCount(1, $response->json('data.stories'));
         $this->assertSame(['01-kept', '02-gone'], array_column($response->json('stories'), 'slug'));
-        $this->assertSame(UserStoryStatus::BACKLOG, $response->json('stories.1.status'));
+        $this->assertSame(UserStoryStatus::BACKLOG->value, $response->json('stories.1.status'));
         $this->assertCount(2, $response->json('requests'));
     }
 

@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\SubmissionImage;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,13 +83,13 @@ class EveryWriteTellsTest extends TestCase
 
     private function asAgent(): static
     {
-        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
         $this->app['auth']->forgetGuards();
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }
 
-    private function story(string $status = 'backlog'): UserStory
+    private function story(UserStoryStatus $status = UserStoryStatus::BACKLOG): UserStory
     {
         return UserStory::factory()->for($this->project)->create(['status' => $status]);
     }
@@ -98,11 +99,11 @@ class EveryWriteTellsTest extends TestCase
         return Submission::factory()->for($this->project)->create([
             'user_id' => $this->developer->id,
             'user_story_id' => $story?->id,
-            'status' => $story === null ? $status : ($story->status === 'done' ? 'done' : 'promoted'),
+            'status' => $story === null ? $status : ($story->status === UserStoryStatus::DONE ? 'done' : 'promoted'),
         ]);
     }
 
-    private function sprint(string $status, UserStory ...$stories): Sprint
+    private function sprint(SprintStatus $status, UserStory ...$stories): Sprint
     {
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
         $sprint->stories()->attach(array_map(fn (UserStory $story) => $story->id, $stories));
@@ -130,7 +131,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_editing_a_sprint_tells_the_sprint(): void
     {
-        $sprint = $this->sprint('proposed');
+        $sprint = $this->sprint(SprintStatus::PROPOSED);
 
         $this->assertSame([['sprint', $sprint->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['name' => 'Renamed']),
@@ -139,9 +140,9 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_changing_a_running_sprints_stories_tells_the_sprint_then_the_story_it_added(): void
     {
-        $kept = $this->story('in_sprint');
+        $kept = $this->story(UserStoryStatus::IN_SPRINT);
         $added = $this->story();
-        $sprint = $this->sprint('in_progress', $kept);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $kept);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $added->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['stories' => [$kept->slug, $added->slug]]),
@@ -150,24 +151,24 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_deleting_a_sprint_sends_its_open_stories_back_and_tells_them_and_its_work_packages(): void
     {
-        $open = $this->story('in_sprint');
-        $done = $this->story('done');
-        $sprint = $this->sprint('in_progress', $open, $done);
+        $open = $this->story(UserStoryStatus::IN_SPRINT);
+        $done = $this->story(UserStoryStatus::DONE);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $open, $done);
         $workPackage = $this->workPackage($sprint);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $open->id], ['work_package', $workPackage->id]], $this->tells(
             fn () => $this->asAgent()->deleteJson("/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}"),
         ));
-        $this->assertSame('backlog', $open->fresh()->status);
-        $this->assertSame('done', $done->fresh()->status);
+        $this->assertSame(UserStoryStatus::BACKLOG, $open->fresh()->status);
+        $this->assertSame(UserStoryStatus::DONE, $done->fresh()->status);
         $this->assertModelMissing($workPackage);
     }
 
     public function test_approving_tells_the_sprint_then_its_stories(): void
     {
-        $story = $this->story('shaping');
+        $story = $this->story(UserStoryStatus::SHAPING);
         $this->request($story);
-        $sprint = $this->sprint('proposed', $story);
+        $sprint = $this->sprint(SprintStatus::PROPOSED, $story);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/approve"),
@@ -176,10 +177,10 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_cancelling_tells_the_sprint_its_stories_and_the_requests_that_followed(): void
     {
-        $open = $this->story('in_sprint');
-        $done = $this->story('done');
+        $open = $this->story(UserStoryStatus::IN_SPRINT);
+        $done = $this->story(UserStoryStatus::DONE);
         $request = $this->request($done);
-        $sprint = $this->sprint('in_progress', $open, $done);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $open, $done);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $open->id], ['story', $done->id], ['request', $request->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel"),
@@ -188,8 +189,8 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_cancelling_through_an_edit_tells_the_same(): void
     {
-        $story = $this->story('in_sprint');
-        $sprint = $this->sprint('in_progress', $story);
+        $story = $this->story(UserStoryStatus::IN_SPRINT);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $story);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['status' => 'cancelled']),
@@ -198,9 +199,9 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_closing_tells_the_sprint_then_the_stories_it_returned(): void
     {
-        $accepted = $this->story('done');
-        $returned = $this->story('in_sprint');
-        $sprint = $this->sprint('review', $accepted, $returned);
+        $accepted = $this->story(UserStoryStatus::DONE);
+        $returned = $this->story(UserStoryStatus::IN_SPRINT);
+        $sprint = $this->sprint(SprintStatus::REVIEW, $accepted, $returned);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $returned->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/close"),
@@ -240,7 +241,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_moving_a_story_tells_the_story_then_the_requests_that_followed(): void
     {
-        $story = $this->story('done');
+        $story = $this->story(UserStoryStatus::DONE);
         $request = $this->request($story);
 
         $this->assertSame([['story', $story->id], ['request', $request->id]], $this->tells(
@@ -250,7 +251,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_accepting_a_story_tells_the_story_then_its_requests(): void
     {
-        $story = $this->story('in_sprint');
+        $story = $this->story(UserStoryStatus::IN_SPRINT);
         $request = $this->request($story);
 
         $this->assertSame([['story', $story->id], ['request', $request->id]], $this->tells(
@@ -260,9 +261,9 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_planning_a_story_tells_the_story_and_every_sprint_it_left_or_joined(): void
     {
-        $story = $this->story('shaping');
-        $left = $this->sprint('proposed', $story);
-        $joined = $this->sprint('in_progress');
+        $story = $this->story(UserStoryStatus::SHAPING);
+        $left = $this->sprint(SprintStatus::PROPOSED, $story);
+        $joined = $this->sprint(SprintStatus::IN_PROGRESS);
 
         $this->assertSame([['story', $story->id], ['sprint', $left->id], ['sprint', $joined->id]], $this->tells(
             fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $joined->slug]),
@@ -275,8 +276,8 @@ class EveryWriteTellsTest extends TestCase
     // A work package row carries its story's title.
     public function test_renaming_a_story_tells_its_work_packages_on_both_surfaces(): void
     {
-        $story = $this->story('in_sprint');
-        $workPackage = $this->workPackage($this->sprint('in_progress', $story), ['user_story_id' => $story->id]);
+        $story = $this->story(UserStoryStatus::IN_SPRINT);
+        $workPackage = $this->workPackage($this->sprint(SprintStatus::IN_PROGRESS, $story), ['user_story_id' => $story->id]);
 
         $this->assertSame([['story', $story->id], ['work_package', $workPackage->id]], $this->tells(
             fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['title' => 'Renamed']),
@@ -291,7 +292,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_archiving_a_done_story_tells_the_story_then_its_requests(): void
     {
-        $story = $this->story('done');
+        $story = $this->story(UserStoryStatus::DONE);
         $request = $this->request($story);
 
         $this->assertSame([['story', $story->id], ['request', $request->id]], $this->tells(
@@ -362,7 +363,7 @@ class EveryWriteTellsTest extends TestCase
         $request = Submission::where('title', 'Broken')->firstOrFail();
         $this->assertSame([['request', $request->id]], $told);
 
-        $story = $this->story('done');
+        $story = $this->story(UserStoryStatus::DONE);
         $calls = [
             'edit' => fn () => $this->asOwner()->patchJson("{$base}/{$request->id}", ['title' => 'Still broken']),
             'attach' => fn () => $this->asOwner()->putJson("{$base}/{$request->id}/story", ['user_story_id' => $story->id]),
@@ -379,7 +380,7 @@ class EveryWriteTellsTest extends TestCase
     public function test_attaching_a_done_story_makes_the_request_done(): void
     {
         $request = $this->request();
-        $story = $this->story('done');
+        $story = $this->story(UserStoryStatus::DONE);
 
         $this->tells(fn () => $this->asOwner()->putJson("/api/projects/{$this->project->slug}/submissions/{$request->id}/story", ['user_story_id' => $story->id]));
 
@@ -442,7 +443,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_work_package_writes_tell_only_the_work_package(): void
     {
-        $sprint = $this->sprint('in_progress');
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
         foreach (['human' => "/api/projects/{$this->project->slug}", 'agent' => "/api/agent/projects/{$this->project->slug}"] as $surface => $base) {
             $as = fn () => $surface === 'human' ? $this->asOwner() : $this->asAgent();
             $wps = "{$base}/sprints/{$sprint->slug}/work-packages";
@@ -554,7 +555,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_removing_or_demoting_a_member_tells_the_project_then_the_work_packages_it_released(): void
     {
-        $sprint = $this->sprint('in_progress');
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
         $first = $this->workPackage($sprint, ['assignee_id' => $this->developer->id, 'status' => 'in_progress']);
         $finished = $this->workPackage($sprint, ['assignee_id' => $this->developer->id, 'status' => 'done']);
 

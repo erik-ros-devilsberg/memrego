@@ -14,7 +14,7 @@
 // work package to read and edit (`{ id }`), or a new one (`{ id: null, story }`,
 // the story slug it starts linked to, or null).
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiPath, under } from '../../../shared/api.js';
 import { useSprintsStore } from './sprints.js';
 
 // The loads in flight, by sprint slug, so concurrent callers share one request.
@@ -73,7 +73,7 @@ export const useWorkPackagesStore = defineStore('workPackages', {
             if (!silent) this.loads[sprintSlug] = 'loading';
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${projectSlug}/sprints/${sprintSlug}/work-packages`);
+                    const payload = await apiGet(apiPath`/api/projects/${projectSlug}/sprints/${sprintSlug}/work-packages`);
                     if (this.project !== projectSlug) return; // another project was selected meanwhile
                     const rows = Array.isArray(payload.data) ? payload.data : [];
                     const sprintId = useSprintsStore().findBySlug(sprintSlug)?.id ?? rows[0]?.sprint_id;
@@ -104,11 +104,11 @@ export const useWorkPackagesStore = defineStore('workPackages', {
         // Send a write and apply what it returns. Throws on failure so the caller shows the error.
         async write(sprintSlug, call) {
             const slug = this.project;
-            return this.applyResponse(slug, await call(`/api/projects/${slug}/sprints/${sprintSlug}/work-packages`));
+            return this.applyResponse(slug, await call(apiPath`/api/projects/${slug}/sprints/${sprintSlug}/work-packages`));
         },
 
         fetchOne(sprintSlug, id) {
-            return this.write(sprintSlug, (base) => apiGet(`${base}/${id}`));
+            return this.write(sprintSlug, (base) => apiGet(under(base)`/${id}`));
         },
 
         // A work package a notification (live.js) lists as changed in
@@ -138,17 +138,17 @@ export const useWorkPackagesStore = defineStore('workPackages', {
 
         // The details, the status or the story link (`story`: a sprint story slug, or null).
         update(sprintSlug, id, body) {
-            return this.write(sprintSlug, (base) => apiPatch(`${base}/${id}`, body));
+            return this.write(sprintSlug, (base) => apiPatch(under(base)`/${id}`, body));
         },
 
         // The assignee: a user id to claim or hand over, null to release.
         assign(sprintSlug, id, userId) {
-            return this.write(sprintSlug, (base) => apiPut(`${base}/${id}/assignee`, { user_id: userId }));
+            return this.write(sprintSlug, (base) => apiPut(under(base)`/${id}/assignee`, { user_id: userId }));
         },
 
         // Delete it: the response carries only the sprint row.
         async destroy(sprintSlug, id) {
-            await this.write(sprintSlug, (base) => apiDelete(`${base}/${id}`));
+            await this.write(sprintSlug, (base) => apiDelete(under(base)`/${id}`));
             this.remove(id);
         },
     },

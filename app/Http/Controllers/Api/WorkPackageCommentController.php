@@ -24,8 +24,6 @@ class WorkPackageCommentController extends Controller
 
     public function index(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json([
             'data' => WorkPackageCommentResource::collection($this->commentsFor($project, $sprint, $workPackage))->resolve($request),
         ]);
@@ -33,8 +31,6 @@ class WorkPackageCommentController extends Controller
 
     public function store(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $comment = $this->addComment($request, $project, $sprint, $workPackage);
 
         return response()->json([
@@ -45,8 +41,6 @@ class WorkPackageCommentController extends Controller
 
     public function destroy(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, WorkPackageComment $comment): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $this->deleteComment($project, $sprint, $workPackage, $comment);
 
         return response()->json(['work_package' => $this->row($request, $workPackage)]);
@@ -58,16 +52,5 @@ class WorkPackageCommentController extends Controller
     private function row(Request $request, WorkPackage $workPackage): array
     {
         return (new WorkPackageResource($workPackage->load(['assignee', 'story'])->loadCount('comments')))->resolve($request);
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching the other
-     * project-scoped controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

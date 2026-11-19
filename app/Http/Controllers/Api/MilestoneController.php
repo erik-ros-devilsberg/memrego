@@ -27,7 +27,7 @@ class MilestoneController extends Controller
 
     public function store(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
@@ -65,7 +65,7 @@ class MilestoneController extends Controller
      */
     public function order(Request $request, Project $project, Roadmap $roadmap): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
@@ -106,7 +106,7 @@ class MilestoneController extends Controller
      */
     private function roadmapOf(Request $request, Project $project, Milestone $milestone): Roadmap
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $roadmap = $milestone->roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 

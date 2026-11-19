@@ -53,7 +53,7 @@ class SprintIndexSummaryTest extends TestCase
             ->assertJsonPath('data.0.can', ['update' => true, 'approve' => true, 'close' => true, 'cancel' => true]);
 
         $this->actingAs($this->member($project, 'developer'))->getJson("/api/projects/{$project->slug}/sprints")
-            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => false, 'close' => false, 'cancel' => true]);
+            ->assertJsonPath('data.0.can', ['update' => true, 'approve' => false, 'close' => false, 'cancel' => false]);
     }
 
     public function test_show_carries_the_same_summary_fields(): void

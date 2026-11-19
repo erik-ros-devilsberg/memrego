@@ -34,7 +34,7 @@ class UserStoryControllerTest extends TestCase
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        return $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -104,7 +104,7 @@ class UserStoryControllerTest extends TestCase
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
             ->assertOk()
-            ->assertJsonPath('data.sprint', ['slug' => $running->slug, 'status' => SprintStatus::IN_PROGRESS])
+            ->assertJsonPath('data.sprint', ['slug' => $running->slug, 'status' => SprintStatus::IN_PROGRESS->value])
             ->assertJsonPath('data.submissions', [
                 ['id' => $bug->id, 'type' => SubmissionType::BUG, 'title' => 'It breaks', 'status' => SubmissionStatus::PROMOTED],
                 ['id' => $feature->id, 'type' => SubmissionType::FEATURE, 'title' => 'Add it', 'status' => SubmissionStatus::PROMOTED],

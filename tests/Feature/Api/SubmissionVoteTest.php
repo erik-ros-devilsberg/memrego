@@ -134,7 +134,7 @@ class SubmissionVoteTest extends TestCase
     {
         $project = Project::factory()->create();
         $submission = $this->request($project);
-        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson($this->url($project, $submission), ['direction' => 'up'])

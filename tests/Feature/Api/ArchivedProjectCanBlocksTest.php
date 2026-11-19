@@ -58,7 +58,7 @@ class ArchivedProjectCanBlocksTest extends TestCase
         foreach ([$story, $submission, $roadmap, $milestone, $workPackage] as $owner) {
             $owner->comments()->create($comment);
         }
-        $this->owner->createToken('agent', ["project:{$this->project->slug}"]);
+        $this->owner->createToken('agent', ["project:{$this->project->id}"]);
 
         $this->ids = [
             'project' => $this->project->slug,

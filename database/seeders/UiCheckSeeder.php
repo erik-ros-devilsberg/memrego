@@ -9,7 +9,9 @@ use App\Models\StoryComment;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -79,8 +81,8 @@ class UiCheckSeeder extends Seeder
     private function chats(Project $project, User $owner): void
     {
         $owner->tokens()->where('name', 'like', 'ui-check-%')->delete();
-        $builder = $owner->createToken('ui-check-builder-agent-with-a-rather-long-name', ["project:{$project->slug}"])->accessToken;
-        $owner->createToken('ui-check-reviewer', ["project:{$project->slug}"]);
+        $builder = AgentToken::mint($owner, 'ui-check-builder-agent-with-a-rather-long-name', [$project])->accessToken;
+        AgentToken::mint($owner, 'ui-check-reviewer', [$project]);
 
         foreach ([
             ['agent', 'Claimed work package 3 and started it. '.self::LONG, now()],
@@ -210,7 +212,7 @@ class UiCheckSeeder extends Seeder
                 'type' => $i % 3 === 0 ? 'bug' : 'feature',
                 'title' => $i % 5 === 0 ? "Request {$i} with a long title ".self::LONG : "Request {$i}",
                 'body' => $i % 2 === 0 ? 'Details that wrap on a phone: '.self::LONG.'.' : null,
-                'status' => $linked ? ($linked->status === 'done' ? 'done' : 'promoted') : ($i % 7 === 0 ? 'declined' : 'new'),
+                'status' => $linked ? ($linked->status === UserStoryStatus::DONE ? 'done' : 'promoted') : ($i % 7 === 0 ? 'declined' : 'new'),
                 'decline_reason' => ! $linked && $i % 7 === 0 ? 'Out of scope for now.' : null,
             ]);
         }

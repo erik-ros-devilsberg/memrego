@@ -14,6 +14,9 @@ URL_VAR = "AGILE_AGENTIC_API_URL"
 TOKEN_VAR = "AGILE_AGENTIC_ACCESS_TOKEN"
 PROJECT_VAR = "AGILE_AGENTIC_PROJECT"
 
+# Hosts the CLI may reach over plain http: this machine only.
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+
 # Exit codes. An agent branches on these, so they are part of the contract.
 EXIT_GENERIC = 1
 EXIT_AUTH = 2        # 401: token missing, wrong or revoked
@@ -82,6 +85,11 @@ class Config:
         for name, value in ((URL_VAR, self.url), (TOKEN_VAR, self.token)):
             if not value:
                 raise HubError(f"Missing {name}. Set it in the environment or in .env.", EXIT_CONFIG)
+        # The token goes in a header on every request: never over plain HTTP,
+        # except to this machine.
+        parts = urllib.parse.urlsplit(self.url)
+        if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOCAL_HOSTS):
+            raise HubError(f"{URL_VAR} must use https (plain http only for localhost).", EXIT_CONFIG)
 
     @property
     def project(self):

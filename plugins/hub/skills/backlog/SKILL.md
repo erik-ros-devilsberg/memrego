@@ -89,7 +89,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --n
 ```
 
 Update. `--story` **replaces the whole list**, so pass all of them. The goal and the dates are fixed
-once the sprint is approved (422); to change them, the human cancels the sprint:
+once the sprint is approved (422); to change them, a product owner cancels the sprint, sets it back to
+`proposed` and has it approved again:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --risks "Paging may be slow" --story 41-human-request-triage
 ```

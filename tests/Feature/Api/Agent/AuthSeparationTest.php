@@ -49,7 +49,7 @@ class AuthSeparationTest extends TestCase
     public function test_token_request_to_human_whoami_is_rejected(): void
     {
         $project = Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->slug}"]);
+        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/whoami')
@@ -60,7 +60,7 @@ class AuthSeparationTest extends TestCase
     {
         $project = Project::factory()->create();
         Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->slug}"]);
+        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
 
         // A personal access token is confined to the agent surface and cannot
         // list projects on the human API, whatever its project scope.
@@ -72,7 +72,7 @@ class AuthSeparationTest extends TestCase
     public function test_scoped_token_to_human_stories_is_rejected(): void
     {
         $project = Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->slug}"]);
+        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson("/api/projects/{$project->slug}/stories")

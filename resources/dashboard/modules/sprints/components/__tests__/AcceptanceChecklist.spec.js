@@ -25,6 +25,18 @@ describe('AcceptanceChecklist.vue', () => {
         expect(last(wrapper)).toBe(false);
     });
 
+    it('tells which boxes are ticked, criteria and Definition of Done apart', async () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
+        const ticks = () => wrapper.emitted('update:ticks')?.at(-1)?.[0];
+
+        expect(ticks()).toEqual({ criteria: [false, false], definition_of_done: [false] });
+        const boxes = wrapper.findAll('input[type="checkbox"]');
+        await boxes[1].setValue(true);
+        await boxes[2].setValue(true);
+
+        expect(ticks()).toEqual({ criteria: [false, true], definition_of_done: [true] });
+    });
+
     it('shows one list alone when the other is empty', () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: ['Tests pass'] } });
 

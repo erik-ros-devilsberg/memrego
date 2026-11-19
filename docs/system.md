@@ -25,7 +25,7 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
   app"), an empty `#app`, **no user data** but the installation's brand (see "The installation"), and `Cache-Control: no-store` so the browser never shows a stored copy
   (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
   `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
-  resolve those names. Old `/dashboard/...` links redirect to `/...`.
+  resolve those names. Old `/dashboard/...` links redirect to `/...` (leading slashes and backslashes stripped, so never off-host).
 - The public marketing site is a separate repo — not coupled here.
 
 ## Install as an app (PWA)
@@ -109,10 +109,21 @@ An agent is **not an account**. It is a Sanctum personal access token issued to 
 acts *as that human*, and a token is authentication plus a project scope — never a privilege grant.
 
 - **`agent:token {email} --project=<slug> (repeatable) | --all`** mints a token whose abilities are
-  pure project scopes (`["project:<slug>", ...]`). It refuses a project the owner has no role on
+  pure project scopes by **project id** (`["project:<id>", ...]`, built and read only through
+  `App\Support\TokenScope`). It refuses a project the owner has no role on
   (admins reach all), requires at least one project, and mints nothing on any violation. `--all`
   enumerates the owner's memberships at issue time (not a live marker). The dashboard's agent-tokens
-  tab mints the single-project equivalent (see the tokens API); both produce the same `project:<slug>` scope.
+  tab mints the single-project equivalent (see the tokens API); both produce the same scope. The id, not
+  the slug: a rename keeps every token working, and a project that later takes an old slug is not
+  reached. Agent `whoami` returns the raw `abilities` plus `projects`, the scoped projects' current slugs.
+- **Lifetime and prefix.** Every agent token is minted through `App\Support\AgentToken::mint` (dashboard,
+  `agent:token`, seeders) and expires **one year** after minting (Sanctum `expires_at`; an expired token
+  is a 401). There is no choice of lifetime and no rotate action: mint a new one, revoke the old. The
+  plaintext carries the `memrego_` prefix (`sanctum.token_prefix`, env `SANCTUM_TOKEN_PREFIX`) so secret
+  scanners can spot a leaked one.
+- **Rate limit.** The whole `/api/agent` group runs `throttle:agent`: per token, `sanctum.agent_rate_limit`
+  requests a minute (env `AGENT_RATE_LIMIT`, default 120), then 429. One runaway token does not slow its
+  human's other tokens.
 - **Effective access = (token's project scope) ∩ (owner's live role).** Two things must hold per
   request: the URL's project is named in the token (else 403), and the owner's current role permits
   the action through the **same policies the human dashboard uses**. An agent can never exceed its
@@ -121,7 +132,7 @@ acts *as that human*, and a token is authentication plus a project scope — nev
   `authvia:session` rejects tokens (403), `authvia:token` rejects sessions (403). The human API is
   session-only; tokens live exclusively under `/api/agent/*`. Mismatch is always 403, never 401.
 - **`EnsureProjectScope`** (alias `project.scope`) is applied once to the `agent/projects/{project:slug}`
-  group and only checks the slug is in the token — no per-route ability middleware, no wildcard branch.
+  group and only checks the project's id is in the token — no per-route ability middleware, no wildcard branch.
 - **Human-only actions** (sprint approve and close, story accept) have no agent route by construction.
 - **Human sends to review** (`personal_access_tokens.human_sends_to_review`, on by default): while on,
   that token may not move a sprint into or out of `review` (422 on `status`, checked in
@@ -142,7 +153,7 @@ sprints, and submissions hang off a project.
   project behind a story, work package, comment, a move's target…). That turns every row's `can` block
   false. The route side is the `project.writable` middleware on both surfaces: every non-GET route
   under a project is a 403 on an archived one, so a route that checks no write policy (comments, votes,
-  images) cannot slip through. A non-member passes on to the controller's 404 (no leak). The one
+  images) cannot slip through. A non-member never reaches it: `project.visible` runs first (no leak). The one
   exception is `PATCH /api/projects/{project}`: on an archived project it takes reactivation only
   (`reactivate`: product owner, admin; the body exactly `{status: active}`, else 403).
   `ArchivedProjectWritesTest` sweeps the live route table (both surfaces, admin and agent; every write
@@ -162,11 +173,19 @@ sprints, and submissions hang off a project.
   row's `pivot.role` (guarded by `pivot.project_id`) instead of loading each member's memberships.
   `IndexQueryCountTest` pins every human list endpoint: its query count must be the same for 1 row as for
   4, and it must pass with lazy loading prevented.
-- **Existence privacy:** non-member reads return **404** (don't leak slugs/ids); attached-but-
-  unauthorised writes return **403**.
+- **Existence privacy:** a project the user may not `view` is a **404** on every route under
+  `{project}`, reads and writes alike, on both surfaces: the `project.visible` middleware
+  (`EnsureProjectVisible`), the one such check, ahead of validation, policies and `project.writable`.
+  Controllers and form requests do not repeat it. A member refused a write gets **403**. Roadmaps add
+  their own `viewRoadmaps` 404 (`PresentsRoadmaps::guardRoadmapsVisible`).
 - Model↔Policy auto-discovery; no explicit registration.
 - Testing `create` (which takes a `Project`, no instance yet) uses the array form:
   `can('create', [Sprint::class, $project])` — the argument's type picks the policy.
+
+**Slugs.** Project, story and sprint slugs all follow one format, `App\Support\Slug::RULE`: lower-case
+letters and digits in words joined by single hyphens (`^[a-z0-9]+(?:-[a-z0-9]+)*$`), enforced in every
+request that sets one, on both surfaces. A slug ends up in URLs, so dots, slashes and percent signs can
+never get in.
 
 **Projects** — `projects(slug unique, name, description, status, goals?, priorities?,
 definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
@@ -193,7 +212,7 @@ have none.
 **Roles** (per-project pivot, agile vocabulary; the string values live in the `ProjectRole` const class):
 - `product-owner` — owns the backlog: full story CRUD, full sprint CRUD + approve. Runs the team:
   adds/removes/re-roles `developer` and `stakeholder` members (never another owner).
-- `developer` — executes: view stories/sprints, **update** a sprint and edit the Definition of Done; no create/delete/approve, no backlog authoring.
+- `developer` — executes: view stories/sprints, **update** a sprint and edit the Definition of Done; no create/delete/approve/cancel, no backlog authoring.
 - `stakeholder` — their projects only; read stories, every request and the roadmaps, submits requests and
   comments; reads no sprint or work package (`SprintPolicy::viewSprints`): they follow progress through
   request and story status.
@@ -257,9 +276,18 @@ status, created_by?, ...)`, unique `(project_id, slug)`. `acceptance_criteria` i
 strings** like the Definition of Done (`[]` by default through the model's `$attributes`; at most 500
 characters an item). Writes on both surfaces take the list; text is still taken for older clients and
 split one line per item, list markers and checkboxes dropped, and `null` clears it
-(`TakesAcceptanceCriteria`). The migration converted the old markdown the same way. `UserStoryStatus` is the one real state machine: `backlog|shaping|ready|in_sprint|done|
-archived` with a `canTransition($from,$to,$reopen)` guard — a `done` story can't silently regress;
+(`TakesAcceptanceCriteria`). The migration converted the old markdown the same way.
+**Statuses are backed enums** (`SprintStatus`, `UserStoryStatus`, `WorkPackageStatus` in `app/Models`), cast on
+their models, each with an explicit map (`transitionsTo()`, `canMoveTo()`); JSON carries the string value, and
+request input is turned into the enum (`from`/`tryFrom`) before it is compared. `UserStoryStatus`:
+`backlog|shaping|ready|in_sprint|done|archived`, `canMoveTo($to, $reopen)` — a `done` story can't silently regress;
 `reopen: true` routes `done → backlog` (else 422). `destroy` archives.
+**Every move is an action** in `app/Actions/Stories`, called by both surfaces: `AcceptStory`,
+`ArchiveStory`, `ReopenStory`, and `MoveStory` for a plain write's `status` (the map; archive and reopen
+handed to their actions; `refuseIllegal()` is the map check, which the agent surface runs before its own
+`ready` rules so an illegal move reads the same on both). Each owns its guard (422 on `status`), its
+requests following and its one `ProjectChanged`; the update writes the fields and moves in one
+transaction, so a refused move writes nothing.
 **`ready` is a product owner's word** that a story is ready for implementation: agents plan only from those. A
 person gives it in the dashboard (Mark ready and Not ready on the story page, the status label "Ready for
 implementation"; the sprint page's own "Ready" pill still means all of a story's work is done). On the agent
@@ -271,7 +299,11 @@ story leaves it ready; one that leaves a sprint goes to `backlog` and is marked 
 **`done` is the product owner's acceptance**, not a plain status: `UserStoryStatus::assignable()` (all
 but `done`) is what store/update accept on both surfaces, so no plain write, human or agent, sets it.
 Only the session-only `accept` action does, and only from `in_sprint` (422 otherwise);
-`UserStoryPolicy::accept` is product owner and refuses a token, like sprint approve.
+`UserStoryPolicy::accept` is product owner and refuses a token, like sprint approve. Accept takes
+`criteria` and `definition_of_done`, each a list of true/false by item position (optional), and records
+them as a `story_acceptances` row (`user_story_id`, `accepted_by`, and both lists as `{item, met}` with
+the item texts copied, so the record survives later edits; one row per accept). The ticks are a record,
+never a gate: a missing or false tick does not refuse the accept. Nothing reads the record yet.
 
 **Sprints** — `sprints(project_id, slug, name, goal, start_date?, end_date?,
 risks?, status, shaped_by?, approved_by?, approved_at?, closed_by?, closed_at?, ...)` +
@@ -288,24 +320,31 @@ Edit form sends every field. To change them, cancel the sprint. Proposed, done a
 editable. A sprint has **no criteria** (the project's Definition of Done replaced them; the column and
 its data were dropped) and no tasks (see Work packages); legacy `acceptance_criteria` and `tasks` on
 sprint writes are ignored.
-`SprintStatus` (`proposed|in_progress|review|done|cancelled`) is a **validated set with no
-transition rules** — deliberate contrast with stories; a mistake is trivial to fix. The two human gates
-are the exception, both session-only endpoints. **Approving starts the sprint**: there is no `approved`
-status (Scrum has no gap between planning and the sprint). `approve` takes only a `proposed` sprint
-(`ApproveSprintRequest`, 422 otherwise, since approving again would reset accepted stories), moves it
-to `in_progress`, records `approved_by/at` and moves its stories to `in_sprint`. So no plain
-create/update (human or agent, one shared request pair) may start a sprint: a create can't set a
-started status, and an update can't move a sprint into one from outside one (`UpdateSprintRequest::after()`;
-review back to `in_progress` is fine). A cancelled or done sprint can't be resumed that way either;
-set it to `proposed` and approve it again. `close` is the only way to `done` (`assignable()` excludes
-it) and records `closed_by/at`. `review` is how an agent (or a human) says the work is finished.
-Cancelling **cascades to linked stories** (→`backlog`) as a direct system action, bypassing
-story-status rules; other plain status writes leave stories alone. Changing a **started** sprint's
-`stories` list moves the stories too: one added goes to `in_sprint`, one removed to `backlog` (done and
-archived ones keep their status); on a proposed sprint the list changes no story status. Sprint↔story
-sync, the cancel cascade and `moveStoriesTo()` (used by approve) live in the `SyncsSprintStories` trait,
-shared by human and agent controllers. A sprint state move (approve, cancel, close) returns the stories
-it moved; the controller lets their requests follow (`followStories`) and lists both after the sprint.
+`SprintStatus` (`proposed|in_progress|review|done|cancelled`) maps `proposed → in_progress|cancelled`,
+`in_progress → review|done|cancelled`, `review → in_progress|done|cancelled`, and nothing out of `done` or
+`cancelled`, and `cancelled → proposed` (uncancelling: approve it again to start it).
+**Every move is an action** in `app/Actions/Sprints`, called by both surfaces: `ApproveSprint`,
+`CloseSprint`, `CancelSprint`, `UncancelSprint` (a write to `proposed`), `SendSprintToReview`,
+`SendSprintBack` (review → running). Each owns its
+guard (a 422 on `status`), its transaction, its cascade and its one `ProjectChanged`; controllers keep
+authorisation and input. A plain write's `status` goes through `MoveSprint`, which hands it to the move's
+action or refuses it; the update writes the fields, syncs the stories and moves in one transaction, so a
+refused move writes nothing, and passes the stories it changed for the one notification.
+**Approving starts the sprint**: there is no `approved` status (Scrum has no gap between planning and the
+sprint). `approve` takes only a `proposed` sprint (approving again would reset accepted stories), moves it
+to `in_progress`, records `approved_by/at` and moves its stories to `in_sprint` (`Sprint::moveStoriesTo`).
+No plain create/update may start a sprint: a create can't set a started status (`StoreSprintRequest`), and
+an update reaches `in_progress` only from review. `close` (Sign off, from running or review) is the only
+way to `done` (`assignable()` excludes it) and records `closed_by/at`. `review` is how an agent (or a
+human) says the work is finished; it emails the product owners who are not in the app.
+**Cancelling** (`SprintPolicy::cancel`, product owner only, whether by the cancel endpoint or a write to
+`cancelled`) **cascades to linked stories** (→`backlog`) as a direct system action, bypassing
+story-status rules; other moves leave stories alone. Changing a sprint's `stories` list moves the stories
+as the plan endpoint moves one: one added to a proposed sprint goes to `shaping`, to a started one
+`in_sprint`, one removed to `backlog` (done and archived ones keep their status; a done or cancelled
+sprint's list moves none). The sync lives in the `SyncsSprintStories` trait, shared by human and agent
+controllers. A move that moves stories lets their requests follow (`followStories`) and tells them
+after the sprint.
 A change of the stories list changes the sprint and every story it added or removed (a story's sprint is
 part of the story): `syncStories` touches the sprint, moves the stories of a started sprint through the
 model and touches each story it linked or unlinked, and returns them; the endpoint lists them after the
@@ -349,8 +388,8 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   assignee change that does not reopen.
 - **Work is taken only from a running sprint** (request #82): claiming, assigning someone and starting
   (`in_progress`) are refused while the sprint is proposed, in review, done or cancelled (422 on `user_id`
-  or `status`), for everyone, admins and product owners included (`refuseUnlessRunning` in
-  `ManagesWorkPackages`, a controller rule because admins bypass the policy). Shaping (creating and editing
+  or `status`), for everyone, admins and product owners included (`refuseUnlessRunning`, an action rule
+  because admins bypass the policy). Shaping (creating and editing
   work packages), releasing and marking done stay open. Gotcha: a product owner cannot pre-assign while
   shaping, nor correct a done work package's assignee once the sprint has ended.
 - `WorkPackagePolicy`:
@@ -363,7 +402,7 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   - assignment: a product-owner assigns anyone; a developer **claims** an unassigned work package for
     themselves only, and **hands over or releases** their own;
   - admins bypass via `before()`.
-  The assignee must be a developer or product-owner of the project; that is a controller 422, not a
+  The assignee must be a developer or product-owner of the project; that is an action 422, not a
   policy rule, and it holds for an **admin too** (the message says so). What an admin is gets revisited
   with multi-tenancy.
 - **Assignment has one winner.** In a transaction the row is read again under `lockForUpdate`; the write
@@ -375,8 +414,14 @@ added on the sprint page (linked or loose) or on the story page (linked to that 
   deleted user's are unassigned by the FK (no endpoint deletes users).
 - A work package change does not change its sprint: the notification lists the work package only, and
   the SPA marks its sprint itself (the event log's changed marks).
-- All reads and writes go through the `Concerns\ManagesWorkPackages` trait, shared by the human and agent
-  controllers so both surfaces enforce identical rules. Positions are `max + 1`, so two created at the same
+- **Every move is an action** in `app/Actions/WorkPackages`: `ClaimWorkPackage` (claim, hand over, or a
+  product owner's correction of a done one), `ReleaseWorkPackage`, `StartWorkPackage`, `FinishWorkPackage`,
+  `ReopenWorkPackage`, and `MoveWorkPackage` for an update's `status` (`refuseIllegal()` runs the move's
+  guard before the `changeStatus` check, so a 422 comes before a 403 as it always has). Each owns its
+  guard, its write and its one notification; the claim and release share the locked write
+  (`Concerns\TakesWork`). Reads, validation and who may (the policies) stay in the
+  `Concerns\ManagesWorkPackages` trait, shared by the human and agent controllers; an update's edits are
+  filled on the model and saved by the move's action, in its one notification. Positions are `max + 1`, so two created at the same
   instant can tie. That is accepted as cosmetic.
 - **Comments** — `work_package_comments(work_package_id, user_id?, body)`, plain text up to 2000
   characters, cascading with the work package; a deleted author nulls `user_id`. On **both surfaces**
@@ -565,7 +610,7 @@ Two surfaces, strictly separated by auth mechanism.
   `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
   dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
-  (gated by `update`). `store` stamps `shaped_by`, accepts a `stories` slug array.
+  (product owner). `store` stamps `shaped_by`, accepts a `stories` slug array.
   **The sprint row** (`SprintResource`) is one shape on index, show and every write: the attributes
   (`closed_by` is the id), `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
   `work_packages_done_count`, `stories:[{id, outcome}]` (by slug; the stories themselves are not copied)
@@ -629,9 +674,10 @@ Two surfaces, strictly separated by auth mechanism.
   refused re-add and a role change send nothing. Mail goes through `MAIL_*` (dev: Mailpit on 1025, its UI on
   8025) on the queue `composer dev` runs.
 - `/api/projects/{project:slug}/tokens` — the project's agent tokens (not under `scopeBindings()`: `{token}`
-  binds by id, the controller verifies its `project:<slug>` scope → 404 otherwise). `index` returns
-  `TokenResource` rows (owner block, `human_sends_to_review`, `can:{revoke,configure}`) scoped to the
-  actor's reach plus `meta:{can_create}`; `store` (name required, description optional) mints a token on
+  binds by id, the controller verifies its project scope → 404 otherwise). `index` returns
+  `TokenResource` rows (owner block, `expires_at`, `last_used_at`, `human_sends_to_review`, `can:{revoke,configure}`) scoped to the
+  actor's reach plus `meta:{can_create}`; `store` (name required, description optional, the actor's current
+  `password` required: a stolen session must not become a token) mints a token on
   the acting user and returns `plain_text_token` **once**; `PATCH {human_sends_to_review: bool}` is the
   owner's only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
   creates/lists-own/revokes-own, owner/admin lists+revokes all.
@@ -667,7 +713,7 @@ Two surfaces, strictly separated by auth mechanism.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
-`guardProjectVisible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
+`project.visible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
 payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only) and no vote route. Comments, lean `{id, body, author, created_at, edited}` and newest
@@ -746,6 +792,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
   first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
   per call. The `.env` parser is hand-rolled: `KEY=value`, `export`, quotes, comments only.
+  The URL must be `https`; plain `http` is refused (exit 6, before any request carries the token) except
+  for `localhost`, `127.0.0.1` and `::1`.
 - **Output contract**: success → API JSON on stdout, exit 0 (204 prints nothing). Failure → one message
   on stderr and a distinct code: 1 generic/usage, 2 = 401, 3 = 403, 4 = 404, 5 = 422 (each field error on
   its own line), 6 = missing config, 7 = unreachable. The token is scrubbed from every output path.
@@ -815,8 +863,8 @@ scaling stays off (one Reverb process).
   owner alone: a message posted, or messages read (only when something became read). It is deliberately
   not a `ProjectChanged`, so a chat message never reaches the event feed or the tray; it shows as the pill
   on the header's chat icon. Same `toOthers` and `rescue` rules.
-- **Sprint ready for review** (`tellOwnersWhenReadyForReview` in `SyncsSprintStories`, called by both
-  sprint update endpoints): product owners in the app see it pushed like any
+- **Sprint ready for review** (the `SendSprintToReview` action, reached from both sprint update
+  endpoints): product owners in the app see it pushed like any
   change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
   their own channel, asked of Reverb's channel API once the change commits (`App\Live\Presence`); a push
   server that cannot be asked counts nobody as online, so the notice falls back to email.
@@ -867,6 +915,10 @@ files at the root:
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
 `apiPatch`/`apiDelete` (CSRF-primed writes). Non-2xx throws `ApiError(message, status, body)` so views
 render error states and inline 422s. Every data view follows: loading → (error+retry | empty | content).
+Every API path with a slug or id in it is built with the `apiPath` tag (`apiPath\`/api/projects/${slug}/stories\``):
+each interpolated value is one `encodeURIComponent`-ed segment, and a `.`/`..` segment throws, so a crafted
+slug can never change the route. `under(base)\`/${id}\`` extends a path `apiPath` built. A source-scan test
+(`__tests__/encoded-api-paths.spec.js`) fails on any untagged `/api` template literal.
 **Auth module (`modules/auth`).** Every auth screen sits in `AuthCard` (the logo over one narrow centred card: the installation's when set, 96px high at its own width, else Memrego's, `.list-page--narrow`; the logo `src` is bound as a string so Vite does not import it from the source tree). The auth store asks `/api/whoami` once on boot (`checked`), signs in,
 answers the challenge, signs out, and drives reset and 2FA setup — all through `api.js`. The **guard**
 (`guard.js`, installed in `app.js`) awaits the boot before any screen: a signed-out visitor goes to
@@ -1354,8 +1406,8 @@ bell's list steps back a page when its page empties.
     `StoryAccept`, the Accept flow of the sprint backlog and the story page: a plain Accept that opens
     `AcceptStoryDialog` around `AcceptanceChecklist` (the story's acceptance criteria, then the
     Definition of Done, as checkboxes; `v-model:complete` true once all are ticked, at once when both
-    lists are empty, so the dialog is then a plain confirmation; ticks are not stored, and the server does
-    not check them). The accepted story shows Done in place.
+    lists are empty, so the dialog is then a plain confirmation; `v-model:ticks` carries which boxes are
+    ticked, sent with the accept for the server to record). The accepted story shows Done in place.
   - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
     `SprintCloseDialog` (the store's `close` dialog), which holds the whole decision in one dialog: it
     lists the stories not accepted, each with **Back to the backlog** (the stories store's `plan` with no
@@ -1554,7 +1606,7 @@ self-contained.
 - A global setup (`resources/dashboard/test-setup.js`, wired via `vitest.config.js` `setupFiles`)
   `setActivePinia(createPinia())` before each test, so store state never leaks between tests and
   store-using components resolve their store without each mount installing the plugin.
-- **Unit suite** (`tests/Unit/`, mirrors `app/`): status classes, the `UserStoryStatus` transition guard
+- **Unit suite** (`tests/Unit/`, mirrors `app/`): the status enums and their transition maps
   (illegal cases outnumber legal), policies (no-role/wrong-role/cross-project/admin-bypass/approval gate),
   pure model casts/relations.
 - **Hard rule:** a test class either owns its DB via `RefreshDatabase`, or must not write to the DB at all
@@ -1576,10 +1628,6 @@ self-contained.
   (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
-- The criteria and Definition of Done check at Accept is UI-only: the accept endpoint does not record or verify it.
-- Cancel is gated by the sprint `update` policy, so a developer can cancel a sprint; worth revisiting.
-- Adding stories to a proposed sprint through its `stories` list leaves them in the backlog, while the
-  plan endpoint sets them to `shaping`; the two paths disagree.
 - `StoryPicker` still loads the full story list.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.
 - Pint flags `app/Models/UserStoryStatus.php`.

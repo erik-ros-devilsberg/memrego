@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from hub.cli import main  # noqa: E402
 
 TOKEN = "42|s3cr3t-token-value"
-BASE = "http://hub.test"
+BASE = "https://hub.test"
 
 # A complete config; tests delete or override keys as needed.
 ENV = {

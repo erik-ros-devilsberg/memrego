@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Actions\Sprints\MoveSprint;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
@@ -9,6 +10,7 @@ use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
 use App\Models\Project;
 use App\Models\Sprint;
+use App\Models\SprintStatus;
 use App\Models\Submission;
 use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
@@ -32,7 +34,6 @@ class SprintController extends Controller
 
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json([
@@ -45,7 +46,6 @@ class SprintController extends Controller
 
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         // Work packages come as one-line references: the agent reads the sprint often,
@@ -67,12 +67,12 @@ class SprintController extends Controller
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('create', [Sprint::class, $project]);
         $this->refuseStoriesNotReady($project, null, $request->input('stories'));
 
         $sprint = $project->sprints()->create(
-            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id],
+            // A sent status (validated) wins; otherwise proposed, as the DB default.
+            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id, 'status' => SprintStatus::PROPOSED],
         );
 
         $linked = $this->syncStories($sprint, $project, $request->input('stories'));
@@ -82,19 +82,23 @@ class SprintController extends Controller
         return response()->json(['data' => $sprint->freshOrFail()->load('stories')], 201);
     }
 
-    public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
+    /**
+     * As the human update: fields and stories here, a status move through
+     * MoveSprint, in one transaction.
+     */
+    public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint, MoveSprint $move): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $sprint);
+        $to = $request->targetStatus();
+        if ($to === SprintStatus::CANCELLED && $sprint->status !== $to) {
+            $this->authorize('cancel', $sprint);
+        }
         $this->refuseStoriesNotReady($project, $sprint, $request->input('stories'));
 
-        $sprint->update($request->safe()->except('stories'));
-
-        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
-
-        $moved = $this->cascadeStoryStatuses($sprint);
-        $this->tellOwnersWhenReadyForReview($sprint);
-        ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
+        DB::transaction(function () use ($request, $project, $sprint, $move, $to) {
+            $sprint->setRelation('project', $project)->update($request->safe()->except(['stories', 'status']));
+            $move->handle($sprint, $to, $this->syncStories($sprint, $project, $request->input('stories')));
+        });
 
         return response()->json(['data' => $sprint->freshOrFail()->load('stories')]);
     }
@@ -127,7 +131,6 @@ class SprintController extends Controller
 
     public function destroy(Request $request, Project $project, Sprint $sprint): Response
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('delete', $sprint);
 
         // Full delete — unlike the human surface, which has no sprint destroy.
@@ -144,16 +147,5 @@ class SprintController extends Controller
         ProjectChanged::send($project, $sprint, $moved, $workPackages, Submission::followStories($moved->modelKeys()));
 
         return response()->noContent();
-    }
-
-    /**
-     * A project the token owner cannot view returns 404 (don't leak existence),
-     * matching the human surface's read-scoping convention.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

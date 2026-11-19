@@ -25,7 +25,7 @@ class ApprovedSprintsStartMigrationTest extends TestCase
         DB::table('sprints')->where('id', $approved->id)->update(['status' => 'approved']);
         $others = [];
         foreach (SprintStatus::all() as $status) {
-            $others[$status] = Sprint::factory()->for($project)->create(['slug' => "s-{$status}", 'status' => $status]);
+            $others[$status->value] = Sprint::factory()->for($project)->create(['slug' => "s-{$status->value}", 'status' => $status]);
         }
 
         $migration = require database_path('migrations/2026_10_09_120003_start_approved_sprints.php');
@@ -33,7 +33,7 @@ class ApprovedSprintsStartMigrationTest extends TestCase
 
         $this->assertSame(SprintStatus::IN_PROGRESS, $approved->fresh()->status);
         foreach ($others as $status => $sprint) {
-            $this->assertSame($status, $sprint->fresh()->status);
+            $this->assertSame($status, $sprint->fresh()->status->value);
         }
     }
 }

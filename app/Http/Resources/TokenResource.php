@@ -9,7 +9,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * A project-scoped agent token as shown in the agent-tokens tab: the human
- * owner, the description, whether a human sends the sprint to review, and the
+ * owner, the description, when it expires and was last used, whether a human sends the sprint to review, and the
  * `can.revoke` / `can.configure` hints (configure: the owner only). The plaintext value is never
  * here — the controller adds it once, only in the create response.
  *
@@ -40,6 +40,7 @@ class TokenResource extends JsonResource
                 'email' => $owner?->email,
             ],
             'created_at' => $this->created_at,
+            'expires_at' => $this->expires_at,
             'last_used_at' => $this->last_used_at,
             'can' => [
                 // The owner revokes their own token, a product owner or admin any.

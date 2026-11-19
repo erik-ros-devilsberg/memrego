@@ -9,7 +9,7 @@
 // one that changed. Opening a chat reads it (the server marks the agent's
 // messages read), so its unread count drops to 0.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPath, under } from '../../../shared/api.js';
 
 export const useChatsStore = defineStore('chats', {
     state: () => ({
@@ -31,7 +31,7 @@ export const useChatsStore = defineStore('chats', {
         // Oldest first, as a conversation reads.
         timeline: (state) => Object.values(state.byId).sort((a, b) => a.id - b.id),
 
-        base: (state) => `/api/projects/${state.project}/chats`,
+        base: (state) => apiPath`/api/projects/${state.project}/chats`,
     },
 
     actions: {
@@ -74,7 +74,7 @@ export const useChatsStore = defineStore('chats', {
         // The open chat's timeline; reading it counts it read.
         async read() {
             const id = this.openId;
-            const url = `${this.base}/${id}/messages`;
+            const url = under(this.base)`/${id}/messages`;
             try {
                 const payload = await apiGet(url);
                 if (id !== this.openId) return;
@@ -89,7 +89,7 @@ export const useChatsStore = defineStore('chats', {
         // Throws on failure (a 422 for an over-long body) so the page shows it.
         async send(body) {
             const id = this.openId;
-            const payload = await apiPost(`${this.base}/${id}/messages`, { body });
+            const payload = await apiPost(under(this.base)`/${id}/messages`, { body });
             if (id === this.openId) this.byId[payload.data.id] = payload.data;
             return payload.data;
         },

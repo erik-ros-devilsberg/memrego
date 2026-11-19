@@ -44,9 +44,11 @@ use Illuminate\Support\Facades\Route;
 // signs in. Its URL is versioned by the file (`?v=`).
 Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->name('api.installation.logo.show');
 
+// `project.visible`: a project the user may not see is a 404 on every route
+// under it (the one such check; controllers do not repeat it). Then
 // `project.writable`: an archived project is read only (every write under it is
 // a 403, reactivation aside), on this surface and the agent's.
-Route::middleware(['auth:sanctum', 'authvia:session', 'project.writable'])->group(function () {
+Route::middleware(['auth:sanctum', 'authvia:session', 'project.visible', 'project.writable'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
     // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
     Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
@@ -215,11 +217,11 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'project.writable'])->grou
 | What the agent may DO on that project is decided by the token owner's live
 | role in the controllers' policies — not by the token.
 */
-Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token'])->group(function () {
+Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token', 'throttle:agent'])->group(function () {
     // Agent equivalent of the human whoami probe: identity + token scope.
     Route::get('/whoami', WhoamiController::class)->name('api.agent.whoami');
 
-    Route::prefix('projects/{project:slug}')->middleware(['project.scope', 'project.writable'])->scopeBindings()->group(function () {
+    Route::prefix('projects/{project:slug}')->middleware(['project.scope', 'project.visible', 'project.writable'])->scopeBindings()->group(function () {
         // Full CRUD on user stories — authorized by the owner's role per request.
         Route::get('stories', [AgentUserStoryController::class, 'index']);
         Route::post('stories', [AgentUserStoryController::class, 'store']);

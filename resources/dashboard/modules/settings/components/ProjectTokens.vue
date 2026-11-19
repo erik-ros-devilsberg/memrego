@@ -16,7 +16,7 @@ const props = defineProps({
 // metadata, so a reload drops the secret and it can never be resurrected.
 const tokensStore = useTokensStore();
 
-const state = reactive({ error: null, creating: false, name: '', description: '', reveals: {}, pendingRevoke: null });
+const state = reactive({ error: null, creating: false, name: '', description: '', password: '', reveals: {}, pendingRevoke: null });
 
 onMounted(() => tokensStore.load(props.slug));
 
@@ -42,12 +42,13 @@ function openCreate() {
     state.error = null;
     state.name = '';
     state.description = '';
+    state.password = '';
     state.creating = true;
 }
 
 async function create() {
     state.error = null;
-    if (!state.name) {
+    if (!state.name || !state.password) {
         return;
     }
     try {
@@ -56,7 +57,9 @@ async function create() {
         const { token, plainText } = await tokensStore.create({
             name: state.name,
             description: state.description || null,
+            password: state.password,
         });
+        state.password = '';
         state.reveals[token.id] = { plainText, copied: false };
         state.creating = false;
     } catch (e) {
@@ -131,7 +134,7 @@ async function revoke() {
                             <span class="row__title">{{ t.name }}</span>
                             <span v-if="t.description" class="row__meta">{{ t.description }}</span>
                             <span class="row__meta">
-                                {{ t.owner?.name }} · created {{ formatDate(t.created_at) }} · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
+                                {{ t.owner?.name }} · created {{ formatDate(t.created_at) }}<template v-if="t.expires_at"> · expires {{ formatDate(t.expires_at) }}</template> · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
                             </span>
                             <label v-if="t.can?.configure" class="checklist__item">
                                 <input
@@ -173,6 +176,18 @@ async function revoke() {
                             v-model="state.description"
                             rows="2"
                         ></textarea>
+                    </label>
+                    <label class="field">
+                        <span class="field__label">Your password</span>
+                        <input
+                            class="field__input"
+                            type="password"
+                            name="password"
+                            aria-label="Current password"
+                            autocomplete="current-password"
+                            v-model="state.password"
+                            required
+                        >
                     </label>
                     <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                     <div class="form__actions">

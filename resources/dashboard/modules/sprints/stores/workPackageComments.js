@@ -3,7 +3,7 @@
 // package replaces them. A write returns the work package too (its comment
 // count moved), which goes to the work packages store through its `apply`.
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPost } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost, apiPath, under } from '../../../shared/api.js';
 import { useWorkPackagesStore } from './workPackages.js';
 
 export const useWorkPackageCommentsStore = defineStore('workPackageComments', {
@@ -24,7 +24,7 @@ export const useWorkPackageCommentsStore = defineStore('workPackageComments', {
         // the same one loads again (the dialog opens fresh each time).
         async load(project, sprintSlug, id) {
             this.$reset();
-            const url = `/api/projects/${project}/sprints/${sprintSlug}/work-packages/${id}/comments`;
+            const url = apiPath`/api/projects/${project}/sprints/${sprintSlug}/work-packages/${id}/comments`;
             this.url = url;
             this.loading = true;
             try {
@@ -57,7 +57,7 @@ export const useWorkPackageCommentsStore = defineStore('workPackageComments', {
 
         async remove(id) {
             const url = this.url;
-            this.applyResponse(url, await apiDelete(`${url}/${id}`), id);
+            this.applyResponse(url, await apiDelete(under(url)`/${id}`), id);
         },
     },
 });

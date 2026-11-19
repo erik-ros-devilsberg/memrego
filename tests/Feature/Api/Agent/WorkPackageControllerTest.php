@@ -32,7 +32,7 @@ class WorkPackageControllerTest extends TestCase
 
     private function tokenFor(User $user, Project $project): string
     {
-        return $user->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        return $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self

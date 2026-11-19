@@ -217,9 +217,10 @@ POST /api/agent/projects/devilsberg-os/stories
 A sprint is a **timebox** (a start and an end date, usually a week) with a goal,
 holding several stories. Full CRUD. `store`/`update` accept a `stories` array of
 story slugs (resolved against the project) and reuse the dashboard's story-sync
-and cascading story-status behavior: approving a sprint moves its stories to
-`in_sprint`, `cancelled` returns them to `backlog`. `store` stamps the token's
-human as `shaped_by`.
+and cascading story-status behavior: a story added to a proposed sprint becomes
+`shaping`, to a started one `in_sprint`, and one taken out goes back to `backlog`;
+approving a sprint moves its stories to `in_sprint`, `cancelled` returns them to
+`backlog`. `store` stamps the token's human as `shaped_by`.
 
 **Dates:** `start_date` and `end_date` (`YYYY-MM-DD`) are **required on create**,
 and the end may not be before the start (→ `422`). An update may send one of them;
@@ -230,8 +231,11 @@ on this surface, and the write requests **reject `status=approved` and
 `status=done`** (→ `422`). The product owner approves a sprint at planning,
 accepts each finished story, and closes the sprint in the dashboard (deciding
 where each unfinished story goes; nothing carries over automatically). Assignable
-statuses here: `proposed`, `in_progress`, `review`, `cancelled`. `review` is how
-an agent says the sprint's work is finished.
+statuses here: `proposed`, `in_progress`, `review`, `cancelled`, along the moves
+the sprint allows (otherwise `422` on `status`): `in_progress` to `review`, `review`
+back to `in_progress`, any proposed or started sprint to `cancelled`, and a
+cancelled one back to `proposed` (a human approves it again). Nothing leaves `done`. `review` is how an agent says the sprint's work is
+finished. Cancelling needs a product owner (a developer gets `403`).
 
 | Method & path | Owner role | Purpose |
 |---|---|---|

@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Stories\AcceptStory;
+use App\Actions\Stories\ArchiveStory;
+use App\Actions\Stories\MoveStory;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AcceptUserStoryRequest;
 use App\Http\Requests\PlanUserStoryRequest;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
@@ -31,8 +35,6 @@ class UserStoryController extends Controller
 
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         // Batch everything the row needs (engagement, creator, sprints for who
         // sees them) so the list carries it without an N+1.
         $query = $project->stories()
@@ -57,14 +59,11 @@ class UserStoryController extends Controller
 
     public function show(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return $this->respondWith($request, $story);
     }
 
     public function store(StoreUserStoryRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('create', [UserStory::class, $project]);
 
         $story = $project->stories()->create($request->validated() + [
@@ -76,47 +75,34 @@ class UserStoryController extends Controller
         return $this->respondWith($request, $story->freshOrFail(), 201);
     }
 
-    public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
+    /**
+     * The fields are written here; a status move goes to its action
+     * (MoveStory), which refuses an illegal one. One transaction, so a refused
+     * move writes nothing.
+     */
+    public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story, MoveStory $move): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $story);
 
-        if ($request->filled('status')) {
-            $target = $request->input('status');
-            $reopen = $request->boolean('reopen');
+        $workPackages = DB::transaction(function () use ($request, $project, $story, $move) {
+            $story->setRelation('project', $project)->update($request->safe()->except(['status', 'reopen']));
+            $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
+            $move->handle($story, $request->targetStatus(), $request->boolean('reopen'), $workPackages ?? []);
 
-            if (! UserStoryStatus::canTransition($story->status, $target, $reopen)) {
-                throw ValidationException::withMessages([
-                    'status' => "Illegal status transition from {$story->status} to {$target}."
-                        .($story->status === UserStoryStatus::DONE ? ' Pass reopen=true to reopen a done story.' : ''),
-                ]);
-            }
-        }
-
-        $story->update($request->safe()->except('reopen'));
-        $workPackages = $story->wasChanged('title') ? $story->touchWorkPackages() : null;
-        ProjectChanged::send($project, $story, $workPackages ?? [], Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+            return $workPackages;
+        });
 
         return $this->respondWith($request, $story->freshOrFail(), workPackages: $workPackages);
     }
 
-    /**
-     * The product owner accepts a story in a sprint: it becomes done and its
-     * requests follow.
-     */
-    public function accept(Request $request, Project $project, UserStory $story): JsonResponse
+    public function accept(AcceptUserStoryRequest $request, Project $project, UserStory $story, AcceptStory $accept): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-        $this->authorize('accept', $story);
-
-        if ($story->status !== UserStoryStatus::IN_SPRINT) {
-            throw ValidationException::withMessages([
-                'status' => "Only a story in a sprint can be accepted; this one is {$story->status}.",
-            ]);
-        }
-
-        $story->update(['status' => UserStoryStatus::DONE]);
-        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+        $accept->handle(
+            $story->setRelation('project', $project),
+            $this->actor($request),
+            $request->ticks('criteria'),
+            $request->ticks('definition_of_done'),
+        );
 
         return $this->respondWith($request, $story->freshOrFail());
     }
@@ -129,12 +115,11 @@ class UserStoryController extends Controller
      */
     public function plan(PlanUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $story);
 
         if (in_array($story->status, [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED], true)) {
             throw ValidationException::withMessages([
-                'status' => "A {$story->status} story cannot be planned; reopen it first.",
+                'status' => "A {$story->status->value} story cannot be planned; reopen it first.",
             ]);
         }
 
@@ -164,25 +149,13 @@ class UserStoryController extends Controller
         return $this->respondWith($request, $story->freshOrFail(), sprints: $changed);
     }
 
-    public function destroy(Request $request, Project $project, UserStory $story): JsonResponse
+    public function destroy(Request $request, Project $project, UserStory $story, ArchiveStory $archive): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('delete', $story);
 
-        $story->update(['status' => UserStoryStatus::ARCHIVED]);
-        ProjectChanged::send($project, $story, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));
+        $archive->handle($story->setRelation('project', $project));
 
         return $this->respondWith($request, $story->freshOrFail());
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching ProjectController.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 
     /**

@@ -10,6 +10,6 @@ def register(resources, common):
         "whoami",
         parents=[common],
         help="show the token's owner and project scope",
-        description="Show the human the token acts as and its project scope (abilities).",
+        description="Show the human the token acts as and the projects it reaches.",
     )
     parser.set_defaults(run=run)

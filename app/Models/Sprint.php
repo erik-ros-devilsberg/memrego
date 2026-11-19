@@ -6,6 +6,7 @@ use App\Models\Concerns\FreshOrFail;
 use Database\Factories\SprintFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property SprintStatus $status
  * @property Carbon|null $start_date
  * @property Carbon|null $end_date
  * @property-read Project $project
@@ -34,6 +36,7 @@ class Sprint extends Model
     protected function casts(): array
     {
         return [
+            'status' => SprintStatus::class,
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
             'approved_at' => 'datetime',
@@ -117,6 +120,21 @@ class Sprint extends Model
     public function isRunning(): bool
     {
         return $this->status === SprintStatus::IN_PROGRESS;
+    }
+
+    /**
+     * Set every linked story to the given status, each through the model. A
+     * system move for the sprint actions (approve, cancel): no per-story
+     * transition check. Returns the stories whose status changed.
+     *
+     * @return EloquentCollection<int, UserStory>
+     */
+    public function moveStoriesTo(UserStoryStatus $status): EloquentCollection
+    {
+        return $this->stories()->get()
+            ->each(fn (UserStory $story) => $story->update(['status' => $status]))
+            ->filter(fn (UserStory $story) => $story->wasChanged('status'))
+            ->values();
     }
 
     /** @return BelongsTo<User, $this> */

@@ -4,6 +4,7 @@ namespace Tests\Feature\Seeders;
 
 use App\Models\ChatMessage;
 use App\Models\Project;
+use App\Models\SprintStatus;
 use App\Models\User;
 use Database\Seeders\UiCheckSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,7 +50,7 @@ class UiCheckSeederTest extends TestCase
         $project = Project::where('slug', UiCheckSeeder::PROJECT_SLUG)->firstOrFail();
         $this->assertGreaterThanOrEqual(25, $project->submissions()->count());
         $this->assertGreaterThanOrEqual(15, $project->stories()->count());
-        $statuses = $project->sprints()->pluck('status')->unique()->sort()->values()->all();
+        $statuses = $project->sprints()->pluck('status')->map(fn (SprintStatus $status) => $status->value)->unique()->sort()->values()->all();
         $this->assertEquals(['cancelled', 'done', 'in_progress', 'proposed', 'review'], $statuses);
         $this->assertGreaterThan(80, mb_strlen($project->stories()->orderByRaw('CHAR_LENGTH(title) DESC')->value('title')));
         $running = $project->sprints()->where('status', 'in_progress')->firstOrFail();

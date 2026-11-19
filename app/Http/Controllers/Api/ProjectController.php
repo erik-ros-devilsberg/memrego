@@ -29,11 +29,6 @@ class ProjectController extends Controller
 
     public function show(Request $request, Project $project): JsonResponse
     {
-        // 404 (rather than 403) when not visible — don't leak existence.
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
-
         return (new ProjectResource($project->loadCounts()))->response();
     }
 
@@ -81,9 +76,6 @@ class ProjectController extends Controller
      */
     public function definitionOfDone(UpdateDefinitionOfDoneRequest $request, Project $project): JsonResponse
     {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
         $this->authorize('editDefinitionOfDone', $project);
 
         $project->update(['definition_of_done' => $request->validated('items')]);
@@ -94,9 +86,6 @@ class ProjectController extends Controller
 
     public function moduleTags(UpdateModuleTagsRequest $request, Project $project): JsonResponse
     {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
         $this->authorize('update', $project);
 
         $project->update(['module_tags' => $request->validated('items')]);

@@ -220,7 +220,7 @@ class ProjectChangedBroadcastTest extends TestCase
     {
         Storage::fake('local');
         $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
-        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
         $agent = $this->withHeader('Authorization', "Bearer {$token}");
         Event::fake([ProjectChanged::class]);
         $this->travel(1)->seconds();

@@ -42,7 +42,7 @@ class AgentCommandsTest extends TestCase
         $this->assertNotNull($token);
         $this->assertSame('devilsberg-os', $token->name);
         // Scope only — no resource/action abilities, no wildcard.
-        $this->assertSame(['project:devilsberg-os'], $token->abilities);
+        $this->assertSame(["project:{$project->id}"], $token->abilities);
     }
 
     public function test_issue_token_rejects_a_project_the_owner_has_no_role_on(): void
@@ -110,12 +110,12 @@ class AgentCommandsTest extends TestCase
 
         $abilities = $human->tokens()->first()->abilities;
         sort($abilities);
-        $this->assertSame(['project:alpha', 'project:beta'], $abilities);
+        $this->assertSame(["project:{$alpha->id}", "project:{$beta->id}"], $abilities);
     }
 
     public function test_admin_may_scope_to_any_project(): void
     {
-        Project::factory()->create(['slug' => 'devilsberg-os']);
+        $project = Project::factory()->create(['slug' => 'devilsberg-os']);
         // Admin holds no pivot membership, yet reaches every project.
         $admin = User::factory()->create(['email' => 'admin@devilsberg.com', 'is_admin' => true]);
 
@@ -124,6 +124,6 @@ class AgentCommandsTest extends TestCase
             '--project' => ['devilsberg-os'],
         ])->assertSuccessful();
 
-        $this->assertSame(['project:devilsberg-os'], $admin->tokens()->first()->abilities);
+        $this->assertSame(["project:{$project->id}"], $admin->tokens()->first()->abilities);
     }
 }

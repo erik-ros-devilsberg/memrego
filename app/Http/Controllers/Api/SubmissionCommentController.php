@@ -97,13 +97,14 @@ class SubmissionCommentController extends Controller
     }
 
     /**
-     * A project or request the caller may not see is hidden entirely (404).
+     * A request the caller may not see is hidden entirely (404); the project
+     * is `project.visible`'s.
      * The bound project is attached to the request so later checks reuse it.
      */
     private function guardVisible(Request $request, Project $project, Submission $submission): void
     {
         $submission->setRelation('project', $project);
-        if (! $this->actor($request)->can('view', $project) || ! $this->actor($request)->can('view', $submission)) {
+        if (! $this->actor($request)->can('view', $submission)) {
             abort(404);
         }
     }

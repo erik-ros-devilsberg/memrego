@@ -30,7 +30,6 @@ class ProjectMemberController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewMembers', $project);
 
         $members = $project->users()->orderBy('name')->get();
@@ -48,7 +47,6 @@ class ProjectMemberController extends Controller
 
     public function store(StoreProjectMemberRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('manageMembers', $project);
         // A product-owner cannot grant product-owner — 403 on the role itself,
         // checked before any user is created so a refused invite leaves nothing behind.
@@ -86,7 +84,6 @@ class ProjectMemberController extends Controller
 
     public function update(UpdateProjectMemberRequest $request, Project $project, User $user): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('manageMember', [$project, $user]);
         $this->authorize('assignRole', [$project, $request->input('role')]);
 
@@ -112,7 +109,6 @@ class ProjectMemberController extends Controller
 
     public function destroy(Request $request, Project $project, User $user): Response
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('manageMember', [$project, $user]);
 
         // Removing the sole product-owner would leave the project unrunnable.
@@ -146,17 +142,6 @@ class ProjectMemberController extends Controller
             ->whereHas('sprint', fn ($q) => $q->where('project_id', $project->id))
             ->get()
             ->each(fn (WorkPackage $workPackage) => $workPackage->update(['assignee_id' => null, 'status' => WorkPackageStatus::OPEN]));
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching the
-     * other project-scoped controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 
     /**

@@ -43,8 +43,7 @@ class SprintResource extends JsonResource
                 'update' => (bool) $user?->can('update', $sprint),
                 'approve' => (bool) $user?->can('approve', $sprint),
                 'close' => (bool) $user?->can('close', $sprint),
-                // The cancel endpoint is gated by `update`.
-                'cancel' => (bool) $user?->can('update', $sprint),
+                'cancel' => (bool) $user?->can('cancel', $sprint),
             ],
         ];
     }

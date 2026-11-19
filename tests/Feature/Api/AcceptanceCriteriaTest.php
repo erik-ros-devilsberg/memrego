@@ -27,7 +27,7 @@ class AcceptanceCriteriaTest extends TestCase
 
     private function asAgent(Project $project): self
     {
-        $token = $this->owner($project)->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $this->owner($project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

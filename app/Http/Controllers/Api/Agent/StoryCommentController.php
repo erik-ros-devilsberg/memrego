@@ -21,8 +21,6 @@ class StoryCommentController extends Controller
 
     public function index(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json([
             'data' => $this->commentsFor($project, $story)->map(fn (StoryComment $comment) => $this->present($comment))->values(),
         ]);
@@ -30,8 +28,6 @@ class StoryCommentController extends Controller
 
     public function store(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json(['data' => $this->present($this->addComment($request, $project, $story))], 201);
     }
 
@@ -47,12 +43,5 @@ class StoryCommentController extends Controller
             'created_at' => $comment->created_at,
             'edited' => $comment->isEdited(),
         ];
-    }
-
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

@@ -53,6 +53,16 @@ class WorkPackageTest extends TestCase
 
     public function test_status_vocabulary(): void
     {
-        $this->assertSame(['open', 'in_progress', 'done'], WorkPackageStatus::all());
+        $this->assertSame(['open', 'in_progress', 'done'], array_map(fn (WorkPackageStatus $status) => $status->value, WorkPackageStatus::all()));
+    }
+
+    public function test_a_work_package_moves_freely_between_statuses(): void
+    {
+        foreach (WorkPackageStatus::all() as $from) {
+            foreach (WorkPackageStatus::all() as $to) {
+                $this->assertTrue($from->canMoveTo($to));
+            }
+        }
+        $this->assertNotContains(WorkPackageStatus::OPEN, WorkPackageStatus::OPEN->transitionsTo());
     }
 }

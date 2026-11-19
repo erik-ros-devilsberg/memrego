@@ -34,8 +34,9 @@ const isReady = (story) => props.readySlugs.includes(story.slug);
 const anyReady = computed(() => returning.value.some(isReady));
 
 // The one row with its checklist unfolded (by slug), whether its ticks are
-// complete, the story being written, and the last refusal per story.
-const state = reactive({ checking: null, complete: false, busy: null, errors: {} });
+// complete and which boxes are ticked, the story being written, and the last
+// refusal per story.
+const state = reactive({ checking: null, complete: false, ticks: null, busy: null, errors: {} });
 
 const criteria = (story) => story.acceptance_criteria ?? [];
 const hasChecks = (story) => criteria(story).length > 0 || props.definitionOfDone.length > 0;
@@ -55,7 +56,8 @@ function fold() {
 }
 
 async function accept(story) {
-    if (await write(story, () => storiesStore.accept(story.slug), 'Could not accept the story. Please try again.')) {
+    const ticks = state.checking === story.slug ? state.ticks : undefined;
+    if (await write(story, () => storiesStore.accept(story.slug, ticks), 'Could not accept the story. Please try again.')) {
         fold();
     }
 }
@@ -125,6 +127,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                             v-if="state.checking === s.slug"
                             :key="s.slug"
                             v-model:complete="state.complete"
+                            v-model:ticks="state.ticks"
                             :criteria="criteria(s)"
                             :items="definitionOfDone"
                         />

@@ -22,11 +22,11 @@ function start() {
     state.checking = true;
 }
 
-async function accept() {
+async function accept(ticks) {
     state.busy = true;
     state.error = null;
     try {
-        await storiesStore.accept(props.story.slug);
+        await storiesStore.accept(props.story.slug, ticks);
         state.checking = false;
     } catch {
         state.error = 'Could not accept the story. Please try again.';

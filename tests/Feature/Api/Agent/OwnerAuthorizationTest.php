@@ -38,7 +38,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         // A token now carries only a project scope; what the owner may do on that
         // project is decided live by their role.
-        return $owner->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        return $owner->createToken('agent', ["project:{$project->id}"])->plainTextToken;
     }
 
     private function asAgent(string $token): self

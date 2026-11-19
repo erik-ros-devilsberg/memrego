@@ -14,10 +14,10 @@ use Illuminate\Http\Request;
 trait PresentsRoadmaps
 {
     /**
-     * Non-visible projects return 404 (don't leak existence), matching the other
-     * project-scoped controllers.
+     * Roadmaps someone may not see are a 404, like a project they may not see
+     * (`project.visible`, which runs first).
      */
-    private function guardProjectVisible(Request $request, Project $project): void
+    private function guardRoadmapsVisible(Request $request, Project $project): void
     {
         if (! $this->actor($request)->can('viewRoadmaps', [Roadmap::class, $project])) {
             abort(404);

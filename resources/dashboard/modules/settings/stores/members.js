@@ -8,7 +8,7 @@
 // someone else makes arrives as a change to the project; the project layout
 // then reloads the roster silently (ProjectDetail).
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPost } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost, apiPath } from '../../../shared/api.js';
 
 // The load in flight per store, so concurrent callers share one request.
 const inflight = new WeakMap();
@@ -58,7 +58,7 @@ export const useMembersStore = defineStore('members', {
             }
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${projectSlug}/members`);
+                    const payload = await apiGet(apiPath`/api/projects/${projectSlug}/members`);
                     if (this.project !== projectSlug) return; // another project was selected meanwhile
                     this.byId = {};
                     (payload.data ?? []).forEach((row) => this.apply(row));
@@ -79,12 +79,12 @@ export const useMembersStore = defineStore('members', {
         // Invite by email (find-or-create, then attach); the new member joins the
         // roster. Throws on failure (already a member) so the form shows it.
         async invite(body) {
-            return this.apply((await apiPost(`/api/projects/${this.project}/members`, body)).data);
+            return this.apply((await apiPost(apiPath`/api/projects/${this.project}/members`, body)).data);
         },
 
         // Remove a member. Throws on the last-product-owner 422 so it shows inline.
         async destroy(id) {
-            await apiDelete(`/api/projects/${this.project}/members/${id}`);
+            await apiDelete(apiPath`/api/projects/${this.project}/members/${id}`);
             this.remove(id);
         },
     },

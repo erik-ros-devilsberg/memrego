@@ -30,7 +30,7 @@ class SubmissionCommentsTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->slug}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->id}"])->plainTextToken);
     }
 
     private function comment(Submission $submission, ?User $author, string $body, string $at): SubmissionComment

@@ -17,9 +17,9 @@ use Tests\TestCase;
  * directly with a hand-built request, a non-persisted token, and a `$next`
  * closure. No HTTP kernel, no database.
  *
- * A token carries plain `project:<slug>` scopes. The gate admits the request iff
- * the URL's {project} slug is named in the token; there is no wildcard, and
- * matching is exact, case-sensitive string equality.
+ * A token carries plain `project:<id>` scopes. The gate admits the request iff
+ * the URL's {project} id is named in the token; there is no wildcard, and a
+ * slug scope grants nothing.
  */
 class EnsureProjectScopeTest extends TestCase
 {
@@ -44,6 +44,14 @@ class EnsureProjectScopeTest extends TestCase
         return $request;
     }
 
+    private function project(int $id, string $slug): Project
+    {
+        $project = new Project(['slug' => $slug]);
+        $project->id = $id;
+
+        return $project;
+    }
+
     private function pass(Request $request): bool
     {
         $response = (new EnsureProjectScope)->handle($request, fn () => new Response('ok', 200));
@@ -63,7 +71,7 @@ class EnsureProjectScopeTest extends TestCase
 
     public function test_project_in_scope_passes(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), ['project:devilsberg-os']);
+        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:1']);
 
         $this->assertTrue($this->pass($request));
     }
@@ -71,8 +79,8 @@ class EnsureProjectScopeTest extends TestCase
     public function test_one_of_several_scopes_passes(): void
     {
         $request = $this->request(
-            new Project(['slug' => 'beta']),
-            ['project:alpha', 'project:beta', 'project:gamma'],
+            $this->project(3, 'beta'),
+            ['project:2', 'project:3', 'project:4'],
         );
 
         $this->assertTrue($this->pass($request));
@@ -80,7 +88,7 @@ class EnsureProjectScopeTest extends TestCase
 
     public function test_project_out_of_scope_is_refused(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), ['project:kopplr-werkt']);
+        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:5']);
 
         $this->assertAbortsWith(403, $request);
     }
@@ -88,7 +96,7 @@ class EnsureProjectScopeTest extends TestCase
     public function test_wildcard_is_not_special_and_is_refused(): void
     {
         // Wildcards are abolished — `*` is not a project scope.
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), ['*']);
+        $request = $this->request($this->project(1, 'devilsberg-os'), ['*']);
 
         $this->assertAbortsWith(403, $request);
     }
@@ -96,23 +104,23 @@ class EnsureProjectScopeTest extends TestCase
     public function test_old_resource_action_ability_no_longer_grants_access(): void
     {
         $request = $this->request(
-            new Project(['slug' => 'devilsberg-os']),
-            ['project:devilsberg-os:stories:read'],
+            $this->project(1, 'devilsberg-os'),
+            ['project:1:stories:read'],
         );
 
         $this->assertAbortsWith(403, $request);
     }
 
-    public function test_matching_is_case_sensitive(): void
+    public function test_a_slug_scope_no_longer_grants_access(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), ['project:Devilsberg-OS']);
+        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:devilsberg-os']);
 
         $this->assertAbortsWith(403, $request);
     }
 
     public function test_missing_token_aborts_401(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), abilities: null);
+        $request = $this->request($this->project(1, 'devilsberg-os'), abilities: null);
         $request->setUserResolver(fn () => new User); // authenticated, but carries no token
 
         $this->assertAbortsWith(401, $request);
@@ -120,21 +128,21 @@ class EnsureProjectScopeTest extends TestCase
 
     public function test_no_user_at_all_aborts_401(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), abilities: null);
+        $request = $this->request($this->project(1, 'devilsberg-os'), abilities: null);
 
         $this->assertAbortsWith(401, $request);
     }
 
     public function test_missing_project_binding_aborts_403(): void
     {
-        $request = $this->request(null, ['project:devilsberg-os']);
+        $request = $this->request(null, ['project:1']);
 
         $this->assertAbortsWith(403, $request);
     }
 
     public function test_empty_scope_list_is_refused(): void
     {
-        $request = $this->request(new Project(['slug' => 'devilsberg-os']), []);
+        $request = $this->request($this->project(1, 'devilsberg-os'), []);
 
         $this->assertAbortsWith(403, $request);
     }

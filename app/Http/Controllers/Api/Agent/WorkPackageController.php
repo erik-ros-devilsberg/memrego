@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Actions\WorkPackages\ClaimWorkPackage;
+use App\Actions\WorkPackages\MoveWorkPackage;
+use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
@@ -31,7 +34,6 @@ class WorkPackageController extends Controller
      */
     public function projectIndex(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         $statuses = $this->statusFilter($request);
@@ -55,7 +57,6 @@ class WorkPackageController extends Controller
 
     public function index(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json([
@@ -69,7 +70,6 @@ class WorkPackageController extends Controller
      */
     public function show(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json(['data' => $this->present($workPackage->setRelation('sprint', $sprint)->loadCount('comments'))]);
@@ -77,34 +77,27 @@ class WorkPackageController extends Controller
 
     public function store(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $workPackage = $this->createWorkPackage($request, $project, $sprint);
 
         return response()->json(['data' => $this->present($workPackage->load('assignee'))], 201);
     }
 
-    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
-        $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage);
+        $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage, $move);
 
         return response()->json(['data' => $this->present($workPackage->load('assignee'))]);
     }
 
-    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
-        $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage);
+        $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage, $claim, $release);
 
         return response()->json(['data' => $this->present($workPackage)]);
     }
 
     public function destroy(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): Response
     {
-        $this->guardProjectVisible($request, $project);
         $sprint->setRelation('project', $project);
         $workPackage->setRelation('sprint', $sprint);
         $this->authorize('delete', $workPackage);
@@ -157,25 +150,15 @@ class WorkPackageController extends Controller
         }
 
         $statuses = array_values(array_filter(array_map('trim', explode(',', (string) $request->query('status')))));
-        $unknown = array_diff($statuses, WorkPackageStatus::all());
+        $known = array_map(fn (WorkPackageStatus $status) => $status->value, WorkPackageStatus::all());
+        $unknown = array_diff($statuses, $known);
 
         if ($unknown !== []) {
             throw ValidationException::withMessages([
-                'status' => 'Unknown status: '.implode(', ', $unknown).'. Use '.implode(', ', WorkPackageStatus::all()).'.',
+                'status' => 'Unknown status: '.implode(', ', $unknown).'. Use '.implode(', ', $known).'.',
             ]);
         }
 
         return $statuses;
-    }
-
-    /**
-     * A project the token owner cannot view returns 404 (don't leak existence),
-     * matching the other agent controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

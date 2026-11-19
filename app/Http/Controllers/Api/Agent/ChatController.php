@@ -21,8 +21,6 @@ class ChatController extends Controller
 
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $messages = $this->readChat($project, $this->token($request), ChatMessage::AGENT, $request->boolean('all'));
 
         return response()->json([
@@ -32,8 +30,6 @@ class ChatController extends Controller
 
     public function store(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $message = $this->postToChat($request, $project, $this->token($request), ChatMessage::AGENT);
 
         return response()->json(['data' => $message->present()], 201);
@@ -45,12 +41,5 @@ class ChatController extends Controller
         abort_unless($token instanceof PersonalAccessToken, 403);
 
         return $token;
-    }
-
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

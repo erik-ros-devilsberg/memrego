@@ -102,6 +102,7 @@ describe('SprintCloseDialog.vue', () => {
         await flushPromises();
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/kw/stories/ready/accept');
+        expect(JSON.parse(global.fetch.mock.calls.at(-1)[1].body)).toEqual({ criteria: [true], definition_of_done: [true] });
         expect(useStoriesStore().find(1).status).toBe('done');
     });
 

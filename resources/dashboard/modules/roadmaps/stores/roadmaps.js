@@ -12,7 +12,7 @@
 // dialog open on the page and the last failed action. A dialog's draft stays
 // in the dialog, so closing it discards the draft.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiPut, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiPath, under } from '../../../shared/api.js';
 
 // The load in flight, so concurrent callers share one request.
 let inflight = null;
@@ -95,7 +95,7 @@ export const useRoadmapsStore = defineStore('roadmaps', {
             }
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${slug}/roadmaps`);
+                    const payload = await apiGet(apiPath`/api/projects/${slug}/roadmaps`);
                     if (this.project !== slug) return; // another project was selected meanwhile
                     const rows = Array.isArray(payload.data) ? payload.data : [];
                     const listed = new Set(rows.map((row) => row.id));
@@ -120,7 +120,7 @@ export const useRoadmapsStore = defineStore('roadmaps', {
         // `roadmap`. Dropped when another project was selected meanwhile.
         async write(call) {
             const slug = this.project;
-            const payload = await call(`/api/projects/${slug}`);
+            const payload = await call(apiPath`/api/projects/${slug}`);
             if (slug !== this.project || !payload) return payload?.data;
             (payload.roadmaps ?? []).forEach((row) => this.apply(row));
             if (payload.roadmap) this.apply(payload.roadmap);
@@ -128,7 +128,7 @@ export const useRoadmapsStore = defineStore('roadmaps', {
         },
 
         fetchOne(id) {
-            return this.write((base) => apiGet(`${base}/roadmaps/${id}`));
+            return this.write((base) => apiGet(under(base)`/roadmaps/${id}`));
         },
 
         // A roadmap or milestone a notification (live.js) lists as changed in
@@ -151,36 +151,36 @@ export const useRoadmapsStore = defineStore('roadmaps', {
 
         // Throws on failure so callers render the server's inline 422.
         create(body) {
-            return this.write((base) => apiPost(`${base}/roadmaps`, body));
+            return this.write((base) => apiPost(under(base)`/roadmaps`, body));
         },
 
         update(id, body) {
-            return this.write((base) => apiPatch(`${base}/roadmaps/${id}`, body));
+            return this.write((base) => apiPatch(under(base)`/roadmaps/${id}`, body));
         },
 
         async destroy(id) {
-            await apiDelete(`/api/projects/${this.project}/roadmaps/${id}`);
+            await apiDelete(apiPath`/api/projects/${this.project}/roadmaps/${id}`);
             this.remove(id);
         },
 
         choose(id) {
-            return this.write((base) => apiPut(`${base}/roadmaps/${id}/chosen`));
+            return this.write((base) => apiPut(under(base)`/roadmaps/${id}/chosen`));
         },
 
         unchoose(id) {
-            return this.write((base) => apiDelete(`${base}/roadmaps/${id}/chosen`));
+            return this.write((base) => apiDelete(under(base)`/roadmaps/${id}/chosen`));
         },
 
         addMilestone(roadmapId, body) {
-            return this.write((base) => apiPost(`${base}/roadmaps/${roadmapId}/milestones`, body));
+            return this.write((base) => apiPost(under(base)`/roadmaps/${roadmapId}/milestones`, body));
         },
 
         updateMilestone(id, body) {
-            return this.write((base) => apiPatch(`${base}/milestones/${id}`, body));
+            return this.write((base) => apiPatch(under(base)`/milestones/${id}`, body));
         },
 
         removeMilestone(id) {
-            return this.write((base) => apiDelete(`${base}/milestones/${id}`));
+            return this.write((base) => apiDelete(under(base)`/milestones/${id}`));
         },
 
         // One step up (-1) or down (+1): the whole new order goes to the API.
@@ -191,7 +191,7 @@ export const useRoadmapsStore = defineStore('roadmaps', {
             const to = from + step;
             if (to < 0 || to >= ids.length) return undefined;
             [ids[from], ids[to]] = [ids[to], ids[from]];
-            return this.write((base) => apiPut(`${base}/roadmaps/${roadmap.id}/milestones/order`, { ids }));
+            return this.write((base) => apiPut(under(base)`/roadmaps/${roadmap.id}/milestones/order`, { ids }));
         },
     },
 });

@@ -2,10 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Sprint;
-use App\Models\SprintStatus;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 /**
  * Closing a sprint takes no choices: stories are accepted on the sprint page
@@ -15,14 +12,12 @@ use Illuminate\Validation\Validator;
 class CloseSprintRequest extends FormRequest
 {
     /**
-     * The gates run here, before validation: a non-visible project is 404, a
-     * refused close 403.
+     * A refused close is 403 (a project the user may not see is already a 404:
+     * `project.visible`).
      */
     public function authorize(): bool
     {
-        abort_unless((bool) $this->user()?->can('view', $this->route('project')), 404);
-
-        return $this->user()->can('close', $this->route('sprint'));
+        return (bool) $this->user()?->can('close', $this->route('sprint'));
     }
 
     /**
@@ -31,24 +26,5 @@ class CloseSprintRequest extends FormRequest
     public function rules(): array
     {
         return [];
-    }
-
-    /**
-     * Only a started sprint (in progress or review) closes.
-     *
-     * @return array<int, callable>
-     */
-    public function after(): array
-    {
-        return [
-            function (Validator $validator) {
-                /** @var Sprint $sprint */
-                $sprint = $this->route('sprint');
-
-                if (! in_array($sprint->status, SprintStatus::started(), true)) {
-                    $validator->errors()->add('status', "A {$sprint->status} sprint cannot be closed.");
-                }
-            },
-        ];
     }
 }

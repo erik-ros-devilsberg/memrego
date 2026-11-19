@@ -287,7 +287,7 @@ class IndexQueryCountTest extends TestCase
         $this->assertConstantQueries(
             $owner,
             route('api.projects.tokens.index', ['project' => $project->slug]),
-            fn () => $this->member('developer', $project)->createToken('agent', ["project:{$project->slug}"]),
+            fn () => $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"]),
         );
     }
 
@@ -296,7 +296,7 @@ class IndexQueryCountTest extends TestCase
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
         foreach (range(1, 3) as $i) {
-            $this->member('developer', $project)->createToken("agent {$i}", ["project:{$project->slug}"]);
+            $this->member('developer', $project)->createToken("agent {$i}", ["project:{$project->id}"]);
         }
 
         $this->assertNoLazyLoading($owner, route('api.projects.tokens.index', ['project' => $project->slug]), 3);

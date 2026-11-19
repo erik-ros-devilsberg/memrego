@@ -28,7 +28,7 @@ trait ManagesRoadmapComments
      */
     private function listComments(Request $request, Project $project, Roadmap|Milestone $owner): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $this->bindOwner($owner, $project);
 
         $comments = $owner->comments()->with('author')->latest()->orderByDesc('id')->get()
@@ -39,7 +39,7 @@ trait ManagesRoadmapComments
 
     private function addComment(Request $request, Project $project, Roadmap|Milestone $owner): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
 
         $comment = $owner->comments()->create($this->validatedComment($request) + [
             'user_id' => $this->actor($request)->id,
@@ -52,7 +52,7 @@ trait ManagesRoadmapComments
 
     private function editComment(Request $request, Project $project, Roadmap|Milestone $owner, RoadmapComment|MilestoneComment $comment): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $this->authorize('update', $comment);
 
         $comment->update($this->validatedComment($request) + ['edited_at' => now()]);
@@ -64,7 +64,7 @@ trait ManagesRoadmapComments
 
     private function removeComment(Request $request, Project $project, Roadmap|Milestone $owner, RoadmapComment|MilestoneComment $comment): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
+        $this->guardRoadmapsVisible($request, $project);
         $this->bindOwner($owner, $project);
         $this->bindComment($comment, $owner);
         $this->authorize('delete', $comment);

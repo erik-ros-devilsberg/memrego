@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Sprints\ApproveSprint;
+use App\Actions\Sprints\CancelSprint;
+use App\Actions\Sprints\CloseSprint;
+use App\Actions\Sprints\MoveSprint;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
@@ -14,8 +18,6 @@ use App\Http\Resources\SprintResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
-use App\Models\Submission;
-use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +28,6 @@ class SprintController extends Controller
 
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         $sprints = $project->sprints()
@@ -45,7 +46,6 @@ class SprintController extends Controller
 
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return $this->respondWith($request, $project, $sprint);
@@ -53,11 +53,11 @@ class SprintController extends Controller
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('create', [Sprint::class, $project]);
 
         $sprint = $project->sprints()->create(
-            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id],
+            // A sent status (validated) wins; otherwise proposed, as the DB default.
+            $request->safe()->except('stories') + ['shaped_by' => $this->actor($request)->id, 'status' => SprintStatus::PROPOSED],
         );
 
         $linked = $this->syncStories($sprint, $project, $request->input('stories'));
@@ -67,87 +67,50 @@ class SprintController extends Controller
         return $this->respondWith($request, $project, $sprint->freshOrFail(), status: 201);
     }
 
-    public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
+    /**
+     * The fields and stories are written here; a status move goes to its
+     * action (MoveSprint), which refuses an illegal one. One transaction, so a
+     * refused move writes nothing.
+     */
+    public function update(UpdateSprintRequest $request, Project $project, Sprint $sprint, MoveSprint $move): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $sprint);
+        $to = $request->targetStatus();
+        if ($to === SprintStatus::CANCELLED && $sprint->status !== $to) {
+            $this->authorize('cancel', $sprint);
+        }
 
-        $sprint->update($request->safe()->except('stories'));
+        $linked = DB::transaction(function () use ($request, $project, $sprint, $move, $to) {
+            $sprint->update($request->safe()->except(['stories', 'status']));
+            $linked = $this->syncStories($sprint, $project, $request->input('stories'));
+            $move->handle($sprint, $to, $linked);
 
-        $linked = $this->syncStories($sprint, $project, $request->input('stories'));
-
-        $moved = $this->cascadeStoryStatuses($sprint);
-        $this->tellOwnersWhenReadyForReview($sprint);
-        ProjectChanged::send($project, $sprint, $linked, $moved, Submission::followStories($moved->modelKeys()));
+            return $linked;
+        });
 
         // The stories it took out are answered too, with their new status and sprint.
         return $this->respondWith($request, $project, $sprint, $linked->modelKeys());
     }
 
-    /**
-     * The product owner approves the plan, which starts the sprint: it moves
-     * straight to in progress, records who and when, and its stories go
-     * in_sprint. Only a proposed sprint is approved (ApproveSprintRequest).
-     */
-    public function approve(ApproveSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
+    public function approve(ApproveSprintRequest $request, Project $project, Sprint $sprint, ApproveSprint $approve): JsonResponse
     {
-        $sprint->update([
-            'status' => SprintStatus::IN_PROGRESS,
-            'approved_by' => $this->actor($request)->id,
-            'approved_at' => now(),
-        ]);
-
-        $moved = $this->moveStoriesTo($sprint, UserStoryStatus::IN_SPRINT);
-        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
+        $approve->handle($sprint->setRelation('project', $project), $this->actor($request));
 
         return $this->respondWith($request, $project, $sprint);
     }
 
-    /**
-     * The product owner closes the sprint. No choices: a story already accepted
-     * is recorded as `accepted`, every other story goes back to the backlog and
-     * is recorded as `returned`, and work packages stay as they are. The
-     * closed sprint keeps its story links as history.
-     */
-    public function close(CloseSprintRequest $request, Project $project, Sprint $sprint): JsonResponse
+    public function close(CloseSprintRequest $request, Project $project, Sprint $sprint, CloseSprint $close): JsonResponse
     {
-        DB::transaction(function () use ($request, $project, $sprint) {
-            $sprint->update([
-                'status' => SprintStatus::DONE,
-                'closed_by' => $this->actor($request)->id,
-                'closed_at' => now(),
-            ]);
-
-            $returned = [];
-            foreach ($sprint->stories as $story) {
-                $accepted = $story->status === UserStoryStatus::DONE;
-
-                if (! $accepted) {
-                    $story->update(['status' => UserStoryStatus::BACKLOG]);
-                    $returned[] = $story;
-                }
-
-                $sprint->stories()->updateExistingPivot($story->id, [
-                    'outcome' => $accepted ? Sprint::OUTCOME_ACCEPTED : Sprint::OUTCOME_RETURNED,
-                ]);
-            }
-
-            $requests = Submission::followStories(array_map(fn ($story) => $story->id, $returned));
-            ProjectChanged::send($project, $sprint, $returned, $requests);
-        });
+        $close->handle($sprint->setRelation('project', $project), $this->actor($request));
 
         return $this->respondWith($request, $project, $sprint);
     }
 
-    public function cancel(Request $request, Project $project, Sprint $sprint): JsonResponse
+    public function cancel(Request $request, Project $project, Sprint $sprint, CancelSprint $cancel): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-        $this->authorize('update', $sprint);
+        $this->authorize('cancel', $sprint);
 
-        $sprint->update(['status' => SprintStatus::CANCELLED]);
-
-        $moved = $this->cascadeStoryStatuses($sprint);
-        ProjectChanged::send($project, $sprint, $moved, Submission::followStories($moved->modelKeys()));
+        $cancel->handle($sprint->setRelation('project', $project));
 
         return $this->respondWith($request, $project, $sprint);
     }
@@ -168,15 +131,5 @@ class SprintController extends Controller
             'data' => (new SprintResource($sprint))->resolve($request),
             ...$this->storiesWithRequests($request, $project, [...$sprint->stories->modelKeys(), ...$removed]),
         ], $status);
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching the other controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

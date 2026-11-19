@@ -46,7 +46,7 @@ class SprintCascadeTest extends TestCase
         return $user;
     }
 
-    private function sprintWith(string $status, string $storyStatus): array
+    private function sprintWith(SprintStatus $status, UserStoryStatus $storyStatus): array
     {
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
         $story = UserStory::factory()->for($this->project)->create(['status' => $storyStatus]);

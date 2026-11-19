@@ -9,7 +9,7 @@
 // store never keeps it: it applies the metadata and hands the plaintext back to
 // the caller for a single reveal, so a reload can never resurrect it.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiDelete, apiPath, under } from '../../../shared/api.js';
 
 // The load in flight per store, so concurrent callers share one request.
 const inflight = new WeakMap();
@@ -55,7 +55,7 @@ export const useTokensStore = defineStore('tokens', {
             this.error = false;
             const request = (async () => {
                 try {
-                    const payload = await apiGet(`/api/projects/${slug}/tokens`);
+                    const payload = await apiGet(apiPath`/api/projects/${slug}/tokens`);
                     if (this.project !== slug) return;
                     this.byId = {};
                     (Array.isArray(payload.data) ? payload.data : []).forEach((row) => this.apply(row));
@@ -76,7 +76,7 @@ export const useTokensStore = defineStore('tokens', {
         // that is no longer selected is dropped.
         async write(call) {
             const slug = this.project;
-            const payload = await call(`/api/projects/${slug}/tokens`);
+            const payload = await call(apiPath`/api/projects/${slug}/tokens`);
             return slug === this.project ? this.apply(payload.data) : payload.data;
         },
 
@@ -84,7 +84,7 @@ export const useTokensStore = defineStore('tokens', {
         // handed back for its one reveal and never kept.
         async create(body) {
             const slug = this.project;
-            const payload = await apiPost(`/api/projects/${slug}/tokens`, body);
+            const payload = await apiPost(apiPath`/api/projects/${slug}/tokens`, body);
             const { plain_text_token: plainText, ...token } = payload.data;
             if (slug === this.project) this.apply(token);
             return { token, plainText };
@@ -92,12 +92,12 @@ export const useTokensStore = defineStore('tokens', {
 
         // The owner's settings on their token (`human_sends_to_review`).
         update(id, body) {
-            return this.write((base) => apiPatch(`${base}/${id}`, body));
+            return this.write((base) => apiPatch(under(base)`/${id}`, body));
         },
 
         async revoke(id) {
             const slug = this.project;
-            await apiDelete(`/api/projects/${slug}/tokens/${id}`);
+            await apiDelete(apiPath`/api/projects/${slug}/tokens/${id}`);
             if (slug === this.project) this.remove(id);
         },
     },

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { apiGet, apiSend, apiPost, apiPatch, apiDelete, ApiError, onAuthLost, setSocketIdProvider } from '../api.js';
+import { apiGet, apiSend, apiPost, apiPatch, apiDelete, apiPath, under, ApiError, onAuthLost, setSocketIdProvider } from '../api.js';
 
 // Clear all cookies between tests so CSRF priming logic is exercised deterministically.
 function clearCookies() {
@@ -161,5 +161,23 @@ describe('api.js live socket', () => {
         await apiPost('/api/projects/p/submissions', { title: 'x' });
 
         expect(fetchMock.mock.calls[0][1].headers).not.toHaveProperty('X-Socket-ID');
+    });
+});
+
+describe('apiPath', () => {
+    it('encodes every interpolated segment and leaves the literal parts alone', () => {
+        const slug = '../../../users/7?';
+        expect(apiPath`/api/projects/${'alpha'}/stories/${slug}`).toBe('/api/projects/alpha/stories/..%2F..%2F..%2Fusers%2F7%3F');
+        expect(apiPath`/api/projects/${'a b'}/tokens/${12}`).toBe('/api/projects/a%20b/tokens/12');
+    });
+
+    it('refuses a dot segment, which a URL would resolve away', () => {
+        expect(() => apiPath`/api/projects/${'alpha'}/stories/${'..'}`).toThrow();
+        expect(() => apiPath`/api/projects/${'.'}/stories`).toThrow();
+    });
+
+    it('extends a path it built with under()', () => {
+        const base = apiPath`/api/projects/${'alpha'}/stories`;
+        expect(under(base)`/${'x/y'}/accept`).toBe('/api/projects/alpha/stories/x%2Fy/accept');
     });
 });

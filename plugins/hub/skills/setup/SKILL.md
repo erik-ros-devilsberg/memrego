@@ -15,7 +15,7 @@ missing or wrong, and how to fix it.
 The hub CLI reads three settings, from the environment first, then from `.env` in the working
 directory (run it from the repo root):
 
-- `AGILE_AGENTIC_API_URL`: the hub's base URL, e.g. `http://127.0.0.1:8050`
+- `AGILE_AGENTIC_API_URL`: the hub's base URL, e.g. `https://hub.example.com`; plain `http` only for localhost
 - `AGILE_AGENTIC_ACCESS_TOKEN`: an agent token, minted by a human in the hub dashboard (project → agent tokens)
 - `AGILE_AGENTIC_PROJECT`: the project slug this repo works on
 
@@ -39,10 +39,10 @@ directory (run it from the repo root):
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" whoami
    ```
-   `abilities` lists the token's scope as `project:<slug>` entries; `name` is the human the agent acts as.
+   `projects` lists the slugs of the projects the token reaches; `name` is the human the agent acts as.
 
-4. **Project in scope?** `project:<AGILE_AGENTIC_PROJECT>` must be in `abilities`. If not, the token was
-   minted for another project: the human mints a new one for this project, or fixes the slug.
+4. **Project in scope?** `AGILE_AGENTIC_PROJECT` must be in `projects`. If not, the token was minted for
+   another project (the human mints a new one for this project), or the project was renamed (fix the slug).
 
 5. **Role on the project?** To be assigned work packages, the human the token acts as needs a
    `developer` or `product-owner` role on the project. That goes for an admin too: admin rights do
@@ -59,7 +59,7 @@ directory (run it from the repo root):
 | 0 | Success | Continue. |
 | 1 | Generic error or bad command line | Read the message; check the command against `--help`. |
 | 2 | 401: token missing, wrong or revoked | The human mints a new token and updates `.env`. |
-| 3 | 403: project not in the token's scope | Check `AGILE_AGENTIC_PROJECT` against `abilities`. |
+| 3 | 403: project not in the token's scope | Check `AGILE_AGENTIC_PROJECT` against `projects`. |
 | 4 | 404: not found | The project slug is wrong, or its owner can't see the project. |
 | 5 | 422: validation failed | Not expected for `whoami`; read the field errors. |
 | 6 | A setting is missing | The message names the variable; the human sets it. |

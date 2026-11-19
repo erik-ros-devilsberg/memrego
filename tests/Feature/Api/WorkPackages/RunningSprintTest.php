@@ -36,7 +36,7 @@ class RunningSprintTest extends TestCase
         ];
     }
 
-    private function sprintIn(Project $project, string $status): Sprint
+    private function sprintIn(Project $project, SprintStatus $status): Sprint
     {
         return Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
     }
@@ -54,7 +54,7 @@ class RunningSprintTest extends TestCase
     }
 
     #[DataProvider('notRunning')]
-    public function test_a_developer_cannot_claim_outside_a_running_sprint(string $status): void
+    public function test_a_developer_cannot_claim_outside_a_running_sprint(SprintStatus $status): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprintIn($project, $status);
@@ -67,7 +67,7 @@ class RunningSprintTest extends TestCase
     }
 
     #[DataProvider('notRunning')]
-    public function test_a_product_owner_and_an_admin_cannot_assign_outside_a_running_sprint(string $status): void
+    public function test_a_product_owner_and_an_admin_cannot_assign_outside_a_running_sprint(SprintStatus $status): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprintIn($project, $status);
@@ -83,7 +83,7 @@ class RunningSprintTest extends TestCase
     }
 
     #[DataProvider('notRunning')]
-    public function test_nobody_starts_a_work_package_outside_a_running_sprint(string $status): void
+    public function test_nobody_starts_a_work_package_outside_a_running_sprint(SprintStatus $status): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprintIn($project, $status);
@@ -152,7 +152,7 @@ class RunningSprintTest extends TestCase
     }
 
     #[DataProvider('notRunning')]
-    public function test_an_agent_cannot_claim_or_start_outside_a_running_sprint(string $status): void
+    public function test_an_agent_cannot_claim_or_start_outside_a_running_sprint(SprintStatus $status): void
     {
         $project = Project::factory()->create();
         $sprint = $this->sprintIn($project, $status);

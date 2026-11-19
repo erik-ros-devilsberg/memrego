@@ -11,7 +11,7 @@ use Tests\TestCase;
 /**
  * Sprint: Collapse Agent Tokens to a Project Scope.
  *
- * A token carries only a project scope — one `project:<slug>` per project its
+ * A token carries only a project scope — one `project:<id>` per project its
  * issuer selected. The agent surface admits a request only when the URL's
  * project is in that scope; WHAT the agent may do there is decided separately by
  * the owner's live role (OwnerAuthorizationTest). Here we pin the scope half:
@@ -32,7 +32,7 @@ class ProjectScopeTest extends TestCase
         UserStory::factory()->create(['project_id' => $project->id]);
         $owner = User::factory()->create();
         $project->users()->attach($owner->id, ['role' => 'product-owner']);
-        $token = $owner->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $owner->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$project->slug}/stories")
@@ -48,7 +48,7 @@ class ProjectScopeTest extends TestCase
         $a->users()->attach($owner->id, ['role' => 'product-owner']);
         $b->users()->attach($owner->id, ['role' => 'product-owner']);
         // ...but this token is scoped to A only.
-        $token = $owner->createToken('agent', ["project:{$a->slug}"])->plainTextToken;
+        $token = $owner->createToken('agent', ["project:{$a->id}"])->plainTextToken;
 
         $this->asAgent($token)
             ->getJson("/api/agent/projects/{$b->slug}/stories")
@@ -62,7 +62,7 @@ class ProjectScopeTest extends TestCase
         $owner = User::factory()->create();
         $a->users()->attach($owner->id, ['role' => 'product-owner']);
         $b->users()->attach($owner->id, ['role' => 'product-owner']);
-        $token = $owner->createToken('agent', ["project:{$a->slug}", "project:{$b->slug}"])->plainTextToken;
+        $token = $owner->createToken('agent', ["project:{$a->id}", "project:{$b->id}"])->plainTextToken;
 
         $this->asAgent($token)->getJson("/api/agent/projects/{$a->slug}/stories")->assertStatus(200);
         $this->asAgent($token)->getJson("/api/agent/projects/{$b->slug}/stories")->assertStatus(200);

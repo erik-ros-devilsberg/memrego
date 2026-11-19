@@ -209,14 +209,14 @@ describe('stories store: writes apply their response', () => {
 
         await store.create({ title: 'Login', slug: '1-login' });
         await store.update('1-login', { title: 'v2' });
-        await store.accept('1-login');
+        await store.accept('1-login', { criteria: [true], definition_of_done: [] });
         await store.archive('1-login');
         await store.plan('1-login', 'week-1');
 
         expect(sent.map((s) => [s.method, s.url, s.body])).toEqual([
             ['POST', '/api/projects/p/stories', { title: 'Login', slug: '1-login' }],
             ['PATCH', '/api/projects/p/stories/1-login', { title: 'v2' }],
-            ['PATCH', '/api/projects/p/stories/1-login/accept', null],
+            ['PATCH', '/api/projects/p/stories/1-login/accept', { criteria: [true], definition_of_done: [] }],
             ['DELETE', '/api/projects/p/stories/1-login', null],
             ['PUT', '/api/projects/p/stories/1-login/sprint', { sprint: 'week-1' }],
         ]);
@@ -363,5 +363,23 @@ describe('stories store: the story pages', () => {
 
         expect(store.dialog).toBe('sprint');
         expect(store.failure).toBeNull();
+    });
+});
+
+describe('stories store: hostile slugs', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('cannot send a write to another endpoint through a crafted story slug', async () => {
+        const sent = mockApi({ index: [], write: () => ({ data: story() }) });
+        const store = useStoriesStore();
+        await store.load('alpha');
+
+        await store.archive('../../../users/7?');
+
+        expect(sent[0].url).toBe('/api/projects/alpha/stories/..%2F..%2F..%2Fusers%2F7%3F');
     });
 });

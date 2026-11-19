@@ -3,27 +3,25 @@
 namespace App\Models;
 
 /**
- * Status values for a UserStory and the rules governing transitions between them.
- *
- * Transitions are deliberately constrained so a story cannot silently regress
- * out of `done` — reopening requires an explicit `reopen` flag (see story 09).
+ * A user story's status, with the moves allowed between them (transitionsTo()).
+ * A story cannot silently regress out of `done`: reopening needs an explicit
+ * `reopen` flag. `done` itself is the product owner's acceptance, reached only
+ * through the accept action.
  */
-final class UserStoryStatus
+enum UserStoryStatus: string
 {
-    public const BACKLOG = 'backlog';
+    case BACKLOG = 'backlog';
 
-    public const SHAPING = 'shaping';
+    case SHAPING = 'shaping';
 
-    /**
-     * Ready for implementation: the product owner's word that agents may plan it.
-     */
-    public const READY = 'ready';
+    /** Ready for implementation: the product owner's word that agents may plan it. */
+    case READY = 'ready';
 
-    public const IN_SPRINT = 'in_sprint';
+    case IN_SPRINT = 'in_sprint';
 
-    public const DONE = 'done';
+    case DONE = 'done';
 
-    public const ARCHIVED = 'archived';
+    case ARCHIVED = 'archived';
 
     /**
      * Not a stored status: the `?status=active` filter, meaning still being
@@ -32,17 +30,17 @@ final class UserStoryStatus
     public const ACTIVE = 'active';
 
     /**
-     * @return list<string>
+     * @return list<self>
      */
     public static function all(): array
     {
-        return [self::BACKLOG, self::SHAPING, self::READY, self::IN_SPRINT, self::DONE, self::ARCHIVED];
+        return self::cases();
     }
 
     /**
      * The statuses the `active` filter covers: everything not done or archived.
      *
-     * @return list<string>
+     * @return list<self>
      */
     public static function active(): array
     {
@@ -50,44 +48,46 @@ final class UserStoryStatus
     }
 
     /**
-     * Statuses a plain create or update may set. `done` is the product owner's
-     * acceptance and is only reached through the human-only accept action.
+     * Statuses a plain create or update may set: all but `done`.
      *
-     * @return list<string>
+     * @return list<self>
      */
     public static function assignable(): array
     {
-        return array_values(array_diff(self::all(), [self::DONE]));
+        return array_values(array_filter(self::cases(), fn (self $status) => $status !== self::DONE));
     }
 
     /**
-     * Allowed forward transitions, keyed by current status.
+     * The statuses this one may move to (reopening from `done` aside).
      *
-     * @var array<string, list<string>>
+     * @return list<self>
      */
-    private const TRANSITIONS = [
-        self::BACKLOG => [self::SHAPING, self::READY, self::IN_SPRINT, self::ARCHIVED],
-        self::SHAPING => [self::BACKLOG, self::READY, self::IN_SPRINT, self::ARCHIVED],
-        self::READY => [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::ARCHIVED],
-        self::IN_SPRINT => [self::SHAPING, self::DONE, self::BACKLOG, self::ARCHIVED],
-        self::DONE => [self::ARCHIVED], // out of `done` to an active state needs reopen
-        self::ARCHIVED => [self::BACKLOG], // restore
-    ];
+    public function transitionsTo(): array
+    {
+        return match ($this) {
+            self::BACKLOG => [self::SHAPING, self::READY, self::IN_SPRINT, self::ARCHIVED],
+            self::SHAPING => [self::BACKLOG, self::READY, self::IN_SPRINT, self::ARCHIVED],
+            self::READY => [self::BACKLOG, self::SHAPING, self::IN_SPRINT, self::ARCHIVED],
+            self::IN_SPRINT => [self::SHAPING, self::DONE, self::BACKLOG, self::ARCHIVED],
+            self::DONE => [self::ARCHIVED],
+            self::ARCHIVED => [self::BACKLOG],
+        };
+    }
 
     /**
-     * Whether `$from` may transition to `$to`. A no-op (same status) is allowed.
-     * Reopening from `done` to `backlog` is allowed only when `$reopen` is true.
+     * Whether this status may move to `$to`. Staying put is always allowed;
+     * `done` back to `backlog` only with `$reopen`.
      */
-    public static function canTransition(string $from, string $to, bool $reopen = false): bool
+    public function canMoveTo(self $to, bool $reopen = false): bool
     {
-        if ($from === $to) {
+        if ($to === $this) {
             return true;
         }
 
-        if ($from === self::DONE && $reopen && $to === self::BACKLOG) {
+        if ($this === self::DONE && $reopen && $to === self::BACKLOG) {
             return true;
         }
 
-        return in_array($to, self::TRANSITIONS[$from] ?? [], true);
+        return in_array($to, $this->transitionsTo(), true);
     }
 }

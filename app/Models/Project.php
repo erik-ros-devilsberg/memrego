@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 
 /**
+ * @property list<string> $definition_of_done
  * @property-read object{role: string} $pivot Present when read through a user's `projects()`.
  */
 #[Fillable(['slug', 'name', 'description', 'status', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]

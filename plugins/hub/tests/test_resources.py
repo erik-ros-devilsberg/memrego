@@ -260,7 +260,7 @@ class WorkPackagesTest(CommandCase):
     def test_assign_to_me_looks_up_my_id(self):
         opener = FakeOpener((200, {"id": 9, "name": "Erik"}), (200, {"data": {}}))
         self.call("work-packages", "assign", "hub-cli", "3", "--me", opener=opener)
-        self.assertEqual(opener.requests[0].full_url, "http://hub.test/api/agent/whoami")
+        self.assertEqual(opener.requests[0].full_url, "https://hub.test/api/agent/whoami")
         self.assert_request(opener, "PUT", PROJECT + "/sprints/hub-cli/work-packages/3/assignee", body={"user_id": 9})
 
     def test_unassign(self):

@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
+use function Illuminate\Support\enum_value;
+
 /**
  * Live updates: what one API call changed in a project (the project itself
  * included: its edits and its members). Each write endpoint
@@ -177,7 +179,7 @@ class ProjectChanged implements ShouldBroadcastNow
             'action' => $action,
             'title' => $item instanceof Sprint || $item instanceof Project || $item instanceof Roadmap ? $item->name : $item->title,
             // A roadmap has no status; being chosen reads as one.
-            'status' => $item instanceof Roadmap ? ($item->chosen ? 'chosen' : 'no longer chosen') : ($item instanceof Milestone ? null : $item->status),
+            'status' => $item instanceof Roadmap ? ($item->chosen ? 'chosen' : 'no longer chosen') : ($item instanceof Milestone ? null : enum_value($item->status)),
             'status_changed' => $action === 'updated' && $item->wasChanged($item instanceof Roadmap ? 'chosen' : 'status'),
             // Who may see a work package is who may see its sprint (stakeholders do
             // not); a milestone is its roadmap's.

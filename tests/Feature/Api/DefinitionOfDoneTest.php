@@ -159,7 +159,7 @@ class DefinitionOfDoneTest extends TestCase
         $project = Project::factory()->create(['definition_of_done' => ['Tests pass']]);
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $agent = $this->member('developer', $project);
-        $token = $agent->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
@@ -170,7 +170,7 @@ class DefinitionOfDoneTest extends TestCase
     private function agent(string $role, Project $project): self
     {
         $this->app['auth']->forgetGuards();
-        $token = $this->member($role, $project)->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $this->member($role, $project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

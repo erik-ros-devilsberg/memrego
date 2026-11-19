@@ -4,8 +4,8 @@ import AcceptanceChecklist from './AcceptanceChecklist.vue';
 
 // The product owner's acceptance of a finished story, checked against its own
 // acceptance criteria and then the project's Definition of Done
-// (AcceptanceChecklist): Accept is enabled once every item is ticked. With
-// neither list it is a plain confirmation.
+// (AcceptanceChecklist): Accept is enabled once every item is ticked, and
+// confirms with the ticks. With neither list it is a plain confirmation.
 const props = defineProps({
     story: { type: Object, required: true },
     items: { type: Array, default: () => [] },
@@ -18,7 +18,7 @@ const emit = defineEmits(['confirm', 'cancel']);
 const criteria = computed(() => props.story.acceptance_criteria ?? []);
 const checking = computed(() => criteria.value.length > 0 || props.items.length > 0);
 
-const state = reactive({ complete: !checking.value });
+const state = reactive({ complete: !checking.value, ticks: { criteria: [], definition_of_done: [] } });
 
 function onKey(e) {
     if (e.key === 'Escape') {
@@ -38,7 +38,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
             <template v-if="checking">
                 <p class="modal__message">Check the story against its acceptance criteria and the Definition of Done.</p>
-                <AcceptanceChecklist v-model:complete="state.complete" :criteria="criteria" :items="items" />
+                <AcceptanceChecklist v-model:complete="state.complete" v-model:ticks="state.ticks" :criteria="criteria" :items="items" />
             </template>
             <p v-else class="modal__message">Accept {{ story.title }} as done?</p>
 
@@ -50,7 +50,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                     type="button"
                     class="btn btn--primary"
                     :disabled="!state.complete || busy"
-                    @click="emit('confirm')"
+                    @click="emit('confirm', state.ticks)"
                 >Accept</button>
             </div>
         </div>

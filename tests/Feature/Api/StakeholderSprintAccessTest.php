@@ -69,7 +69,7 @@ class StakeholderSprintAccessTest extends TestCase
 
     public function test_a_stakeholders_agent_token_reads_no_sprint_either(): void
     {
-        $token = $this->member('stakeholder')->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $this->member('stakeholder')->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
         $p = $this->project->slug;
 
         foreach (["/api/agent/projects/{$p}/sprints", "/api/agent/projects/{$p}/sprints/{$this->sprint->slug}", "/api/agent/projects/{$p}/sprints/{$this->sprint->slug}/work-packages", "/api/agent/projects/{$p}/work-packages"] as $url) {

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\WorkPackages\ClaimWorkPackage;
+use App\Actions\WorkPackages\MoveWorkPackage;
+use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
@@ -26,7 +29,6 @@ class WorkPackageController extends Controller
 
     public function index(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return response()->json([
@@ -37,7 +39,6 @@ class WorkPackageController extends Controller
 
     public function show(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
         return $this->respondWith($request, $project, $sprint, $workPackage->setRelation('sprint', $sprint));
@@ -45,27 +46,21 @@ class WorkPackageController extends Controller
 
     public function store(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $workPackage = $this->createWorkPackage($request, $project, $sprint);
 
         return $this->respondWith($request, $project, $sprint, $workPackage, 201);
     }
 
-    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
-        $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage);
+        $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage, $move);
 
         return $this->respondWith($request, $project, $sprint, $workPackage);
     }
 
-    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
-        $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage);
+        $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage, $claim, $release);
 
         return $this->respondWith($request, $project, $sprint, $workPackage);
     }
@@ -75,7 +70,6 @@ class WorkPackageController extends Controller
      */
     public function destroy(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $sprint->setRelation('project', $project);
         $workPackage->setRelation('sprint', $sprint);
         $this->authorize('delete', $workPackage);
@@ -99,16 +93,5 @@ class WorkPackageController extends Controller
             ]),
             'sprint' => (new SprintResource($sprint))->resolve($request),
         ], $status);
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching the other
-     * project-scoped controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

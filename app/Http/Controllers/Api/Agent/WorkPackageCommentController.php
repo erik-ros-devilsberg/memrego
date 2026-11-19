@@ -21,8 +21,6 @@ class WorkPackageCommentController extends Controller
 
     public function index(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json([
             'data' => $this->commentsFor($project, $sprint, $workPackage)->map(fn (WorkPackageComment $comment) => $this->present($comment))->values(),
         ]);
@@ -30,8 +28,6 @@ class WorkPackageCommentController extends Controller
 
     public function store(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json(['data' => $this->present($this->addComment($request, $project, $sprint, $workPackage))], 201);
     }
 
@@ -46,12 +42,5 @@ class WorkPackageCommentController extends Controller
             'author' => $comment->author ? ['id' => $comment->author->id, 'name' => $comment->author->name] : null,
             'created_at' => $comment->created_at,
         ];
-    }
-
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

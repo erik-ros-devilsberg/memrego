@@ -37,7 +37,7 @@ class PlanFromReadyStoriesTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.$this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken);
     }
 
     private function url(string $path = ''): string
@@ -45,7 +45,7 @@ class PlanFromReadyStoriesTest extends TestCase
         return "/api/agent/projects/{$this->project->slug}{$path}";
     }
 
-    private function story(string $status, string $slug): UserStory
+    private function story(UserStoryStatus $status, string $slug): UserStory
     {
         return UserStory::factory()->create(['project_id' => $this->project->id, 'status' => $status, 'slug' => $slug]);
     }
@@ -128,7 +128,7 @@ class PlanFromReadyStoriesTest extends TestCase
     }
 
     #[DataProvider('notReady')]
-    public function test_a_sprint_with_a_story_that_is_not_ready_is_refused_whole(string $status): void
+    public function test_a_sprint_with_a_story_that_is_not_ready_is_refused_whole(UserStoryStatus $status): void
     {
         $this->story(UserStoryStatus::READY, 'ready-one');
         $this->story($status, 'waiting');

@@ -59,9 +59,6 @@ class RepositoryController extends Controller
 
     private function guard(Request $request, Project $project): void
     {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
         $this->authorize('update', $project);
     }
 

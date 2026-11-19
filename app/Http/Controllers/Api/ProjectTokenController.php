@@ -7,6 +7,8 @@ use App\Http\Requests\StoreProjectTokenRequest;
 use App\Http\Resources\TokenResource;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
+use App\Support\TokenScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,14 +18,13 @@ use Laravel\Sanctum\PersonalAccessToken;
 /**
  * Create, list and revoke the Sanctum agent tokens scoped to one project, from
  * the dashboard instead of the `agent:token` CLI. A token carries a single
- * `project:<slug>` scope and its reach is the owner's live role — so any member
+ * `project:<id>` scope and its reach is the owner's live role — so any member
  * may mint one they stay responsible for, while owners/admins oversee them all.
  */
 class ProjectTokenController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('viewTokens', $project);
 
         $tokens = $this->tokensForProject($project);
@@ -44,12 +45,11 @@ class ProjectTokenController extends Controller
 
     public function store(StoreProjectTokenRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('createToken', $project);
 
         // The token is minted on the acting user, so its reach is exactly that
         // human's live role on this project — no elevation.
-        $new = $this->actor($request)->createToken($request->input('name'), ["project:{$project->slug}"]);
+        $new = AgentToken::mint($this->actor($request), (string) $request->input('name'), [$project]);
         $new->accessToken->forceFill(['description' => $request->input('description')])->save();
 
         // The plaintext value is shown exactly once, here, and never stored.
@@ -66,7 +66,6 @@ class ProjectTokenController extends Controller
      */
     public function update(Request $request, Project $project, PersonalAccessToken $token): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->guardTokenOnProject($project, $token);
 
         $this->authorize('configureToken', [$project, $token]);
@@ -79,7 +78,6 @@ class ProjectTokenController extends Controller
 
     public function destroy(Request $request, Project $project, PersonalAccessToken $token): Response
     {
-        $this->guardProjectVisible($request, $project);
         $this->guardTokenOnProject($project, $token);
 
         $this->authorize('revokeToken', [$project, $token]);
@@ -95,40 +93,22 @@ class ProjectTokenController extends Controller
      */
     private function guardTokenOnProject(Project $project, PersonalAccessToken $token): void
     {
-        if (! in_array("project:{$project->slug}", $token->abilities ?? [], true)) {
+        if (! TokenScope::covers($token, $project)) {
             abort(404);
         }
     }
 
     /**
-     * Non-visible projects return 404 (don't leak existence), matching the other
-     * project-scoped controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
-    }
-
-    /**
-     * The user tokens whose scope names this project. Abilities are stored as
-     * JSON text, so a LIKE prefilter narrows the scan and an exact in-array check
-     * removes any false positive (e.g. a slug that is a prefix of another).
+     * The user tokens whose scope names this project.
      *
      * @return Collection<int, PersonalAccessToken>
      */
     private function tokensForProject(Project $project): Collection
     {
-        $ability = "project:{$project->slug}";
-
-        return PersonalAccessToken::query()
+        return TokenScope::onProject(PersonalAccessToken::query(), $project)
             ->where('tokenable_type', User::class)
-            ->where('abilities', 'like', '%'.$ability.'%')
             ->with('tokenable')
             ->latest()
-            ->get()
-            ->filter(fn (PersonalAccessToken $token) => in_array($ability, $token->abilities ?? [], true))
-            ->values();
+            ->get();
     }
 }

@@ -9,6 +9,7 @@ function token(overrides = {}) {
         description: 'Nightly build.',
         owner: { id: 5, name: 'Ada Dev', email: 'ada@example.com' },
         created_at: '2026-07-18T00:00:00Z',
+        expires_at: '2027-07-18T00:00:00Z',
         last_used_at: null,
         can: { revoke: true },
         ...overrides,
@@ -51,6 +52,16 @@ describe('ProjectTokens.vue', () => {
         expect(wrapper.text()).toContain('ci-agent');
         expect(wrapper.text()).toContain('Ada Dev');
         expect(wrapper.find('button[aria-label="Revoke token"]').exists()).toBe(true);
+    });
+
+    it('shows when each token expires and when it was last used', async () => {
+        mockApi({ tokens: [token({ last_used_at: '2026-08-01T00:00:00Z' })] });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        const meta = wrapper.text();
+        expect(meta).toContain(`expires ${new Date('2027-07-18T00:00:00Z').toLocaleDateString()}`);
+        expect(meta).toContain(`last used ${new Date('2026-08-01T00:00:00Z').toLocaleDateString()}`);
     });
 
     it('lets the owner turn off that a human sends the sprint to review', async () => {
@@ -105,7 +116,7 @@ describe('ProjectTokens.vue', () => {
         expect(sent).toBeNull();
     });
 
-    it('POSTs with a null description when it is left blank', async () => {
+    it('does not POST without the current password (required)', async () => {
         let sent = null;
         mockApi({ tokens: [], write: (w) => { sent = w; } });
 
@@ -117,8 +128,25 @@ describe('ProjectTokens.vue', () => {
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 
+        expect(sent).toBeNull();
+        expect(wrapper.get('input[aria-label="Current password"]').attributes('type')).toBe('password');
+    });
+
+    it('POSTs with a null description when it is left blank', async () => {
+        let sent = null;
+        mockApi({ tokens: [], write: (w) => { sent = w; } });
+
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await openCreate(wrapper);
+        await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
+        await wrapper.get('form').trigger('submit.prevent');
+        await flushPromises();
+
         expect(sent.method).toBe('POST');
-        expect(sent.body).toEqual({ name: 'ci-agent', description: null });
+        expect(sent.body).toEqual({ name: 'ci-agent', description: null, password: 'secret' });
     });
 
     it('POSTs name and description and reveals the plaintext once', async () => {
@@ -130,13 +158,14 @@ describe('ProjectTokens.vue', () => {
 
         await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('textarea[aria-label="Token description"]').setValue('Nightly build.');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 
         expect(sent.method).toBe('POST');
         expect(sent.url).toBe('/api/projects/kopplr-werkt/tokens');
-        expect(sent.body).toEqual({ name: 'ci-agent', description: 'Nightly build.' });
+        expect(sent.body).toEqual({ name: 'ci-agent', description: 'Nightly build.', password: 'secret' });
 
         // The secret shows once inside the new token's card; the details stay
         // hidden until Done is clicked.
@@ -158,6 +187,7 @@ describe('ProjectTokens.vue', () => {
 
         await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('brand-new');
+        await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 
@@ -175,6 +205,7 @@ describe('ProjectTokens.vue', () => {
 
         await openCreate(wrapper);
         await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 

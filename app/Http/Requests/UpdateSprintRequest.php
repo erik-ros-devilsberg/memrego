@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
+use App\Support\Slug;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -29,7 +30,7 @@ class UpdateSprintRequest extends FormRequest
 
         return [
             'slug' => [
-                'sometimes', 'required', 'string', 'max:255',
+                'sometimes', 'required', 'string', 'max:255', Slug::RULE,
                 Rule::unique('sprints', 'slug')
                     ->where('project_id', $project->id)
                     ->ignore($sprint->id),
@@ -41,7 +42,8 @@ class UpdateSprintRequest extends FormRequest
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'risks' => ['nullable', 'string'],
-            // `done` is only reached through close; starting is checked in after().
+            // `done` is only reached through close; which moves are legal is
+            // the sprint actions' call (MoveSprint).
             'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
             'stories' => ['sometimes', 'array'],
             'stories.*' => ['string'],
@@ -49,9 +51,15 @@ class UpdateSprintRequest extends FormRequest
     }
 
     /**
-     * Four checks against the stored sprint. Only approve starts a sprint, so
-     * a write cannot move one into a started status from outside one (review
-     * back to running is fine). A started sprint's goal and dates are fixed, so
+     * The status this write moves the sprint to, or null when it sends none.
+     */
+    public function targetStatus(): ?SprintStatus
+    {
+        return $this->has('status') ? SprintStatus::from((string) $this->validated('status')) : null;
+    }
+
+    /**
+     * Three checks against the stored sprint. A started sprint's goal and dates are fixed, so
      * a changed value is refused (an unchanged one, as the Edit form sends, is
      * fine). A partial update may send one date: check the end against the
      * start the sprint will have after this write, sent or stored. And an agent
@@ -63,19 +71,6 @@ class UpdateSprintRequest extends FormRequest
     public function after(): array
     {
         return [
-            function (Validator $validator) {
-                /** @var Sprint $sprint */
-                $sprint = $this->route('sprint');
-                $started = SprintStatus::started();
-
-                if ($validator->errors()->has('status') || ! in_array($this->input('status'), $started, true)) {
-                    return;
-                }
-
-                if (! in_array($sprint->status, $started, true)) {
-                    $validator->errors()->add('status', "Only approving a sprint starts it; a {$sprint->status} sprint cannot become {$this->input('status')}.");
-                }
-            },
             function (Validator $validator) {
                 /** @var Sprint $sprint */
                 $sprint = $this->route('sprint');
@@ -121,7 +116,7 @@ class UpdateSprintRequest extends FormRequest
 
                 /** @var Sprint $sprint */
                 $sprint = $this->route('sprint');
-                $target = $this->input('status');
+                $target = SprintStatus::tryFrom((string) $this->input('status'));
                 $moves = $this->has('status') && $target !== $sprint->status;
 
                 if ($moves && ($target === SprintStatus::REVIEW || $sprint->status === SprintStatus::REVIEW)) {

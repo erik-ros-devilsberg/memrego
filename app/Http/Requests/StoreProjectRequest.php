@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Slug;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +19,7 @@ class StoreProjectRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'slug' => ['required', 'string', 'max:255', Rule::unique('projects', 'slug')],
+            'slug' => ['required', 'string', 'max:255', Slug::RULE, Rule::unique('projects', 'slug')],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'status' => ['nullable', Rule::in(['active', 'paused', 'archived'])],

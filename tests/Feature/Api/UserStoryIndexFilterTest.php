@@ -26,7 +26,7 @@ class UserStoryIndexFilterTest extends TestCase
         $this->project->users()->attach($this->owner->id, ['role' => 'product-owner']);
     }
 
-    private function story(string $status, array $attributes = []): UserStory
+    private function story(UserStoryStatus $status, array $attributes = []): UserStory
     {
         return UserStory::factory()->for($this->project)->create(['status' => $status] + $attributes);
     }
@@ -48,7 +48,7 @@ class UserStoryIndexFilterTest extends TestCase
     public function test_active_means_everything_not_done_or_archived(): void
     {
         foreach (UserStoryStatus::all() as $status) {
-            $this->story($status, ['slug' => "s-{$status}"]);
+            $this->story($status, ['slug' => "s-{$status->value}"]);
         }
 
         $slugs = collect($this->index(['status' => 'active'])->assertOk()->json('data'))->pluck('slug')->sort()->values()->all();
@@ -100,7 +100,7 @@ class UserStoryIndexFilterTest extends TestCase
     {
         $this->story(UserStoryStatus::ARCHIVED);
         $this->story(UserStoryStatus::BACKLOG, ['title' => 'Find me']);
-        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
 
         $this->withToken($token)
             ->getJson("/api/agent/projects/{$this->project->slug}/stories?status=active&q=find")

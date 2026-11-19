@@ -30,8 +30,6 @@ class StoryCommentController extends Controller
      */
     public function index(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $comments = $this->commentsFor($project, $story);
 
         return response()->json([
@@ -41,8 +39,6 @@ class StoryCommentController extends Controller
 
     public function store(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         $comment = $this->addComment($request, $project, $story);
 
         return $this->respondWith($request, $comment, $project, $story, 201);
@@ -50,7 +46,6 @@ class StoryCommentController extends Controller
 
     public function update(Request $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('update', $comment);
 
         $comment->update($this->validated($request) + ['edited_at' => now()]);
@@ -66,7 +61,6 @@ class StoryCommentController extends Controller
      */
     public function destroy(Request $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $story->setRelation('project', $project);
         $comment->setRelation('userStory', $story);
         $this->authorize('delete', $comment);
@@ -89,17 +83,6 @@ class StoryCommentController extends Controller
         return $request->validate([
             'body' => ['required', 'string', 'max:2000'],
         ]);
-    }
-
-    /**
-     * Non-visible projects return 404 (don't leak existence), matching the other
-     * project-scoped controllers.
-     */
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 
     /**

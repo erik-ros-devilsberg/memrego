@@ -63,7 +63,7 @@ class RepositoryTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.$this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken);
     }
 
     private function agentUrl(): string

@@ -3,24 +3,39 @@
 namespace App\Models;
 
 /**
- * Status values for a WorkPackage. `in_progress` tells everyone — including the
- * assignee's other agents — that someone is working on the work package; only an
- * assigned work package can be in progress, and a change of assignee resets to `open`.
- * Otherwise a work package may move between the states freely.
+ * A work package's status. `in_progress` tells everyone, including the
+ * assignee's other agents, that someone is working on it; only an assigned work
+ * package can be in progress, and a change of assignee resets it to `open`.
+ * Otherwise a work package moves freely between the statuses.
  */
-final class WorkPackageStatus
+enum WorkPackageStatus: string
 {
-    public const OPEN = 'open';
+    case OPEN = 'open';
 
-    public const IN_PROGRESS = 'in_progress';
+    case IN_PROGRESS = 'in_progress';
 
-    public const DONE = 'done';
+    case DONE = 'done';
 
     /**
-     * @return list<string>
+     * @return list<self>
      */
     public static function all(): array
     {
-        return [self::OPEN, self::IN_PROGRESS, self::DONE];
+        return self::cases();
+    }
+
+    /**
+     * The statuses this one may move to: any other.
+     *
+     * @return list<self>
+     */
+    public function transitionsTo(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $status) => $status !== $this));
+    }
+
+    public function canMoveTo(self $to): bool
+    {
+        return $to === $this || in_array($to, $this->transitionsTo(), true);
     }
 }

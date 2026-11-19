@@ -21,8 +21,8 @@ class IndexTest extends TestCase
     {
         $project = Project::factory()->create();
         $dev = $this->member('developer', $project);
-        $first = $this->token($dev, [$project->slug], 'builder');
-        $second = $this->token($dev, [$project->slug], 'reviewer');
+        $first = $this->token($dev, [$project], 'builder');
+        $second = $this->token($dev, [$project], 'reviewer');
         $this->message($project, $first, 'agent', 'Read', '2026-11-01 10:00:00');
         $this->message($project, $first, 'agent', 'New');
         $this->message($project, $first, 'human', 'Mine, never counted');
@@ -45,9 +45,9 @@ class IndexTest extends TestCase
         $other = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
         $dev = $this->member('developer', $project);
-        $this->token($dev, [$project->slug]);
+        $this->token($dev, [$project]);
         $other->users()->attach($owner->id, ['role' => 'product-owner']);
-        $this->token($owner, [$other->slug]);
+        $this->token($owner, [$other]);
 
         $this->actingAs($owner)->getJson(route('api.projects.chats.index', $project))
             ->assertOk()
@@ -57,7 +57,7 @@ class IndexTest extends TestCase
     public function test_an_admin_sees_only_their_own_chats(): void
     {
         $project = Project::factory()->create();
-        $this->token($this->member('developer', $project), [$project->slug]);
+        $this->token($this->member('developer', $project), [$project]);
         $admin = User::factory()->create(['is_admin' => true]);
 
         $this->actingAs($admin)->getJson(route('api.projects.chats.index', $project))

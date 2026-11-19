@@ -26,13 +26,13 @@ class ConfigTest(unittest.TestCase):
         cwd = write_env_file(
             "# hub settings\n"
             "APP_NAME=Laravel\n"
-            "export AGILE_AGENTIC_API_URL=http://from-file.test\n"
+            "export AGILE_AGENTIC_API_URL=https://from-file.test\n"
             'AGILE_AGENTIC_ACCESS_TOKEN="file-token"\n'
             "AGILE_AGENTIC_PROJECT='file-project'  # trailing comment\n"
         )
         code, _, _, opener = run(["stories", "list"], env={}, cwd=cwd)
         self.assertEqual(code, 0)
-        self.assertEqual(opener.last.full_url, "http://from-file.test/api/agent/projects/file-project/stories")
+        self.assertEqual(opener.last.full_url, "https://from-file.test/api/agent/projects/file-project/stories")
         self.assertEqual(opener.last.get_header("Authorization"), "Bearer file-token")
 
     def test_environment_wins_over_the_env_file(self):
@@ -65,6 +65,22 @@ class ConfigTest(unittest.TestCase):
         code, _, err, _ = run(["whoami"], env=env)
         self.assertEqual(code, 6)
         self.assertIn("AGILE_AGENTIC_API_URL", err)
+
+    def test_a_plain_http_url_is_refused_before_the_token_is_sent(self):
+        env = dict(ENV, AGILE_AGENTIC_API_URL="http://hub.example.com")
+        code, out, err, opener = run(["whoami"], env=env)
+        self.assertEqual(code, 6)
+        self.assertIn("https", err)
+        self.assertNotIn(TOKEN, err)
+        self.assertEqual(out, "")
+        self.assertEqual(opener.requests, [])
+
+    def test_plain_http_to_localhost_is_allowed(self):
+        for host in ("http://localhost:8050", "http://127.0.0.1:8050", "http://[::1]:8050"):
+            env = dict(ENV, AGILE_AGENTIC_API_URL=host)
+            code, _, _, opener = run(["whoami"], env=env)
+            self.assertEqual(code, 0, host)
+            self.assertEqual(opener.last.full_url, host + "/api/agent/whoami")
 
     def test_missing_project_exits_6_for_project_commands(self):
         env = dict(ENV)

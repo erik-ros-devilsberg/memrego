@@ -21,7 +21,7 @@ class MessagesTest extends TestCase
     {
         $project = Project::factory()->create();
         $dev = $this->member('developer', $project);
-        $token = $this->token($dev, [$project->slug]);
+        $token = $this->token($dev, [$project]);
         $this->message($project, $token, 'agent', 'Started');
         $this->message($project, $token, 'human', 'Go on');
         $this->message($project, $token, 'agent', 'Done');
@@ -42,7 +42,7 @@ class MessagesTest extends TestCase
     {
         $project = Project::factory()->create();
         $dev = $this->member('developer', $project);
-        $token = $this->token($dev, [$project->slug]);
+        $token = $this->token($dev, [$project]);
 
         $this->actingAs($dev)->postJson(route('api.projects.chats.messages.store', [$project, $token->id]), ['body' => 'Skip the docs'])
             ->assertCreated()
@@ -56,7 +56,7 @@ class MessagesTest extends TestCase
     {
         $project = Project::factory()->create();
         $dev = $this->member('developer', $project);
-        $url = route('api.projects.chats.messages.store', [$project, $this->token($dev, [$project->slug])->id]);
+        $url = route('api.projects.chats.messages.store', [$project, $this->token($dev, [$project])->id]);
 
         $this->actingAs($dev)->postJson($url, ['body' => ''])->assertUnprocessable()->assertJsonValidationErrors('body');
         $this->actingAs($dev)->postJson($url, ['body' => str_repeat('a', 4001)])->assertUnprocessable()->assertJsonValidationErrors('body');
@@ -65,7 +65,7 @@ class MessagesTest extends TestCase
     public function test_nobody_but_the_owner_reaches_a_chat(): void
     {
         $project = Project::factory()->create();
-        $token = $this->token($this->member('developer', $project), [$project->slug]);
+        $token = $this->token($this->member('developer', $project), [$project]);
         $this->message($project, $token, 'agent', 'Private');
         $admin = User::factory()->create(['is_admin' => true]);
 
@@ -82,7 +82,7 @@ class MessagesTest extends TestCase
         $other = Project::factory()->create();
         $dev = $this->member('developer', $project);
         $other->users()->attach($dev->id, ['role' => 'developer']);
-        $token = $this->token($dev, [$other->slug]);
+        $token = $this->token($dev, [$other]);
 
         $this->actingAs($dev)->getJson(route('api.projects.chats.messages.index', [$project, $token->id]))->assertNotFound();
     }

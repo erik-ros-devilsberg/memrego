@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\TokenScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -26,16 +27,11 @@ class ChatController extends Controller
      */
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
-        $ability = "project:{$project->slug}";
-        $tokens = PersonalAccessToken::query()
+        $tokens = TokenScope::onProject(PersonalAccessToken::query(), $project)
             ->where('tokenable_type', User::class)
             ->where('tokenable_id', $this->actor($request)->id)
-            ->where('abilities', 'like', '%'.$ability.'%')
             ->orderBy('id')
-            ->get()
-            ->filter(fn (PersonalAccessToken $token) => in_array($ability, $token->abilities ?? [], true));
+            ->get();
 
         $unread = ChatMessage::query()
             ->where('project_id', $project->id)
@@ -82,17 +78,8 @@ class ChatController extends Controller
      */
     private function guardOwnChat(Request $request, Project $project, PersonalAccessToken $token): void
     {
-        $this->guardProjectVisible($request, $project);
-
         $own = $token->tokenable_type === User::class && $token->tokenable_id === $this->actor($request)->id;
-        if (! $own || ! in_array("project:{$project->slug}", $token->abilities ?? [], true)) {
-            abort(404);
-        }
-    }
-
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
+        if (! $own || ! TokenScope::covers($token, $project)) {
             abort(404);
         }
     }

@@ -65,7 +65,10 @@ return [
     |
     */
 
-    'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
+    'token_prefix' => env('SANCTUM_TOKEN_PREFIX', 'memrego_'),
+
+    // Requests per minute one agent token may make on /api/agent (the `agent` limiter).
+    'agent_rate_limit' => (int) env('AGENT_RATE_LIMIT', 120),
 
     /*
     |--------------------------------------------------------------------------

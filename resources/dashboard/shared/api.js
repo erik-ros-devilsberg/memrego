@@ -64,6 +64,25 @@ async function parseError(response, path) {
     return new ApiError(`Request to ${path} failed`, response.status, body);
 }
 
+// Build an API path as a tagged template: every interpolated value (a slug, an
+// id) is one encoded path segment, so it can never change the route. A dot
+// segment is refused: a URL resolves `..` away even when encoded.
+//   apiPath`/api/projects/${slug}/stories/${storySlug}`
+function segment(value) {
+    const text = String(value);
+    if (text === '.' || text === '..') {
+        throw new Error(`Refusing the path segment "${text}"`);
+    }
+    return encodeURIComponent(text);
+}
+
+export function apiPath(strings, ...values) {
+    return strings.reduce((path, part, i) => path + part + (i < values.length ? segment(values[i]) : ''), '');
+}
+
+// A path below one apiPath already built: under(base)`/${id}/messages`.
+export const under = (base) => (strings, ...values) => base + apiPath(strings, ...values);
+
 export async function apiGet(path) {
     const response = await fetch(path, {
         method: 'GET',

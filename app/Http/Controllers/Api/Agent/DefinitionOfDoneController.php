@@ -18,26 +18,16 @@ class DefinitionOfDoneController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
-
         return response()->json(['data' => $project->definition_of_done ?? []]);
     }
 
     public function update(UpdateDefinitionOfDoneRequest $request, Project $project): JsonResponse
     {
-        $this->guardProjectVisible($request, $project);
         $this->authorize('editDefinitionOfDone', $project);
 
         $project->update(['definition_of_done' => $request->validated('items')]);
         ProjectChanged::send($project, $project);
 
         return response()->json(['data' => $project->definition_of_done]);
-    }
-
-    private function guardProjectVisible(Request $request, Project $project): void
-    {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
     }
 }

@@ -34,7 +34,7 @@ class RequestsFollowStoryStatusTest extends TestCase
         $this->project->users()->attach($this->owner->id, ['role' => 'product-owner']);
     }
 
-    private function storyWithRequest(string $storyStatus, string $requestStatus): array
+    private function storyWithRequest(UserStoryStatus $storyStatus, string $requestStatus): array
     {
         $story = UserStory::factory()->create(['project_id' => $this->project->id, 'status' => $storyStatus]);
         $request = Submission::factory()->create([
@@ -48,7 +48,7 @@ class RequestsFollowStoryStatusTest extends TestCase
 
     private function asAgent(): self
     {
-        $token = $this->owner->createToken('agent', ["project:{$this->project->slug}"])->plainTextToken;
+        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

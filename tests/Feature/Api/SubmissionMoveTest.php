@@ -203,7 +203,7 @@ class SubmissionMoveTest extends TestCase
     {
         $owner = $this->member('product-owner', $this->source, $this->target);
         $request = $this->request($owner);
-        $token = $owner->createToken('agent', ["project:{$this->source->slug}"])->plainTextToken;
+        $token = $owner->createToken('agent', ["project:{$this->source->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson("/api/agent/projects/{$this->source->slug}/submissions/{$request->id}/project", ['project' => $this->target->slug])

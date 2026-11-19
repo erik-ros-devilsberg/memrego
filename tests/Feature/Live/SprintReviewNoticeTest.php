@@ -74,12 +74,12 @@ class SprintReviewNoticeTest extends TestCase
 
     public function test_no_email_for_any_other_status(): void
     {
-        $this->member('product-owner');
+        $owner = $this->member('product-owner');
 
         $developer = $this->member('developer');
         $sprint = "/api/projects/{$this->project->slug}/sprints/{$this->sprint->slug}";
         $this->actingAs($developer)->patchJson($sprint, ['name' => 'Renamed'])->assertOk();
-        $this->actingAs($developer)->patchJson($sprint, ['status' => 'cancelled'])->assertOk();
+        $this->actingAs($owner)->patchJson($sprint, ['status' => 'cancelled'])->assertOk();
 
         Notification::assertNothingSent();
     }

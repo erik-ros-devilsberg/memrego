@@ -83,7 +83,7 @@ class UserStoryResponseTest extends TestCase
         $row = $this->indexRow($story, $this->owner);
 
         $this->assertSame($this->owner->name, $row['created_by_name']);
-        $this->assertSame(['slug' => 'now', 'name' => 'Now', 'status' => SprintStatus::IN_PROGRESS], $row['sprint']);
+        $this->assertSame(['slug' => 'now', 'name' => 'Now', 'status' => SprintStatus::IN_PROGRESS->value], $row['sprint']);
     }
 
     public function test_a_stakeholder_sees_no_sprint_on_any_row(): void
@@ -118,7 +118,7 @@ class UserStoryResponseTest extends TestCase
             ->patchJson(route('api.projects.stories.accept', [$this->project, $story]))
             ->assertOk();
 
-        $this->assertSame(UserStoryStatus::DONE, $response->json('data.status'));
+        $this->assertSame(UserStoryStatus::DONE->value, $response->json('data.status'));
         $this->assertSame(SubmissionStatus::DONE, $response->json('requests.0.status'));
         $this->assertEquals([$this->requestRow($request)], $response->json('requests'));
     }
@@ -202,7 +202,7 @@ class UserStoryResponseTest extends TestCase
         $archived = $this->actingAs($this->owner)
             ->deleteJson(route('projects.stories.destroy', [$this->project, $story]))
             ->assertOk();
-        $this->assertSame(UserStoryStatus::ARCHIVED, $archived->json('data.status'));
+        $this->assertSame(UserStoryStatus::ARCHIVED->value, $archived->json('data.status'));
         $this->assertArrayHasKey('created_by_name', $archived->json('data'));
     }
 

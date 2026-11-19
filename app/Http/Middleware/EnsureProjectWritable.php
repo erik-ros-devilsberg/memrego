@@ -14,8 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  * policies say the same through their archived guard, for the `can` blocks;
  * this keeps a route that checks no write policy from slipping through.
  *
- * Someone who cannot see the project passes on to the controller's 404, so an
- * archived project's existence does not leak.
+ * Someone who cannot see the project never gets here: `project.visible` runs
+ * first and answers 404, so an archived project's existence does not leak.
  */
 class EnsureProjectWritable
 {
@@ -29,8 +29,7 @@ class EnsureProjectWritable
         if ($request->isMethodSafe()
             || ! $project instanceof Project
             || ! $project->isArchived()
-            || $request->routeIs('api.projects.update')
-            || ! $request->user()?->can('view', $project)) {
+            || $request->routeIs('api.projects.update')) {
             return $next($request);
         }
 

@@ -31,6 +31,8 @@ describe('StoryAccept.vue', () => {
         await flushPromises();
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/kw/stories/41-login/accept');
+        // What was ticked goes along, for the server to record.
+        expect(JSON.parse(global.fetch.mock.calls.at(-1)[1].body)).toEqual({ criteria: [], definition_of_done: [true] });
         expect(useStoriesStore().find(41).status).toBe('done');
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     });

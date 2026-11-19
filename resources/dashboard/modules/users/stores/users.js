@@ -2,7 +2,7 @@
 // by id. Rows come in one way, `apply` (the load), and leave one way, `remove`
 // (a delete). Accounts are not pushed: the page loads the list when it opens.
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPath } from '../../../shared/api.js';
 
 export const useUsersStore = defineStore('users', {
     state: () => ({
@@ -46,7 +46,7 @@ export const useUsersStore = defineStore('users', {
         // Delete an account; it leaves the list. Throws on a refusal (the last
         // admin) so the page shows it.
         async destroy(id) {
-            await apiDelete(`/api/users/${id}`);
+            await apiDelete(apiPath`/api/users/${id}`);
             this.remove(id);
         },
     },

@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Actions\WorkPackages\ClaimWorkPackage;
+use App\Actions\WorkPackages\MoveWorkPackage;
+use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
 use App\Models\Project;
 use App\Models\ProjectRole;
@@ -12,7 +15,6 @@ use App\Models\WorkPackageStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -77,11 +79,12 @@ trait ManagesWorkPackages
 
     /**
      * Edit the details and/or change the status. Each is authorised on its own
-     * right, and the request is all-or-nothing. Done needs an assignee: when
-     * there is none, the same write names one (`assignee_id`, judged like an
-     * assignment), and it stays done.
+     * right, and the request is all-or-nothing. The move is its action's
+     * (MoveWorkPackage). Done needs an assignee: when there is none, the same
+     * write names one (`assignee_id`, judged like an assignment), and it stays
+     * done.
      */
-    protected function updateWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): WorkPackage
+    protected function updateWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): WorkPackage
     {
         $this->withContext($workPackage, $project, $sprint);
 
@@ -95,6 +98,9 @@ trait ManagesWorkPackages
             'assignee_id' => ['sometimes', 'integer'],
             ...$this->detailRules($project),
         ]);
+        if (array_key_exists('status', $data)) {
+            $data['status'] = WorkPackageStatus::from($data['status']);
+        }
 
         // The details and the story link are edits; the status has its own right.
         $edits = array_diff_key($data, array_flip(['status', 'assignee_id']));
@@ -115,37 +121,25 @@ trait ManagesWorkPackages
             // who names themselves finishes their own work package.
             $workPackage->assignee_id = $data['assignee_id'];
         }
-        if (array_key_exists('status', $data)) {
-            if ($data['status'] === WorkPackageStatus::DONE && $workPackage->assignee_id === null) {
-                throw ValidationException::withMessages([
-                    'assignee_id' => 'A done work package names who did it: send assignee_id.',
-                ]);
-            }
+        $to = $data['status'] ?? null;
+        if ($to !== null) {
+            $move->refuseIllegal($workPackage, $to);
             $this->authorize('changeStatus', $workPackage);
-
-            if ($data['status'] === WorkPackageStatus::IN_PROGRESS && $workPackage->assignee_id === null) {
-                throw ValidationException::withMessages([
-                    'status' => 'Only an assigned work package can be in progress.',
-                ]);
-            }
-            if ($data['status'] === WorkPackageStatus::IN_PROGRESS && $workPackage->status !== WorkPackageStatus::IN_PROGRESS) {
-                $this->refuseUnlessRunning($sprint, 'status');
-            }
         }
 
-        $workPackage->update($data);
-        ProjectChanged::send($project, $workPackage->load(['story', 'repository']));
+        // The edits ride along with the move's own save, in its one notification.
+        $workPackage->fill(Arr::except($data, ['status']))->load(['story', 'repository']);
+        $move->handle($workPackage, $to);
 
         return $workPackage;
     }
 
     /**
-     * Set, change or clear the assignee. A change of person resets the work package to
-     * `open`; re-assigning the same person is a no-op. A done work package keeps
-     * who did it: nobody claims, hands over or releases it, and only a product
-     * owner corrects its assignee, which leaves it done.
+     * Set, change or clear the assignee: a claim or hand-over (ClaimWorkPackage)
+     * or a release (ReleaseWorkPackage), which own the rules. Here: who may. A
+     * done work package's assignee is corrected only by a product owner.
      */
-    protected function assignWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): WorkPackage
+    protected function assignWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): WorkPackage
     {
         $this->withContext($workPackage, $project, $sprint);
 
@@ -155,46 +149,22 @@ trait ManagesWorkPackages
 
         $target = $data['user_id'] === null ? null : User::find((int) $data['user_id']);
         $this->authorize('assign', [$workPackage, $target]);
-        if ($target !== null && $target->id !== $workPackage->assignee_id) {
-            $this->refuseUnlessRunning($sprint, 'user_id');
-        }
 
-        $done = $workPackage->status === WorkPackageStatus::DONE;
-        if ($done && ($target === null || ! $this->actor($request)->can('reassign', $workPackage))) {
-            throw ValidationException::withMessages([
-                'user_id' => 'A done work package keeps who did it. Only a product owner corrects its assignee.',
-            ]);
+        if ($data['user_id'] === null) {
+            return $release->handle($workPackage)->load('assignee');
         }
-        if ($data['user_id'] !== null && ! $this->canHoldWorkPackages($target, $project)) {
+        if ($target === null) {
             throw ValidationException::withMessages([
                 'user_id' => 'Only a developer or product-owner of this project can be assigned. An admin needs one of those roles on the project too.',
             ]);
         }
-
-        if ($workPackage->assignee_id !== $target?->id) {
-            // The write only lands if the assignee is still the one this request
-            // authorised against: the row is locked and read again in a
-            // transaction, then saved through the model. Parallel claims are the
-            // point of work packages, so a loser must be told rather than
-            // silently overwrite.
-            $authorisedAgainst = $workPackage->assignee_id;
-            $workPackage = DB::transaction(function () use ($workPackage, $authorisedAgainst, $target, $sprint, $done) {
-                $locked = WorkPackage::lockForUpdate()->findOrFail($workPackage->id);
-                if ($locked->assignee_id !== $authorisedAgainst) {
-                    abort(409, 'The work package was reassigned by someone else in the meantime. Reload it and try again.');
-                }
-
-                $locked->setRelation('sprint', $sprint)->update([
-                    'assignee_id' => $target?->id,
-                    'status' => $done ? WorkPackageStatus::DONE : WorkPackageStatus::OPEN,
-                ]);
-
-                return $locked;
-            });
-            ProjectChanged::send($project, $workPackage);
+        if ($workPackage->status === WorkPackageStatus::DONE && ! $this->actor($request)->can('reassign', $workPackage)) {
+            throw ValidationException::withMessages([
+                'user_id' => 'A done work package keeps who did it. Only a product owner corrects its assignee.',
+            ]);
         }
 
-        return $workPackage->load('assignee');
+        return $claim->handle($workPackage, $target)->load('assignee');
     }
 
     private function repositoryIdFor(Project $project, string $name): ?int
@@ -234,23 +204,6 @@ trait ManagesWorkPackages
      * `assignee_id` on an update names who did the work, so it only comes with
      * `done`. It is judged as an assignment: a developer names only themselves.
      *
-     * @param  array<string, mixed>  $data
-     */
-    /**
-     * Work is taken only from a running sprint, for everyone (admins too): a
-     * proposed sprint is not approved yet, and review, done and cancelled ones
-     * are over. Giving work back (releasing) stays open.
-     */
-    private function refuseUnlessRunning(Sprint $sprint, string $field): void
-    {
-        if (! $sprint->isRunning()) {
-            throw ValidationException::withMessages([
-                $field => "Work is taken only from a running sprint; this one is {$sprint->status}.",
-            ]);
-        }
-    }
-
-    /**
      * @param  array<string, mixed>  $data
      */
     private function nameWhoDidIt(Project $project, WorkPackage $workPackage, array $data): void

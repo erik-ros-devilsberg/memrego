@@ -3,67 +3,101 @@
 namespace App\Models;
 
 /**
- * Status values for a Sprint.
- *
- * Unlike a state machine, there are no transition rules — a mistake is trivial
- * to correct. The constraints: the value must be one of this set (enforced via
- * `Rule::in` on writes), `done` is only reached through the human-only close
- * endpoint (see assignable()), and only the human-only approve endpoint starts
- * a sprint: no plain write moves one into a started status (see started()).
- * There is no `approved` status: approving a plan starts the sprint.
+ * A sprint's status, with the moves allowed between them (transitionsTo()).
+ * There is no `approved` status: approving a plan starts the sprint. Starting
+ * (approve) and `done` (close) each have their own human-only action; the map
+ * says which moves exist at all, the actions in App\Actions\Sprints enforce it
+ * and the policies say who may make them. A running sprint may be signed off
+ * without passing through review.
  */
-final class SprintStatus
+enum SprintStatus: string
 {
-    public const PROPOSED = 'proposed';
+    case PROPOSED = 'proposed';
 
-    public const IN_PROGRESS = 'in_progress';
+    case IN_PROGRESS = 'in_progress';
 
     /** The work is finished and waits for the product owner to close the sprint. */
-    public const REVIEW = 'review';
+    case REVIEW = 'review';
 
-    public const DONE = 'done';
+    case DONE = 'done';
 
-    public const CANCELLED = 'cancelled';
+    case CANCELLED = 'cancelled';
 
     /**
-     * @return list<string>
+     * @return list<self>
      */
     public static function all(): array
     {
-        return [self::PROPOSED, self::IN_PROGRESS, self::REVIEW, self::DONE, self::CANCELLED];
+        return self::cases();
+    }
+
+    /**
+     * The statuses this one may move to.
+     *
+     * @return list<self>
+     */
+    public function transitionsTo(): array
+    {
+        return match ($this) {
+            self::PROPOSED => [self::IN_PROGRESS, self::CANCELLED],
+            self::IN_PROGRESS => [self::REVIEW, self::DONE, self::CANCELLED],
+            self::REVIEW => [self::IN_PROGRESS, self::DONE, self::CANCELLED],
+            self::DONE => [],
+            // Uncancelling: proposed again, to be approved again.
+            self::CANCELLED => [self::PROPOSED],
+        };
+    }
+
+    /** Whether this status may move to `$to`; staying put is always allowed. */
+    public function canMoveTo(self $to): bool
+    {
+        return $to === $this || in_array($to, $this->transitionsTo(), true);
     }
 
     /**
      * Statuses a plain sprint write (create or update, human or agent) may set.
      * Everything except `done`: closing is a human act with its own endpoint,
-     * which records who and when. A started status is only reachable from
-     * another started one (the write requests check that).
+     * which records who and when.
      *
-     * @return list<string>
+     * @return list<self>
      */
     public static function assignable(): array
     {
-        return array_values(array_diff(self::all(), [self::DONE]));
+        return array_values(array_filter(self::cases(), fn (self $status) => $status !== self::DONE));
     }
 
     /**
      * Sprints whose timebox has started: approved and not yet closed. Their goal
      * and dates are fixed; to change them, cancel the sprint.
      *
-     * @return list<string>
+     * @return list<self>
      */
     public static function started(): array
     {
         return [self::IN_PROGRESS, self::REVIEW];
     }
 
+    public function isStarted(): bool
+    {
+        return in_array($this, self::started(), true);
+    }
+
     /**
      * Sprints that still take stories: not done and not cancelled.
      *
-     * @return list<string>
+     * @return list<self>
      */
     public static function open(): array
     {
         return [self::PROPOSED, self::IN_PROGRESS, self::REVIEW];
+    }
+
+    /**
+     * @param  list<self>  $statuses
+     * @return list<string>
+     */
+    public static function values(array $statuses): array
+    {
+        return array_map(fn (self $status) => $status->value, $statuses);
     }
 }

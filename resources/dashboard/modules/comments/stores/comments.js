@@ -7,7 +7,7 @@
 // count is kept by hand; that version of the owner is remembered, so this tab
 // does not reload for its own write.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiDelete } from '../../../shared/api.js';
+import { apiGet, apiPost, apiPatch, apiDelete, apiPath, under } from '../../../shared/api.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
@@ -44,7 +44,7 @@ export const useCommentsStore = defineStore('comments', {
     getters: {
         items: (state) => Object.values(state.byId).sort((a, b) => b.id - a.id),
 
-        url: (state) => `/api/projects/${state.project}/${THREADS[state.type]?.path}/${state.key}/comments`,
+        url: (state) => apiPath`/api/projects/${state.project}/${THREADS[state.type]?.path}/${state.key}/comments`,
     },
 
     actions: {
@@ -115,12 +115,12 @@ export const useCommentsStore = defineStore('comments', {
         // Edit the body of one of the viewer's own comments.
         async edit(id, body) {
             const thread = this.thread();
-            return this.applyResponse(thread, await apiPatch(`${thread.url}/${id}`, { body }));
+            return this.applyResponse(thread, await apiPatch(under(thread.url)`/${id}`, { body }));
         },
 
         async remove(id) {
             const thread = this.thread();
-            this.applyResponse(thread, await apiDelete(`${thread.url}/${id}`), id);
+            this.applyResponse(thread, await apiDelete(under(thread.url)`/${id}`), id);
         },
     },
 });

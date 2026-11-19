@@ -61,6 +61,16 @@ class SpaShellTest extends TestCase
         $this->get('/dashboard/projects/devilsberg-os/sprints')->assertRedirect('/projects/devilsberg-os/sprints');
     }
 
+    public function test_an_old_dashboard_link_never_leaves_our_host(): void
+    {
+        foreach (['/dashboard//evil.example', '/dashboard/%2F%2Fevil.example', '/dashboard/%5Cevil.example', '/dashboard/%5C%5Cevil.example', '/dashboard///evil.example/x'] as $uri) {
+            $location = (string) $this->get($uri)->assertRedirect()->headers->get('Location');
+            $path = (string) preg_replace('#^'.preg_quote(url('/'), '#').'#', '', $location);
+
+            $this->assertMatchesRegularExpression('#^/(?![/\\\\])#', $path, "{$uri} redirected to {$location}");
+        }
+    }
+
     public function test_api_paths_are_not_the_shell(): void
     {
         $this->getJson('/api/does-not-exist')->assertNotFound();

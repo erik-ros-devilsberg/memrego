@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Console\Command;
 
 class IssueAgentToken extends Command
@@ -30,11 +31,9 @@ class IssueAgentToken extends Command
             return self::FAILURE; // resolveSlugs already reported the reason
         }
 
-        // Abilities are pure project scopes — no resource/action, no wildcard.
-        $abilities = array_map(fn (string $slug) => "project:{$slug}", $slugs);
-
+        // Pure project scopes — no resource/action, no wildcard.
         $name = (string) $this->option('name');
-        $token = $user->createToken($name, $abilities);
+        $token = AgentToken::mint($user, $name, Project::whereIn('slug', $slugs)->orderBy('slug')->get());
 
         $this->info("Token for {$email} ({$name}) scoped to: ".implode(', ', $slugs));
         $this->line($token->plainTextToken);

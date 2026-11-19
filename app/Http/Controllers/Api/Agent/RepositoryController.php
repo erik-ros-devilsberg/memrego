@@ -16,10 +16,6 @@ class RepositoryController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        if (! $this->actor($request)->can('view', $project)) {
-            abort(404);
-        }
-
         return response()->json(['data' => $project->repositories
             ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url']))
             ->values()]);

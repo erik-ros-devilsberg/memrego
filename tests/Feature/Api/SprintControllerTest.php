@@ -322,16 +322,15 @@ class SprintControllerTest extends TestCase
         ])->assertStatus(422)->assertJsonValidationErrors('status');
     }
 
-    public function test_status_can_move_freely_between_allowed_values(): void
+    public function test_a_done_sprint_moves_nowhere(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::DONE]);
-        $admin = $this->admin();
 
-        // done -> proposed is fine; no transition rules.
-        $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
+        // The transition map: nothing leaves done, for an admin too.
+        $this->actingAs($this->admin())->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
             'status' => SprintStatus::PROPOSED,
-        ])->assertStatus(200)->assertJsonPath('data.status', SprintStatus::PROPOSED);
+        ])->assertUnprocessable()->assertJsonValidationErrors('status');
     }
 
     public function test_a_developer_moves_a_sprint_to_review_and_back_without_touching_its_stories(): void
@@ -362,7 +361,7 @@ class SprintControllerTest extends TestCase
         $sprint->stories()->attach($story->id);
         $admin = $this->admin();
 
-        foreach (['approved', SprintStatus::DONE] as $status) {
+        foreach (['approved', SprintStatus::DONE->value] as $status) {
             $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => $status,
             ])->assertStatus(422)->assertJsonValidationErrors('status');
@@ -386,7 +385,7 @@ class SprintControllerTest extends TestCase
         // Same product-owner human, two ways in. Via a personal access token
         // (an agent) approval is refused...
         $human = $this->member('product-owner', $project);
-        $token = $human->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $human->createToken('agent', ["project:{$project->id}"])->plainTextToken;
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);
@@ -410,14 +409,14 @@ class SprintControllerTest extends TestCase
         $owner = $this->member('product-owner', $project);
 
         foreach ([SprintStatus::IN_PROGRESS, SprintStatus::REVIEW, SprintStatus::DONE, SprintStatus::CANCELLED] as $status) {
-            [$sprint, $stories] = $this->sprintWithStories($project, $status, ["accepted-{$status}" => UserStoryStatus::DONE]);
+            [$sprint, $stories] = $this->sprintWithStories($project, $status, ["accepted-{$status->value}" => UserStoryStatus::DONE]);
 
             $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
                 ->assertStatus(422)->assertJsonValidationErrors('status');
 
             $this->assertSame($status, $sprint->fresh()->status);
             $this->assertNull($sprint->fresh()->approved_by);
-            $this->assertSame(UserStoryStatus::DONE, $stories["accepted-{$status}"]->fresh()->status);
+            $this->assertSame(UserStoryStatus::DONE, $stories["accepted-{$status->value}"]->fresh()->status);
         }
     }
 
@@ -441,7 +440,7 @@ class SprintControllerTest extends TestCase
 
         foreach (SprintStatus::started() as $to) {
             $this->actingAs($admin)->postJson("/api/projects/{$project->slug}/sprints", [
-                'slug' => "new-{$to}", 'name' => 'N', 'start_date' => '2026-11-09', 'end_date' => '2026-11-13', 'status' => $to,
+                'slug' => "new-{$to->value}", 'name' => 'N', 'start_date' => '2026-11-09', 'end_date' => '2026-11-13', 'status' => $to,
             ])->assertStatus(422)->assertJsonValidationErrors('status');
         }
     }
@@ -482,7 +481,7 @@ class SprintControllerTest extends TestCase
         $this->assertSame(UserStoryStatus::BACKLOG, $stories['removed']->fresh()->status);
     }
 
-    public function test_a_story_added_to_a_proposed_sprint_keeps_its_status(): void
+    public function test_a_story_added_to_a_proposed_sprint_is_shaping(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
@@ -492,10 +491,10 @@ class SprintControllerTest extends TestCase
             'stories' => ['later'],
         ])->assertOk();
 
-        $this->assertSame(UserStoryStatus::BACKLOG, $story->fresh()->status);
+        $this->assertSame(UserStoryStatus::SHAPING, $story->fresh()->status);
     }
 
-    private function sprintWithStories(Project $project, string $status, array $storyStatuses): array
+    private function sprintWithStories(Project $project, SprintStatus $status, array $storyStatuses): array
     {
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => $status]);
         $stories = [];
@@ -611,12 +610,12 @@ class SprintControllerTest extends TestCase
 
     public function test_a_sprint_says_who_may_cancel_it(): void
     {
-        // Cancel is gated like an edit: product owners and developers.
+        // Cancel has its own ability: product owners only.
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}";
 
-        foreach (['product-owner' => true, 'developer' => true] as $role => $may) {
+        foreach (['product-owner' => true, 'developer' => false] as $role => $may) {
             $this->actingAs($this->member($role, $project))->getJson($url)
                 ->assertOk()->assertJsonPath('data.can.cancel', $may);
             $this->actingAs($this->member($role, $project))->getJson("/api/projects/{$project->slug}/sprints")
@@ -654,7 +653,7 @@ class SprintControllerTest extends TestCase
 
         // A token is an agent, even when it belongs to a product owner or an admin.
         foreach ([$this->member('product-owner', $project), $this->admin()] as $human) {
-            $token = $human->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+            $token = $human->createToken('agent', ["project:{$project->id}"])->plainTextToken;
             $this->withHeader('Authorization', "Bearer {$token}")->patchJson($url)->assertStatus(403);
             $this->app['auth']->forgetGuards();
         }
@@ -680,7 +679,7 @@ class SprintControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
-        $token = $this->admin()->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $this->admin()->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")

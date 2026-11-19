@@ -73,6 +73,16 @@ class SprintPolicy
         return $user->roleOn($sprint->project) === 'product-owner';
     }
 
+    /**
+     * Cancelling ends the sprint and sends its stories back: a product owner's
+     * call, on either surface (the cancel endpoint, or a write to `cancelled`).
+     * A developer may update the sprint but not cancel it.
+     */
+    public function cancel(User $user, Sprint $sprint): bool
+    {
+        return $user->roleOn($sprint->project) === 'product-owner';
+    }
+
     public function approve(User $user, Sprint $sprint): bool
     {
         // Only humans approve. A request carrying a personal access token is an

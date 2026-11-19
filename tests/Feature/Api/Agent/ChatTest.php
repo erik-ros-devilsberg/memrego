@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\Agent;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
@@ -27,12 +28,12 @@ class ChatTest extends TestCase
     }
 
     /**
-     * @param  string[]  $projects
+     * @param  list<Project>  $projects
      * @return array{0: string, 1: PersonalAccessToken}
      */
     private function token(User $user, array $projects): array
     {
-        $new = $user->createToken('agent', array_map(fn ($slug) => "project:{$slug}", $projects));
+        $new = $user->createToken('agent', array_map(fn (Project $project) => TokenScope::ability($project), $projects));
 
         return [$new->plainTextToken, $new->accessToken];
     }
@@ -63,7 +64,7 @@ class ChatTest extends TestCase
     public function test_an_agent_posts_its_progress(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project->slug]);
+        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
 
         $this->asAgent($plain)->postJson($this->url($project), ['body' => 'Work package 3 done; starting 4.'])
             ->assertCreated()
@@ -79,7 +80,7 @@ class ChatTest extends TestCase
     public function test_an_agent_reads_what_its_human_wrote_since_its_last_turn(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project->slug]);
+        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
         $this->message($project, $token, 'human', 'Seen before', '2026-11-01 10:00:00');
         $this->message($project, $token, 'agent', 'My report');
         $this->message($project, $token, 'human', 'Skip the docs');
@@ -100,7 +101,7 @@ class ChatTest extends TestCase
     public function test_an_agent_reads_the_whole_history_oldest_first(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project->slug]);
+        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
         $this->message($project, $token, 'human', 'One', '2026-11-01 10:00:00');
         $this->message($project, $token, 'agent', 'Two');
         $this->message($project, $token, 'human', 'Three');
@@ -120,8 +121,8 @@ class ChatTest extends TestCase
         $other = Project::factory()->create();
         $dev = $this->member('developer', $project);
         $other->users()->attach($dev->id, ['role' => 'developer']);
-        [$plain, $token] = $this->token($dev, [$project->slug, $other->slug]);
-        [, $sibling] = $this->token($dev, [$project->slug]);
+        [$plain, $token] = $this->token($dev, [$project, $other]);
+        [, $sibling] = $this->token($dev, [$project]);
         $this->message($project, $sibling, 'human', 'For the other agent');
         $this->message($other, $token, 'human', 'In the other project');
 
@@ -134,7 +135,7 @@ class ChatTest extends TestCase
     public function test_a_body_is_required_and_at_most_4000_characters(): void
     {
         $project = Project::factory()->create();
-        [$plain] = $this->token($this->member('developer', $project), [$project->slug]);
+        [$plain] = $this->token($this->member('developer', $project), [$project]);
 
         $this->asAgent($plain)->postJson($this->url($project), ['body' => '  '])
             ->assertUnprocessable()
@@ -149,7 +150,7 @@ class ChatTest extends TestCase
     {
         $project = Project::factory()->create();
         $elsewhere = Project::factory()->create();
-        [$plain] = $this->token($this->member('developer', $elsewhere), [$elsewhere->slug]);
+        [$plain] = $this->token($this->member('developer', $elsewhere), [$elsewhere]);
 
         $this->asAgent($plain)->getJson($this->url($project))->assertForbidden();
         $this->asAgent($plain)->postJson($this->url($project), ['body' => 'Hi'])->assertForbidden();
@@ -158,7 +159,7 @@ class ChatTest extends TestCase
     public function test_revoking_the_token_deletes_its_chat(): void
     {
         $project = Project::factory()->create();
-        [, $token] = $this->token($this->member('developer', $project), [$project->slug]);
+        [, $token] = $this->token($this->member('developer', $project), [$project]);
         $this->message($project, $token, 'agent', 'Report');
 
         $token->delete();

@@ -82,7 +82,7 @@ class DeletedSubmitterTest extends TestCase
         $project = Project::factory()->create();
         $submitter = $this->member('stakeholder', $project);
         $submission = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $submitter->id]);
-        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->slug}"])->plainTextToken;
+        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
         $submitter->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")

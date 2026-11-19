@@ -11,8 +11,10 @@ Route::get('/two-factor-challenge', SpaController::class)->name('two-factor.logi
 Route::get('/forgot-password', SpaController::class)->name('password.request');
 Route::get('/reset-password/{token}', SpaController::class)->name('password.reset');
 
-// The SPA used to live under /dashboard: old links move to the root.
-Route::get('/dashboard/{path?}', fn (?string $path = null) => redirect('/'.$path))->where('path', '.*');
+// The SPA used to live under /dashboard: old links move to the root. Leading
+// slashes and backslashes are stripped, so `/dashboard//evil.example` cannot
+// become a redirect to another host.
+Route::get('/dashboard/{path?}', fn (?string $path = null) => redirect('/'.ltrim((string) $path, '/\\')))->where('path', '.*');
 
 // Every other GET is an SPA route; the SPA's guard and the API decide access.
 // A path with a file extension is a static file the web server should have

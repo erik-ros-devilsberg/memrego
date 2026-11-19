@@ -219,7 +219,7 @@ describe('SprintBacklog.vue', () => {
         await button(dialog, 'Accept').trigger('click');
         await flushPromises();
 
-        expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/stories/41-login/accept', {});
+        expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/stories/41-login/accept', { criteria: [true, true], definition_of_done: [true] });
         expect(useStoriesStore().find(41).status).toBe('done');
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     });

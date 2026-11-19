@@ -20,6 +20,8 @@ class StoreProjectTokenRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             // Optional note on what the token is for.
             'description' => ['nullable', 'string', 'max:1000'],
+            // A stolen session must not turn into a token that outlives it.
+            'password' => ['required', 'string', 'current_password'],
         ];
     }
 }

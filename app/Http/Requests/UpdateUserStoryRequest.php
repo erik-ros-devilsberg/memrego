@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\TakesAcceptanceCriteria;
 use App\Models\Project;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\Slug;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -30,7 +31,7 @@ class UpdateUserStoryRequest extends FormRequest
 
         return [
             'slug' => [
-                'sometimes', 'required', 'string', 'max:255',
+                'sometimes', 'required', 'string', 'max:255', Slug::RULE,
                 Rule::unique('user_stories', 'slug')
                     ->where('project_id', $project->id)
                     ->ignore($story->id),
@@ -39,8 +40,17 @@ class UpdateUserStoryRequest extends FormRequest
             'description' => ['nullable', 'string'],
             ...$this->acceptanceCriteriaRules(),
             // `done` is only reached through accept; reopening out of it still works here.
+            // Which moves are legal is the story actions' call (MoveStory).
             'status' => ['sometimes', 'required', Rule::in(UserStoryStatus::assignable())],
             'reopen' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /**
+     * The status this write moves the story to, or null when it sends none.
+     */
+    public function targetStatus(): ?UserStoryStatus
+    {
+        return $this->filled('status') ? UserStoryStatus::from((string) $this->validated('status')) : null;
     }
 }
