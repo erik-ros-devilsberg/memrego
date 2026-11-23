@@ -105,12 +105,12 @@ def segment(value):
 
 
 class Client:
-    """Talks to /api/agent. `opener` is urllib's urlopen, swapped out in tests."""
+    """Talks to /api/agent/v1. `opener` is urllib's urlopen, swapped out in tests."""
 
     def __init__(self, config, opener=None):
         config.require()
         self.config = config
-        self.base = config.url.rstrip("/") + "/api/agent"
+        self.base = config.url.rstrip("/") + "/api/agent/v1"
         self.opener = opener or urllib.request.urlopen
 
     def project_path(self, *parts):

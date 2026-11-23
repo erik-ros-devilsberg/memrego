@@ -41,8 +41,8 @@ describe('Overview.vue', () => {
     it('renders a flat, ungrouped card list after a successful fetch', async () => {
         global.fetch = mockFetchOnce({
             data: [
-                { ...STANDING, id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', status: 'active', config: [] },
-                { ...STANDING, id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', status: 'active', config: [] },
+                { ...STANDING, id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', description: 'Agent.', status: 'active' },
+                { ...STANDING, id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', description: 'Brand.', status: 'active' },
             ],
         });
 
@@ -148,7 +148,7 @@ describe('Overview.vue', () => {
 
         // Retry re-runs the fetch; this time it succeeds.
         global.fetch = mockFetchOnce({
-            data: [{ ...STANDING, id: 1, slug: 'x', name: 'X', description: '', status: 'active', config: [] }],
+            data: [{ ...STANDING, id: 1, slug: 'x', name: 'X', description: '', status: 'active' }],
         });
         await retry.trigger('click');
         await flushPromises();

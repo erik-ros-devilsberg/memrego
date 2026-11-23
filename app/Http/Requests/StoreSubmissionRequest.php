@@ -21,7 +21,7 @@ class StoreSubmissionRequest extends FormRequest
         return [
             'type' => ['required', Rule::in(SubmissionType::all())],
             'title' => ['required', 'string', 'max:255'],
-            'body' => ['nullable', 'string'],
+            'body' => ['nullable', 'string', 'max:20000'],
         ];
     }
 }

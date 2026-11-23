@@ -37,7 +37,6 @@ class ProjectResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'status' => $this->status,
-            'config' => $this->config,
             'goals' => $this->goals,
             'priorities' => $this->priorities,
             'definition_of_done' => $this->definition_of_done ?? [],

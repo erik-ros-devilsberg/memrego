@@ -9,7 +9,7 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
 
 - Latest-stable **Laravel** on **MariaDB**, repo root. No Tailwind, no Redis. **Reverb** is the websocket
   server for live updates (see "Live updates").
-- Tests run against the MariaDB `central_planning_test` database (`phpunit.xml`), not SQLite —
+- Tests run against the MariaDB `memrego_test` database (`phpunit.xml`), not SQLite —
   so DB-level behaviour (foreign keys, `ON DELETE SET NULL`) is exercised as it ships.
 - **Larastan** (`phpstan.neon`, level 8, no baseline) checks `app`, `database` and `routes`, not `tests`.
   Model `@property` tags carry what it cannot read: owners behind a non-nullable foreign key, counted
@@ -136,7 +136,7 @@ acts *as that human*, and a token is authentication plus a project scope — nev
   is a 401). There is no choice of lifetime and no rotate action: mint a new one, revoke the old. The
   plaintext carries the `memrego_` prefix (`sanctum.token_prefix`, env `SANCTUM_TOKEN_PREFIX`) so secret
   scanners can spot a leaked one.
-- **Rate limit.** The whole `/api/agent` group runs `throttle:agent`: per token, `sanctum.agent_rate_limit`
+- **Rate limit.** The whole `/api/agent/v1` group runs `throttle:agent`: per token, `sanctum.agent_rate_limit`
   requests a minute (env `AGENT_RATE_LIMIT`, default 120), then 429. One runaway token does not slow its
   human's other tokens.
 - **Effective access = (token's project scope) ∩ (owner's live role).** Two things must hold per
@@ -145,7 +145,7 @@ acts *as that human*, and a token is authentication plus a project scope — nev
   owner; role changes take effect immediately with no reissue. **There is no wildcard.**
 - **`authvia` mechanism separation.** `EnsureAuthMechanism` runs after `auth:sanctum`:
   `authvia:session` rejects tokens (403), `authvia:token` rejects sessions (403). The human API is
-  session-only; tokens live exclusively under `/api/agent/*`. Mismatch is always 403, never 401.
+  session-only; tokens live exclusively under `/api/agent/v1/*`. Mismatch is always 403, never 401.
 - **`EnsureProjectScope`** (alias `project.scope`) is applied once to the `agent/projects/{project:slug}`
   group and only checks the project's id is in the token — no per-route ability middleware, no wildcard branch.
 - **Human-only actions** (sprint approve and close, story accept) have no agent route by construction.
@@ -275,8 +275,9 @@ request that sets one, on both surfaces. A slug ends up in URLs, so dots, slashe
 never get in.
 
 **Projects** — `projects(slug unique, name, description, status, goals?, priorities?,
-definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is a free-form JSON
-column for per-project tweaks. `definition_of_done` is the team's **Definition of Done**: an ordered
+definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is an inert legacy JSON
+column: nothing reads it, the API neither takes nor returns it (sending one is a 422, `prohibited`), and the
+model's `$attributes` gives a new project `{}` (the column is NOT NULL without a default). `definition_of_done` is the team's **Definition of Done**: an ordered
 list of strings (`[]` by default; MariaDB gives a JSON column no default, so the model's `$attributes`
 does). It replaced sprint-level criteria: stories carry their own acceptance criteria, and the
 Definition of Done applies to every story the product owner accepts. **The whole Scrum Team owns it**:
@@ -646,6 +647,33 @@ Status vocabularies are `final` const classes (not PHP enums); status columns st
 
 Two surfaces, strictly separated by auth mechanism.
 
+**Input is bounded.** Every rule that takes a string has a `max` (or an `in`, `exists`, `regex`, email or
+password rule); every list has a `max` count. Markdown fields (descriptions, bodies, goals, priorities,
+risks) take 20000 characters, a sprint goal 2000, comments 2000, a chat message 4000, names and slugs
+255; lists of criteria, checklist and Definition of Done items 100. Past it is a 422 on the field.
+`tests/Unit/TextFieldsAreBoundedTest` scans `app/Http` and fails on a single-line rule without a bound.
+**Story references are checked with the request.** A sprint's `stories.*` must each be a story of the
+project (`Rule::exists` scoped to the project; an unknown slug or one from another project is a 422 on
+`stories.N`, never skipped). A work package's `story` must be one of its sprint's stories (`Rule::in` the
+sprint's slugs; 422 "<slug> is not a story of this sprint.").
+**Every response is built by a Resource** (`app/Http/Resources`, the agent's in `Resources/Agent`), its
+fields listed one by one; never a model's `toArray()`, a model `present()` method or a hand-built map. A
+Resource that needs context takes it in its constructor (the viewer for `can` blocks:
+`DashboardSubmissionResource`, `UserResource`, `InstallationResource`; a count: `ChatSummaryResource`; a
+name: `AuditEventResource`). `NewTokenResource` adds the one-time `plain_text_token`. `WhoamiResource`
+answers unwrapped (`$wrap = null`), as the hub CLI reads it. The SPA shell's `#installation` JSON is
+`InstallationResource` without a viewer (no `can`). `tests/Unit/ResponsesThroughResourcesTest` scans
+`app/Http/Controllers` and fails on `toArray()`, `attributesToArray()`, a model `present()`, `map(fn … => [`
+or a literal `'data' => [`.
+
+**Every endpoint's rules live in its FormRequest** (`app/Http/Requests`), never inline: no controller or
+trait calls `->validate(` (`tests/Unit/NoInlineValidationTest` scans for it). Shared rules are shared
+requests: `CommentRequest` for every comment thread on both surfaces, `Save{Roadmap,Milestone}Request` for
+create (POST) and edit, the work-package requests with `Concerns\WorkPackageRules` (project and sprint from
+the route; it also takes an old CLI's `text` as `title`), `PageRequest` for the paged lists. Requests
+authorise `true`; the policy runs in the controller after validation, so a malformed write by someone not
+allowed gets 422 before 403.
+
 **Human API** (`auth:sanctum` + `authvia:session`, session-only):
 - `/api/projects` — index (admin all, else attached), show (404 if not attached), store (admin only;
   attaches creator as `product-owner` in a transaction), `PATCH` (product-owner writes, others read),
@@ -739,7 +767,12 @@ Two surfaces, strictly separated by auth mechanism.
   **Paging is opt-in** (`PagesOnRequest` trait, both index actions): only a request with `page` gets one
   page (`per_page` 1–100, default 20) and `meta.{current_page,last_page,per_page,total}`; without it the
   full list comes back as before, so agents and the hub CLI are unaffected.
-  Human payloads carry `filed_by:{id,name}` (never the email; the filer is eager-loaded with the story).
+  **A request row is a Resource**, its fields listed one by one, the same in a list and on its own:
+  `SubmissionResource` (agent: `id, project_id, user_id, user_story_id, type, title, body, status,
+  decline_reason, created_at, updated_at, comment_count, user_story:{slug,title,status}|null, images`) and
+  `DashboardSubmissionResource` (human: that plus `filed_by:{id,name}`, never the email, `up_votes`,
+  `down_votes`, `my_vote`, `can:{update,triage,vote,move}`). No loaded relation leaks into it (the full
+  `project` once did). `tests/Feature/Api/RequestShapeTest` pins both sets.
   `PATCH` edits content only. `POST …/submissions/delete` `{ids}` deletes several at once (product owner or
   admin, `deleteMany`; every id on the project, or 422 for the whole batch; 204); the index meta says
   `can_delete`.
@@ -805,10 +838,15 @@ Two surfaces, strictly separated by auth mechanism.
   (anyone signed in; mocked, 201) licenses for a year. `DELETE /api/installation/license` (admin). All
   answer the installation, `license:{active, expires_on}` included. No agent route.
 
-**Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/*`): full CRUD for stories,
+**Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/v1/*`; **versioned**: the unversioned
+`/api/agent/*` paths are gone, no alias, and the hub CLI talks to `v1`): full CRUD for stories,
 sprints, and submissions, each mirroring the human controllers' authorization (owner's live role,
 `project.visible` → 404, `authorize()` on writes) but with blanket project-wide reads and lean
-payloads (no `can` blocks). Agent submission edits and triage endpoints are identical to the human
+payloads (no `can` blocks). **Every agent row is a Resource** in `App\Http\Resources\Agent` (`StoryResource`,
+`StoryDetailResource`, `SprintResource`, `SprintDetailResource`, `WorkPackageResource`, the comment and
+repository resources; requests use `SubmissionResource`), its fields listed one by one, the same in a list,
+on its own and after a write; `tests/Feature/Api/Agent/AgentShapeTest` pins them. A story inside a sprint
+carries `pivot:{sprint_id, user_story_id, outcome, created_at, updated_at}`. Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only) and no vote route. Comments, lean `{id, body, author, created_at, edited}` and newest
 first: agents read a request's (`GET …/submissions/{submission}/comments`; no write) and read and add a
@@ -823,16 +861,16 @@ the human requests, so starting a sprint and `done` are rejected 422.
   stakeholder) and `submissions` as `{id, type, title, status}`. The text of a work package is read on
   `GET .../work-packages/{id}`. A new agent read follows the same rule: references on `show`,
   nothing embedded on `index`. (Request #127: an absent collection read as an empty one.)
-- **Chat.** Agent: `GET /api/agent/projects/{p}/chat` (what the human wrote since the token's last
+- **Chat.** Agent: `GET /api/agent/v1/projects/{p}/chat` (what the human wrote since the token's last
   read, now read; `?all=1` the whole chat, oldest first) and `POST …/chat` (a report). Human:
   `GET /api/projects/{p}/chats` (the viewer's own tokens scoped to the project: `{token_id, name, unread}`),
   `GET …/chats/{token}/messages` (the whole chat, oldest first; the agent's messages become read) and
   `POST …/chats/{token}/messages` (a reply). A message is `{id, sender, body, created_at, read_at}`, body
   at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
-  /api/agent/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
+  /api/agent/v1/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
-  sprint and story slugs. Comments: list and add (no delete). `GET`/`PUT /api/agent/projects/{p}/module-tags`
+  sprint and story slugs. Comments: list and add (no delete). `GET`/`PUT /api/agent/v1/projects/{p}/module-tags`
   read (any member) and replace (product owner) the module tags; `GET …/repositories` reads the repositories (any member; no agent write); `GET`/`PUT …/definition-of-done` read
   (any member) and replace (product owner, developer) the Definition of Done, which the sprint show
   carries too.
@@ -1325,8 +1363,7 @@ bell's list steps back a page when its page empties.
     - `roadmaps` → `ProjectRoadmaps` (below).
     - `settings` → `ProjectSettings`.
     - `stories/:storySlug` → `StoryPage`; `sprints/:sprintSlug` → `SprintDetail`.
-  - The old `config.dashboard_sections` ordering machinery was removed (the JSON column stays, stale keys
-    inert). Goals, priorities, description and repo are no longer shown in the header; they are edited on
+  - The old `config.dashboard_sections` ordering machinery was removed. Goals, priorities, description and repo are no longer shown in the header; they are edited on
     Settings.
 - **Dashboard (`ProjectDashboard.vue`)** — numbers first, all getters over the stores the project loaded
   (the requests store's `numbers`, the stories' backlog, the sprints' waiting), so a change shows at
@@ -1342,9 +1379,7 @@ bell's list steps back a page when its page empties.
   No running sprint, no panel.
 - **`ProjectForm.vue`** — the project form, shared by both callers, capped to `--article-max`
   (`.form--readable`). Null `project` = create (free slug that auto-follows the name, Cancel emits
-  `cancel`). A project = edit (slug read-only behind an edit icon, no Cancel). It edits all fields; `config`
-  is raw JSON under a collapsed `<details>` "Advanced" (parsed on submit: empty or `[]` → `{}`, bad JSON →
-  local field error). Writes go through the projects store and emit `created`/`saved`. A viewer without
+  `cancel`). A project = edit (slug read-only behind an edit icon, no Cancel). It edits all fields. Writes go through the projects store and emit `created`/`saved`. A viewer without
   `can.update` gets a read-only rendering.
   - **`ProjectModal.vue`** is the create-only "Add project" dialog around it.
   - **`ProjectSettings.vue`** is the Settings page, in the same centred column as the list pages
@@ -1691,6 +1726,10 @@ self-contained.
 
 ## Testing conventions
 
+- **`composer gates` (`bin/gates.sh`)** runs every check and reports all failures: Pint, Larastan,
+  PHPUnit, Vitest, the hub CLI tests, `composer audit` and `npm audit --audit-level=high`. A known
+  vulnerable dependency fails the gates; that is how one is noticed (no Dependabot, no CI). Moderate npm
+  advisories in dev tooling do not fail it.
 - **Look at UI changes before calling them done: `npm run shots`.** Vitest in jsdom applies no CSS, so
   layout is checked in a real browser. `UiCheckSeeder` (run on purpose:
   `php artisan db:seed --class=UiCheckSeeder`, not in the default seed; needs `UI_CHECK_PASSWORD`) makes a
@@ -1733,7 +1772,7 @@ self-contained.
 
 - Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
   (cross-project human writes, role isolation, scoped bindings).
-- A read-only agent project-read endpoint (`GET /api/agent/projects/{slug}`) — none exists yet.
+- A read-only agent project-read endpoint (`GET /api/agent/v1/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
 - `StoryPicker` still loads the full story list.
 - `Projects.vue` / the `/projects` route is a dead stub nothing links to.

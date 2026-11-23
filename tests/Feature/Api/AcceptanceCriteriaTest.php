@@ -111,11 +111,11 @@ class AcceptanceCriteriaTest extends TestCase
         $project = Project::factory()->create();
         $agent = $this->asAgent($project);
 
-        $agent->postJson("/api/agent/projects/{$project->slug}/stories", [
+        $agent->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
             'slug' => '01-first', 'title' => 'First', 'acceptance_criteria' => ['Works'],
         ])->assertCreated()->assertJsonPath('data.acceptance_criteria', ['Works']);
 
-        $agent->getJson("/api/agent/projects/{$project->slug}/stories/01-first")
+        $agent->getJson("/api/agent/v1/projects/{$project->slug}/stories/01-first")
             ->assertOk()
             ->assertJsonPath('data.acceptance_criteria', ['Works']);
     }
@@ -126,7 +126,7 @@ class AcceptanceCriteriaTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id]);
 
         $this->asAgent($project)
-            ->patchJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}", ['acceptance_criteria' => "- Works\n- Is fast"])
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}", ['acceptance_criteria' => "- Works\n- Is fast"])
             ->assertOk()
             ->assertJsonPath('data.acceptance_criteria', ['Works', 'Is fast']);
     }

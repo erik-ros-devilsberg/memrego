@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsRoadmaps;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\OrderMilestonesRequest;
+use App\Http\Requests\SaveMilestoneRequest;
 use App\Http\Resources\MilestoneResource;
 use App\Models\Milestone;
 use App\Models\Project;
@@ -25,13 +27,13 @@ class MilestoneController extends Controller
 {
     use PresentsRoadmaps;
 
-    public function store(Request $request, Project $project, Roadmap $roadmap): JsonResponse
+    public function store(SaveMilestoneRequest $request, Project $project, Roadmap $roadmap): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
-        $milestone = $roadmap->milestones()->create($this->validated($request, true) + [
+        $milestone = $roadmap->milestones()->create($request->validated() + [
             'position' => (int) $roadmap->milestones()->max('position') + 1,
         ]);
         ProjectChanged::send($project, $milestone);
@@ -39,11 +41,11 @@ class MilestoneController extends Controller
         return $this->respondWith($request, $project, $roadmap, $milestone, 201);
     }
 
-    public function update(Request $request, Project $project, Milestone $milestone): JsonResponse
+    public function update(SaveMilestoneRequest $request, Project $project, Milestone $milestone): JsonResponse
     {
         $roadmap = $this->roadmapOf($request, $project, $milestone);
 
-        $milestone->update($this->validated($request, false));
+        $milestone->update($request->validated());
         ProjectChanged::send($project, $milestone);
 
         return $this->respondWith($request, $project, $roadmap, $milestone);
@@ -63,16 +65,13 @@ class MilestoneController extends Controller
      * `ids` is every milestone of the roadmap, each once, in the new order (422
      * otherwise). Only the milestones whose position moved are saved and told.
      */
-    public function order(Request $request, Project $project, Roadmap $roadmap): JsonResponse
+    public function order(OrderMilestonesRequest $request, Project $project, Roadmap $roadmap): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
-        $ids = $request->validate([
-            'ids' => ['required', 'array'],
-            'ids.*' => ['integer'],
-        ])['ids'];
+        $ids = $request->validated()['ids'];
         $milestones = $roadmap->milestones()->get()->keyBy('id');
         $sorted = array_map('intval', $ids);
         sort($sorted);
@@ -111,18 +110,6 @@ class MilestoneController extends Controller
         $this->authorize('update', $roadmap);
 
         return $roadmap;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function validated(Request $request, bool $creating): array
-    {
-        return $request->validate([
-            'title' => [$creating ? 'required' : 'sometimes', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:20000'],
-            'target_date' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
-        ]);
     }
 
     private function respondWith(Request $request, Project $project, Roadmap $roadmap, Milestone $milestone, int $status = 200): JsonResponse

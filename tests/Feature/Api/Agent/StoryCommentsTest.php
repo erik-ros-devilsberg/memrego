@@ -37,7 +37,7 @@ class StoryCommentsTest extends TestCase
 
     private function url(Project $project, UserStory $story): string
     {
-        return "/api/agent/projects/{$project->slug}/stories/{$story->slug}/comments";
+        return "/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}/comments";
     }
 
     private function comment(UserStory $story, ?User $author, string $body, string $at): StoryComment
@@ -99,7 +99,7 @@ class StoryCommentsTest extends TestCase
         $this->asAgent($dev, $project)->postJson($this->url($project, $story), ['body' => 'One'])->assertCreated();
 
         $this->asAgent($dev, $project)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertOk()
             ->assertJsonPath('data.comment_count', 1);
     }

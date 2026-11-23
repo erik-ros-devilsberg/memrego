@@ -5,13 +5,13 @@ namespace App\Http\Controllers\Api;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsRequests;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\VoteRequest;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use App\Models\SubmissionVote;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -28,12 +28,10 @@ class SubmissionVoteController extends Controller
      * Cast or change the viewer's vote; the unique (request, user) index means
      * a re-vote replaces rather than duplicates.
      */
-    public function vote(Request $request, Project $project, Submission $submission): JsonResponse
+    public function vote(VoteRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardVisible($request, $submission);
-        $direction = $request->validate([
-            'direction' => ['required', Rule::in(['up', 'down'])],
-        ])['direction'];
+        $direction = $request->validated()['direction'];
         $this->guardOpen($submission);
 
         $submission->votes()->updateOrCreate(

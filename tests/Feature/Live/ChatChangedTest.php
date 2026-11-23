@@ -65,7 +65,7 @@ class ChatChangedTest extends TestCase
         [$project, $dev, $token, $plain] = $this->chat();
         Event::fake([ChatChanged::class, ProjectChanged::class]);
 
-        $this->asAgent($plain)->postJson("/api/agent/projects/{$project->slug}/chat", ['body' => 'Done'])->assertCreated();
+        $this->asAgent($plain)->postJson("/api/agent/v1/projects/{$project->slug}/chat", ['body' => 'Done'])->assertCreated();
 
         $this->assertToldOwner($dev, $project, $token);
     }
@@ -91,7 +91,7 @@ class ChatChangedTest extends TestCase
 
         // Nothing left to read: no second notification.
         $this->actingAs($dev)->getJson(route('api.projects.chats.messages.index', [$project, $token->id]))->assertOk();
-        $this->asAgent($plain)->getJson("/api/agent/projects/{$project->slug}/chat")->assertOk();
+        $this->asAgent($plain)->getJson("/api/agent/v1/projects/{$project->slug}/chat")->assertOk();
         Event::assertDispatchedTimes(ChatChanged::class, 1);
     }
 
@@ -101,7 +101,7 @@ class ChatChangedTest extends TestCase
         ChatMessage::create(['project_id' => $project->id, 'token_id' => $token->id, 'sender' => 'human', 'body' => 'Skip it']);
         Event::fake([ChatChanged::class, ProjectChanged::class]);
 
-        $this->asAgent($plain)->getJson("/api/agent/projects/{$project->slug}/chat")->assertOk();
+        $this->asAgent($plain)->getJson("/api/agent/v1/projects/{$project->slug}/chat")->assertOk();
 
         $this->assertToldOwner($dev, $project, $token);
     }

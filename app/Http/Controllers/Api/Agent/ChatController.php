@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Concerns\ManagesChat;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreChatMessageRequest;
+use App\Http\Resources\ChatMessageResource;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
@@ -23,16 +25,14 @@ class ChatController extends Controller
     {
         $messages = $this->readChat($project, $this->token($request), ChatMessage::AGENT, $request->boolean('all'));
 
-        return response()->json([
-            'data' => $messages->map(fn (ChatMessage $message) => $message->present())->values(),
-        ]);
+        return ChatMessageResource::collection($messages)->response();
     }
 
-    public function store(Request $request, Project $project): JsonResponse
+    public function store(StoreChatMessageRequest $request, Project $project): JsonResponse
     {
         $message = $this->postToChat($request, $project, $this->token($request), ChatMessage::AGENT);
 
-        return response()->json(['data' => $message->present()], 201);
+        return (new ChatMessageResource($message))->response()->setStatusCode(201);
     }
 
     private function token(Request $request): PersonalAccessToken

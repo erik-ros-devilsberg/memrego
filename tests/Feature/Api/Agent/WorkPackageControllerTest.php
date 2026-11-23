@@ -45,7 +45,7 @@ class WorkPackageControllerTest extends TestCase
 
     private function base(Project $project, ?Sprint $sprint = null): string
     {
-        return "/api/agent/projects/{$project->slug}".($sprint ? "/sprints/{$sprint->slug}" : '');
+        return "/api/agent/v1/projects/{$project->slug}".($sprint ? "/sprints/{$sprint->slug}" : '');
     }
 
     // Running, so its work can be taken (RunningSprintTest covers the others).

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AuditEventResource;
 use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -28,23 +29,9 @@ class AuditEventController extends Controller
         $userIds = $events->where('subject_type', 'user')->pluck('subject_id')->filter()->unique();
         $names = User::whereIn('id', $userIds)->pluck('name', 'id');
 
-        return response()->json(['data' => $events->map(fn (AuditEvent $event) => [
-            'id' => $event->id,
-            'action' => $event->action,
-            'actor_id' => $event->actor_id,
-            'actor' => $event->actor === null ? null : ['id' => $event->actor->id, 'name' => $event->actor->name],
-            'actor_kind' => $event->actor_kind,
-            'token_id' => $event->token_id,
-            'subject_type' => $event->subject_type,
-            'subject_id' => $event->subject_id,
-            'subject_name' => $event->subject_type === 'user' ? $names->get((int) $event->subject_id) : null,
-            'project' => $event->project === null ? null : [
-                'id' => $event->project->id,
-                'slug' => $event->project->slug,
-                'name' => $event->project->name,
-            ],
-            'details' => (object) $event->details,
-            'created_at' => $event->created_at,
-        ])]);
+        return response()->json(['data' => $events->map(fn (AuditEvent $event) => new AuditEventResource(
+            $event,
+            $event->subject_type === 'user' ? $names->get((int) $event->subject_id) : null,
+        ))]);
     }
 }

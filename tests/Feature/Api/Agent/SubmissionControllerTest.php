@@ -47,7 +47,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertStatus(200)
             ->assertJsonCount(3, 'data');
     }
@@ -59,7 +59,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertStatus(200)
             ->assertJsonMissingPath('data.0.can')
             ->assertJsonMissingPath('meta.can_create');
@@ -72,7 +72,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($a, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$b->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$b->slug}/submissions")
             ->assertStatus(403);
     }
 
@@ -83,7 +83,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}")
             ->assertStatus(200)
             ->assertJsonPath('data.id', $submission->id)
             ->assertJsonMissingPath('data.can');
@@ -97,7 +97,7 @@ class SubmissionControllerTest extends TestCase
         $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/submissions", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/submissions", [
                 'type' => SubmissionType::FEATURE,
                 'title' => 'Filed by agent',
                 'body' => 'a request the agent captured',
@@ -125,7 +125,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}", [
                 'title' => 'Rewritten after the fact',
             ])
             ->assertStatus(200)
@@ -140,7 +140,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $response = $this->asAgent($token)
-            ->putJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}/story", [
+            ->putJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}/story", [
                 'user_story_id' => $elsewhere->id,
             ])
             ->assertStatus(422)
@@ -162,14 +162,14 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$linked->id}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$linked->id}")
             ->assertStatus(200)
             ->assertJsonPath('data.user_story.slug', $story->slug)
             ->assertJsonPath('data.user_story.title', $story->title)
             ->assertJsonPath('data.user_story.status', $story->status);
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertStatus(200)
             ->assertJsonPath('data.0.user_story.slug', $story->slug);
     }
@@ -182,7 +182,7 @@ class SubmissionControllerTest extends TestCase
 
         // The key is always present so a client can render off it unconditionally.
         $response = $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertStatus(200);
 
         $this->assertArrayHasKey('user_story', $response->json('data.0'));
@@ -196,7 +196,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->deleteJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}")
+            ->deleteJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}")
             ->assertStatus(204);
 
         $this->assertDatabaseMissing('submissions', ['id' => $submission->id]);
@@ -210,7 +210,7 @@ class SubmissionControllerTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id]);
         $submission = Submission::factory()->create(['project_id' => $project->id]);
         $token = $this->agentToken($project, 'write');
-        $base = "/api/agent/projects/{$project->slug}/submissions/{$submission->id}";
+        $base = "/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}";
 
         $this->asAgent($token)->putJson("{$base}/story", ['user_story_id' => $story->id])
             ->assertStatus(200)
@@ -242,7 +242,7 @@ class SubmissionControllerTest extends TestCase
             'user_id' => $agent->id,
         ]);
         $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
-        $base = "/api/agent/projects/{$project->slug}/submissions/{$submission->id}";
+        $base = "/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}";
 
         $this->asAgent($token)->patchJson($base, ['title' => 'Clearer title'])->assertStatus(200);
 
@@ -267,7 +267,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}", [
                 'status' => SubmissionStatus::PROMOTED,
                 'user_story_id' => $story->id,
             ])
@@ -286,7 +286,7 @@ class SubmissionControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions?status=active")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions?status=active")
             ->assertOk()
             ->assertJsonCount(2, 'data');
     }
@@ -296,7 +296,7 @@ class SubmissionControllerTest extends TestCase
         $project = Project::factory()->create();
         Submission::factory()->count(3)->create(['project_id' => $project->id]);
         $token = $this->agentToken($project, 'read');
-        $url = "/api/agent/projects/{$project->slug}/submissions";
+        $url = "/api/agent/v1/projects/{$project->slug}/submissions";
 
         $this->asAgent($token)->getJson("{$url}?page=2&per_page=2")
             ->assertOk()
@@ -315,7 +315,7 @@ class SubmissionControllerTest extends TestCase
         $project = Project::factory()->create();
         $s = Submission::factory()->create(['project_id' => $project->id]);
         $token = $this->agentToken($project, 'write');
-        $url = "/api/agent/projects/{$project->slug}/submissions/{$s->id}";
+        $url = "/api/agent/v1/projects/{$project->slug}/submissions/{$s->id}";
 
         $this->asAgent($token)->postJson("{$url}/decline", ['reason' => 'Duplicate of #3'])
             ->assertOk()
@@ -336,7 +336,7 @@ class SubmissionControllerTest extends TestCase
             'user_story_id' => $story->id,
         ]);
         $token = $this->agentToken($project, 'write');
-        $url = "/api/agent/projects/{$project->slug}/submissions/{$s->id}";
+        $url = "/api/agent/v1/projects/{$project->slug}/submissions/{$s->id}";
 
         foreach (['decline' => SubmissionStatus::DECLINED, 'reopen' => SubmissionStatus::NEW, 'done' => SubmissionStatus::DONE] as $action => $status) {
             $this->asAgent($token)->postJson("{$url}/{$action}")
@@ -353,7 +353,7 @@ class SubmissionControllerTest extends TestCase
         Submission::factory()->bug()->create(['project_id' => $project->id, 'title' => 'Crash', 'status' => SubmissionStatus::DECLINED]);
         Submission::factory()->feature()->create(['project_id' => $project->id, 'title' => 'Login with SSO']);
         $token = $this->agentToken($project, 'read');
-        $url = "/api/agent/projects/{$project->slug}/submissions";
+        $url = "/api/agent/v1/projects/{$project->slug}/submissions";
 
         $this->asAgent($token)->getJson("{$url}?type=bug")->assertStatus(200)->assertJsonCount(2, 'data');
         $this->asAgent($token)->getJson("{$url}?status=declined")->assertStatus(200)->assertJsonCount(1, 'data');
@@ -372,7 +372,7 @@ class SubmissionControllerTest extends TestCase
         Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: login']);
         $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
-        $this->asAgent($token)->getJson("/api/agent/projects/{$project->slug}/submissions?q=login")
+        $this->asAgent($token)->getJson("/api/agent/v1/projects/{$project->slug}/submissions?q=login")
             ->assertStatus(200)
             ->assertJsonCount(2, 'data');
     }

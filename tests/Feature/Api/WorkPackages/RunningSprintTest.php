@@ -160,7 +160,7 @@ class RunningSprintTest extends TestCase
         $free = $this->workPackage($sprint);
         $mine = $this->workPackage($sprint, ['assignee_id' => $dev->id]);
         $token = $this->bearer($dev, $project);
-        $base = "/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages";
+        $base = "/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages";
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson("{$base}/{$free->id}/assignee", ['user_id' => $dev->id])

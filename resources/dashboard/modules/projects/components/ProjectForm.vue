@@ -35,11 +35,6 @@ const state = reactive({
         status: props.project?.status ?? 'active',
         goals: props.project?.goals ?? '',
         priorities: props.project?.priorities ?? '',
-        // Config is free-form JSON; edit it as text and parse on submit. An empty
-        // config starts blank; PHP serialises an empty one as `[]`, not `{}`.
-        config: props.project?.config && Object.keys(props.project.config).length
-            ? JSON.stringify(props.project.config, null, 2)
-            : '',
     },
     // Create mode: the slug auto-follows the name until the user edits it by hand.
     slugTouched: false,
@@ -82,31 +77,8 @@ function cancelSlug() {
     state.editingSlug = false;
 }
 
-// Parse the config textarea into an object. Empty means an empty object; bad
-// JSON throws so submit can surface a field error rather than send garbage.
-function parseConfig() {
-    const raw = form.config.trim();
-    if (raw === '') {
-        return {};
-    }
-    const parsed = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Config must be a JSON object.');
-    }
-    return parsed;
-}
-
 async function submit() {
     state.formError = null;
-
-    let config;
-    try {
-        config = parseConfig();
-    } catch {
-        state.formError = 'Config must be valid JSON (an object).';
-        return;
-    }
-
     state.submitting = true;
     state.saved = false;
     try {
@@ -116,7 +88,6 @@ async function submit() {
             status: form.status,
             goals: form.goals,
             priorities: form.priorities,
-            config,
         };
 
         if (isCreate.value) {
@@ -217,11 +188,6 @@ async function submit() {
             <textarea class="field__input" name="priorities" v-model="form.priorities" rows="4"></textarea>
         </label>
 
-        <!-- Raw per-project config is rarely touched: it stays folded away. -->
-        <details class="field">
-            <summary class="field__label">Advanced: config (JSON)</summary>
-            <textarea class="field__input" name="config" v-model="form.config" rows="4" spellcheck="false" aria-label="Config (JSON)"></textarea>
-        </details>
 
         <div class="form__actions">
             <p v-if="state.saved" class="form__saved" role="status">Saved.</p>

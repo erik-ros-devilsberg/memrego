@@ -3,11 +3,11 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Events\ProjectChanged;
+use App\Http\Requests\CommentRequest;
 use App\Models\Project;
 use App\Models\StoryComment;
 use App\Models\UserStory;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\Request;
 
 /**
  * Story comment reads and writes shared by the human and agent comment
@@ -36,13 +36,9 @@ trait ManagesStoryComments
             ->each(fn (StoryComment $comment) => $comment->setRelation('userStory', $story));
     }
 
-    protected function addComment(Request $request, Project $project, UserStory $story): StoryComment
+    protected function addComment(CommentRequest $request, Project $project, UserStory $story): StoryComment
     {
-        // Plain text, trimmed by the global TrimStrings middleware (so a
-        // whitespace-only body arrives empty and fails `required`).
-        $data = $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-        ]);
+        $data = $request->validated();
 
         $comment = $story->comments()->create($data + ['user_id' => $this->actor($request)->id]);
         $story->touch();

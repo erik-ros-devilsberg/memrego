@@ -6,24 +6,10 @@ use App\Models\Project;
 use Tests\TestCase;
 
 /**
- * Pure tests for Project casts and pure helpers — no DB (no RefreshDatabase).
+ * Pure tests for Project helpers — no DB (no RefreshDatabase).
  */
 class ProjectTest extends TestCase
 {
-    public function test_config_casts_to_and_from_an_array(): void
-    {
-        $config = ['sections' => ['goals', 'stories', 'sprints']];
-
-        $project = new Project(['config' => $config]);
-
-        $this->assertSame($config, $project->config);
-    }
-
-    public function test_config_accepts_null(): void
-    {
-        $this->assertNull((new Project(['config' => null]))->config);
-    }
-
     public function test_is_archived_is_true_only_for_the_archived_status(): void
     {
         $this->assertTrue((new Project(['status' => 'archived']))->isArchived());

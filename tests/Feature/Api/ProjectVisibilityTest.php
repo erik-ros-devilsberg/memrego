@@ -60,7 +60,7 @@ class ProjectVisibilityTest extends TestCase
         $project->users()->detach($human->id);
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson("/api/agent/projects/{$project->slug}/stories")->assertNotFound();
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")->assertNotFound();
     }
 
     public function test_a_member_still_reaches_the_project(): void

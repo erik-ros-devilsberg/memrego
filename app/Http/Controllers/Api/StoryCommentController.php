@@ -6,6 +6,7 @@ use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesStoryComments;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
 use App\Http\Resources\StoryCommentResource;
 use App\Models\Project;
 use App\Models\StoryComment;
@@ -37,18 +38,18 @@ class StoryCommentController extends Controller
         ]);
     }
 
-    public function store(Request $request, Project $project, UserStory $story): JsonResponse
+    public function store(CommentRequest $request, Project $project, UserStory $story): JsonResponse
     {
         $comment = $this->addComment($request, $project, $story);
 
         return $this->respondWith($request, $comment, $project, $story, 201);
     }
 
-    public function update(Request $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
+    public function update(CommentRequest $request, Project $project, UserStory $story, StoryComment $comment): JsonResponse
     {
         $this->authorize('update', $comment);
 
-        $comment->update($this->validated($request) + ['edited_at' => now()]);
+        $comment->update($request->validated() + ['edited_at' => now()]);
         // The comments are part of the story: an edit changes the story.
         $story->touch();
         ProjectChanged::send($project, $story);
@@ -70,19 +71,6 @@ class StoryCommentController extends Controller
         ProjectChanged::send($project, $story);
 
         return response()->json(['story' => $this->storyRow($request, $story)]);
-    }
-
-    /**
-     * Plain text, trimmed by the global TrimStrings middleware (so a
-     * whitespace-only body arrives empty and fails `required`).
-     *
-     * @return array{body: string}
-     */
-    private function validated(Request $request): array
-    {
-        return $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-        ]);
     }
 
     /**

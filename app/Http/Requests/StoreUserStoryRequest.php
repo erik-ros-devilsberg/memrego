@@ -32,7 +32,7 @@ class StoreUserStoryRequest extends FormRequest
                 Rule::unique('user_stories', 'slug')->where('project_id', $project->id),
             ],
             'title' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:20000'],
             ...$this->acceptanceCriteriaRules(),
             // `done` is only reached through accept.
             'status' => ['nullable', Rule::in(UserStoryStatus::assignable())],

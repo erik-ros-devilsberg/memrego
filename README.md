@@ -93,7 +93,7 @@ Other agents can call the REST API directly (see `docs/system.md`).
 The PHP suite runs against a real MariaDB database, so create it once:
 
 ```sh
-mariadb -uroot -e "CREATE DATABASE central_planning_test; CREATE USER 'central_planning_test'@'localhost' IDENTIFIED BY 'central_planning_test'; GRANT ALL ON central_planning_test.* TO 'central_planning_test'@'localhost';"
+mariadb -uroot -e "CREATE DATABASE memrego_test; CREATE USER 'memrego_test'@'localhost' IDENTIFIED BY 'memrego_test'; GRANT ALL ON memrego_test.* TO 'memrego_test'@'localhost';"
 ```
 
 Then run:

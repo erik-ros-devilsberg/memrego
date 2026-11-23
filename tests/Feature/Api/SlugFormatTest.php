@@ -65,10 +65,10 @@ class SlugFormatTest extends TestCase
     public static function agentWrites(): array
     {
         return [
-            'create story' => ['POST', '/api/agent/projects/alpha/stories'],
-            'rename story' => ['PATCH', '/api/agent/projects/alpha/stories/1-story'],
-            'create sprint' => ['POST', '/api/agent/projects/alpha/sprints'],
-            'rename sprint' => ['PATCH', '/api/agent/projects/alpha/sprints/week-1'],
+            'create story' => ['POST', '/api/agent/v1/projects/alpha/stories'],
+            'rename story' => ['PATCH', '/api/agent/v1/projects/alpha/stories/1-story'],
+            'create sprint' => ['POST', '/api/agent/v1/projects/alpha/sprints'],
+            'rename sprint' => ['PATCH', '/api/agent/v1/projects/alpha/sprints/week-1'],
         ];
     }
 

@@ -10,6 +10,7 @@ use App\Http\Controllers\Concerns\PagesOnRequest;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AcceptUserStoryRequest;
+use App\Http\Requests\PageRequest;
 use App\Http\Requests\PlanUserStoryRequest;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
@@ -33,7 +34,7 @@ class UserStoryController extends Controller
 {
     use PagesOnRequest, PresentsStories;
 
-    public function index(Request $request, Project $project): JsonResponse
+    public function index(PageRequest $request, Project $project): JsonResponse
     {
         // Batch everything the row needs (engagement, creator, sprints for who
         // sees them) so the list carries it without an N+1.

@@ -301,7 +301,7 @@ class SubmissionImageTest extends TestCase
             ['Accept' => 'application/json'],
         )->assertCreated()->json('data.images.0.id');
 
-        $url = $agent->getJson("/api/agent/projects/{$this->project->slug}/submissions/{$this->request->id}")
+        $url = $agent->getJson("/api/agent/v1/projects/{$this->project->slug}/submissions/{$this->request->id}")
             ->assertOk()
             ->assertJsonPath('data.images.0.id', $id)
             ->assertJsonStructure(['data' => ['images' => [['id', 'url', 'width', 'height', 'size']]]])
@@ -334,7 +334,7 @@ class SubmissionImageTest extends TestCase
         )->assertCreated();
         $image = $this->request->images()->firstOrFail();
 
-        $agent->deleteJson("/api/agent/projects/{$this->project->slug}/submissions/{$this->request->id}")
+        $agent->deleteJson("/api/agent/v1/projects/{$this->project->slug}/submissions/{$this->request->id}")
             ->assertNoContent();
 
         Storage::disk('local')->assertMissing($image->path);

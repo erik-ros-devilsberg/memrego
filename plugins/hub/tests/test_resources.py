@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from helpers import FakeOpener, run
 
-PROJECT = "/api/agent/projects/memrego"
+PROJECT = "/api/agent/v1/projects/memrego"
 
 
 class CommandCase(unittest.TestCase):
@@ -28,7 +28,7 @@ class CommandCase(unittest.TestCase):
 
 class WhoamiTest(CommandCase):
     def test_whoami(self):
-        self.assert_request(self.call("whoami"), "GET", "/api/agent/whoami")
+        self.assert_request(self.call("whoami"), "GET", "/api/agent/v1/whoami")
 
 
 class SubmissionsTest(CommandCase):
@@ -260,7 +260,7 @@ class WorkPackagesTest(CommandCase):
     def test_assign_to_me_looks_up_my_id(self):
         opener = FakeOpener((200, {"id": 9, "name": "Erik"}), (200, {"data": {}}))
         self.call("work-packages", "assign", "hub-cli", "3", "--me", opener=opener)
-        self.assertEqual(opener.requests[0].full_url, "https://hub.test/api/agent/whoami")
+        self.assertEqual(opener.requests[0].full_url, "https://hub.test/api/agent/v1/whoami")
         self.assert_request(opener, "PUT", PROJECT + "/sprints/hub-cli/work-packages/3/assignee", body={"user_id": 9})
 
     def test_unassign(self):

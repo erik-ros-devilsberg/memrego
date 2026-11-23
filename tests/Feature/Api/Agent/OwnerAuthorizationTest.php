@@ -62,7 +62,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(404);
     }
 
@@ -73,7 +73,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'blocked', 'title' => 'Blocked',
             ])
             ->assertStatus(404);
@@ -88,7 +88,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'dev-story', 'title' => 'Dev story',
             ])
             ->assertStatus(403);
@@ -105,12 +105,12 @@ class OwnerAuthorizationTest extends TestCase
 
         // Can read (a member).
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200);
 
         // Cannot write (stakeholder role).
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'nope', 'title' => 'Nope',
             ])
             ->assertStatus(403);
@@ -125,14 +125,14 @@ class OwnerAuthorizationTest extends TestCase
 
         // Developer may progress an existing sprint.
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'name' => 'Progressed by dev agent',
             ])
             ->assertStatus(200);
 
         // But may not shape a new one (product-owner only).
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/sprints", [
                 'slug' => 'dev-sprint', 'name' => 'Dev sprint', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
             ])
             ->assertStatus(403);
@@ -150,7 +150,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertStatus(200)
             ->assertJsonCount(3, 'data');
     }
@@ -164,7 +164,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'first', 'title' => 'First',
             ])
             ->assertStatus(201);
@@ -173,7 +173,7 @@ class OwnerAuthorizationTest extends TestCase
         $project->users()->detach($owner->id);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'second', 'title' => 'Second',
             ])
             ->assertStatus(404);
@@ -186,7 +186,7 @@ class OwnerAuthorizationTest extends TestCase
         $token = $this->tokenFor($owner, $project);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'authored', 'title' => 'Authored',
             ])
             ->assertStatus(201);
@@ -196,7 +196,7 @@ class OwnerAuthorizationTest extends TestCase
         $project->users()->updateExistingPivot($owner->id, ['role' => 'stakeholder']);
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'after-demotion', 'title' => 'After demotion',
             ])
             ->assertStatus(403);

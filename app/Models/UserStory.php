@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property UserStoryStatus $status
  * @property list<string> $acceptance_criteria
  * @property-read Project $project
+ * @property-read object{sprint_id: int, user_story_id: int, outcome: string|null, created_at: mixed, updated_at: mixed} $pivot Present when read through a sprint's `stories()`.
  */
 #[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
 class UserStory extends Model

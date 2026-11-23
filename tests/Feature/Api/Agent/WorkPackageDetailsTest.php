@@ -34,7 +34,7 @@ class WorkPackageDetailsTest extends TestCase
 
     private function base(Project $project, Sprint $sprint): string
     {
-        return "/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages";
+        return "/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages";
     }
 
     public function test_an_agent_writes_and_reads_the_details(): void
@@ -93,7 +93,7 @@ class WorkPackageDetailsTest extends TestCase
     public function test_an_agent_reads_the_module_tags_and_its_product_owner_sets_them(): void
     {
         $project = Project::factory()->create(['module_tags' => ['api']]);
-        $url = "/api/agent/projects/{$project->slug}/module-tags";
+        $url = "/api/agent/v1/projects/{$project->slug}/module-tags";
 
         $this->asAgent($this->member('developer', $project), $project)->getJson($url)
             ->assertOk()

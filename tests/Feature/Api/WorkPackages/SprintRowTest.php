@@ -126,7 +126,7 @@ class SprintRowTest extends TestCase
         Event::fake([ProjectChanged::class]);
 
         $this->withToken($this->bearer($this->developer, $this->project))
-            ->patchJson("/api/agent/projects/{$this->project->slug}/sprints/{$this->sprintModel->slug}/work-packages/{$workPackage->id}", ['title' => 'Agent edit'])
+            ->patchJson("/api/agent/v1/projects/{$this->project->slug}/sprints/{$this->sprintModel->slug}/work-packages/{$workPackage->id}", ['title' => 'Agent edit'])
             ->assertOk()
             ->assertJsonMissingPath('sprint');
 

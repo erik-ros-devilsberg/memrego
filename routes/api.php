@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | Human dashboard API — session (cookie) auth only.
 |--------------------------------------------------------------------------
-| Personal access tokens are confined to the /api/agent surface below, so
+| Personal access tokens are confined to the /api/agent/v1 surface below, so
 | `authvia:session` rejects any token-bearing request here (story 22 part 2:
 | strict separation — even a wildcard admin token cannot reach these routes).
 */
@@ -220,7 +220,7 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
 | What the agent may DO on that project is decided by the token owner's live
 | role in the controllers' policies — not by the token.
 */
-Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token', 'throttle:agent'])->group(function () {
+Route::prefix('agent/v1')->middleware(['auth:sanctum', 'authvia:token', 'throttle:agent'])->group(function () {
     // Agent equivalent of the human whoami probe: identity + token scope.
     Route::get('/whoami', WhoamiController::class)->name('api.agent.whoami');
 

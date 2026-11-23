@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Enforce strict separation between the two auth mechanisms Sanctum supports
  * (story 22 part 2). One installation serves both a token-authed agent surface
- * (/api/agent/*) and a session-authed human dashboard API — but neither may
+ * (/api/agent/v1/*) and a session-authed human dashboard API — but neither may
  * reach the other's routes.
  *
  *   authvia:token   → the caller must hold a personal access token (an agent).

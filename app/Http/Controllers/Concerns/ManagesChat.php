@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Events\ChatChanged;
+use App\Http\Requests\StoreChatMessageRequest;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\Request;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -39,13 +39,9 @@ trait ManagesChat
         return $messages;
     }
 
-    protected function postToChat(Request $request, Project $project, PersonalAccessToken $token, string $sender): ChatMessage
+    protected function postToChat(StoreChatMessageRequest $request, Project $project, PersonalAccessToken $token, string $sender): ChatMessage
     {
-        // Plain text, trimmed by the global TrimStrings middleware (so a
-        // whitespace-only body arrives empty and fails `required`).
-        $data = $request->validate([
-            'body' => ['required', 'string', 'max:4000'],
-        ]);
+        $data = $request->validated();
 
         $message = ChatMessage::create($data + [
             'project_id' => $project->id,

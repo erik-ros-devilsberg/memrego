@@ -29,10 +29,10 @@ class StoreSprintRequest extends FormRequest
                 Rule::unique('sprints', 'slug')->where('project_id', $project->id),
             ],
             'name' => ['required', 'string', 'max:255'],
-            'goal' => ['nullable', 'string'],
+            'goal' => ['nullable', 'string', 'max:2000'],
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
-            'risks' => ['nullable', 'string'],
+            'risks' => ['nullable', 'string', 'max:20000'],
             // `done` is only reached through close. A new sprint has not been
             // approved, so it cannot start: only approve starts a sprint.
             'status' => [
@@ -40,8 +40,9 @@ class StoreSprintRequest extends FormRequest
                 Rule::in(SprintStatus::assignable()),
                 Rule::notIn(SprintStatus::started()),
             ],
-            'stories' => ['nullable', 'array'],
-            'stories.*' => ['string'], // story slugs, resolved against this project in the controller
+            'stories' => ['nullable', 'array', 'max:100'],
+            // Story slugs: each must be a story of this project.
+            'stories.*' => ['string', 'max:255', Rule::exists('user_stories', 'slug')->where('project_id', $project->id)],
         ];
     }
 

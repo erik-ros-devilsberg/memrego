@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Http\Resources\Agent;
+
+use App\Models\WorkPackageComment;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A work package comment as an agent reads it: no `can` block.
+ *
+ * @mixin WorkPackageComment
+ */
+class WorkPackageCommentResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'body' => $this->body,
+            'author' => $this->author === null ? null : ['id' => $this->author->id, 'name' => $this->author->name],
+            'created_at' => $this->created_at,
+        ];
+    }
+}

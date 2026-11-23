@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ManagesRoadmapComments;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
 use App\Models\Project;
 use App\Models\Roadmap;
 use App\Models\RoadmapComment;
@@ -23,12 +24,12 @@ class RoadmapCommentController extends Controller
         return $this->listComments($request, $project, $roadmap);
     }
 
-    public function store(Request $request, Project $project, Roadmap $roadmap): JsonResponse
+    public function store(CommentRequest $request, Project $project, Roadmap $roadmap): JsonResponse
     {
         return $this->addComment($request, $project, $roadmap);
     }
 
-    public function update(Request $request, Project $project, Roadmap $roadmap, RoadmapComment $comment): JsonResponse
+    public function update(CommentRequest $request, Project $project, Roadmap $roadmap, RoadmapComment $comment): JsonResponse
     {
         return $this->editComment($request, $project, $roadmap, $comment);
     }

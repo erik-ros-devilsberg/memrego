@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectTokenRequest;
+use App\Http\Requests\UpdateProjectTokenRequest;
+use App\Http\Resources\NewTokenResource;
 use App\Http\Resources\TokenResource;
 use App\Models\Project;
 use App\Models\User;
@@ -58,10 +60,7 @@ class ProjectTokenController extends Controller
         ], $project->id);
 
         // The plaintext value is shown exactly once, here, and never stored.
-        $data = (new TokenResource($new->accessToken->loadMissing('tokenable')))->toArray($request)
-            + ['plain_text_token' => $new->plainTextToken];
-
-        return response()->json(['data' => $data], 201);
+        return (new NewTokenResource($new))->response()->setStatusCode(201);
     }
 
     /**
@@ -69,13 +68,13 @@ class ProjectTokenController extends Controller
      * sprint to review (the agent may not). Only the person in charge of the
      * agent changes it, not a product owner overseeing the project's tokens.
      */
-    public function update(Request $request, Project $project, PersonalAccessToken $token): JsonResponse
+    public function update(UpdateProjectTokenRequest $request, Project $project, PersonalAccessToken $token): JsonResponse
     {
         $this->guardTokenOnProject($project, $token);
 
         $this->authorize('configureToken', [$project, $token]);
 
-        $data = $request->validate(['human_sends_to_review' => ['required', 'boolean']]);
+        $data = $request->validated();
         $token->forceFill($data)->save();
 
         return (new TokenResource($token->loadMissing('tokenable')))->response();

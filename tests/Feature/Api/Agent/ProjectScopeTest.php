@@ -35,7 +35,7 @@ class ProjectScopeTest extends TestCase
         $token = $owner->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(200);
     }
 
@@ -51,7 +51,7 @@ class ProjectScopeTest extends TestCase
         $token = $owner->createToken('agent', ["project:{$a->id}"])->plainTextToken;
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$b->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$b->slug}/stories")
             ->assertStatus(403);
     }
 
@@ -64,7 +64,7 @@ class ProjectScopeTest extends TestCase
         $b->users()->attach($owner->id, ['role' => 'product-owner']);
         $token = $owner->createToken('agent', ["project:{$a->id}", "project:{$b->id}"])->plainTextToken;
 
-        $this->asAgent($token)->getJson("/api/agent/projects/{$a->slug}/stories")->assertStatus(200);
-        $this->asAgent($token)->getJson("/api/agent/projects/{$b->slug}/stories")->assertStatus(200);
+        $this->asAgent($token)->getJson("/api/agent/v1/projects/{$a->slug}/stories")->assertStatus(200);
+        $this->asAgent($token)->getJson("/api/agent/v1/projects/{$b->slug}/stories")->assertStatus(200);
     }
 }

@@ -94,7 +94,7 @@ class RequestsFollowStoryStatusTest extends TestCase
     public function test_agent_archive_of_a_done_story(): void
     {
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
-        $url = "/api/agent/projects/{$this->project->slug}/stories/{$story->slug}";
+        $url = "/api/agent/v1/projects/{$this->project->slug}/stories/{$story->slug}";
 
         $this->asAgent()->deleteJson($url)->assertStatus(200);
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
@@ -138,7 +138,7 @@ class RequestsFollowStoryStatusTest extends TestCase
         $sprint->stories()->attach($story->id);
 
         $this->asAgent()
-            ->patchJson("/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$this->project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::CANCELLED,
             ])
             ->assertStatus(200);
@@ -159,7 +159,7 @@ class RequestsFollowStoryStatusTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->asAgent()
-            ->putJson("/api/agent/projects/{$this->project->slug}/submissions/{$viaAgent->id}/story", ['user_story_id' => $story->id])
+            ->putJson("/api/agent/v1/projects/{$this->project->slug}/submissions/{$viaAgent->id}/story", ['user_story_id' => $story->id])
             ->assertStatus(200)
             ->assertJsonPath('data.status', SubmissionStatus::DONE);
     }

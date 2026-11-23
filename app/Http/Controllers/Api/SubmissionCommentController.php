@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsRequests;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
 use App\Http\Resources\SubmissionCommentResource;
 use App\Models\Project;
 use App\Models\Submission;
@@ -42,11 +43,11 @@ class SubmissionCommentController extends Controller
         ]);
     }
 
-    public function store(Request $request, Project $project, Submission $submission): JsonResponse
+    public function store(CommentRequest $request, Project $project, Submission $submission): JsonResponse
     {
         $this->guardVisible($request, $project, $submission);
 
-        $comment = $submission->comments()->create($this->validated($request) + [
+        $comment = $submission->comments()->create($request->validated() + [
             'user_id' => $this->actor($request)->id,
         ]);
         $submission->touch();
@@ -55,12 +56,12 @@ class SubmissionCommentController extends Controller
         return $this->respondWith($request, $comment, $project, $submission, 201);
     }
 
-    public function update(Request $request, Project $project, Submission $submission, SubmissionComment $comment): JsonResponse
+    public function update(CommentRequest $request, Project $project, Submission $submission, SubmissionComment $comment): JsonResponse
     {
         $this->guardVisible($request, $project, $submission);
         $this->authorize('update', $comment);
 
-        $comment->update($this->validated($request) + ['edited_at' => now()]);
+        $comment->update($request->validated() + ['edited_at' => now()]);
         $submission->touch();
         ProjectChanged::send($project, $submission);
 
@@ -81,19 +82,6 @@ class SubmissionCommentController extends Controller
         ProjectChanged::send($project, $submission);
 
         return response()->json(['request' => $this->presentRequest($request, $submission->freshOrFail()->setRelation('project', $project))]);
-    }
-
-    /**
-     * Plain text, trimmed by the global TrimStrings middleware (so a
-     * whitespace-only body arrives empty and fails `required`).
-     *
-     * @return array{body: string}
-     */
-    private function validated(Request $request): array
-    {
-        return $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-        ]);
     }
 
     /**

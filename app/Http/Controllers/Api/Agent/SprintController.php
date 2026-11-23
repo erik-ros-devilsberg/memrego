@@ -8,6 +8,8 @@ use App\Http\Controllers\Concerns\SyncsSprintStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
+use App\Http\Resources\Agent\SprintDetailResource;
+use App\Http\Resources\Agent\SprintResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
@@ -36,33 +38,14 @@ class SprintController extends Controller
     {
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        return response()->json([
-            'data' => $project->sprints()
-                ->withCount('stories')
-                ->orderBy('slug')
-                ->get(),
-        ]);
+        return SprintResource::collection($project->sprints()->withCount('stories')->orderBy('slug')->get())->response();
     }
 
     public function show(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        // Work packages come as one-line references: the agent reads the sprint often,
-        // so the response must not grow with the item bodies. The text of a work
-        // package lives on its own resource.
-        return response()->json(['data' => $sprint->load('stories')->toArray() + [
-            'work_packages' => $sprint->workPackages()->with(['story', 'repository'])->orderBy('position')->get()
-                ->map(fn (WorkPackage $workPackage) => [
-                    'id' => $workPackage->id,
-                    'title' => $workPackage->title,
-                    'status' => $workPackage->status,
-                    'assignee_id' => $workPackage->assignee_id,
-                    'story' => $workPackage->story?->slug,
-                    'repository' => $workPackage->repository?->name,
-                ])->values()->all(),
-            'definition_of_done' => $project->definition_of_done ?? [],
-        ]]);
+        return (new SprintDetailResource($sprint->setRelation('project', $project)))->response();
     }
 
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
@@ -79,7 +62,7 @@ class SprintController extends Controller
         ProjectChanged::send($project, $sprint, $linked);
 
         // Reload so the DB default (status `proposed`) is reflected in the response.
-        return response()->json(['data' => $sprint->freshOrFail()->load('stories')], 201);
+        return (new SprintResource($sprint->freshOrFail()->load('stories')))->response()->setStatusCode(201);
     }
 
     /**
@@ -100,7 +83,7 @@ class SprintController extends Controller
             $move->handle($sprint, $to, $this->syncStories($sprint, $project, $request->input('stories')));
         });
 
-        return response()->json(['data' => $sprint->freshOrFail()->load('stories')]);
+        return (new SprintResource($sprint->freshOrFail()->load('stories')))->response();
     }
 
     /**

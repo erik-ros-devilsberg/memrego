@@ -6,6 +6,9 @@ use App\Actions\WorkPackages\ClaimWorkPackage;
 use App\Actions\WorkPackages\MoveWorkPackage;
 use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
+use App\Http\Requests\AssignWorkPackageRequest;
+use App\Http\Requests\StoreWorkPackageRequest;
+use App\Http\Requests\UpdateWorkPackageRequest;
 use App\Models\Project;
 use App\Models\ProjectRole;
 use App\Models\Sprint;
@@ -15,14 +18,14 @@ use App\Models\WorkPackageStatus;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Sprint-work package reads and writes shared by the human and agent work package controllers,
- * so both surfaces enforce exactly the same rules. Each method validates,
- * authorises through WorkPackagePolicy, and returns the model; the controller
- * decides the response shape. The using class must provide `authorize()`.
+ * Sprint-work package reads and writes shared by the human and agent work
+ * package controllers, so both surfaces enforce exactly the same rules. Each
+ * method takes its validated FormRequest, authorises through WorkPackagePolicy,
+ * and returns the model; the controller decides the response shape. The
+ * using class must provide `authorize()`.
  */
 trait ManagesWorkPackages
 {
@@ -48,19 +51,12 @@ trait ManagesWorkPackages
     /**
      * Append a new work package (open, unassigned) at the end of the sprint.
      */
-    protected function createWorkPackage(Request $request, Project $project, Sprint $sprint): WorkPackage
+    protected function createWorkPackage(StoreWorkPackageRequest $request, Project $project, Sprint $sprint): WorkPackage
     {
         $sprint->setRelation('project', $project);
         $this->authorize('create', [WorkPackage::class, $sprint]);
 
-        $this->takeTextAsTitle($request);
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:1000'],
-            'story' => ['sometimes', 'nullable', 'string'],
-            // Among several the work package must say which; the only one is the default.
-            'repository' => [$project->repositories->count() > 1 ? 'required' : 'sometimes', 'string', Rule::in($project->repositories->pluck('name')->all())],
-            ...$this->detailRules($project),
-        ]);
+        $data = $request->validated();
 
         $workPackage = $sprint->workPackages()->create([
             ...Arr::except($data, ['story', 'repository']),
@@ -84,20 +80,11 @@ trait ManagesWorkPackages
      * write names one (`assignee_id`, judged like an assignment), and it stays
      * done.
      */
-    protected function updateWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): WorkPackage
+    protected function updateWorkPackage(UpdateWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): WorkPackage
     {
         $this->withContext($workPackage, $project, $sprint);
 
-        $this->takeTextAsTitle($request);
-        $data = $request->validate([
-            'title' => ['sometimes', 'required', 'string', 'max:1000'],
-            'status' => ['sometimes', 'required', Rule::in(WorkPackageStatus::all())],
-            'story' => ['sometimes', 'nullable', 'string'],
-            // It may move to another repository, never to none.
-            'repository' => ['sometimes', 'required', 'string', Rule::in($project->repositories->pluck('name')->all())],
-            'assignee_id' => ['sometimes', 'integer'],
-            ...$this->detailRules($project),
-        ]);
+        $data = $request->validated();
         if (array_key_exists('status', $data)) {
             $data['status'] = WorkPackageStatus::from($data['status']);
         }
@@ -139,13 +126,11 @@ trait ManagesWorkPackages
      * or a release (ReleaseWorkPackage), which own the rules. Here: who may. A
      * done work package's assignee is corrected only by a product owner.
      */
-    protected function assignWorkPackage(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): WorkPackage
+    protected function assignWorkPackage(AssignWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): WorkPackage
     {
         $this->withContext($workPackage, $project, $sprint);
 
-        $data = $request->validate([
-            'user_id' => ['present', 'nullable', 'integer'],
-        ]);
+        $data = $request->validated();
 
         $target = $data['user_id'] === null ? null : User::find((int) $data['user_id']);
         $this->authorize('assign', [$workPackage, $target]);
@@ -173,34 +158,6 @@ trait ManagesWorkPackages
     }
 
     /**
-     * The fields every write may carry besides the title: a markdown
-     * description, a checklist of {text, done} items in order, and one of the
-     * project's module tags (null clears it).
-     *
-     * @return array<string, list<mixed>>
-     */
-    private function detailRules(Project $project): array
-    {
-        return [
-            'description' => ['sometimes', 'nullable', 'string', 'max:10000'],
-            'checklist' => ['sometimes', 'present', 'array', 'list', 'max:100'],
-            'checklist.*.text' => ['required', 'string', 'max:500'],
-            'checklist.*.done' => ['required', 'boolean'],
-            'module' => ['sometimes', 'nullable', 'string', Rule::in($project->module_tags ?? [])],
-        ];
-    }
-
-    /**
-     * Older hub CLIs send the title as `text`; take it while they are around.
-     */
-    private function takeTextAsTitle(Request $request): void
-    {
-        if ($request->has('text') && ! $request->has('title')) {
-            $request->merge(['title' => $request->input('text')]);
-        }
-    }
-
-    /**
      * `assignee_id` on an update names who did the work, so it only comes with
      * `done`. It is judged as an assignment: a developer names only themselves.
      *
@@ -224,23 +181,12 @@ trait ManagesWorkPackages
     }
 
     /**
-     * Resolve a story slug to the id of that story in this sprint; null clears
-     * the link. A story outside the sprint (or unknown) is a 422.
+     * The id of a validated story slug in this sprint (the request checked it
+     * is one); null clears the link.
      */
     private function storyIdFor(Sprint $sprint, ?string $slug): ?int
     {
-        if ($slug === null) {
-            return null;
-        }
-
-        $id = $sprint->stories()->where('slug', $slug)->value('user_stories.id');
-        if ($id === null) {
-            throw ValidationException::withMessages([
-                'story' => "{$slug} is not a story of this sprint.",
-            ]);
-        }
-
-        return $id;
+        return $slug === null ? null : $sprint->stories()->where('slug', $slug)->value('user_stories.id');
     }
 
     private function canHoldWorkPackages(?User $user, Project $project): bool

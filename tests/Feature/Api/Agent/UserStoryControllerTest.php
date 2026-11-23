@@ -49,7 +49,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(200)
             ->assertJsonCount(3, 'data');
     }
@@ -61,7 +61,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(200)
             ->assertJsonMissingPath('data.0.can')
             ->assertJsonMissingPath('meta.can_create');
@@ -74,7 +74,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($a, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$b->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$b->slug}/stories")
             ->assertStatus(403);
     }
 
@@ -85,7 +85,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $story->slug);
     }
@@ -102,7 +102,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertOk()
             ->assertJsonPath('data.sprint', ['slug' => $running->slug, 'status' => SprintStatus::IN_PROGRESS->value])
             ->assertJsonPath('data.submissions', [
@@ -119,7 +119,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertOk()
             ->assertJsonPath('data.sprint', null)
             ->assertJsonPath('data.submissions', []);
@@ -134,7 +134,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read', 'stakeholder');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertOk()
             ->assertJsonPath('data.sprint', null);
     }
@@ -147,7 +147,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertOk()
             ->assertJsonMissingPath('data.0.sprint')
             ->assertJsonMissingPath('data.0.submissions');
@@ -159,7 +159,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/stories", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/stories", [
                 'slug' => 'shaped-by-agent',
                 'title' => 'Shaped by agent',
                 'description' => 'body',
@@ -179,7 +179,7 @@ class UserStoryControllerTest extends TestCase
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
         $token = $this->agentToken($project, 'write');
-        $url = "/api/agent/projects/{$project->slug}/stories/{$story->slug}";
+        $url = "/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}";
 
         $this->asAgent($token)->patchJson($url, ['status' => UserStoryStatus::DONE])
             ->assertStatus(422)->assertJsonValidationErrors('status');
@@ -197,7 +197,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}", [
                 'title' => 'New title',
             ])
             ->assertStatus(200)
@@ -214,7 +214,7 @@ class UserStoryControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->deleteJson("/api/agent/projects/{$project->slug}/stories/{$story->slug}")
+            ->deleteJson("/api/agent/v1/projects/{$project->slug}/stories/{$story->slug}")
             ->assertStatus(200);
 
         $this->assertDatabaseHas('user_stories', [

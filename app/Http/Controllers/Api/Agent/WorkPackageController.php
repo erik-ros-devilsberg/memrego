@@ -8,6 +8,10 @@ use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AssignWorkPackageRequest;
+use App\Http\Requests\StoreWorkPackageRequest;
+use App\Http\Requests\UpdateWorkPackageRequest;
+use App\Http\Resources\Agent\WorkPackageResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\WorkPackage;
@@ -50,18 +54,14 @@ class WorkPackageController extends Controller
             ->withCount('comments')
             ->get();
 
-        return response()->json([
-            'data' => $workPackages->map(fn (WorkPackage $workPackage) => $this->present($workPackage))->values(),
-        ]);
+        return WorkPackageResource::collection($workPackages)->response();
     }
 
     public function index(Request $request, Project $project, Sprint $sprint): JsonResponse
     {
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        return response()->json([
-            'data' => $this->workPackagesFor($project, $sprint)->map(fn (WorkPackage $workPackage) => $this->present($workPackage))->values(),
-        ]);
+        return WorkPackageResource::collection($this->workPackagesFor($project, $sprint))->response();
     }
 
     /**
@@ -72,28 +72,28 @@ class WorkPackageController extends Controller
     {
         $this->authorize('viewSprints', [Sprint::class, $project]);
 
-        return response()->json(['data' => $this->present($workPackage->setRelation('sprint', $sprint)->loadCount('comments'))]);
+        return (new WorkPackageResource($workPackage->setRelation('sprint', $sprint)->loadCount('comments')))->response();
     }
 
-    public function store(Request $request, Project $project, Sprint $sprint): JsonResponse
+    public function store(StoreWorkPackageRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
         $workPackage = $this->createWorkPackage($request, $project, $sprint);
 
-        return response()->json(['data' => $this->present($workPackage->load('assignee'))], 201);
+        return (new WorkPackageResource($workPackage->load('assignee')))->response()->setStatusCode(201);
     }
 
-    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
+    public function update(UpdateWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
     {
         $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage, $move);
 
-        return response()->json(['data' => $this->present($workPackage->load('assignee'))]);
+        return (new WorkPackageResource($workPackage->load('assignee')))->response();
     }
 
-    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
+    public function assign(AssignWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
     {
         $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage, $claim, $release);
 
-        return response()->json(['data' => $this->present($workPackage)]);
+        return (new WorkPackageResource($workPackage))->response();
     }
 
     public function destroy(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): Response
@@ -106,36 +106,6 @@ class WorkPackageController extends Controller
         ProjectChanged::send($project, $workPackage);
 
         return response()->noContent();
-    }
-
-    /**
-     * The lean agent shape: the work package plus its sprint's slug, so a project-wide
-     * list tells the agent where each work package lives.
-     *
-     * @return array<string, mixed>
-     */
-    private function present(WorkPackage $workPackage): array
-    {
-        return [
-            'id' => $workPackage->id,
-            'sprint' => $workPackage->sprint->slug,
-            'sprint_id' => $workPackage->sprint_id,
-            'position' => $workPackage->position,
-            'title' => $workPackage->title,
-            'description' => $workPackage->description,
-            'checklist' => $workPackage->checklist ?? [],
-            'module' => $workPackage->module,
-            'repository' => $workPackage->repository?->name,
-            'comment_count' => $workPackage->comments_count ?? $workPackage->comments()->count(),
-            'status' => $workPackage->status,
-            'story' => $workPackage->story?->slug,
-            'assignee' => $workPackage->assignee ? [
-                'id' => $workPackage->assignee->id,
-                'name' => $workPackage->assignee->name,
-            ] : null,
-            'created_at' => $workPackage->created_at,
-            'updated_at' => $workPackage->updated_at,
-        ];
     }
 
     /**

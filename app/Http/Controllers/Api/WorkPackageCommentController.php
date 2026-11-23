@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ManagesWorkPackageComments;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
 use App\Http\Resources\WorkPackageCommentResource;
 use App\Http\Resources\WorkPackageResource;
 use App\Models\Project;
@@ -29,7 +30,7 @@ class WorkPackageCommentController extends Controller
         ]);
     }
 
-    public function store(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function store(CommentRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
         $comment = $this->addComment($request, $project, $sprint, $workPackage);
 

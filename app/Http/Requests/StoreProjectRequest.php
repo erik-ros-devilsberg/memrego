@@ -21,11 +21,12 @@ class StoreProjectRequest extends FormRequest
         return [
             'slug' => ['required', 'string', 'max:255', Slug::RULE, Rule::unique('projects', 'slug')],
             'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:20000'],
             'status' => ['nullable', Rule::in(['active', 'paused', 'archived'])],
-            'config' => ['nullable', 'array'],
-            'goals' => ['nullable', 'string'],
-            'priorities' => ['nullable', 'string'],
+            // The legacy `config` is gone from the API: sending it is a mistake.
+            'config' => ['prohibited'],
+            'goals' => ['nullable', 'string', 'max:20000'],
+            'priorities' => ['nullable', 'string', 'max:20000'],
         ];
     }
 }

@@ -68,7 +68,7 @@ class RepositoryTest extends TestCase
 
     private function agentUrl(): string
     {
-        return "/api/agent/projects/{$this->project->slug}/sprints/{$this->sprint->slug}/work-packages";
+        return "/api/agent/v1/projects/{$this->project->slug}/sprints/{$this->sprint->slug}/work-packages";
     }
 
     private function repository(string $name): Repository
@@ -147,7 +147,7 @@ class RepositoryTest extends TestCase
         $this->actingAs($this->owner)->getJson(route('api.projects.sprints.work-packages.index', [$this->project, $this->sprint]))
             ->assertOk()->assertJsonPath('data.0.repository', 'api');
 
-        $project = "/api/agent/projects/{$this->project->slug}";
+        $project = "/api/agent/v1/projects/{$this->project->slug}";
         $this->asAgent()->getJson("{$project}/work-packages")->assertOk()->assertJsonPath('data.0.repository', 'api');
         $this->asAgent()->getJson("{$project}/sprints/{$this->sprint->slug}/work-packages/{$workPackage->id}")
             ->assertOk()->assertJsonPath('data.repository', 'api');
@@ -160,7 +160,7 @@ class RepositoryTest extends TestCase
         $this->repository('api');
         $story = UserStory::factory()->create(['project_id' => $this->project->id]);
 
-        $project = "/api/agent/projects/{$this->project->slug}";
+        $project = "/api/agent/v1/projects/{$this->project->slug}";
         $this->assertArrayNotHasKey('repository', $this->asAgent()->getJson("{$project}/stories/{$story->slug}")->assertOk()->json('data'));
         $this->assertArrayNotHasKey('repository', $this->asAgent()->getJson("{$project}/sprints/{$this->sprint->slug}")->assertOk()->json('data'));
     }

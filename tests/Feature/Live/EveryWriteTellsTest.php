@@ -157,7 +157,7 @@ class EveryWriteTellsTest extends TestCase
         $workPackage = $this->workPackage($sprint);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $open->id], ['work_package', $workPackage->id]], $this->tells(
-            fn () => $this->asAgent()->deleteJson("/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}"),
+            fn () => $this->asAgent()->deleteJson("/api/agent/v1/projects/{$this->project->slug}/sprints/{$sprint->slug}"),
         ));
         $this->assertSame(UserStoryStatus::BACKLOG, $open->fresh()->status);
         $this->assertSame(UserStoryStatus::DONE, $done->fresh()->status);
@@ -212,17 +212,17 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_an_agent_proposing_editing_and_deleting_a_sprint_tells_the_sprint(): void
     {
-        $told = $this->tells(fn () => $this->asAgent()->postJson("/api/agent/projects/{$this->project->slug}/sprints", [
+        $told = $this->tells(fn () => $this->asAgent()->postJson("/api/agent/v1/projects/{$this->project->slug}/sprints", [
             'slug' => 'next', 'name' => 'Next', 'start_date' => '2026-11-02', 'end_date' => '2026-11-06', 'goal' => 'g',
         ]));
         $sprint = Sprint::where('slug', 'next')->firstOrFail();
         $this->assertSame([['sprint', $sprint->id]], $told);
 
         $this->assertSame([['sprint', $sprint->id]], $this->tells(
-            fn () => $this->asAgent()->patchJson("/api/agent/projects/{$this->project->slug}/sprints/next", ['name' => 'Renamed']),
+            fn () => $this->asAgent()->patchJson("/api/agent/v1/projects/{$this->project->slug}/sprints/next", ['name' => 'Renamed']),
         ));
         $this->assertSame([['sprint', $sprint->id]], $this->tells(
-            fn () => $this->asAgent()->deleteJson("/api/agent/projects/{$this->project->slug}/sprints/next"),
+            fn () => $this->asAgent()->deleteJson("/api/agent/v1/projects/{$this->project->slug}/sprints/next"),
         ));
     }
 
@@ -283,7 +283,7 @@ class EveryWriteTellsTest extends TestCase
             fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['title' => 'Renamed']),
         ));
         $this->assertSame([['story', $story->id], ['work_package', $workPackage->id]], $this->tells(
-            fn () => $this->asAgent()->patchJson("/api/agent/projects/{$this->project->slug}/stories/{$story->slug}", ['title' => 'Again']),
+            fn () => $this->asAgent()->patchJson("/api/agent/v1/projects/{$this->project->slug}/stories/{$story->slug}", ['title' => 'Again']),
         ));
         $this->assertSame([['story', $story->id]], $this->tells(
             fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['description' => 'More']),
@@ -341,7 +341,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_an_agent_creating_moving_and_archiving_a_story_tells_the_story_then_its_requests(): void
     {
-        $base = "/api/agent/projects/{$this->project->slug}/stories";
+        $base = "/api/agent/v1/projects/{$this->project->slug}/stories";
         $told = $this->tells(fn () => $this->asAgent()->postJson($base, ['slug' => '01-new', 'title' => 'New']));
         $story = UserStory::where('slug', '01-new')->firstOrFail();
         $this->assertSame([['story', $story->id]], $told);
@@ -417,7 +417,7 @@ class EveryWriteTellsTest extends TestCase
 
     public function test_an_agent_filing_triaging_and_deleting_a_request_tells_the_request(): void
     {
-        $base = "/api/agent/projects/{$this->project->slug}/submissions";
+        $base = "/api/agent/v1/projects/{$this->project->slug}/submissions";
         $told = $this->tells(fn () => $this->asAgent()->postJson($base, ['type' => 'bug', 'title' => 'Broken']));
         $request = Submission::where('title', 'Broken')->firstOrFail();
         $this->assertSame([['request', $request->id]], $told);
@@ -444,7 +444,7 @@ class EveryWriteTellsTest extends TestCase
     public function test_work_package_writes_tell_only_the_work_package(): void
     {
         $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
-        foreach (['human' => "/api/projects/{$this->project->slug}", 'agent' => "/api/agent/projects/{$this->project->slug}"] as $surface => $base) {
+        foreach (['human' => "/api/projects/{$this->project->slug}", 'agent' => "/api/agent/v1/projects/{$this->project->slug}"] as $surface => $base) {
             $as = fn () => $surface === 'human' ? $this->asOwner() : $this->asAgent();
             $wps = "{$base}/sprints/{$sprint->slug}/work-packages";
 
@@ -604,7 +604,7 @@ class EveryWriteTellsTest extends TestCase
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson($project, ['name' => 'Renamed'])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.definition-of-done', $this->project), ['items' => ['Tests pass']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->putJson(route('api.projects.module-tags', $this->project), ['items' => ['api']])));
-        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asAgent()->putJson("/api/agent/projects/{$this->project->slug}/definition-of-done", ['items' => ['Reviewed']])));
+        $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asAgent()->putJson("/api/agent/v1/projects/{$this->project->slug}/definition-of-done", ['items' => ['Reviewed']])));
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->postJson(route('api.projects.repositories.store', $this->project), ['name' => 'api', 'url' => 'git@example.com:a/api.git'])));
         $repository = $this->project->repositories()->firstOrFail();
         $this->assertSame([['project', $this->project->id]], $this->tells(fn () => $this->asOwner()->patchJson(route('api.projects.repositories.update', [$this->project, $repository]), ['url' => 'git@example.com:a/web.git'])));

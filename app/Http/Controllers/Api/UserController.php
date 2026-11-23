@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DestroyUserRequest;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
@@ -31,17 +32,9 @@ class UserController extends Controller
         $users = User::withCount('projects')->orderBy('name')->get();
         $lastAdmin = $users->where('is_admin', true)->count() === 1;
 
-        return response()->json(['data' => $users->map(fn (User $user) => [
-            'id' => $user->id,
-            'name' => $user->name,
-            'email' => $user->email,
-            'is_admin' => $user->is_admin,
-            'projects_count' => $user->projects_count,
-            'created_at' => $user->created_at,
-            'can' => [
-                'delete' => $this->actor($request)->can('delete', $user) && ! ($user->is_admin && $lastAdmin),
-            ],
-        ])]);
+        $viewer = $this->actor($request);
+
+        return response()->json(['data' => $users->map(fn (User $user) => new UserResource($user, $viewer, $lastAdmin))]);
     }
 
     /**

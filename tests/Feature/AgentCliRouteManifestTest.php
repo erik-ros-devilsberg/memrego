@@ -10,7 +10,7 @@ use Tests\TestCase;
  * Sprint: Hub CLI.
  *
  * plugins/hub/routes.json lists every agent API route the hub CLI calls. This
- * test holds it against Laravel's route table: an /api/agent route without a
+ * test holds it against Laravel's route table: an /api/agent/v1 route without a
  * CLI command fails, and so does a manifest entry for a route that no longer
  * exists. The Python side checks that each entry's example command really hits
  * that route. Most agent routes are unnamed, so matching is on method + URI.

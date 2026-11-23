@@ -20,7 +20,7 @@ class ConfigTest(unittest.TestCase):
     def test_reads_config_from_the_environment(self):
         code, _, _, opener = run(["stories", "list"])
         self.assertEqual(code, 0)
-        self.assertEqual(opener.last.full_url, BASE + "/api/agent/projects/memrego/stories")
+        self.assertEqual(opener.last.full_url, BASE + "/api/agent/v1/projects/memrego/stories")
 
     def test_falls_back_to_the_env_file_in_the_working_directory(self):
         cwd = write_env_file(
@@ -32,7 +32,7 @@ class ConfigTest(unittest.TestCase):
         )
         code, _, _, opener = run(["stories", "list"], env={}, cwd=cwd)
         self.assertEqual(code, 0)
-        self.assertEqual(opener.last.full_url, "https://from-file.test/api/agent/projects/file-project/stories")
+        self.assertEqual(opener.last.full_url, "https://from-file.test/api/agent/v1/projects/file-project/stories")
         self.assertEqual(opener.last.get_header("Authorization"), "Bearer file-token")
 
     def test_environment_wins_over_the_env_file(self):
@@ -48,7 +48,7 @@ class ConfigTest(unittest.TestCase):
     def test_trailing_slash_on_the_base_url_is_ignored(self):
         env = dict(ENV, AGILE_AGENTIC_API_URL=BASE + "/")
         _, _, _, opener = run(["whoami"], env=env)
-        self.assertEqual(opener.last.full_url, BASE + "/api/agent/whoami")
+        self.assertEqual(opener.last.full_url, BASE + "/api/agent/v1/whoami")
 
     def test_missing_token_exits_6_and_names_the_variable(self):
         env = dict(ENV)
@@ -80,7 +80,7 @@ class ConfigTest(unittest.TestCase):
             env = dict(ENV, AGILE_AGENTIC_API_URL=host)
             code, _, _, opener = run(["whoami"], env=env)
             self.assertEqual(code, 0, host)
-            self.assertEqual(opener.last.full_url, host + "/api/agent/whoami")
+            self.assertEqual(opener.last.full_url, host + "/api/agent/v1/whoami")
 
     def test_missing_project_exits_6_for_project_commands(self):
         env = dict(ENV)

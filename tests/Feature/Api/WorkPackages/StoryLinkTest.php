@@ -128,14 +128,14 @@ class StoryLinkTest extends TestCase
         $token = $this->bearer($this->member('developer', $project), $project);
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->postJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}/work-packages", [
                 'title' => 'Build the form', 'story' => '01-login',
             ])
             ->assertCreated()
             ->assertJsonPath('data.story', '01-login');
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson("/api/agent/projects/{$project->slug}/work-packages")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/work-packages")
             ->assertOk()
             ->assertJsonPath('data.0.story', '01-login');
     }

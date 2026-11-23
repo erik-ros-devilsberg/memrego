@@ -4,8 +4,9 @@ namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Concerns\ManagesStoryComments;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
+use App\Http\Resources\Agent\CommentResource;
 use App\Models\Project;
-use App\Models\StoryComment;
 use App\Models\UserStory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,27 +22,11 @@ class StoryCommentController extends Controller
 
     public function index(Request $request, Project $project, UserStory $story): JsonResponse
     {
-        return response()->json([
-            'data' => $this->commentsFor($project, $story)->map(fn (StoryComment $comment) => $this->present($comment))->values(),
-        ]);
+        return CommentResource::collection($this->commentsFor($project, $story))->response();
     }
 
-    public function store(Request $request, Project $project, UserStory $story): JsonResponse
+    public function store(CommentRequest $request, Project $project, UserStory $story): JsonResponse
     {
-        return response()->json(['data' => $this->present($this->addComment($request, $project, $story))], 201);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function present(StoryComment $comment): array
-    {
-        return [
-            'id' => $comment->id,
-            'body' => $comment->body,
-            'author' => $comment->author ? ['id' => $comment->author->id, 'name' => $comment->author->name] : null,
-            'created_at' => $comment->created_at,
-            'edited' => $comment->isEdited(),
-        ];
+        return (new CommentResource($this->addComment($request, $project, $story)))->response()->setStatusCode(201);
     }
 }

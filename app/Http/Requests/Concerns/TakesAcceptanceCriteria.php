@@ -27,7 +27,7 @@ trait TakesAcceptanceCriteria
     protected function acceptanceCriteriaRules(): array
     {
         return [
-            'acceptance_criteria' => ['sometimes', 'array', 'list'],
+            'acceptance_criteria' => ['sometimes', 'array', 'list', 'max:100'],
             'acceptance_criteria.*' => ['required', 'string', 'max:500'],
         ];
     }

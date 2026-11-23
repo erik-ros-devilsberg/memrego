@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ManagesChat;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreChatMessageRequest;
+use App\Http\Resources\ChatMessageResource;
+use App\Http\Resources\ChatSummaryResource;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
@@ -42,11 +45,7 @@ class ChatController extends Controller
             ->pluck('unread', 'token_id');
 
         return response()->json([
-            'data' => $tokens->map(fn (PersonalAccessToken $token) => [
-                'token_id' => $token->id,
-                'name' => $token->name,
-                'unread' => (int) ($unread[$token->id] ?? 0),
-            ])->values(),
+            'data' => $tokens->map(fn (PersonalAccessToken $token) => new ChatSummaryResource($token, (int) ($unread[$token->id] ?? 0)))->values(),
         ]);
     }
 
@@ -57,19 +56,16 @@ class ChatController extends Controller
     {
         $this->guardOwnChat($request, $project, $token);
 
-        return response()->json([
-            'data' => $this->readChat($project, $token, ChatMessage::HUMAN)
-                ->map(fn (ChatMessage $message) => $message->present())->values(),
-        ]);
+        return ChatMessageResource::collection($this->readChat($project, $token, ChatMessage::HUMAN))->response();
     }
 
-    public function reply(Request $request, Project $project, PersonalAccessToken $token): JsonResponse
+    public function reply(StoreChatMessageRequest $request, Project $project, PersonalAccessToken $token): JsonResponse
     {
         $this->guardOwnChat($request, $project, $token);
 
         $message = $this->postToChat($request, $project, $token, ChatMessage::HUMAN);
 
-        return response()->json(['data' => $message->present()], 201);
+        return (new ChatMessageResource($message))->response()->setStatusCode(201);
     }
 
     /**

@@ -8,9 +8,10 @@ use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserStoryRequest;
 use App\Http\Requests\UpdateUserStoryRequest;
+use App\Http\Resources\Agent\StoryDetailResource;
+use App\Http\Resources\Agent\StoryResource;
 use App\Models\Project;
 use App\Models\Sprint;
-use App\Models\Submission;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use Illuminate\Http\JsonResponse;
@@ -29,9 +30,7 @@ class UserStoryController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        return response()->json([
-            'data' => $project->stories()->filtered($request->only(['status', 'q']))->orderBy('slug')->get(),
-        ]);
+        return StoryResource::collection($project->stories()->filtered($request->only(['status', 'q']))->orderBy('slug')->get())->response();
     }
 
     public function show(Request $request, Project $project, UserStory $story): JsonResponse
@@ -44,12 +43,7 @@ class UserStoryController extends Controller
             ? $story->load(['sprints' => fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.status')])->shownSprint()
             : null;
 
-        return response()->json(['data' => $story->attributesToArray() + [
-            'comment_count' => $story->comments()->count(),
-            'sprint' => $sprint?->only(['slug', 'status']),
-            'submissions' => $story->submissions()->orderBy('id')->get(['id', 'type', 'title', 'status'])
-                ->map(fn (Submission $submission) => $submission->only(['id', 'type', 'title', 'status']))->values()->all(),
-        ]]);
+        return (new StoryDetailResource($story, $sprint))->response();
     }
 
     public function store(StoreUserStoryRequest $request, Project $project): JsonResponse
@@ -70,7 +64,7 @@ class UserStoryController extends Controller
         ]);
         ProjectChanged::send($project, $story);
 
-        return response()->json(['data' => $story], 201);
+        return (new StoryResource($story->freshOrFail()))->response()->setStatusCode(201);
     }
 
     public function update(UpdateUserStoryRequest $request, Project $project, UserStory $story, MoveStory $move): JsonResponse
@@ -91,7 +85,7 @@ class UserStoryController extends Controller
             $move->handle($story, $target, $request->boolean('reopen'), $workPackages ?? []);
         });
 
-        return response()->json(['data' => $story->freshOrFail()]);
+        return (new StoryResource($story->freshOrFail()))->response();
     }
 
     /**
@@ -122,6 +116,6 @@ class UserStoryController extends Controller
         // Mirror the human surface: destroy is a soft archive, not a hard delete.
         $archive->handle($story->setRelation('project', $project));
 
-        return response()->json(['data' => $story->freshOrFail()]);
+        return (new StoryResource($story->freshOrFail()))->response();
     }
 }

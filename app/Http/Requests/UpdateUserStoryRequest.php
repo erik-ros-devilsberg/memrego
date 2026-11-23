@@ -37,7 +37,7 @@ class UpdateUserStoryRequest extends FormRequest
                     ->ignore($story->id),
             ],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'description' => ['nullable', 'string'],
+            'description' => ['nullable', 'string', 'max:20000'],
             ...$this->acceptanceCriteriaRules(),
             // `done` is only reached through accept; reopening out of it still works here.
             // Which moves are legal is the story actions' call (MoveStory).

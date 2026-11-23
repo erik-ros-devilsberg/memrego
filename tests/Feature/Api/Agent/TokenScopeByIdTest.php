@@ -49,7 +49,7 @@ class TokenScopeByIdTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/projects/after/stories')
+            ->getJson('/api/agent/v1/projects/after/stories')
             ->assertOk();
     }
 
@@ -64,7 +64,7 @@ class TokenScopeByIdTest extends TestCase
         $squatter->users()->attach($owner->id, ['role' => 'product-owner']);
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/projects/old-name/stories')
+            ->getJson('/api/agent/v1/projects/old-name/stories')
             ->assertForbidden();
     }
 

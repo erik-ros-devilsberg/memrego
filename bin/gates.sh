@@ -33,6 +33,7 @@ run "PHPUnit" composer test
 run "Vitest" npm run test:vue
 run "Hub CLI" python3 -m unittest discover plugins/hub/tests
 run "Composer audit" composer audit
+run "npm audit" npm audit --audit-level=high
 
 if [ "${#failed[@]}" -ne 0 ]; then
     echo "GATES FAILED: ${failed[*]}"

@@ -21,7 +21,6 @@ function project(overrides = {}) {
         description: 'A brand.',
         status: 'active',
         role: 'product-owner',
-        config: [],
         can: { update: true, view_sprints: true, view_roadmaps: true },
         ...overrides,
     };

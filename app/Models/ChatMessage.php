@@ -65,18 +65,4 @@ class ChatMessage extends Model
     {
         $query->where('sender', $reader === self::AGENT ? self::HUMAN : self::AGENT)->whereNull('read_at');
     }
-
-    /**
-     * @return array{id: int, sender: string, body: string, created_at: mixed, read_at: mixed}
-     */
-    public function present(): array
-    {
-        return [
-            'id' => $this->id,
-            'sender' => $this->sender,
-            'body' => $this->body,
-            'created_at' => $this->created_at,
-            'read_at' => $this->read_at,
-        ];
-    }
 }

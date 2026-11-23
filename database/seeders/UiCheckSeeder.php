@@ -54,7 +54,6 @@ class UiCheckSeeder extends Seeder
                 'name' => 'UI check: a demo project with a deliberately long name',
                 'description' => 'Stress content for screenshots: long titles '.self::LONG.'.',
                 'status' => 'active',
-                'config' => [],
                 'module_tags' => ['api', 'sprints', 'settings'],
                 'definition_of_done' => [
                     'Tests pass, including a test for every acceptance criterion',

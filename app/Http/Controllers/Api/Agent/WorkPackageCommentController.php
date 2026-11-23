@@ -4,10 +4,11 @@ namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Concerns\ManagesWorkPackageComments;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\CommentRequest;
+use App\Http\Resources\Agent\WorkPackageCommentResource;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\WorkPackage;
-use App\Models\WorkPackageComment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,26 +22,11 @@ class WorkPackageCommentController extends Controller
 
     public function index(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        return response()->json([
-            'data' => $this->commentsFor($project, $sprint, $workPackage)->map(fn (WorkPackageComment $comment) => $this->present($comment))->values(),
-        ]);
+        return WorkPackageCommentResource::collection($this->commentsFor($project, $sprint, $workPackage))->response();
     }
 
-    public function store(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
+    public function store(CommentRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage): JsonResponse
     {
-        return response()->json(['data' => $this->present($this->addComment($request, $project, $sprint, $workPackage))], 201);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function present(WorkPackageComment $comment): array
-    {
-        return [
-            'id' => $comment->id,
-            'body' => $comment->body,
-            'author' => $comment->author ? ['id' => $comment->author->id, 'name' => $comment->author->name] : null,
-            'created_at' => $comment->created_at,
-        ];
+        return (new WorkPackageCommentResource($this->addComment($request, $project, $sprint, $workPackage)))->response()->setStatusCode(201);
     }
 }

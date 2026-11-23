@@ -22,7 +22,7 @@ class UpdateModuleTagsRequest extends FormRequest
     {
         return [
             // `present` so an empty list clears them; `required` would refuse [].
-            'items' => ['present', 'array', 'list'],
+            'items' => ['present', 'array', 'list', 'max:100'],
             'items.*' => ['required', 'string', 'max:100', 'distinct'],
         ];
     }

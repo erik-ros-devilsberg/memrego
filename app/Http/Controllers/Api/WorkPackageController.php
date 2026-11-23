@@ -8,6 +8,9 @@ use App\Actions\WorkPackages\ReleaseWorkPackage;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\ManagesWorkPackages;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\AssignWorkPackageRequest;
+use App\Http\Requests\StoreWorkPackageRequest;
+use App\Http\Requests\UpdateWorkPackageRequest;
 use App\Http\Resources\SprintResource;
 use App\Http\Resources\WorkPackageResource;
 use App\Models\Project;
@@ -44,21 +47,21 @@ class WorkPackageController extends Controller
         return $this->respondWith($request, $project, $sprint, $workPackage->setRelation('sprint', $sprint));
     }
 
-    public function store(Request $request, Project $project, Sprint $sprint): JsonResponse
+    public function store(StoreWorkPackageRequest $request, Project $project, Sprint $sprint): JsonResponse
     {
         $workPackage = $this->createWorkPackage($request, $project, $sprint);
 
         return $this->respondWith($request, $project, $sprint, $workPackage, 201);
     }
 
-    public function update(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
+    public function update(UpdateWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, MoveWorkPackage $move): JsonResponse
     {
         $workPackage = $this->updateWorkPackage($request, $project, $sprint, $workPackage, $move);
 
         return $this->respondWith($request, $project, $sprint, $workPackage);
     }
 
-    public function assign(Request $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
+    public function assign(AssignWorkPackageRequest $request, Project $project, Sprint $sprint, WorkPackage $workPackage, ClaimWorkPackage $claim, ReleaseWorkPackage $release): JsonResponse
     {
         $workPackage = $this->assignWorkPackage($request, $project, $sprint, $workPackage, $claim, $release);
 

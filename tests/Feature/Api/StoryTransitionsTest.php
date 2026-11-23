@@ -62,7 +62,7 @@ class StoryTransitionsTest extends TestCase
 
     private function agentUrl(UserStory $story): string
     {
-        return "/api/agent/projects/{$this->project->slug}/stories/{$story->slug}";
+        return "/api/agent/v1/projects/{$this->project->slug}/stories/{$story->slug}";
     }
 
     public function test_accepting_records_what_was_ticked(): void

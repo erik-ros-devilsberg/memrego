@@ -86,7 +86,7 @@ class DeletedSubmitterTest extends TestCase
         $submitter->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}")
             ->assertOk()
             ->assertJsonPath('data.user_id', null);
     }

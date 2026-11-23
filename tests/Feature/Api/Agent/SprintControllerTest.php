@@ -49,7 +49,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints")
             ->assertStatus(200)
             ->assertJsonCount(2, 'data')
             ->assertJsonMissingPath('data.0.can');
@@ -62,7 +62,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($a, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$b->slug}/sprints")
+            ->getJson("/api/agent/v1/projects/{$b->slug}/sprints")
             ->assertStatus(403);
     }
 
@@ -73,7 +73,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $sprint->slug)
             ->assertJsonPath('data.stories', []);
@@ -90,7 +90,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.work_packages', [
                 ['id' => $first->id, 'title' => 'First', 'status' => WorkPackageStatus::OPEN->value, 'assignee_id' => null, 'story' => null, 'repository' => null],
@@ -107,7 +107,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.work_packages', []);
     }
@@ -120,7 +120,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'read');
 
         $this->asAgent($token)
-            ->getJson("/api/agent/projects/{$project->slug}/sprints")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints")
             ->assertOk()
             ->assertJsonMissingPath('data.0.work_packages');
     }
@@ -132,7 +132,7 @@ class SprintControllerTest extends TestCase
 
         // Work packages are their own resource; the old tasks checklist field is dropped.
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/sprints", [
                 'slug' => 'legacy', 'name' => 'Legacy', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
                 'tasks' => [['text' => 'build', 'done' => false]],
             ])
@@ -140,7 +140,7 @@ class SprintControllerTest extends TestCase
             ->assertJsonMissingPath('data.tasks');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/legacy", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/legacy", [
                 'tasks' => [['text' => 'build', 'done' => true]],
             ])
             ->assertOk()
@@ -158,7 +158,7 @@ class SprintControllerTest extends TestCase
         $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->asAgent($token)
-            ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+            ->postJson("/api/agent/v1/projects/{$project->slug}/sprints", [
                 'slug' => 'shaped-by-agent', 'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
                 'name' => 'Shaped by agent',
                 'goal' => 'ship it',
@@ -192,7 +192,7 @@ class SprintControllerTest extends TestCase
         // Cancelling the sprint sends its stories back to the backlog — the same
         // cascade the human surface has.
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::CANCELLED,
             ])
             ->assertStatus(200)
@@ -213,7 +213,7 @@ class SprintControllerTest extends TestCase
         ]);
 
         $this->asAgent($this->agentToken($project, 'write'))
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", ['stories' => ['joins']])
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", ['stories' => ['joins']])
             ->assertStatus(200);
 
         $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
@@ -234,7 +234,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'write', 'developer', humanSendsToReview: false);
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::REVIEW,
             ])
             ->assertStatus(200)
@@ -254,13 +254,13 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'write', 'developer');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$running->slug}", ['status' => SprintStatus::REVIEW])
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$running->slug}", ['status' => SprintStatus::REVIEW])
             ->assertStatus(422)
             ->assertJsonValidationErrors('status')
             ->assertJsonPath('errors.status.0', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on.)');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$inReview->slug}", ['status' => SprintStatus::IN_PROGRESS])
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$inReview->slug}", ['status' => SprintStatus::IN_PROGRESS])
             ->assertStatus(422);
 
         $this->assertSame(SprintStatus::IN_PROGRESS, $running->fresh()->status);
@@ -273,7 +273,7 @@ class SprintControllerTest extends TestCase
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
 
         $this->asAgent($this->agentToken($project, 'write'))
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", ['risks' => 'Tight', 'status' => SprintStatus::IN_PROGRESS])
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", ['risks' => 'Tight', 'status' => SprintStatus::IN_PROGRESS])
             ->assertOk();
     }
 
@@ -285,7 +285,7 @@ class SprintControllerTest extends TestCase
             'start_date' => '2026-09-28', 'end_date' => '2026-10-02',
         ]);
         $token = $this->agentToken($project, 'write', humanSendsToReview: false);
-        $url = "/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}";
+        $url = "/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}";
 
         $this->asAgent($token)->patchJson($url, ['goal' => 'Changed', 'end_date' => '2026-10-09'])
             ->assertStatus(422)
@@ -310,7 +310,7 @@ class SprintControllerTest extends TestCase
 
         // Even a product owner's agent cannot mark a sprint done.
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::DONE,
             ])
             ->assertStatus(422)
@@ -330,7 +330,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->deleteJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->deleteJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertStatus(204);
 
         $this->assertDatabaseMissing('sprints', ['id' => $sprint->id]);
@@ -357,7 +357,7 @@ class SprintControllerTest extends TestCase
         // approval cascade cannot fire from a token.
         foreach (['approved', SprintStatus::IN_PROGRESS->value, SprintStatus::REVIEW->value] as $status) {
             $this->asAgent($token)
-                ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}", [
+                ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                     'status' => $status,
                 ])
                 ->assertStatus(422)
@@ -382,7 +382,7 @@ class SprintControllerTest extends TestCase
 
         foreach (['approved', SprintStatus::IN_PROGRESS->value, SprintStatus::REVIEW->value] as $status) {
             $this->asAgent($token)
-                ->postJson("/api/agent/projects/{$project->slug}/sprints", [
+                ->postJson("/api/agent/v1/projects/{$project->slug}/sprints", [
                     'slug' => "sneaky-{$status}",
                     'name' => 'Sneaky start',
                     'start_date' => '2026-11-09',
@@ -401,7 +401,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(404);
     }
 
@@ -412,7 +412,7 @@ class SprintControllerTest extends TestCase
         $token = $this->agentToken($project, 'write');
 
         $this->asAgent($token)
-            ->patchJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}/close")
+            ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}/close")
             ->assertStatus(404);
     }
 }

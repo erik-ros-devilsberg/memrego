@@ -103,7 +103,7 @@ class UserStoryIndexFilterTest extends TestCase
         $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
 
         $this->withToken($token)
-            ->getJson("/api/agent/projects/{$this->project->slug}/stories?status=active&q=find")
+            ->getJson("/api/agent/v1/projects/{$this->project->slug}/stories?status=active&q=find")
             ->assertOk()
             ->assertJsonCount(1, 'data');
     }

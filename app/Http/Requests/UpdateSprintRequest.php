@@ -36,17 +36,18 @@ class UpdateSprintRequest extends FormRequest
                     ->ignore($sprint->id),
             ],
             'name' => ['sometimes', 'required', 'string', 'max:255'],
-            'goal' => ['nullable', 'string'],
+            'goal' => ['nullable', 'string', 'max:2000'],
             // Once sent, a date can change but not be cleared. The order check
             // against the stored date is in after().
             'start_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'end_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
-            'risks' => ['nullable', 'string'],
+            'risks' => ['nullable', 'string', 'max:20000'],
             // `done` is only reached through close; which moves are legal is
             // the sprint actions' call (MoveSprint).
             'status' => ['sometimes', 'required', Rule::in(SprintStatus::assignable())],
-            'stories' => ['sometimes', 'array'],
-            'stories.*' => ['string'],
+            'stories' => ['sometimes', 'array', 'max:100'],
+            // Story slugs: each must be a story of this project.
+            'stories.*' => ['string', 'max:255', Rule::exists('user_stories', 'slug')->where('project_id', $project->id)],
         ];
     }
 

@@ -31,7 +31,7 @@ class RepositoriesTest extends TestCase
         Repository::factory()->for($project)->create(['name' => 'api', 'url' => 'git@example.com:a/api.git']);
         Repository::factory()->create(['name' => 'elsewhere']);
 
-        $this->asAgent('stakeholder', $project)->getJson("/api/agent/projects/{$project->slug}/repositories")
+        $this->asAgent('stakeholder', $project)->getJson("/api/agent/v1/projects/{$project->slug}/repositories")
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.name', 'api')
@@ -44,7 +44,7 @@ class RepositoriesTest extends TestCase
     {
         $project = Project::factory()->create();
 
-        $this->asAgent('developer', Project::factory()->create())->getJson("/api/agent/projects/{$project->slug}/repositories")
+        $this->asAgent('developer', Project::factory()->create())->getJson("/api/agent/v1/projects/{$project->slug}/repositories")
             ->assertForbidden();
     }
 
@@ -52,7 +52,7 @@ class RepositoriesTest extends TestCase
     {
         $project = Project::factory()->create();
 
-        $this->asAgent('product-owner', $project)->postJson("/api/agent/projects/{$project->slug}/repositories", ['name' => 'api'])
+        $this->asAgent('product-owner', $project)->postJson("/api/agent/v1/projects/{$project->slug}/repositories", ['name' => 'api'])
             ->assertStatus(405);
     }
 }

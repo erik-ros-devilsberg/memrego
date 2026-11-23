@@ -3,8 +3,8 @@
 namespace App\Http\Controllers\Api\Agent;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Agent\RepositoryResource;
 use App\Models\Project;
-use App\Models\Repository;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -16,8 +16,6 @@ class RepositoryController extends Controller
 {
     public function index(Request $request, Project $project): JsonResponse
     {
-        return response()->json(['data' => $project->repositories
-            ->map(fn (Repository $repository) => $repository->only(['id', 'name', 'url']))
-            ->values()]);
+        return RepositoryResource::collection($project->repositories)->response();
     }
 }

@@ -58,7 +58,7 @@ class SprintTransitionsTest extends TestCase
 
     private function agentUrl(Sprint $sprint): string
     {
-        return "/api/agent/projects/{$this->project->slug}/sprints/{$sprint->slug}";
+        return "/api/agent/v1/projects/{$this->project->slug}/sprints/{$sprint->slug}";
     }
 
     public function test_a_developer_cannot_cancel_a_sprint_on_either_surface(): void

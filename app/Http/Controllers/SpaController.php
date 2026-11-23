@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\InstallationResource;
 use App\Models\Installation;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\Response;
@@ -60,7 +61,7 @@ class SpaController extends Controller
      */
     private function brand(Installation $installation): string
     {
-        $present = $installation->present();
+        $present = (new InstallationResource($installation))->resolve();
         $json = json_encode($present, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
         $tags = '<script type="application/json" id="installation">'.$json.'</script>';
 

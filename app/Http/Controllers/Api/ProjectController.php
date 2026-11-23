@@ -39,7 +39,7 @@ class ProjectController extends Controller
         // Create the project and make its creator the product-owner in one
         // transaction, so a new project always has someone who can run it.
         $project = DB::transaction(function () use ($request) {
-            $project = Project::create($request->validated() + ['config' => $request->input('config', [])]);
+            $project = Project::create($request->validated());
             $project->users()->attach($this->actor($request)->id, ['role' => 'product-owner']);
 
             return $project;

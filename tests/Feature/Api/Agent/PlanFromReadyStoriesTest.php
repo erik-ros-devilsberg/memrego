@@ -42,7 +42,7 @@ class PlanFromReadyStoriesTest extends TestCase
 
     private function url(string $path = ''): string
     {
-        return "/api/agent/projects/{$this->project->slug}{$path}";
+        return "/api/agent/v1/projects/{$this->project->slug}{$path}";
     }
 
     private function story(UserStoryStatus $status, string $slug): UserStory

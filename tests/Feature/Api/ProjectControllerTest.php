@@ -63,7 +63,7 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonStructure([
                 'data' => [
-                    ['id', 'slug', 'name', 'description', 'status', 'config', 'created_at', 'updated_at',
+                    ['id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at',
                         'counts' => ['requests', 'stories', 'sprints'],
                         'work' => ['total', 'done', 'in_progress'],
                     ],
@@ -201,6 +201,21 @@ class ProjectControllerTest extends TestCase
             ->getJson("/api/projects/{$project->slug}")
             ->assertStatus(200)
             ->assertJsonPath('data.slug', $project->slug);
+    }
+
+    public function test_config_is_gone_from_the_api(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->postJson('/api/projects', ['slug' => 'no-config', 'name' => 'No config'])
+            ->assertCreated()
+            ->assertJsonMissingPath('data.config');
+        $this->actingAs($admin)->postJson('/api/projects', ['slug' => 'with-config', 'name' => 'With', 'config' => ['a' => 1]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('config');
+        $this->actingAs($admin)->patchJson('/api/projects/no-config', ['config' => ['a' => 1]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('config');
     }
 
     public function test_admin_can_create(): void
@@ -385,7 +400,7 @@ class ProjectControllerTest extends TestCase
             ->assertJsonStructure([
                 'data' => [
                     'id', 'slug', 'name', 'description', 'status',
-                    'config', 'goals', 'priorities', 'role', 'can' => ['update'],
+                    'goals', 'priorities', 'role', 'can' => ['update'],
                     'created_at', 'updated_at',
                 ],
             ])
@@ -482,7 +497,7 @@ class ProjectControllerTest extends TestCase
 
     public function test_agent_token_cannot_write_goals(): void
     {
-        // Even a product owner's token is confined to /api/agent/* by
+        // Even a product owner's token is confined to /api/agent/v1/* by
         // authvia:session and cannot reach the human project update route.
         $project = Project::factory()->create(['goals' => 'untouched']);
         $owner = $this->member('product-owner', $project);

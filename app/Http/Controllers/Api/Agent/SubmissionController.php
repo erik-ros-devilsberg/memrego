@@ -10,12 +10,14 @@ use App\Http\Controllers\Concerns\TriagesSubmissions;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
+use App\Http\Requests\PageRequest;
 use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
+use App\Http\Resources\Agent\CommentResource;
+use App\Http\Resources\SubmissionResource;
 use App\Models\Project;
 use App\Models\Submission;
-use App\Models\SubmissionComment;
 use App\Models\SubmissionImage;
 use App\Models\SubmissionStatus;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +37,7 @@ class SubmissionController extends Controller
 {
     use ManagesSubmissionImages, PagesOnRequest, PresentsRequests, TriagesSubmissions;
 
-    public function index(Request $request, Project $project): JsonResponse
+    public function index(PageRequest $request, Project $project): JsonResponse
     {
         // Mirror the human surface: every member's agent sees the whole queue.
         // Eager-load the covering story, the images and the comment count so a
@@ -73,16 +75,9 @@ class SubmissionController extends Controller
             abort(404);
         }
 
-        return response()->json([
-            'data' => $submission->comments()->with('author:id,name')->latest()->orderByDesc('id')->get()
-                ->map(fn (SubmissionComment $comment) => [
-                    'id' => $comment->id,
-                    'body' => $comment->body,
-                    'author' => $comment->author ? ['id' => $comment->author->id, 'name' => $comment->author->name] : null,
-                    'created_at' => $comment->created_at,
-                    'edited' => $comment->isEdited(),
-                ])->values(),
-        ]);
+        return CommentResource::collection(
+            $submission->comments()->with('author:id,name')->latest()->orderByDesc('id')->get()
+        )->response();
     }
 
     public function store(StoreSubmissionRequest $request, Project $project): JsonResponse
@@ -198,28 +193,13 @@ class SubmissionController extends Controller
     }
 
     /**
-     * Serialise a submission with its covering story as a lean nested block, so a
-     * client can render and route to the story without a second call. array_merge
-     * (not `+`) so the block replaces the full relation `toArray()` would emit.
-     * No `can` block — the agent payload stays lean.
+     * The agent's request row (SubmissionResource): no `can` block, the
+     * agent payload stays lean.
      *
      * @return array<string, mixed>
      */
     private function present(Submission $submission): array
     {
-        $story = $submission->loadMissing('userStory')->userStory;
-        if (! array_key_exists('comment_count', $submission->getAttributes())) {
-            $submission->loadCount('comments as comment_count');
-        }
-
-        return array_merge(collect($submission->toArray())->except('images')->all(), [
-            // Each through its agent endpoint: fetch it with the token.
-            'images' => $this->presentImages($submission, 'api.agent.projects.submissions.images.show'),
-            'user_story' => $story === null ? null : [
-                'slug' => $story->slug,
-                'title' => $story->title,
-                'status' => $story->status,
-            ],
-        ]);
+        return (new SubmissionResource($submission))->resolve();
     }
 }

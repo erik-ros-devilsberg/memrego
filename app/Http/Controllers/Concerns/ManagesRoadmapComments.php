@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Events\ProjectChanged;
+use App\Http\Requests\CommentRequest;
 use App\Http\Resources\RoadmapCommentResource;
 use App\Models\Milestone;
 use App\Models\MilestoneComment;
@@ -37,11 +38,11 @@ trait ManagesRoadmapComments
         return response()->json(['data' => RoadmapCommentResource::collection($comments)->resolve($request)]);
     }
 
-    private function addComment(Request $request, Project $project, Roadmap|Milestone $owner): JsonResponse
+    private function addComment(CommentRequest $request, Project $project, Roadmap|Milestone $owner): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
 
-        $comment = $owner->comments()->create($this->validatedComment($request) + [
+        $comment = $owner->comments()->create($request->validated() + [
             'user_id' => $this->actor($request)->id,
         ]);
         $owner->touch();
@@ -50,12 +51,12 @@ trait ManagesRoadmapComments
         return $this->respondWithComment($request, $project, $owner, $comment, 201);
     }
 
-    private function editComment(Request $request, Project $project, Roadmap|Milestone $owner, RoadmapComment|MilestoneComment $comment): JsonResponse
+    private function editComment(CommentRequest $request, Project $project, Roadmap|Milestone $owner, RoadmapComment|MilestoneComment $comment): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
         $this->authorize('update', $comment);
 
-        $comment->update($this->validatedComment($request) + ['edited_at' => now()]);
+        $comment->update($request->validated() + ['edited_at' => now()]);
         $owner->touch();
         ProjectChanged::send($project, $owner);
 
@@ -74,19 +75,6 @@ trait ManagesRoadmapComments
         ProjectChanged::send($project, $owner);
 
         return response()->json(['roadmap' => $this->roadmapRow($request, $this->roadmapOf($owner), $project)]);
-    }
-
-    /**
-     * Plain text, trimmed by the global TrimStrings middleware (so a
-     * whitespace-only body arrives empty and fails `required`).
-     *
-     * @return array{body: string}
-     */
-    private function validatedComment(Request $request): array
-    {
-        return $request->validate([
-            'body' => ['required', 'string', 'max:2000'],
-        ]);
     }
 
     private function respondWithComment(Request $request, Project $project, Roadmap|Milestone $owner, RoadmapComment|MilestoneComment $comment, int $status = 200): JsonResponse

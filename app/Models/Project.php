@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
  * @property list<string> $definition_of_done
  * @property-read object{role: string} $pivot Present when read through a user's `projects()`.
  */
-#[Fillable(['slug', 'name', 'description', 'status', 'config', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
+#[Fillable(['slug', 'name', 'description', 'status', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model
 {
     use FreshOrFail;
@@ -24,8 +24,12 @@ class Project extends Model
     /** @use HasFactory<ProjectFactory> */
     use HasFactory;
 
-    /** A new project starts with an empty Definition of Done. */
+    /**
+     * A new project starts with an empty Definition of Done. `config` is an
+     * inert legacy column (NOT NULL, no default): nothing reads or writes it.
+     */
     protected $attributes = [
+        'config' => '{}',
         'definition_of_done' => '[]',
         'module_tags' => '[]',
     ];
@@ -38,7 +42,6 @@ class Project extends Model
     protected function casts(): array
     {
         return [
-            'config' => 'array',
             'definition_of_done' => 'array',
             'module_tags' => 'array',
         ];

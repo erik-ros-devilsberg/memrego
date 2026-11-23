@@ -12,7 +12,7 @@ class ProjectSeeder extends Seeder
         foreach ($this->projects() as $row) {
             Project::updateOrCreate(
                 ['slug' => $row['slug']],
-                $row + ['config' => [], 'status' => 'active'],
+                $row + ['status' => 'active'],
             );
         }
     }

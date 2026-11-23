@@ -72,7 +72,7 @@ class StakeholderSprintAccessTest extends TestCase
         $token = $this->member('stakeholder')->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
         $p = $this->project->slug;
 
-        foreach (["/api/agent/projects/{$p}/sprints", "/api/agent/projects/{$p}/sprints/{$this->sprint->slug}", "/api/agent/projects/{$p}/sprints/{$this->sprint->slug}/work-packages", "/api/agent/projects/{$p}/work-packages"] as $url) {
+        foreach (["/api/agent/v1/projects/{$p}/sprints", "/api/agent/v1/projects/{$p}/sprints/{$this->sprint->slug}", "/api/agent/v1/projects/{$p}/sprints/{$this->sprint->slug}/work-packages", "/api/agent/v1/projects/{$p}/work-packages"] as $url) {
             $this->withToken($token)->getJson($url)->assertForbidden();
         }
     }

@@ -82,27 +82,4 @@ class Installation extends Model
 
         return $expires !== null && ! $expires->endOfDay()->isPast();
     }
-
-    /**
-     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null, license: array{active: bool, expires_on: string|null}, uploads: array{image_max_mb: int}}
-     */
-    public function present(): array
-    {
-        return [
-            // An object even when empty, so the client reads a map.
-            'palette' => (object) $this->colours(),
-            'logo' => $this->logo_path === null ? null : [
-                'url' => $this->logoUrl(),
-                'width' => $this->logo_width,
-                'height' => $this->logo_height,
-            ],
-            // Whether and through when, never the code itself.
-            'license' => [
-                'active' => $this->licensed(),
-                'expires_on' => $this->licenseExpiresOn()?->toDateString(),
-            ],
-            // The upload cap, so the SPA refuses a too-large image before sending it.
-            'uploads' => ['image_max_mb' => (int) config('limits.image_max_mb')],
-        ];
-    }
 }

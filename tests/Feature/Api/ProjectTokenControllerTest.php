@@ -255,7 +255,7 @@ class ProjectTokenControllerTest extends TestCase
 
         // The token works before revocation.
         $this->withHeader('Authorization', "Bearer {$plain}")
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertOk();
 
         // Revoke it through the dashboard.
@@ -269,7 +269,7 @@ class ProjectTokenControllerTest extends TestCase
 
         // Now the same bearer token is rejected.
         $this->withHeader('Authorization', "Bearer {$plain}")
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(401);
     }
 
@@ -343,7 +343,7 @@ class ProjectTokenControllerTest extends TestCase
         $developer = $this->member('developer', $project);
         $plain = $developer->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
-        $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/agent/whoami')
+        $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/agent/v1/whoami')
             ->assertOk()
             ->assertJsonPath('human_sends_to_review', true);
     }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreInstallationLogoRequest;
 use App\Http\Requests\UpdateInstallationLicenseRequest;
 use App\Http\Requests\UpdateInstallationRequest;
+use App\Http\Resources\InstallationResource;
 use App\Models\Installation;
 use App\Support\Audit;
 use App\Support\ImageTooLarge;
@@ -147,9 +148,7 @@ class InstallationController extends Controller
 
     private function respond(Request $request, Installation $installation, int $status): JsonResponse
     {
-        return response()->json(['data' => $installation->present() + [
-            'can' => ['update' => $this->actor($request)->can('update', $installation)],
-        ]], $status);
+        return (new InstallationResource($installation, $this->actor($request)))->response()->setStatusCode($status);
     }
 
     /** A license change, with the date it now runs through; never the code. */

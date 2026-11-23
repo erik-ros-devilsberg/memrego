@@ -64,10 +64,10 @@ Raw data: `docs/estimating.md`.
 
 ## Commands
 
-- `composer gates` — every check (Pint, Larastan, PHPUnit, Vitest, hub CLI, `composer audit`); run it before
+- `composer gates` — every check (Pint, Larastan, PHPUnit, Vitest, hub CLI, `composer audit`, `npm audit` at high severity); run it before
   reporting work done
 - `composer dev` — server (<http://localhost:8050>, the SPA at `/`), queue, logs and Vite together
-- `php artisan test tests/Feature/SprintTest.php --filter=test_name` — PHPUnit, against `central_planning_test`
+- `php artisan test tests/Feature/SprintTest.php --filter=test_name` — PHPUnit, against `memrego_test`
 - `npm run test:vue` — Vitest component tests
 - `python3 -m unittest discover plugins/hub/tests` — the hub CLI's tests
 - `vendor/bin/pint` — PHP formatter (source of truth for whitespace)

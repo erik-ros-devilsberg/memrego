@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 /**
  * Strict two-way separation (story 22 part 2): personal access tokens live only
- * under /api/agent/*, and the human dashboard API is session-only. Neither
+ * under /api/agent/v1/*, and the human dashboard API is session-only. Neither
  * mechanism may reach the other's surface.
  */
 class AuthSeparationTest extends TestCase
@@ -31,7 +31,7 @@ class AuthSeparationTest extends TestCase
     public function test_session_request_to_agent_whoami_is_rejected(): void
     {
         $this->actingAs($this->sessionHuman())
-            ->getJson('/api/agent/whoami')
+            ->getJson('/api/agent/v1/whoami')
             ->assertStatus(403);
     }
 
@@ -40,7 +40,7 @@ class AuthSeparationTest extends TestCase
         $project = Project::factory()->create();
 
         $this->actingAs($this->sessionHuman())
-            ->getJson("/api/agent/projects/{$project->slug}/stories")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
             ->assertStatus(403);
     }
 
@@ -87,7 +87,7 @@ class AuthSeparationTest extends TestCase
         $token = $this->tokenFor($agent, ['project:devilsberg-os']);
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/whoami')
+            ->getJson('/api/agent/v1/whoami')
             ->assertStatus(200)
             ->assertJsonPath('id', $agent->id)
             ->assertJsonPath('name', $agent->name)
@@ -97,6 +97,6 @@ class AuthSeparationTest extends TestCase
 
     public function test_agent_whoami_without_token_returns_401(): void
     {
-        $this->getJson('/api/agent/whoami')->assertStatus(401);
+        $this->getJson('/api/agent/v1/whoami')->assertStatus(401);
     }
 }

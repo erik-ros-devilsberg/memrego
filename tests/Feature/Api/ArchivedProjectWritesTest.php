@@ -140,7 +140,7 @@ class ArchivedProjectWritesTest extends TestCase
     public function test_the_sweep_finds_the_write_routes_of_both_surfaces(): void
     {
         $this->assertGreaterThan(50, count($this->writes('api/projects/')));
-        $this->assertGreaterThan(20, count($this->writes('api/agent/projects/')));
+        $this->assertGreaterThan(20, count($this->writes('api/agent/v1/projects/')));
     }
 
     public function test_every_session_write_to_an_archived_project_is_refused_admins_included(): void
@@ -161,7 +161,7 @@ class ArchivedProjectWritesTest extends TestCase
         $this->archive();
         $agent = $this->asAgent();
 
-        foreach ($this->writes('api/agent/projects/') as [$method, $url]) {
+        foreach ($this->writes('api/agent/v1/projects/') as [$method, $url]) {
             $agent->json($method, $url)->assertStatus(403, "{$method} {$url}");
         }
     }
@@ -184,7 +184,7 @@ class ArchivedProjectWritesTest extends TestCase
         $this->actingAs($this->owner)->patchJson(route('api.projects.update', $this->project->slug), ['status' => 'active'])->assertOk();
 
         $agent = $this->asAgent();
-        foreach ($this->writes('api/agent/projects/') as [$method, $url]) {
+        foreach ($this->writes('api/agent/v1/projects/') as [$method, $url]) {
             $this->assertNotSame(403, $agent->json($method, $url)->status(), "{$method} {$url}");
         }
 

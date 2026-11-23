@@ -8,7 +8,6 @@ function project(overrides = {}) {
         name: 'Kopplr Werkt',
         description: 'A thing.',
         status: 'active',
-        config: {},
         goals: 'Long-term direction.',
         priorities: 'What matters now.',
         can: { update: true },
@@ -164,40 +163,16 @@ describe('ProjectForm.vue', () => {
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('saves a project whose empty config the API serialised as an array', async () => {
-        // PHP encodes an empty array as `[]`, so an untouched config arrives as one.
-        const sentPayload = mockWrite('PATCH', project({ config: [] }));
+    it('neither shows nor sends a config', async () => {
+        const sentPayload = mockWrite('PATCH', project());
+        const wrapper = mount(ProjectForm, { props: { project: project() } });
 
-        const wrapper = mount(ProjectForm, { props: { project: project({ config: [] }) } });
-
+        expect(wrapper.find('textarea[name="config"]').exists()).toBe(false);
         await wrapper.find('input[name="name"]').setValue('Renamed');
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
 
-        expect(wrapper.find('.field__error').exists()).toBe(false);
         expect(sentPayload().name).toBe('Renamed');
-        expect(sentPayload().config).toEqual({});
-    });
-
-    it('blocks the write and shows an error when config is not valid JSON', async () => {
-        global.fetch = vi.fn();
-
-        const wrapper = mount(ProjectForm, { props: { project: project() } });
-
-        await wrapper.find('textarea[name="config"]').setValue('{ not json');
-        await wrapper.find('form').trigger('submit.prevent');
-        await flushPromises();
-
-        expect(global.fetch).not.toHaveBeenCalled();
-        expect(wrapper.find('.field__error').exists()).toBe(true);
-    });
-
-    it('keeps the config JSON under a collapsed Advanced section', async () => {
-        const wrapper = mount(ProjectForm, { props: { project: project() } });
-
-        const advanced = wrapper.get('details');
-        expect(advanced.attributes('open')).toBeUndefined();
-        expect(advanced.get('summary').text()).toContain('Advanced');
-        expect(advanced.find('textarea[name="config"]').exists()).toBe(true);
+        expect(sentPayload()).not.toHaveProperty('config');
     });
 });

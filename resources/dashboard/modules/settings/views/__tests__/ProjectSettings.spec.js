@@ -13,7 +13,6 @@ function project(overrides = {}) {
         role: 'product-owner',
         goals: '',
         priorities: '',
-        config: [],
         definition_of_done: ['Tests pass'],
         can: { update: true, edit_definition_of_done: true },
         ...overrides,

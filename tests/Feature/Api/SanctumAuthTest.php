@@ -32,7 +32,7 @@ class SanctumAuthTest extends TestCase
         [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/whoami');
+            ->getJson('/api/agent/v1/whoami');
 
         $response->assertStatus(200)
             ->assertJsonPath('email', $agent->email)
@@ -58,7 +58,7 @@ class SanctumAuthTest extends TestCase
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/whoami')
+            ->getJson('/api/agent/v1/whoami')
             ->assertStatus(401);
     }
 
@@ -70,7 +70,7 @@ class SanctumAuthTest extends TestCase
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson('/api/agent/whoami')
+            ->getJson('/api/agent/v1/whoami')
             ->assertStatus(401);
     }
 
@@ -87,7 +87,7 @@ class SanctumAuthTest extends TestCase
 
     public function test_agent_token_is_rejected_on_the_human_projects_endpoint(): void
     {
-        // Strict separation: a personal access token is confined to /api/agent/*
+        // Strict separation: a personal access token is confined to /api/agent/v1/*
         // and cannot reach the human dashboard API, whatever its project scope.
         Project::factory()->count(2)->create();
         [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);

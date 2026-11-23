@@ -47,7 +47,7 @@ class ChatTest extends TestCase
 
     private function url(Project $project, string $query = ''): string
     {
-        return "/api/agent/projects/{$project->slug}/chat{$query}";
+        return "/api/agent/v1/projects/{$project->slug}/chat{$query}";
     }
 
     private function message(Project $project, PersonalAccessToken $token, string $sender, string $body, ?string $readAt = null): ChatMessage

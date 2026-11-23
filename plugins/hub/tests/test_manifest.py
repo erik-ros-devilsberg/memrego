@@ -27,7 +27,7 @@ def load_manifest():
 
 
 def uri_pattern(uri):
-    """`api/agent/projects/{project:slug}/stories` -> a regex for a concrete path."""
+    """`api/agent/v1/projects/{project:slug}/stories` -> a regex for a concrete path."""
     parts = re.split(r"\{[^}]+\}", uri)
     return re.compile("^/" + "[^/]+".join(re.escape(p) for p in parts) + "$")
 

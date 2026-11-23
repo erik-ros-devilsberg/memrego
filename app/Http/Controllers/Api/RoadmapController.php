@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsRoadmaps;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SaveRoadmapRequest;
 use App\Http\Resources\RoadmapResource;
 use App\Models\Project;
 use App\Models\Roadmap;
@@ -47,12 +48,12 @@ class RoadmapController extends Controller
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)]);
     }
 
-    public function store(Request $request, Project $project): JsonResponse
+    public function store(SaveRoadmapRequest $request, Project $project): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
         $this->authorize('create', [Roadmap::class, $project]);
 
-        $roadmap = $project->roadmaps()->create($this->validated($request, true) + [
+        $roadmap = $project->roadmaps()->create($request->validated() + [
             'created_by' => $this->actor($request)->id,
         ]);
         ProjectChanged::send($project, $roadmap);
@@ -60,13 +61,13 @@ class RoadmapController extends Controller
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)], 201);
     }
 
-    public function update(Request $request, Project $project, Roadmap $roadmap): JsonResponse
+    public function update(SaveRoadmapRequest $request, Project $project, Roadmap $roadmap): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
         $roadmap->setRelation('project', $project);
         $this->authorize('update', $roadmap);
 
-        $roadmap->update($this->validated($request, false));
+        $roadmap->update($request->validated());
         ProjectChanged::send($project, $roadmap);
 
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)]);
@@ -126,18 +127,5 @@ class RoadmapController extends Controller
         ProjectChanged::send($project, $roadmap);
 
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)]);
-    }
-
-    /**
-     * `chosen` is not written here: only choose and unchoose set it.
-     *
-     * @return array<string, mixed>
-     */
-    private function validated(Request $request, bool $creating): array
-    {
-        return $request->validate([
-            'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:255'],
-            'description' => ['sometimes', 'nullable', 'string', 'max:20000'],
-        ]);
     }
 }

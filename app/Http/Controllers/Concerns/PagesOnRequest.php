@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Http\Requests\PageRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -24,16 +25,11 @@ trait PagesOnRequest
      * @param  Builder<TModel>|Relation<TModel, *, *>  $query
      * @return array{0: Collection<int, TModel>, 1: array<string, int>} the rows, and the paging meta (empty when not paged)
      */
-    protected function pageOnRequest(Builder|Relation $query, Request $request): array
+    protected function pageOnRequest(Builder|Relation $query, PageRequest $request): array
     {
         if (! $request->has('page')) {
             return [$query->get(), []];
         }
-
-        $request->validate([
-            'page' => ['integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-        ]);
 
         $page = $query->paginate((int) $request->input('per_page', self::DEFAULT_PER_PAGE));
 

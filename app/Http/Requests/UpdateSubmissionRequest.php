@@ -26,7 +26,7 @@ class UpdateSubmissionRequest extends FormRequest
         return [
             'type' => ['sometimes', 'required', Rule::in(SubmissionType::all())],
             'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'body' => ['sometimes', 'nullable', 'string'],
+            'body' => ['sometimes', 'nullable', 'string', 'max:20000'],
             'status' => ['prohibited'],
             'user_story_id' => ['prohibited'],
         ];

@@ -12,6 +12,7 @@ use App\Http\Requests\AttachSubmissionStoryRequest;
 use App\Http\Requests\DeclineSubmissionRequest;
 use App\Http\Requests\DestroySubmissionsRequest;
 use App\Http\Requests\MoveSubmissionRequest;
+use App\Http\Requests\PageRequest;
 use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionRequest;
@@ -44,7 +45,7 @@ class SubmissionController extends Controller
         return response()->noContent();
     }
 
-    public function index(Request $request, Project $project): JsonResponse
+    public function index(PageRequest $request, Project $project): JsonResponse
     {
         $user = $this->actor($request);
         // Every member sees the whole queue. Eager-load the row (covering story,

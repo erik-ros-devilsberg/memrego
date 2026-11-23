@@ -162,7 +162,7 @@ class DefinitionOfDoneTest extends TestCase
         $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->getJson("/api/agent/projects/{$project->slug}/sprints/{$sprint->slug}")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}")
             ->assertOk()
             ->assertJsonPath('data.definition_of_done', ['Tests pass']);
     }
@@ -179,7 +179,7 @@ class DefinitionOfDoneTest extends TestCase
     {
         $project = Project::factory()->create(['definition_of_done' => ['Tests pass']]);
 
-        $this->agent('stakeholder', $project)->getJson("/api/agent/projects/{$project->slug}/definition-of-done")
+        $this->agent('stakeholder', $project)->getJson("/api/agent/v1/projects/{$project->slug}/definition-of-done")
             ->assertOk()
             ->assertJsonPath('data', ['Tests pass']);
     }
@@ -187,7 +187,7 @@ class DefinitionOfDoneTest extends TestCase
     public function test_a_developers_agent_replaces_it_and_a_stakeholders_may_not(): void
     {
         $project = Project::factory()->create();
-        $url = "/api/agent/projects/{$project->slug}/definition-of-done";
+        $url = "/api/agent/v1/projects/{$project->slug}/definition-of-done";
 
         $this->agent('developer', $project)->putJson($url, ['items' => ['Tests pass', 'Docs updated']])
             ->assertOk()
@@ -203,7 +203,7 @@ class DefinitionOfDoneTest extends TestCase
         $project = Project::factory()->create();
         $other = Project::factory()->create();
 
-        $this->agent('developer', $other)->putJson("/api/agent/projects/{$project->slug}/definition-of-done", ['items' => ['Nope']])
+        $this->agent('developer', $other)->putJson("/api/agent/v1/projects/{$project->slug}/definition-of-done", ['items' => ['Nope']])
             ->assertForbidden();
     }
 }

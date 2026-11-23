@@ -50,7 +50,7 @@ class SubmissionCommentsTest extends TestCase
         $this->comment($submission, null, 'From someone gone', '2026-10-02 10:00:00');
 
         $this->asAgent($this->member('developer', $project), $project)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}/comments")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}/comments")
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.body', 'From someone gone')
@@ -68,10 +68,10 @@ class SubmissionCommentsTest extends TestCase
         $this->comment($submission, null, 'One', '2026-10-01 10:00:00');
         $agent = $this->asAgent($this->member('stakeholder', $project), $project);
 
-        $agent->getJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}")
+        $agent->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}")
             ->assertOk()
             ->assertJsonPath('data.comment_count', 1);
-        $agent->getJson("/api/agent/projects/{$project->slug}/submissions")
+        $agent->getJson("/api/agent/v1/projects/{$project->slug}/submissions")
             ->assertOk()
             ->assertJsonPath('data.0.comment_count', 1);
     }
@@ -82,7 +82,7 @@ class SubmissionCommentsTest extends TestCase
         $other = Submission::factory()->create(['project_id' => Project::factory()->create()->id]);
 
         $this->asAgent($this->member('developer', $project), $project)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$other->id}/comments")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$other->id}/comments")
             ->assertNotFound();
     }
 
@@ -93,7 +93,7 @@ class SubmissionCommentsTest extends TestCase
         $elsewhere = Project::factory()->create();
 
         $this->asAgent($this->member('developer', $elsewhere), $elsewhere)
-            ->getJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}/comments")
+            ->getJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}/comments")
             ->assertForbidden();
     }
 
@@ -103,7 +103,7 @@ class SubmissionCommentsTest extends TestCase
         $submission = Submission::factory()->create(['project_id' => $project->id]);
 
         $this->asAgent($this->member('product-owner', $project), $project)
-            ->postJson("/api/agent/projects/{$project->slug}/submissions/{$submission->id}/comments", ['body' => 'Hi'])
+            ->postJson("/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}/comments", ['body' => 'Hi'])
             ->assertMethodNotAllowed();
         $this->assertSame(0, SubmissionComment::count());
     }

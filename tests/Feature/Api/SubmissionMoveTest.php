@@ -206,7 +206,7 @@ class SubmissionMoveTest extends TestCase
         $token = $owner->createToken('agent', ["project:{$this->source->id}"])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
-            ->putJson("/api/agent/projects/{$this->source->slug}/submissions/{$request->id}/project", ['project' => $this->target->slug])
+            ->putJson("/api/agent/v1/projects/{$this->source->slug}/submissions/{$request->id}/project", ['project' => $this->target->slug])
             ->assertNotFound();
     }
 }

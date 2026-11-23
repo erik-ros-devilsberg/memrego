@@ -21,7 +21,7 @@ class UpdateDefinitionOfDoneRequest extends FormRequest
     {
         return [
             // `present` so an empty list clears it; `required` would refuse [].
-            'items' => ['present', 'array', 'list'],
+            'items' => ['present', 'array', 'list', 'max:100'],
             'items.*' => ['required', 'string', 'max:500'],
         ];
     }
