@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\SpaController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Fortify\Http\Controllers\PasswordResetLinkController;
 
 // The whole UI is the SPA. Fortify runs headless (its JSON endpoints); the
 // screens are SPA routes served by the one entry below. The auth routes are
@@ -10,6 +11,12 @@ Route::get('/login', SpaController::class)->name('login');
 Route::get('/two-factor-challenge', SpaController::class)->name('two-factor.login');
 Route::get('/forgot-password', SpaController::class)->name('password.request');
 Route::get('/reset-password/{token}', SpaController::class)->name('password.reset');
+
+// Fortify's reset-link endpoint, redefined to add the `mail` limiter: Fortify
+// has no limiter setting for it. Same URI and name, so this one wins.
+Route::post('/forgot-password', [PasswordResetLinkController::class, 'store'])
+    ->middleware(['guest:'.config('fortify.guard'), 'throttle:mail'])
+    ->name('password.email');
 
 // The SPA used to live under /dashboard: old links move to the root. Leading
 // slashes and backslashes are stripped, so `/dashboard//evil.example` cannot

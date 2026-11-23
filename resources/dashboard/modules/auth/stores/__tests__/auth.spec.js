@@ -48,12 +48,12 @@ describe('auth store', () => {
         mockApi({ 'POST /login': json({ two_factor: false }), 'GET /api/whoami': json(ERIK) });
         const auth = useAuthStore();
 
-        const result = await auth.signIn('erik@devilsberg.com', 'secret');
+        const result = await auth.signIn('erik@devilsberg.com', 'secret', false);
 
         expect(result).toEqual({ twoFactor: false });
         expect(auth.user.id).toBe(1);
         expect(JSON.parse(global.fetch.mock.calls.find(([u]) => u === '/login')[1].body))
-            .toEqual({ email: 'erik@devilsberg.com', password: 'secret', remember: true });
+            .toEqual({ email: 'erik@devilsberg.com', password: 'secret', remember: false });
     });
 
     it('asks for the challenge without signing in yet', async () => {
@@ -111,6 +111,15 @@ describe('auth store password reset', () => {
         expect(JSON.parse(global.fetch.mock.calls.find(([u]) => u === '/forgot-password')[1].body)).toEqual({ email: 'erik@devilsberg.com' });
     });
 
+    it('changes the password with the current one', async () => {
+        mockApi({ 'PUT /user/password': json(null) });
+
+        await useAuthStore().changePassword({ current_password: 'old', password: 'new', password_confirmation: 'new' });
+
+        expect(JSON.parse(global.fetch.mock.calls.find(([u]) => u === '/user/password')[1].body))
+            .toEqual({ current_password: 'old', password: 'new', password_confirmation: 'new' });
+    });
+
     it('resets the password with the token', async () => {
         mockApi({ 'POST /reset-password': json({ message: 'Your password has been reset.' }) });
 
@@ -127,6 +136,14 @@ describe('auth store two-factor setup', () => {
         document.cookie = 'XSRF-TOKEN=t';
     });
     afterEach(() => vi.restoreAllMocks());
+
+    it('confirms the password, for the two-factor calls that need a recent one', async () => {
+        mockApi({ 'POST /user/confirm-password': json(null, 201) });
+
+        await useAuthStore().confirmPassword('secret');
+
+        expect(JSON.parse(global.fetch.mock.calls.find(([u]) => u === '/user/confirm-password')[1].body)).toEqual({ password: 'secret' });
+    });
 
     it('enables two-factor and gathers what the authenticator needs', async () => {
         mockApi({

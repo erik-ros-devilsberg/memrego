@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rules\Password;
 
 class MakeAdmin extends Command
 {
@@ -39,8 +41,9 @@ class MakeAdmin extends Command
             }
         }
 
-        if (strlen($password) < 8) {
-            $this->error('Password must be at least 8 characters.');
+        $check = Validator::make(['password' => $password], ['password' => ['required', 'string', Password::default()]]);
+        if ($check->fails()) {
+            $this->error((string) $check->errors()->first('password'));
 
             return self::FAILURE;
         }

@@ -84,7 +84,7 @@ class Installation extends Model
     }
 
     /**
-     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null, license: array{active: bool, expires_on: string|null}}
+     * @return array{palette: object, logo: array{url: string|null, width: int|null, height: int|null}|null, license: array{active: bool, expires_on: string|null}, uploads: array{image_max_mb: int}}
      */
     public function present(): array
     {
@@ -101,6 +101,8 @@ class Installation extends Model
                 'active' => $this->licensed(),
                 'expires_on' => $this->licenseExpiresOn()?->toDateString(),
             ],
+            // The upload cap, so the SPA refuses a too-large image before sending it.
+            'uploads' => ['image_max_mb' => (int) config('limits.image_max_mb')],
         ];
     }
 }

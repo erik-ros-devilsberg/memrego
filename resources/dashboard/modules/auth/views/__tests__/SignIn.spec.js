@@ -31,8 +31,20 @@ describe('SignIn.vue', () => {
 
         await submit(mountSignIn());
 
-        expect(auth.signIn).toHaveBeenCalledWith('erik@devilsberg.com', 'secret');
+        expect(auth.signIn).toHaveBeenCalledWith('erik@devilsberg.com', 'secret', false);
         expect(push).toHaveBeenCalledWith('/projects/kw');
+    });
+
+    it('remembers the sign-in only when asked to', async () => {
+        const auth = useAuthStore();
+        auth.signIn = vi.fn(async () => ({ twoFactor: false }));
+        const wrapper = mountSignIn();
+
+        expect(wrapper.find('input[name="remember"]').element.checked).toBe(false);
+        await wrapper.find('input[name="remember"]').setValue(true);
+        await submit(wrapper);
+
+        expect(auth.signIn).toHaveBeenCalledWith('erik@devilsberg.com', 'secret', true);
     });
 
     it('goes to the overview when there is nowhere to return to', async () => {

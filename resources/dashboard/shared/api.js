@@ -135,4 +135,4 @@ export async function apiSend(method, path, body = null) {
 export const apiPost = (path, body) => apiSend('POST', path, body);
 export const apiPut = (path, body) => apiSend('PUT', path, body);
 export const apiPatch = (path, body) => apiSend('PATCH', path, body);
-export const apiDelete = (path) => apiSend('DELETE', path);
+export const apiDelete = (path, body = null) => apiSend('DELETE', path, body);

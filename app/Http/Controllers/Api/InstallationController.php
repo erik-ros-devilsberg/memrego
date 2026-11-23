@@ -7,6 +7,8 @@ use App\Http\Requests\StoreInstallationLogoRequest;
 use App\Http\Requests\UpdateInstallationLicenseRequest;
 use App\Http\Requests\UpdateInstallationRequest;
 use App\Models\Installation;
+use App\Support\Audit;
+use App\Support\ImageTooLarge;
 use App\Support\LicenseCode;
 use App\Support\WebpEncoder;
 use Illuminate\Http\JsonResponse;
@@ -53,7 +55,9 @@ class InstallationController extends Controller
         $this->authorize('update', $installation);
 
         try {
-            $webp = WebpEncoder::encode((string) $request->file('logo')->get());
+            $webp = WebpEncoder::encode((string) $request->file('logo')->get(), (int) config('limits.image_max_megapixels'));
+        } catch (ImageTooLarge $tooLarge) {
+            throw ValidationException::withMessages(['logo' => $tooLarge->getMessage()]);
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['logo' => 'The logo could not be read.']);
         }
@@ -91,6 +95,7 @@ class InstallationController extends Controller
         $this->authorize('license', $installation);
 
         $installation->fill(['license_code' => $request->code()])->save();
+        $this->auditLicense($request, 'license.entered', $installation);
 
         return $this->respond($request, $installation, 200);
     }
@@ -107,6 +112,7 @@ class InstallationController extends Controller
 
         $from = $installation->licensed() ? $installation->licenseExpiresOn() : null;
         $installation->fill(['license_code' => LicenseCode::make(($from ?? today()->toImmutable())->addYear())])->save();
+        $this->auditLicense($request, 'license.paid', $installation);
 
         return $this->respond($request, $installation, 201);
     }
@@ -118,6 +124,7 @@ class InstallationController extends Controller
 
         if ($installation->exists) {
             $installation->fill(['license_code' => null])->save();
+            $this->auditLicense($request, 'license.removed', $installation);
         }
 
         return $this->respond($request, $installation, 200);
@@ -143,5 +150,13 @@ class InstallationController extends Controller
         return response()->json(['data' => $installation->present() + [
             'can' => ['update' => $this->actor($request)->can('update', $installation)],
         ]], $status);
+    }
+
+    /** A license change, with the date it now runs through; never the code. */
+    private function auditLicense(Request $request, string $action, Installation $installation): void
+    {
+        Audit::record($request, $action, $installation, [
+            'expires_on' => $installation->licenseExpiresOn()?->toDateString(),
+        ]);
     }
 }

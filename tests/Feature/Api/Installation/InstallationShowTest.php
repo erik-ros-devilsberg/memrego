@@ -19,6 +19,15 @@ class InstallationShowTest extends InstallationTestCase
             ->assertJsonPath('data.can.update', true);
     }
 
+    public function test_it_carries_the_image_size_cap_for_the_spa(): void
+    {
+        config(['limits.image_max_mb' => 7]);
+
+        $this->actingAs($this->user())->getJson(route('api.installation.show'))
+            ->assertOk()
+            ->assertJsonPath('data.uploads.image_max_mb', 7);
+    }
+
     public function test_it_reads_what_was_set(): void
     {
         Installation::create(['palette' => ['oak-brown' => '#112233']]);

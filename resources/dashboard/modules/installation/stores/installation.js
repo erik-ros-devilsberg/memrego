@@ -3,7 +3,9 @@
 // logo), and its DBADB license (whether it is active and through when; null
 // until known). It starts from what the SPA shell carries (`#installation`), so the
 // sign-in page has the logo before anyone signs in; the Installation page loads
-// it again for `can`. Every write applies the answer and re-applies the colours
+// it again for `can`. It also carries the largest image one may upload
+// (`uploads.image_max_mb`, the server's `limits.image_max_mb`), so a form
+// refuses a too-large file before sending it. Every write applies the answer and re-applies the colours
 // to this page (the shell's `<style id="brand">`); other tabs see the new brand
 // on their next page load. The brand belongs to no project, so nothing is pushed.
 import { defineStore } from 'pinia';
@@ -45,6 +47,7 @@ export const useInstallationStore = defineStore('installation', {
             palette: shell.palette ?? {},
             logo: shell.logo ?? null,
             license: shell.license ?? null,
+            imageMaxMb: shell.uploads?.image_max_mb ?? 3,
             can: {},
             loaded: false,
             error: false,
@@ -62,6 +65,7 @@ export const useInstallationStore = defineStore('installation', {
             this.palette = row.palette ?? {};
             this.logo = row.logo ?? null;
             this.license = row.license ?? null;
+            this.imageMaxMb = row.uploads?.image_max_mb ?? this.imageMaxMb;
             this.can = row.can ?? {};
             applyPalette(this.palette);
             return row;

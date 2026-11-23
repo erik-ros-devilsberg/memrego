@@ -100,16 +100,24 @@ describe('AccountMenu.vue', () => {
         expect(panel(on).find('a[href="/two-factor/setup"]').exists()).toBe(false);
     });
 
-    it('leads an admin to the users and installation pages, and nobody else', async () => {
+    it('offers to change the password', async () => {
+        const wrapper = mountMenu();
+        await toggle(wrapper).trigger('click');
+        expect(panel(wrapper).find('a[href="/password"]').text()).toBe('Change password');
+    });
+
+    it('leads an admin to the users, installation and audit log pages, and nobody else', async () => {
         const admin = mountMenu({}, { ...user, is_admin: true });
         await toggle(admin).trigger('click');
         expect(panel(admin).find('a[href="/users"]').text()).toBe('Users');
+        expect(panel(admin).find('a[href="/audit"]').text()).toBe('Audit log');
         expect(panel(admin).find('a[href="/installation"]').text()).toBe('Installation');
 
         document.body.innerHTML = '';
         const member = mountMenu();
         await toggle(member).trigger('click');
         expect(panel(member).find('a[href="/users"]').exists()).toBe(false);
+        expect(panel(member).find('a[href="/audit"]').exists()).toBe(false);
         expect(panel(member).find('a[href="/installation"]').exists()).toBe(false);
     });
 
@@ -121,7 +129,7 @@ describe('AccountMenu.vue', () => {
             const writes = [];
             document.cookie = 'XSRF-TOKEN=test-token';
             global.fetch = vi.fn(async (url, opts = {}) => {
-                writes.push({ method: opts.method, url });
+                writes.push({ method: opts.method, url, body: opts.body ? JSON.parse(opts.body) : null });
                 return { json: async () => answer.body ?? null, ...answer };
             });
             return writes;
@@ -130,6 +138,12 @@ describe('AccountMenu.vue', () => {
         const item = (w) => panel(w).findAll('button').find((b) => b.text() === 'Delete my account');
         const confirm = () => document.querySelector('[role="alertdialog"]');
         const confirmButton = () => [...confirm().querySelectorAll('button')].find((b) => b.textContent === 'Delete account');
+        const typePassword = async (value) => {
+            const input = confirm().querySelector('input[name="password"]');
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await flushPromises();
+        };
 
         it('asks first, then deletes the account and reloads on the sign-in screen', async () => {
             const writes = mockDelete();
@@ -140,11 +154,27 @@ describe('AccountMenu.vue', () => {
             expect(writes).toEqual([]);
             expect(confirm().textContent).toContain('cannot be undone');
 
+            await typePassword('secret');
             confirmButton().click();
             await flushPromises();
 
-            expect(writes).toEqual([{ method: 'DELETE', url: '/api/users/7' }]);
+            expect(writes).toEqual([{ method: 'DELETE', url: '/api/users/7', body: { password: 'secret' } }]);
             expect(leave).toHaveBeenCalledWith('/login');
+        });
+
+        it('keeps the dialog open and says so when the password is wrong', async () => {
+            mockDelete({ ok: false, status: 422, body: { errors: { password: ['The password is incorrect.'] } } });
+            const wrapper = mountMenu();
+            await toggle(wrapper).trigger('click');
+            await item(wrapper).trigger('click');
+
+            await typePassword('wrong');
+            confirmButton().click();
+            await flushPromises();
+
+            expect(leave).not.toHaveBeenCalled();
+            expect(confirm().querySelector('[role="alert"]').textContent).toBe('The password is incorrect.');
+            expect(confirm().querySelector('input[name="password"]').value).toBe('');
         });
 
         it('cancels without writing', async () => {
@@ -166,6 +196,7 @@ describe('AccountMenu.vue', () => {
             await toggle(wrapper).trigger('click');
             await item(wrapper).trigger('click');
 
+            await typePassword('secret');
             confirmButton().click();
             await flushPromises();
 

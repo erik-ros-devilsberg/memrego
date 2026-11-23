@@ -4,6 +4,7 @@ namespace App\Events;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\LiveUpdate;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -33,10 +34,7 @@ class ChatChanged implements ShouldBroadcastNow
         }
         $event = new self((int) $token->tokenable_id, $project->slug, $token->id);
 
-        // A pending broadcast sends when it is destroyed: inside rescue.
-        rescue(function () use ($event) {
-            broadcast($event)->toOthers();
-        });
+        LiveUpdate::send($event);
     }
 
     /** @return PrivateChannel[] */

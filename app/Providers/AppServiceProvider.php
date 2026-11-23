@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Support\ProductionSafety;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +26,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Production refuses to start with debug on or non-secure cookies.
+        ProductionSafety::check();
+
+        // The one password policy: every place that sets a password uses
+        // Password::default(). A minimum length and nothing else; no external
+        // checks.
+        Password::defaults(fn () => Password::min(8));
+
         // The agent API, per token: a runaway agent is stopped without touching
         // its human's other tokens.
         RateLimiter::for('agent', function (Request $request) {
@@ -30,6 +41,36 @@ class AppServiceProvider extends ServiceProvider
             $key = $token instanceof PersonalAccessToken ? 'token:'.$token->id : 'ip:'.$request->ip();
 
             return Limit::perMinute((int) config('sanctum.agent_rate_limit'))->by($key);
+        });
+
+        // The human API, per user (per IP while signed out): one user's runaway
+        // tab does not slow anyone else.
+        RateLimiter::for('api', function (Request $request) {
+            $key = $request->user() ? 'user:'.$request->user()->getAuthIdentifier() : 'ip:'.$request->ip();
+
+            return Limit::perMinute((int) config('limits.api_per_minute'))->by($key);
+        });
+
+        // Mail sent on request (reset links, invites): per sender and per target
+        // address, so neither a flood from one place nor many senders aiming at
+        // one inbox gets through.
+        RateLimiter::for('mail', function (Request $request) {
+            $sender = $request->user() ? 'user:'.$request->user()->getAuthIdentifier() : 'ip:'.$request->ip();
+            $address = Str::lower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perHour((int) config('limits.mail_per_sender_per_hour'))->by('sender:'.$sender),
+                Limit::perHour((int) config('limits.mail_per_address_per_hour'))->by('address:'.$address),
+            ];
+        });
+
+        // Image uploads, per user: one budget whether the upload comes through
+        // the dashboard or one of the user's agent tokens. Every upload route is
+        // behind auth, so the IP fallback is only a guard.
+        RateLimiter::for('uploads', function (Request $request) {
+            $key = $request->user() ? 'user:'.$request->user()->getAuthIdentifier() : 'ip:'.$request->ip();
+
+            return Limit::perHour((int) config('limits.uploads_per_hour'))->by($key);
         });
     }
 }

@@ -3,7 +3,7 @@
 // JSON endpoints, and forgets the user the moment the API says the session is
 // gone (api.js `onAuthLost`).
 import { defineStore } from 'pinia';
-import { apiDelete, apiGet, apiPost, apiPath } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost, apiPut, apiPath } from '../../../shared/api.js';
 
 // The boot in flight per store, so concurrent callers share one request.
 const inflight = new WeakMap();
@@ -37,9 +37,9 @@ export const useAuthStore = defineStore('auth', {
         },
 
         // Fortify answers `{ two_factor }`: true means the challenge comes next and
-        // nobody is signed in yet. Always remembered: you stay signed in until you
-        // sign out (the remember cookie outlives the session).
-        async signIn(email, password, remember = true) {
+        // nobody is signed in yet. `remember` (opt-in) keeps you signed in past the
+        // session, for the server's `REMEMBER_DAYS`.
+        async signIn(email, password, remember = false) {
             const payload = await apiPost('/login', { email, password, remember });
             if (payload?.two_factor) {
                 return { twoFactor: true };
@@ -64,8 +64,9 @@ export const useAuthStore = defineStore('auth', {
 
         // Delete your own account; the API signs you out with it. Throws on a
         // refusal (the last admin) so the menu shows it.
-        async deleteAccount() {
-            await apiDelete(apiPath`/api/users/${this.user.id}`);
+        // Your own account goes only with your current password.
+        async deleteAccount(password) {
+            await apiDelete(apiPath`/api/users/${this.user.id}`, { password });
             this.user = null;
         },
 
@@ -75,9 +76,20 @@ export const useAuthStore = defineStore('auth', {
             return payload?.message ?? '';
         },
 
+        // `{ current_password, password, password_confirmation }`, signed in.
+        async changePassword(body) {
+            await apiPut('/user/password', body);
+        },
+
         // `{ token, email, password, password_confirmation }` from the emailed link.
         async resetPassword(body) {
             await apiPost('/reset-password', body);
+        },
+
+        // Managing two-factor needs a recent password confirmation (a 423 says
+        // one is due); confirming opens it for `auth.password_timeout`.
+        async confirmPassword(password) {
+            await apiPost('/user/confirm-password', { password });
         },
 
         // Two-factor is optional. Enabling makes a fresh secret and recovery codes

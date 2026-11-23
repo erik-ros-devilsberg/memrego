@@ -25,6 +25,44 @@ describe('TwoFactorSetup.vue', () => {
         expect(wrapper.text()).toContain('code-two');
     });
 
+    it('asks for the password when the server wants a recent one, then starts', async () => {
+        const auth = setup();
+        const answer = auth.startTwoFactor;
+        auth.startTwoFactor = vi.fn()
+            .mockRejectedValueOnce(new ApiError('x', 423, { message: 'Password confirmation required.' }))
+            .mockImplementation(answer);
+        auth.confirmPassword = vi.fn(async () => {});
+        const wrapper = mount(TwoFactorSetup);
+        await flushPromises();
+
+        expect(wrapper.find('svg.qr').exists()).toBe(false);
+        await wrapper.find('input[name="password"]').setValue('secret');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(auth.confirmPassword).toHaveBeenCalledWith('secret');
+        expect(auth.startTwoFactor).toHaveBeenCalledTimes(2);
+        expect(wrapper.find('svg.qr').exists()).toBe(true);
+        expect(wrapper.find('input[name="password"]').exists()).toBe(false);
+    });
+
+    it('says so when the password is wrong, and stays on the password step', async () => {
+        const auth = setup();
+        auth.startTwoFactor = vi.fn().mockRejectedValue(new ApiError('x', 423, {}));
+        auth.confirmPassword = vi.fn(async () => {
+            throw new ApiError('x', 422, { errors: { password: ['The provided password was incorrect.'] } });
+        });
+        const wrapper = mount(TwoFactorSetup);
+        await flushPromises();
+
+        await wrapper.find('input[name="password"]').setValue('wrong');
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.find('.field__error').text()).toBe('The provided password was incorrect.');
+        expect(wrapper.find('input[name="password"]').exists()).toBe(true);
+    });
+
     it('confirms with the code and says it is on', async () => {
         const auth = setup();
         const wrapper = mount(TwoFactorSetup);

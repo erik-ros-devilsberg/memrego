@@ -6,6 +6,7 @@ use App\Events\ProjectChanged;
 use App\Http\Requests\StoreSubmissionImageRequest;
 use App\Models\Submission;
 use App\Models\SubmissionImage;
+use App\Support\ImageTooLarge;
 use App\Support\WebpEncoder;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -22,7 +23,9 @@ trait ManagesSubmissionImages
     protected function addImage(StoreSubmissionImageRequest $request, Submission $submission): SubmissionImage
     {
         try {
-            $webp = WebpEncoder::encode((string) $request->file('image')->get());
+            $webp = WebpEncoder::encode((string) $request->file('image')->get(), (int) config('limits.image_max_megapixels'));
+        } catch (ImageTooLarge $tooLarge) {
+            throw ValidationException::withMessages(['image' => $tooLarge->getMessage()]);
         } catch (InvalidArgumentException) {
             throw ValidationException::withMessages(['image' => 'The image could not be read.']);
         }

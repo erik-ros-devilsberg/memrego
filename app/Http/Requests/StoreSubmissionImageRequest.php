@@ -6,7 +6,7 @@ use Illuminate\Foundation\Http\FormRequest;
 
 /**
  * Adding an image to a request, shared by the human and agent surfaces. The
- * upload may be up to 3 MB; what is stored is converted (WebpEncoder).
+ * upload may be up to `limits.image_max_mb`; what is stored is converted (WebpEncoder).
  */
 class StoreSubmissionImageRequest extends FormRequest
 {
@@ -21,7 +21,7 @@ class StoreSubmissionImageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'image' => ['required', 'file', 'mimes:jpeg,png,gif,webp', 'max:3072'],
+            'image' => ['required', 'file', 'mimes:jpeg,png,gif,webp', 'max:'.self::maxKilobytes()],
         ];
     }
 
@@ -32,7 +32,12 @@ class StoreSubmissionImageRequest extends FormRequest
     {
         return [
             'image.mimes' => 'The image must be a JPEG, PNG, GIF or WebP file.',
-            'image.max' => 'The image may be at most 3 MB.',
+            'image.max' => 'The image may be at most '.config('limits.image_max_mb').' MB.',
         ];
+    }
+
+    private static function maxKilobytes(): int
+    {
+        return (int) config('limits.image_max_mb') * 1024;
     }
 }

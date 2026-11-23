@@ -4,11 +4,12 @@ import { ApiError } from '../../../shared/api.js';
 import AppIcon from '../../../shared/components/AppIcon.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
+import { useInstallationStore } from '../../installation/stores/installation.js';
 
 // Images are picked, dropped on the form or pasted into it, and go up once the
 // request is saved (a new request has nowhere to hold them before). A saved
-// image is removed at once, after confirming.
-const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
+// image is removed at once, after confirming. The size cap is the
+// installation's (`imageMaxMb`), checked before sending.
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -29,6 +30,7 @@ onBeforeUnmount(() => {
 });
 
 const submissionsStore = useSubmissionsStore();
+const installation = useInstallationStore();
 
 // The form's draft. `id` is the request being edited, read from the store; a
 // new one once it is created, so saving again (after a failed upload) edits it
@@ -60,8 +62,8 @@ function addFiles(files) {
     for (const file of files) {
         if (!file.type?.startsWith('image/')) {
             state.imageErrors.push(`${file.name} is not an image.`);
-        } else if (file.size > MAX_IMAGE_BYTES) {
-            state.imageErrors.push(`${file.name} is larger than 3 MB.`);
+        } else if (file.size > installation.imageMaxMb * 1024 * 1024) {
+            state.imageErrors.push(`${file.name} is larger than ${installation.imageMaxMb} MB.`);
         } else {
             state.pending.push({ key: nextKey++, file, preview: URL.createObjectURL?.(file) ?? '' });
         }
@@ -204,7 +206,7 @@ async function submit() {
                         Add images
                         <input class="visually-hidden" type="file" accept="image/*" multiple aria-label="Add images" @change="onPick" />
                     </label>
-                    <span class="row__meta">Or drop or paste them here: JPEG, PNG, GIF or WebP, at most 3 MB each.</span>
+                    <span class="row__meta">Or drop or paste them here: JPEG, PNG, GIF or WebP, at most {{ installation.imageMaxMb }} MB each.</span>
                     <span v-for="message in state.imageErrors" :key="message" class="field__error" role="alert">{{ message }}</span>
                 </div>
 

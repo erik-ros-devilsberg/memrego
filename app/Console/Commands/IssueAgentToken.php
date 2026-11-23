@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\AgentToken;
+use App\Support\Audit;
 use Illuminate\Console\Command;
 
 class IssueAgentToken extends Command
@@ -33,7 +34,13 @@ class IssueAgentToken extends Command
 
         // Pure project scopes — no resource/action, no wildcard.
         $name = (string) $this->option('name');
-        $token = AgentToken::mint($user, $name, Project::whereIn('slug', $slugs)->orderBy('slug')->get());
+        $projects = Project::whereIn('slug', $slugs)->orderBy('slug')->get();
+        $token = AgentToken::mint($user, $name, $projects);
+        Audit::record(null, 'token.minted', $token->accessToken, [
+            'name' => $name,
+            'owner_id' => $user->id,
+            'projects' => $projects->pluck('id')->all(),
+        ]);
 
         $this->info("Token for {$email} ({$name}) scoped to: ".implode(', ', $slugs));
         $this->line($token->plainTextToken);

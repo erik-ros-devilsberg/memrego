@@ -1,5 +1,6 @@
 // The auth module's screens. `meta.public` lets a signed-out visitor in; the
 // guard keeps a signed-in user off them.
+import ChangePassword from './views/ChangePassword.vue';
 import ForgotPassword from './views/ForgotPassword.vue';
 import ResetPassword from './views/ResetPassword.vue';
 import SignIn from './views/SignIn.vue';
@@ -14,4 +15,6 @@ export const authRoutes = [
     { path: '/reset-password/:token', name: 'reset-password', component: ResetPassword, meta: { public: true } },
     // Signed in: turn on two-factor (optional).
     { path: '/two-factor/setup', name: 'two-factor-setup', component: TwoFactorSetup },
+    // Signed in: change your password with the current one.
+    { path: '/password', name: 'change-password', component: ChangePassword },
 ];

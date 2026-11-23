@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAuthMechanism;
 use App\Http\Middleware\EnsureProjectScope;
 use App\Http\Middleware\EnsureProjectVisible;
 use App\Http\Middleware\EnsureProjectWritable;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,6 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // (the dashboard subdomain) are treated as session-cookie authed and
         // get CSRF protection; everything else falls back to token auth.
         $middleware->statefulApi();
+
+        // Security headers (CSP, framing, nosniff, referrer, HSTS) on every
+        // response, errors included.
+        $middleware->append(SecurityHeaders::class);
 
         $middleware->alias([
             'project.scope' => EnsureProjectScope::class,

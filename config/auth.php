@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // How long "Remember me" keeps you signed in, in minutes (env in days).
+            'remember' => (int) env('REMEMBER_DAYS', 30) * 1440,
         ],
     ],
 

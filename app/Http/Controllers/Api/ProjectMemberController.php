@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
 use App\Notifications\ProjectInvitation;
+use App\Support\Audit;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -68,6 +69,10 @@ class ProjectMemberController extends Controller
         }
 
         $project->users()->attach($user->id, ['role' => $request->input('role')]);
+        Audit::record($request, 'member.added', $user, [
+            'role' => $request->input('role'),
+            'new_account' => $user->wasRecentlyCreated,
+        ], $project->id);
         // Its members are part of the project: a new one changes it, for everyone
         // (the newcomer, now a member, fetches it).
         $project->touch();
@@ -94,7 +99,12 @@ class ProjectMemberController extends Controller
             ]);
         }
 
+        $from = $project->users()->where('users.id', $user->id)->value('project_user.role');
         $project->users()->updateExistingPivot($user->id, ['role' => $request->input('role')]);
+        Audit::record($request, 'member.role_changed', $user, [
+            'from' => $from,
+            'to' => $request->input('role'),
+        ], $project->id);
         $project->touch();
 
         // A stakeholder can't hold or progress work packages, so hand their unfinished
@@ -118,7 +128,9 @@ class ProjectMemberController extends Controller
             ]);
         }
 
+        $role = $project->users()->where('users.id', $user->id)->value('project_user.role');
         $project->users()->detach($user->id);
+        Audit::record($request, 'member.removed', $user, ['role' => $role], $project->id);
         $project->touch();
 
         ProjectChanged::send($project, $project, $this->releaseUnfinishedWorkPackages($project, $user));

@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\Installation;
 
 use App\Models\Installation;
 use Illuminate\Http\UploadedFile;
+use Tests\Unit\WebpEncoderTest;
 
 class InstallationLogoTest extends InstallationTestCase
 {
@@ -14,6 +15,25 @@ class InstallationLogoTest extends InstallationTestCase
             ['logo' => $file ?? UploadedFile::fake()->image('logo.png', 400, 100)],
             ['Accept' => 'application/json'],
         );
+    }
+
+    public function test_the_size_cap_comes_from_config(): void
+    {
+        config(['limits.image_max_mb' => 1]);
+
+        $this->upload($this->admin(), UploadedFile::fake()->image('logo.png')->size(1025))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['logo' => 'at most 1 MB']);
+    }
+
+    public function test_a_logo_over_the_pixel_cap_is_refused(): void
+    {
+        config(['limits.image_max_megapixels' => 40]);
+        $file = UploadedFile::fake()->createWithContent('bomb.png', WebpEncoderTest::header(20000, 20000));
+
+        $this->upload($this->admin(), $file)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['logo' => 'at most 40 megapixels']);
     }
 
     public function test_an_admin_uploads_a_logo_stored_as_webp(): void

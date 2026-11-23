@@ -108,7 +108,7 @@ function onPick(event) {
     const [file] = event.target.files ?? [];
     event.target.value = '';
     if (file) {
-        logoWrite(() => installation.uploadLogo(file), 'Could not upload the logo. It must be a JPEG, PNG or WebP of at most 3 MB.');
+        logoWrite(() => installation.uploadLogo(file), `Could not upload the logo. It must be a JPEG, PNG or WebP of at most ${installation.imageMaxMb} MB.`);
     }
 }
 
@@ -145,7 +145,7 @@ onMounted(async () => {
                     </label>
                     <button v-if="logo" type="button" class="btn" :disabled="state.logoBusy" @click="state.confirmingRemove = true">Remove logo</button>
                 </div>
-                <p v-if="can.update" class="row__meta">JPEG, PNG or WebP, at most 3 MB. It shows in the header and on the sign-in page.</p>
+                <p v-if="can.update" class="row__meta">JPEG, PNG or WebP, at most {{ installation.imageMaxMb }} MB. It shows in the header and on the sign-in page.</p>
                 <p v-if="state.logoError" class="field__error" role="alert">{{ state.logoError }}</p>
             </section>
 

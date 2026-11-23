@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DestroyUserRequest;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -51,7 +53,7 @@ class UserController extends Controller
      * the author, and their votes and memberships go with the account. A
      * project may be left without a product owner; an admin assigns a new one.
      */
-    public function destroy(Request $request, User $user): Response
+    public function destroy(DestroyUserRequest $request, User $user): Response
     {
         $this->authorize('delete', $user);
 
@@ -60,12 +62,15 @@ class UserController extends Controller
             throw ValidationException::withMessages(['user' => 'The last admin cannot be deleted.']);
         }
 
-        DB::transaction(function () use ($user) {
+        DB::transaction(function () use ($request, $user) {
             $projects = $user->projects()->get();
             $released = $this->letGoOfWork($user);
 
-            $user->tokens()->get()->each->delete();
+            $tokens = $user->tokens()->get();
+            $tokens->each->delete();
             $user->delete();
+            // Only the id: the account's name and email are gone with it.
+            Audit::record($request, 'user.deleted', $user, ['tokens_revoked' => $tokens->count()]);
 
             foreach ($projects as $project) {
                 $project->touch();

@@ -139,7 +139,27 @@ class SpaSignInTest extends TestCase
         $this->getJson(route('api.whoami'))->assertUnauthorized();
     }
 
-    public function test_a_remembered_sign_in_survives_a_lost_session_for_at_least_30_days(): void
+    public function test_a_sign_in_without_remember_sets_no_remember_cookie(): void
+    {
+        $this->user();
+        $response = $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'correct-password']);
+
+        $this->assertNull($response->getCookie(auth()->guard('web')->getRecallerName()));
+    }
+
+    public function test_the_remember_cookie_lasts_the_configured_days(): void
+    {
+        config(['auth.guards.web.remember' => 7 * 1440]);
+        auth()->forgetGuards();
+        $this->user();
+
+        $response = $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'correct-password', 'remember' => true]);
+        $cookie = $response->getCookie(auth()->guard('web')->getRecallerName());
+
+        $this->assertEqualsWithDelta(now()->addDays(7)->getTimestamp(), $cookie->getExpiresTime(), 60);
+    }
+
+    public function test_a_remembered_sign_in_survives_a_lost_session_for_30_days_by_default(): void
     {
         $user = $this->user();
         $response = $this->postJson(route('login.store'), ['email' => 'erik@devilsberg.com', 'password' => 'correct-password', 'remember' => true]);
@@ -147,7 +167,7 @@ class SpaSignInTest extends TestCase
         $cookie = $response->getCookie($name);
 
         $this->assertNotNull($cookie);
-        $this->assertGreaterThanOrEqual(now()->addDays(30)->getTimestamp(), $cookie->getExpiresTime());
+        $this->assertEqualsWithDelta(now()->addDays(30)->getTimestamp(), $cookie->getExpiresTime(), 60);
 
         // A new visit: the session is gone, only the remember cookie is left.
         auth()->forgetGuards();

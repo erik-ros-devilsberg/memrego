@@ -142,7 +142,7 @@ class SpaShellTest extends TestCase
         $this->get('/login')
             ->assertOk()
             ->assertDontSee('<style id="brand">', false)
-            ->assertSee('<script type="application/json" id="installation">{"palette":{},"logo":null,"license":{"active":false,"expires_on":null}}</script>', false);
+            ->assertSee('<script type="application/json" id="installation">{"palette":{},"logo":null,"license":{"active":false,"expires_on":null},"uploads":{"image_max_mb":3}}</script>', false);
     }
 
     public function test_the_shell_says_whether_the_installation_is_licensed_and_through_when(): void

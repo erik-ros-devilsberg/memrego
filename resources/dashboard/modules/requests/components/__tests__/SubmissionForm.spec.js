@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionForm from '../SubmissionForm.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
+import { useInstallationStore } from '../../../installation/stores/installation.js';
 
 const routerLinkStub = {
     'router-link': {
@@ -212,6 +213,18 @@ describe('SubmissionForm.vue', () => {
             expect(thumbs(wrapper)).toHaveLength(0);
             expect(wrapper.text()).toContain('big.png is larger than 3 MB');
             expect(wrapper.text()).toContain('notes.pdf is not an image');
+        });
+
+        it('takes the size cap from the installation', async () => {
+            imageApi();
+            useInstallationStore().$patch({ imageMaxMb: 1 });
+            const wrapper = mount(SubmissionForm, mountOpts());
+
+            await pick(wrapper, [png('big.png', 1024 * 1024 + 1)]);
+
+            expect(thumbs(wrapper)).toHaveLength(0);
+            expect(wrapper.text()).toContain('big.png is larger than 1 MB');
+            expect(wrapper.text()).toContain('at most 1 MB each');
         });
 
         it('lets a picked image go again before saving, without asking', async () => {

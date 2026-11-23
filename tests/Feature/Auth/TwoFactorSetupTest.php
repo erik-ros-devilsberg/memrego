@@ -34,10 +34,16 @@ class TwoFactorSetupTest extends TestCase
         $this->getJson(route('two-factor.qr-code'))->assertUnauthorized();
     }
 
+    // Managing two-factor needs a recent password confirmation (TwoFactorPasswordConfirmTest).
+    private function confirmedAs(User $user): static
+    {
+        return $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+    }
+
     public function test_enabling_creates_a_secret_and_recovery_codes_without_confirming(): void
     {
         $user = User::factory()->create(['two_factor_confirmed_at' => null]);
-        $this->actingAs($user);
+        $this->confirmedAs($user);
 
         $this->postJson(route('two-factor.enable'))->assertOk();
 
@@ -50,7 +56,7 @@ class TwoFactorSetupTest extends TestCase
     public function test_a_wrong_code_does_not_confirm(): void
     {
         $user = User::factory()->create(['two_factor_confirmed_at' => null]);
-        $this->actingAs($user)->postJson(route('two-factor.enable'));
+        $this->confirmedAs($user)->postJson(route('two-factor.enable'));
 
         $this->postJson(route('two-factor.confirm'), ['code' => '000000'])
             ->assertUnprocessable()
@@ -62,7 +68,7 @@ class TwoFactorSetupTest extends TestCase
     public function test_the_right_code_confirms_and_the_next_sign_in_asks_for_it(): void
     {
         $user = User::factory()->create(['email' => 'erik@devilsberg.com', 'two_factor_confirmed_at' => null]);
-        $this->actingAs($user)->postJson(route('two-factor.enable'));
+        $this->confirmedAs($user)->postJson(route('two-factor.enable'));
         $secret = $this->getJson(route('two-factor.secret-key'))->json('secretKey');
 
         $this->postJson(route('two-factor.confirm'), ['code' => app(Google2FA::class)->getCurrentOtp($secret)])

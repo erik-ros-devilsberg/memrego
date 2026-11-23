@@ -8,6 +8,7 @@ use App\Http\Resources\TokenResource;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\AgentToken;
+use App\Support\Audit;
 use App\Support\TokenScope;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -51,6 +52,10 @@ class ProjectTokenController extends Controller
         // human's live role on this project — no elevation.
         $new = AgentToken::mint($this->actor($request), (string) $request->input('name'), [$project]);
         $new->accessToken->forceFill(['description' => $request->input('description')])->save();
+        Audit::record($request, 'token.minted', $new->accessToken, [
+            'name' => $new->accessToken->name,
+            'owner_id' => $this->actor($request)->id,
+        ], $project->id);
 
         // The plaintext value is shown exactly once, here, and never stored.
         $data = (new TokenResource($new->accessToken->loadMissing('tokenable')))->toArray($request)
@@ -83,6 +88,10 @@ class ProjectTokenController extends Controller
         $this->authorize('revokeToken', [$project, $token]);
 
         $token->delete();
+        Audit::record($request, 'token.revoked', $token, [
+            'name' => $token->name,
+            'owner_id' => $token->tokenable_id,
+        ], $project->id);
 
         return response()->noContent();
     }

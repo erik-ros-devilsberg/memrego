@@ -53,10 +53,24 @@ class UserDestroyTest extends TestCase
     {
         $user = $this->user();
 
-        $this->actingAs($user)->deleteJson($this->url($user))->assertNoContent();
+        $this->actingAs($user)->deleteJson($this->url($user), ['password' => 'password'])->assertNoContent();
 
         $this->assertModelMissing($user);
         $this->assertGuest('web');
+    }
+
+    public function test_deleting_your_own_account_needs_your_current_password(): void
+    {
+        $user = $this->user();
+
+        $this->actingAs($user)->deleteJson($this->url($user))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+        $this->actingAs($user)->deleteJson($this->url($user), ['password' => 'wrong'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('password');
+
+        $this->assertNotNull($user->fresh());
     }
 
     public function test_nobody_else_deletes_a_user(): void
@@ -94,7 +108,7 @@ class UserDestroyTest extends TestCase
         $started = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'assignee_id' => $developer->id, 'status' => WorkPackageStatus::IN_PROGRESS]);
         $done = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'assignee_id' => $developer->id, 'status' => WorkPackageStatus::DONE]);
 
-        $this->actingAs($developer)->deleteJson($this->url($developer))->assertNoContent();
+        $this->actingAs($developer)->deleteJson($this->url($developer), ['password' => 'password'])->assertNoContent();
 
         $this->assertNull($open->fresh()->assignee_id);
         $this->assertSame(WorkPackageStatus::OPEN, $started->fresh()->status);
@@ -110,7 +124,7 @@ class UserDestroyTest extends TestCase
         $owner = $this->member('product-owner', $project);
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $done = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'assignee_id' => $developer->id, 'status' => WorkPackageStatus::DONE]);
-        $this->actingAs($developer)->deleteJson($this->url($developer))->assertNoContent();
+        $this->actingAs($developer)->deleteJson($this->url($developer), ['password' => 'password'])->assertNoContent();
 
         $this->actingAs($owner)
             ->patchJson(route('api.projects.sprints.work-packages.update', [$project, $sprint, $done]), ['title' => 'Renamed'])
@@ -124,7 +138,7 @@ class UserDestroyTest extends TestCase
         $user->createToken('agent', []);
         $user->createToken('other', []);
 
-        $this->actingAs($user)->deleteJson($this->url($user))->assertNoContent();
+        $this->actingAs($user)->deleteJson($this->url($user), ['password' => 'password'])->assertNoContent();
 
         $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $user->id, 'tokenable_type' => User::class]);
     }
@@ -134,7 +148,7 @@ class UserDestroyTest extends TestCase
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
 
-        $this->actingAs($owner)->deleteJson($this->url($owner))->assertNoContent();
+        $this->actingAs($owner)->deleteJson($this->url($owner), ['password' => 'password'])->assertNoContent();
 
         $this->assertSame(0, $project->users()->count());
     }
@@ -144,7 +158,7 @@ class UserDestroyTest extends TestCase
         $admin = $this->user(['is_admin' => true]);
         $admin->createToken('agent', []);
 
-        $this->actingAs($admin)->deleteJson($this->url($admin))
+        $this->actingAs($admin)->deleteJson($this->url($admin), ['password' => 'password'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('user');
 
@@ -157,7 +171,7 @@ class UserDestroyTest extends TestCase
         $admin = $this->user(['is_admin' => true]);
         $this->user(['is_admin' => true]);
 
-        $this->actingAs($admin)->deleteJson($this->url($admin))->assertNoContent();
+        $this->actingAs($admin)->deleteJson($this->url($admin), ['password' => 'password'])->assertNoContent();
 
         $this->assertModelMissing($admin);
     }

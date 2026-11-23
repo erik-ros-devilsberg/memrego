@@ -11,15 +11,16 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 
-// The form's own state: the draft and how the last try went.
-const state = reactive({ email: '', password: '', error: null, busy: false });
+// The form's own state: the draft (Remember me is off unless ticked) and how
+// the last try went.
+const state = reactive({ email: '', password: '', remember: false, error: null, busy: false });
 
 async function submit() {
     state.busy = true;
     state.error = null;
     const redirect = route.query.redirect;
     try {
-        const { twoFactor } = await auth.signIn(state.email, state.password);
+        const { twoFactor } = await auth.signIn(state.email, state.password, state.remember);
         if (twoFactor) {
             router.push({ name: 'two-factor-challenge', query: redirect ? { redirect } : {} });
         } else {
@@ -51,6 +52,10 @@ async function submit() {
             <label class="field">
                 <span class="field__label">Password</span>
                 <input v-model="state.password" class="field__input" type="password" name="password" autocomplete="current-password" required />
+            </label>
+            <label class="checklist__item">
+                <input v-model="state.remember" type="checkbox" name="remember" />
+                Remember me
             </label>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">

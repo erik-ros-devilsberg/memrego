@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
+use Tests\Unit\WebpEncoderTest;
 
 /**
  * Images on a request: whoever may edit the request adds and removes them,
@@ -112,6 +113,27 @@ class SubmissionImageTest extends TestCase
         $this->upload(file: UploadedFile::fake()->image('big.png')->size(3073))
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['image' => 'at most 3 MB']);
+    }
+
+    public function test_the_size_cap_comes_from_config(): void
+    {
+        config(['limits.image_max_mb' => 1]);
+
+        $this->upload(file: UploadedFile::fake()->image('big.png')->size(1025))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image' => 'at most 1 MB']);
+        $this->upload(file: UploadedFile::fake()->image('ok.png', 40, 30)->size(1000))->assertCreated();
+    }
+
+    public function test_an_image_over_the_pixel_cap_is_refused(): void
+    {
+        config(['limits.image_max_megapixels' => 40]);
+        $file = UploadedFile::fake()->createWithContent('bomb.png', WebpEncoderTest::header(20000, 20000));
+
+        $this->upload(file: $file)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['image' => 'at most 40 megapixels']);
+        $this->assertSame(0, $this->request->images()->count());
     }
 
     public function test_a_file_that_is_not_an_image_is_refused(): void

@@ -8,7 +8,9 @@ use InvalidArgumentException;
 /**
  * Turns any image GD can read into a compact WebP: at most MAX_SIDE pixels on
  * its longest side and at most MAX_BYTES. When the first result is too big,
- * the quality steps down, then the size, until it fits.
+ * the quality steps down, then the size, until it fits. The declared size is
+ * read from the header first: anything over the pixel cap is refused before
+ * GD decodes it (a small file can declare a huge canvas).
  */
 class WebpEncoder
 {
@@ -22,9 +24,18 @@ class WebpEncoder
      * @return array{data: string, width: int, height: int, size: int}
      *
      * @throws InvalidArgumentException when the bytes are not a readable image
+     * @throws ImageTooLarge when the declared size is over $maxMegapixels
      */
-    public static function encode(string $bytes): array
+    public static function encode(string $bytes, int $maxMegapixels): array
     {
+        $size = @getimagesizefromstring($bytes);
+        if ($size === false) {
+            throw new InvalidArgumentException('Not a readable image.');
+        }
+        if ($maxMegapixels * 1_000_000 < $size[0] * $size[1]) {
+            throw new ImageTooLarge($maxMegapixels);
+        }
+
         $image = @imagecreatefromstring($bytes);
         if ($image === false) {
             throw new InvalidArgumentException('Not a readable image.');

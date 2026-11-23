@@ -20,7 +20,7 @@ const user = computed(() => auth.user);
 
 // The menu's own state: whether it is open, whether deleting the account
 // awaits confirmation, and why the last delete was refused.
-const state = reactive({ open: false, confirmingDelete: false, error: null });
+const state = reactive({ open: false, confirmingDelete: false, password: '', passwordError: null, error: null });
 const root = useTemplateRef('root');
 const button = useTemplateRef('button');
 const firstItem = useTemplateRef('firstItem');
@@ -71,17 +71,32 @@ async function logout() {
 function askDelete() {
     close();
     state.error = null;
+    state.password = '';
+    state.passwordError = null;
     state.confirmingDelete = true;
 }
 
-// Delete the account, then reload on the sign-in screen like Log out. A
+function cancelDelete() {
+    state.confirmingDelete = false;
+    state.password = '';
+}
+
+// Delete the account with the current password, then reload on the sign-in
+// screen like Log out. A wrong password keeps the dialog open; any other
 // refusal (the last admin) shows in the reopened menu.
 async function deleteAccount() {
-    state.confirmingDelete = false;
+    state.passwordError = null;
     try {
-        await auth.deleteAccount();
+        await auth.deleteAccount(state.password);
         leave('/login');
     } catch (e) {
+        const wrongPassword = e.body?.errors?.password?.[0];
+        state.password = '';
+        if (wrongPassword) {
+            state.passwordError = wrongPassword;
+            return;
+        }
+        state.confirmingDelete = false;
         state.error = e.body?.errors?.user?.[0] ?? 'Could not delete your account. Please try again.';
         open();
     }
@@ -128,6 +143,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 @click="close()"
             >Set up two-factor</router-link>
             <router-link
+                v-if="user"
+                to="/password"
+                role="menuitem"
+                class="menu__item"
+                @click="close()"
+            >Change password</router-link>
+            <router-link
                 v-if="user?.is_admin"
                 to="/users"
                 role="menuitem"
@@ -141,6 +163,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item"
                 @click="close()"
             >Installation</router-link>
+            <router-link
+                v-if="user?.is_admin"
+                to="/audit"
+                role="menuitem"
+                class="menu__item"
+                @click="close()"
+            >Audit log</router-link>
             <button
                 ref="firstItem"
                 type="button"
@@ -158,7 +187,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             message="Your account, name and email are deleted and you are signed out. What you wrote stays, as Deleted user. This cannot be undone."
             confirm-label="Delete account"
             @confirm="deleteAccount"
-            @cancel="state.confirmingDelete = false"
-        />
+            @cancel="cancelDelete"
+        >
+            <label class="field">
+                <span class="field__label">Your password</span>
+                <input v-model="state.password" class="field__input" type="password" name="password" autocomplete="current-password" />
+            </label>
+            <p v-if="state.passwordError" class="field__error" role="alert">{{ state.passwordError }}</p>
+        </ConfirmDialog>
     </div>
 </template>

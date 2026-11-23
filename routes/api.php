@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionContro
 use App\Http\Controllers\Api\Agent\UserStoryController as AgentUserStoryController;
 use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPackageCommentController;
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
+use App\Http\Controllers\Api\AuditEventController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\InstallationController;
 use App\Http\Controllers\Api\MilestoneCommentController;
@@ -42,18 +43,18 @@ use Illuminate\Support\Facades\Route;
 */
 // The installation's logo, public: the sign-in page shows it before anyone
 // signs in. Its URL is versioned by the file (`?v=`).
-Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->name('api.installation.logo.show');
+Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->middleware('throttle:api')->name('api.installation.logo.show');
 
 // `project.visible`: a project the user may not see is a 404 on every route
 // under it (the one such check; controllers do not repeat it). Then
 // `project.writable`: an archived project is read only (every write under it is
 // a 403, reactivation aside), on this surface and the agent's.
-Route::middleware(['auth:sanctum', 'authvia:session', 'project.visible', 'project.writable'])->group(function () {
+Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.visible', 'project.writable'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
     // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
     Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
     Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');
-    Route::post('/installation/logo', [InstallationController::class, 'storeLogo'])->name('api.installation.logo.store');
+    Route::post('/installation/logo', [InstallationController::class, 'storeLogo'])->middleware('throttle:uploads')->name('api.installation.logo.store');
     Route::delete('/installation/logo', [InstallationController::class, 'destroyLogo'])->name('api.installation.logo.destroy');
     // The DBADB license: anyone signed in enters a code or pays (mocked); an admin removes it.
     Route::put('/installation/license', [InstallationController::class, 'updateLicense'])->name('api.installation.license.update');
@@ -62,6 +63,8 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'project.visible', 'projec
     // Accounts: the admin's list; deleting one (an admin any, a user their own). Human-only.
     Route::get('/users', [UserController::class, 'index'])->name('api.users.index');
     Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('api.users.destroy');
+    // The audit trail: admins read it; nothing changes it. Human-only.
+    Route::get('/audit-events', [AuditEventController::class, 'index'])->name('api.audit-events.index');
 
     Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('api.projects.store');
@@ -152,7 +155,7 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'project.visible', 'projec
         Route::delete('/projects/{project:slug}/submissions/{submission}/comments/{comment}', [SubmissionCommentController::class, 'destroy'])->name('api.projects.submissions.comments.destroy');
         // Images on a request; {image} binds within the submission's images().
         Route::get('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'showImage'])->name('api.projects.submissions.images.show');
-        Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->name('api.projects.submissions.images.store');
+        Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->middleware('throttle:uploads')->name('api.projects.submissions.images.store');
         Route::delete('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'destroyImage'])->name('api.projects.submissions.images.destroy');
 
         // Roadmaps and their milestones, human-only. {roadmap} binds by id within
@@ -186,7 +189,7 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'project.visible', 'projec
         // leak). `store` invites by email — attaching an existing user or creating
         // a passwordless account for someone new.
         Route::get('/projects/{project:slug}/members', [ProjectMemberController::class, 'index'])->name('api.projects.members.index');
-        Route::post('/projects/{project:slug}/members', [ProjectMemberController::class, 'store'])->name('api.projects.members.store');
+        Route::post('/projects/{project:slug}/members', [ProjectMemberController::class, 'store'])->middleware('throttle:mail')->name('api.projects.members.store');
         Route::match(['put', 'patch'], '/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'update'])->name('api.projects.members.update');
         Route::delete('/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'destroy'])->name('api.projects.members.destroy');
     });
@@ -249,7 +252,7 @@ Route::prefix('agent')->middleware(['auth:sanctum', 'authvia:token', 'throttle:a
         Route::get('submissions/{submission}/comments', [AgentSubmissionController::class, 'comments']);
         Route::delete('submissions/{submission}', [AgentSubmissionController::class, 'destroy']);
         Route::get('submissions/{submission}/images/{image}', [AgentSubmissionController::class, 'showImage'])->name('api.agent.projects.submissions.images.show');
-        Route::post('submissions/{submission}/images', [AgentSubmissionController::class, 'storeImage'])->name('api.agent.projects.submissions.images.store');
+        Route::post('submissions/{submission}/images', [AgentSubmissionController::class, 'storeImage'])->middleware('throttle:uploads')->name('api.agent.projects.submissions.images.store');
         Route::delete('submissions/{submission}/images/{image}', [AgentSubmissionController::class, 'destroyImage'])->name('api.agent.projects.submissions.images.destroy');
 
         // Full CRUD on sprints. No approve route — approval is human-only, and

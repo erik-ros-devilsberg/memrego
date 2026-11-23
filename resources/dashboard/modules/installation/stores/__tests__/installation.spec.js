@@ -107,6 +107,19 @@ describe('installation store', () => {
         expect(store.unlicensed).toBe(true);
     });
 
+    it('takes the image size cap from the shell and from each answer, 3 MB while unknown', async () => {
+        expect(useInstallationStore().imageMaxMb).toBe(3);
+
+        shell({ palette: {}, logo: null, uploads: { image_max_mb: 5 } });
+        setActivePinia(createPinia());
+        const store = useInstallationStore();
+        expect(store.imageMaxMb).toBe(5);
+
+        answer({ palette: {}, logo: null, license: null, uploads: { image_max_mb: 8 }, can: {} });
+        await store.load();
+        expect(store.imageMaxMb).toBe(8);
+    });
+
     it('is not unlicensed while it does not know', () => {
         expect(useInstallationStore().unlicensed).toBe(false);
     });

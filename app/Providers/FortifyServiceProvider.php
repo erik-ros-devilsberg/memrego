@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Fortify\ResetUserPassword;
+use App\Actions\Fortify\UpdateUserPassword;
 use App\Http\Responses\PasswordResetLinkGenericResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -28,8 +29,10 @@ class FortifyServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // Headless: the SPA renders every auth screen; Fortify answers JSON.
-        // Wire the reset action; the app is otherwise minimal (login + 2FA only).
+        // Wire the reset and change-password actions; the app is otherwise minimal
+        // (login, 2FA, reset and change password).
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
+        Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
 
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 

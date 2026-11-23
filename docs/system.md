@@ -75,15 +75,30 @@ Built on **`laravel/fortify`** (no Inertia/Livewire/Jetstream). Email + password
   unique index refuses a second user differing only in case and an invite in other capitals finds the
   existing user. Sign-in lowercases too (`fortify.lowercase_usernames`). Older mixed-case addresses are
   lowercased by the `lowercase_user_emails` migration.
-- **You stay signed in until you sign out.** The SPA always signs in with `remember` (Laravel's
-  remember-me cookie, about 400 days); the session itself still ends after `SESSION_LIFETIME` idle
-  minutes. `SpaController` asks the web guard for its user on every page load, which logs a remembered
+- **Remember me is opt-in.** The sign-in form's "Remember me" checkbox (off by default) sends
+  `remember`; the remember-me cookie then lasts `auth.guards.web.remember` (env `REMEMBER_DAYS`, default
+  30 days). Without it you are signed out when the session ends (`SESSION_LIFETIME` idle minutes either
+  way). `SpaController` asks the web guard for its user on every page load, which logs a remembered
   visitor back in from the cookie; without that the SPA's first API call after an expired session would
   get 401, because the API request alone does not restore the session.
 - **2FA is optional**, never forced (no enrolment middleware). The SPA's `/two-factor/setup` uses
-  Fortify's endpoints (`confirmPassword` off): enable (fresh secret + 8 recovery codes, not yet in
-  force), QR SVG, secret, recovery codes, then confirm with a TOTP. `whoami` reports `two_factor`; the
-  account menu offers setup while it is off. The challenge and single-use recovery codes are Fortify's.
+  Fortify's endpoints: enable (fresh secret + 8 recovery codes, not yet in force), QR SVG, secret,
+  recovery codes, then confirm with a TOTP. `whoami` reports `two_factor`; the account menu offers setup
+  while it is off. The challenge and single-use recovery codes are Fortify's.
+- **Managing 2FA needs a recent password** (`fortify` `confirmPassword` on): every 2FA management route
+  (enable, confirm, QR, secret, recovery codes and their regeneration, disable) runs `password.confirm`
+  and answers **423** until `POST /user/confirm-password {password}` (201; 422 on a wrong one) sets
+  `auth.password_confirmed_at` in the session, good for `auth.password_timeout` (env
+  `AUTH_PASSWORD_TIMEOUT`, 3 hours). Signing in does not count as a confirmation. The setup screen
+  catches the 423, asks for the password, then starts. A stolen cookie alone cannot read or switch off 2FA.
+- **One password policy**: `Password::defaults()` in `AppServiceProvider`, a minimum of 8 and nothing
+  else (no breach-list or other external check, by choice). Every place that sets a password uses
+  `Password::default()`: Fortify's reset and change (`PasswordValidationRules`), `make:admin`. An invitee
+  sets theirs through the reset link, so the same rule applies.
+- **Change password**: Fortify's `updatePasswords` feature, `PUT /user/password {current_password,
+  password, password_confirmation}` (`UpdateUserPassword`; 422 on the field, `current_password` when it is
+  wrong). The SPA's `/password` screen (`ChangePassword.vue`, auth store `changePassword`), linked from the
+  account menu; you stay signed in.
 - **Password reset**: Fortify's JSON endpoints behind the SPA's forgot/reset screens; the emailed link
   is `/reset-password/{token}?email=`. `PasswordResetLinkGenericResponse` answers an unknown address
   with **exactly** Fortify's success JSON (`{message}`), so the answer never tells whether an account
@@ -138,6 +153,78 @@ acts *as that human*, and a token is authentication plus a project scope — nev
   that token may not move a sprint into or out of `review` (422 on `status`, checked in
   `UpdateSprintRequest::after()`); the agent reports its work done and a human developer sends the
   sprint to review. Only the token's owner changes it (dashboard Agent tokens tab); `whoami` reports it.
+
+## Limits
+
+Abuse limits live in `config/limits.php` (env-tunable); the agent API's per-token rate is in
+`sanctum.php` (above). Named limiters are defined in `AppServiceProvider`; past a limit the answer is 429.
+
+- **Human API** (`throttle:api`): the whole session group and the public logo route. Per user while
+  signed in, per IP otherwise; `limits.api_per_minute` (env `API_RATE_LIMIT`, default 300). Generous on
+  purpose: the dashboard fires a burst of loads after sign-in.
+- **Mail** (`throttle:mail`): password-reset links (`POST /forgot-password`) and member invites, an
+  hour, per sender (user, or IP while signed out; `limits.mail_per_sender_per_hour`, env
+  `MAIL_RATE_LIMIT_SENDER`, 20) and per lower-cased target address (`limits.mail_per_address_per_hour`,
+  env `MAIL_RATE_LIMIT_ADDRESS`, 5). Fortify has no limiter setting for the reset-link route, so
+  `routes/web.php` redefines it (same URI, name and controller) with the limiter; the later definition
+  wins. A 429 says nothing about whether the address has an account.
+- **Uploads** (`throttle:uploads`): request images on both surfaces and the installation logo, per user,
+  **one budget** across the dashboard and the user's agent tokens (`limits.uploads_per_hour`, env
+  `UPLOAD_RATE_LIMIT`, 60). On the human surface it stacks with `throttle:api` (separate counters).
+- **Image size** (`limits.image_max_mb`, env `IMAGE_MAX_MB`, default 3): the file cap on request images
+  and the logo (`StoreSubmissionImageRequest`, `StoreInstallationLogoRequest`; the 422 names the size).
+  The installation payload carries it as `uploads.image_max_mb` (shell and `GET /api/installation`), and
+  the installation store's `imageMaxMb` is what the SPA checks and shows before sending.
+- **Image pixels** (`limits.image_max_megapixels`, env `IMAGE_MAX_MEGAPIXELS`, default 40):
+  `WebpEncoder::encode($bytes, $maxMegapixels)` reads the declared size with `getimagesizefromstring`
+  and throws `ImageTooLarge` before GD decodes anything; the callers turn it into a 422 on the field
+  ("at most N megapixels"). A small file can declare a canvas that takes gigabytes to decode.
+
+## Security headers
+
+`App\Http\Middleware\SecurityHeaders`, **global** (`bootstrap/app.php` `append`), so the shell, the API,
+Fortify and error answers all carry them:
+
+- **CSP**: `default-src 'self'`; `script-src 'self'` (no inline, no eval: the shell's one inline block is
+  JSON data, which CSP does not run); `style-src 'self' 'unsafe-inline'` (the brand `<style>` is written
+  at runtime by the installation store); `img-src 'self' data: blob:` (image previews); `connect-src
+  'self'` plus Reverb's websocket (`ws(s)://host:port` from `broadcasting.connections.reverb.options`);
+  `object-src 'none'`, `base-uri`/`form-action 'self'`, `frame-ancestors 'none'`.
+- **Vite dev server**: in `local` only, while it runs hot (`public/hot`), its origin (and its `ws://`) is
+  added to the script, style, img, font and connect sources, so HMR works. Never in any other env.
+- `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+  strict-origin-when-cross-origin`, and `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+  on https requests only.
+- **Gotcha:** a new third-party origin (a CDN, an external image) is blocked until it is added here.
+  `public/offline.html` is served by the web server, not Laravel, so it carries none of these.
+
+**Production settings.** `.env.production.example` holds safe values (`APP_DEBUG=false`,
+`LOG_LEVEL=warning`, `SESSION_ENCRYPT=true`, `SESSION_SECURE_COOKIE=true`, https URLs and Reverb on 443).
+`App\Support\ProductionSafety::check()`, first thing in `AppServiceProvider::boot`, throws in
+`production` when `APP_DEBUG` is on or `session.secure` is not `true`, naming what to fix: the app (and
+artisan) refuse to run rather than run unsafe. Other environments are not checked.
+
+## Audit trail
+
+Security actions leave a trace in **`audit_events`** (`App\Models\AuditEvent`): `actor_id?`, `actor_kind`
+(`session`, `token` or `console`), `token_id?`, `action` (`noun.verb`, e.g. `token.minted`),
+`subject_type` (snake class basename) and `subject_id`, `project_id?`, `details` json, `created_at`.
+
+- **Append-only.** The model's `save()` on an existing row and `delete()` throw `LogicException`; there is
+  no update or delete route. No foreign keys on purpose: the trail outlives the user, token or project it
+  names (deleting a user is itself an event), so an `actor_id` may point at nobody.
+- **Written explicitly** by `App\Support\Audit::record($request, $action, $subject, $details, $projectId)`
+  where each action happens, never by an observer. The request says who and through what (a Sanctum
+  `PersonalAccessToken` means `token`, else `session`); `null` means the console (artisan).
+- **Details hold no secrets** and no personal data the action removes (a deleted user's event keeps only
+  the id).
+- **What is recorded** (actions, subject, details; `project_id` where there is one):
+  - `token.minted` (token; `name`, `owner_id`, and `projects` from `agent:token` on the console) in
+    `ProjectTokenController::store` and `IssueAgentToken`; `token.revoked` (token; `name`, `owner_id`).
+  - `member.added` (user; `role`, `new_account`), `member.role_changed` (`from`, `to`),
+    `member.removed` (`role`) in `ProjectMemberController`.
+  - `user.deleted` (user; `tokens_revoked`) in `UserController::destroy`, inside its transaction.
+  - `license.entered`, `license.paid`, `license.removed` (installation; `expires_on`, never the code).
 
 ## Data model and the policy pattern
 
@@ -242,7 +329,7 @@ six-digit hex, stored lowercase; `{}` is the default look; a saved colour no lon
 brand** so it shows before anyone signs in and without a flash of the default look: `<style id="brand">`
 sets the custom properties on `html:root` (outranks app.css's `:root` whatever loads last; Vite injects the
 CSS late in development) and `<script type="application/json" id="installation">` holds
-`{palette, logo:{url,width,height}|null, license:{active, expires_on}}` for the SPA. The colours are validated hex, so they go into the
+`{palette, logo:{url,width,height}|null, license:{active, expires_on}, uploads:{image_max_mb}}` for the SPA. The colours are validated hex, so they go into the
 CSS as they are. The brand belongs to no project, so a change is **not pushed**: other tabs see it on their
 next page load. A new logo replaces the old file (deleted by the controller after the save).
 
@@ -259,7 +346,9 @@ year from today by default) prints a code for someone who paid offline or got a 
 a license change is not pushed: other tabs see it on their next page load.
 
 **Deleting a user** (`UserController::destroy`, `UserPolicy`) — an admin deletes any account, a user their
-own, nobody else; the last admin cannot be deleted (422 on `user`). The endpoint does the cleanup itself,
+own, nobody else; the last admin cannot be deleted (422 on `user`). **Your own account needs your current
+password** (`DestroyUserRequest`: `password`, `current_password`; 422 on `password`), so a stolen session
+cookie alone cannot delete it; an admin deleting someone else is not asked. The endpoint does the cleanup itself,
 in one transaction, no model hook: every work package they hold is unassigned through the model (open and
 in-progress ones go back to the pool as `open`; done ones stay done without an owner, and stay editable),
 their tokens are revoked one by one, the account is deleted, and each of their projects is touched and
@@ -450,7 +539,7 @@ story is done (it shipped), `declined` means we are not doing it. Hard delete ex
 
 **Request images** — `submission_images(submission_id, path, width, height, size)`, oldest first, kept apart
 from the body. Whoever may `update` the request adds and removes them; whoever may `view` it sees them. An
-upload (`StoreSubmissionImageRequest`: JPEG, PNG, GIF or WebP, at most 3 MB) goes through `WebpEncoder`
+upload (`StoreSubmissionImageRequest`: JPEG, PNG, GIF or WebP, at most `limits.image_max_mb`) goes through `WebpEncoder`
 (GD): WebP, at most 1920px on the longest side, quality 80 stepping down to 35 and then the size by a quarter
 until it is at most 1 MB; a file GD cannot read is a 422. Both surfaces share `ManagesSubmissionImages`.
 - **Private files, an authorised endpoint.** The files live on the disk `filesystems.request_images.disk`
@@ -700,9 +789,14 @@ Two surfaces, strictly separated by auth mechanism.
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
   false on the last admin. `DELETE /api/users/{user}` (204) deletes an account (see "Deleting a user").
   No agent route.
+- `GET /api/audit-events` — the latest 500 audit events, newest first, for admins
+  (`AuditEventPolicy::viewAny`, 403 otherwise): `{id, action, actor_id, actor:{id,name}|null, actor_kind,
+  token_id, subject_type, subject_id, subject_name, project:{id,slug,name}|null, details, created_at}`.
+  `actor` is null once that user is gone; `subject_name` is the user's name for a user subject that still
+  exists, else null. Nothing writes or deletes events. No agent route.
 - `GET /api/installation` — the brand, `{palette, logo, can:{update}}`, for anyone signed in. `PATCH` (admin)
   `{palette}` replaces the whole palette (`{}` resets; unknown colours and non-hex values 422). `POST
-  /api/installation/logo` (admin, multipart `logo`: JPEG, PNG or WebP up to 3 MB; 201) stores a new logo,
+  /api/installation/logo` (admin, multipart `logo`: JPEG, PNG or WebP up to `limits.image_max_mb`; 201) stores a new logo,
   `DELETE` (admin) removes it; both answer the brand. **`GET /api/installation/logo` is public** (outside
   the session group: the sign-in page shows it), 404 without a logo, `Cache-Control: public, immutable`;
   its URL is versioned by the file (`?v=`), so a new logo is a new URL. No agent route.
@@ -829,6 +923,11 @@ scaling stays off (one Reverb process).
   sprint or work package changes); the server picks the recipients per change instead. Channel auth is
   `POST /api/broadcasting/auth` (`bootstrap/app.php` `withBroadcasting`, middleware `api`,
   `auth:sanctum`, `authvia:session`): humans with a session only, agent tokens get 403.
+- **Allowed origins.** Reverb accepts a websocket only when the `Origin` header's host matches
+  `reverb.apps.apps.0.allowed_origins` (Reverb's `Str::is`, so `*` wildcards work): env
+  `REVERB_ALLOWED_ORIGINS`, comma-separated, or, unset or empty, the host of `APP_URL`. Never `*`. Opening
+  the dashboard on another host (`127.0.0.1` when `APP_URL` says `localhost`) leaves it without live
+  updates until that host is listed. Reverb reads it at start: restart it after a change.
 - **A moved request is told twice**, `ProjectChanged::sendMoved($request, $from, $to)`: the source's members
   hear it is gone (`deleted`, so their store drops the row), the target's that it arrived (`created`). Each is
   gated on its project, not on the request: after the move the request's own `view` would shut out the
@@ -856,13 +955,15 @@ scaling stays off (one Reverb process).
   a line naming one request carries its number, "Request #12 "Login" edited"; being chosen reads as a
   roadmap's status, "Roadmap "Plan A" chosen" / "no longer chosen").
 - The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
-  response) and **never fails the write**: it runs inside `rescue()`, so a push server that is down is
-  reported, not thrown. Gotcha: a pending broadcast sends when it is destroyed, so it must die inside the
-  `rescue` closure (no arrow function returning it).
+  response) and **never fails the write**: every send goes through `App\Support\LiveUpdate::send($event)`,
+  which catches a failure and logs a warning "Live update not sent" with the event name and the error.
+  Gotcha: a pending broadcast sends when it is destroyed, so `broadcast()` must die inside that `try`
+  (never return the pending broadcast from it). Other unhandled errors are logged by Laravel's default
+  exception handler (`withExceptions` adds nothing).
 - **A chat has its own event, `ChatChanged`** (`chat.changed`, `{ project, token_id }`), to the token's
   owner alone: a message posted, or messages read (only when something became read). It is deliberately
   not a `ProjectChanged`, so a chat message never reaches the event feed or the tray; it shows as the pill
-  on the header's chat icon. Same `toOthers` and `rescue` rules.
+  on the header's chat icon. Same `toOthers` and `LiveUpdate::send` rules.
 - **Sprint ready for review** (the `SendSprintToReview` action, reached from both sprint update
   endpoints): product owners in the app see it pushed like any
   change; the others get `SprintReadyForReview` by email (queued). In the app = an open connection on
@@ -907,7 +1008,7 @@ files at the root:
   tests sit in `__tests__/` beside the files they test. A module may import another module's store or
   component (a sprint's stories, the story picker on a request).
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
-  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog`, `ListEditor`: an ordered text list edited in place,
+  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog` (its default slot holds extra input, such as a password), `ListEditor`: an ordered text list edited in place,
   for the Definition of Done and acceptance criteria)
   and helpers (`dates`, `text` (incl. `DELETED_USER`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
@@ -1129,9 +1230,10 @@ bell's list steps back a page when its page empties.
   unread pill) and choose the chat; with one there is no list. Leaving closes the chat.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
-  "Set up two-factor" while 2FA is off, "Users" for an admin (`/users`), Log out (auth store, then a reload
-  on `/login`) and "Delete my account" (behind `ConfirmDialog`; the auth store's `deleteAccount`, then the
-  same reload; a refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside
+  "Set up two-factor" while 2FA is off, "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
+  on `/login`) and "Delete my account" (behind `ConfirmDialog`, with a password field in its default slot;
+  the auth store's `deleteAccount(password)`, then the same reload; a wrong password keeps the dialog open
+  with the error, any other refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside
   `mousedown` closes it (listener only while open). It replaced the "name + Log out" pair and the role
   badge beside the project name.
   - The header owns the create-only `ProjectModal`, opened by the switcher's `add` event (admins only,
@@ -1189,6 +1291,11 @@ bell's list steps back a page when its page empties.
   `.list-page` card, each with email, project count and "Admin", and Delete behind `ConfirmDialog` where
   `can.delete` allows it. The deleted user leaves the list; deleting your own account reloads on
   `/login`; a refusal shows under the list.
+- **Audit log (`/audit`, `modules/audit`)** — the admin's page, reached from the account menu: the audit
+  store (an options store, read only, loaded each time the page opens; events are not pushed) as rows,
+  each in words (`token.minted` reads 'Minted token "laptop"'; an unknown action reads as itself), with
+  who did it ("Console", "Deleted user", or a name, plus "via token #n" for a token), the project and the
+  local date and time.
 - **Project layout (`ProjectDetail.vue`)** — a nested route. `/projects/:slug` renders `AppHeader` with
   the project's hidden `h1` and the project menu in the default slot and passes the viewer's `role` to it
   (for the account menu). The header row shows on loading and no-access too, with an empty slot. The
@@ -1460,7 +1567,7 @@ bell's list steps back a page when its page empties.
     submit says Save); a filed request opens. The search box shows the URL's `q`; what is typed meanwhile
     stays in the box (no copy of it in state).
   - **Images.** `SubmissionForm` takes images by its "Add images" picker, a drop on the form (`.modal--drop`
-    while dragging) or a paste that carries files; a non-image or one over 3 MB is refused before sending.
+    while dragging) or a paste that carries files; a non-image or one over the installation's `imageMaxMb` is refused before sending.
     Picked images wait as previews and go up one by one (`addImage`, FormData through `apiSend`) once the
     request is saved; a refused upload keeps the form open with the reason, and saving again edits the
     request it already created. A saved image is removed at once, after `ConfirmDialog` (`removeImage`).

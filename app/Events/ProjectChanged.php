@@ -11,6 +11,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\LiveUpdate;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
@@ -75,9 +76,7 @@ class ProjectChanged implements ShouldBroadcastNow
             'changes' => [$wire],
         ]);
 
-        DB::afterCommit(fn () => rescue(function () use ($event) {
-            broadcast($event)->toOthers();
-        }));
+        DB::afterCommit(fn () => LiveUpdate::send($event));
     }
 
     /**
@@ -128,11 +127,8 @@ class ProjectChanged implements ShouldBroadcastNow
                 'messages' => LiveMessages::for($group['changes']),
                 'changes' => array_column($group['changes'], 'wire'),
             ]);
-            // A pending broadcast sends when it is destroyed: here, inside
-            // rescue, so a push server that is down never fails the write.
-            rescue(function () use ($event) {
-                broadcast($event)->toOthers();
-            });
+            // A push server that is down never fails the write (logged instead).
+            LiveUpdate::send($event);
         }
     }
 
