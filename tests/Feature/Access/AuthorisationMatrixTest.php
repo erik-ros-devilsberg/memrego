@@ -186,6 +186,15 @@ class AuthorisationMatrixTest extends TestCase
         };
     }
 
+    public function test_every_route_has_an_entry_and_no_entry_outlives_its_route(): void
+    {
+        $routes = self::keysOf(RouteFacade::getRoutes()->getRoutes());
+        $pinned = array_keys(self::matrix());
+
+        $this->assertSame([], array_values(array_diff($routes, $pinned)), 'A route without an entry in the authorisation matrix: record it (MATRIX_RECORD=1) and review who gets what.');
+        $this->assertSame([], array_values(array_diff($pinned, $routes)), 'An entry in the authorisation matrix for a route that is gone: record again to drop it.');
+    }
+
     public function test_each_role_gets_the_pinned_answer_on_both_surfaces(): void
     {
         $matrix = self::matrix();

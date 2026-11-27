@@ -1823,7 +1823,8 @@ self-contained.
   `authorisation-matrix.php` (`ok` for any 2xx, else the status). One fixture, each request in its own
   rolled-back transaction; writes carry a valid body (`body()`), so a 422 left means state or a file upload
   the sweep does not send. Throttling is off there. After a deliberate access change, run it with
-  `MATRIX_RECORD=1` and review the diff of the matrix file: that diff is the review.
+  `MATRIX_RECORD=1` and review the diff of the matrix file: that diff is the review. A guard in the same
+  class fails on a route without an entry, and on an entry whose route is gone.
 - **Don't run the full suite** with a bare `php artisan test` — filter by file/name (see CLAUDE.md).
 
 ## Open follow-ups
