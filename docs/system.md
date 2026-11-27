@@ -997,8 +997,13 @@ scaling stays off (one Reverb process).
   `ProjectChanged::send($project, $sprint, $movedStories, $requests)`. It lists the items it changed, the
   root first; lists and collections are flattened and an item listed twice counts once. Pass each model
   as it was saved or deleted: whether it was created (`wasRecentlyCreated`), deleted (`! exists`) or had
-  its status changed (`wasChanged`) is read at once, for the messages. It is sent after the surrounding
-  transaction commits. No observer, hook or middleware sends anything: a write that does not call
+  its status changed (`wasChanged`) is read at once, for the messages. **The save does not wait for the
+  push**: after the surrounding transaction commits, `send` queues `App\Jobs\SendProjectChanged` with the
+  changes (whole models, no `SerializesModels`, so a deleted item still gates who hears it) and the saving
+  tab's socket id (`Broadcast::socket()`, read in the request; the job sets it on the event, as `toOthers`
+  would). The job works out the recipients and pushes. A moved request queues one job per project;
+  `sendRemoved` (one user) and `ChatChanged` still push from the request. Production needs the queue
+  worker running (as for the queued emails); tests run the queue `sync`. No observer, hook or middleware sends anything: a write that does not call
   `send` tells nobody (`EveryWriteTellsTest` pins what each endpoint tells).
 - **The project is an item too** (`type: project`, by slug): editing it, its Definition of Done or module
   tags, archiving and creating it tell it. Its members are part of it: adding, re-roling and removing a

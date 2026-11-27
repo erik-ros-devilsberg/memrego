@@ -13,12 +13,16 @@ use Throwable;
  */
 final class LiveUpdate
 {
-    public static function send(ShouldBroadcast $event): void
+    /**
+     * `toOthers` skips the tab of the current request (its `X-Socket-ID`); off
+     * the request (a queued job) the event carries that socket already.
+     */
+    public static function send(ShouldBroadcast $event, bool $toOthers = true): void
     {
         try {
             // A pending broadcast sends when it is destroyed, so it must go
             // inside the try.
-            broadcast($event)->toOthers();
+            $toOthers ? broadcast($event)->toOthers() : broadcast($event);
         } catch (Throwable $e) {
             Log::warning('Live update not sent', [
                 'event' => method_exists($event, 'broadcastAs') ? $event->broadcastAs() : $event::class,

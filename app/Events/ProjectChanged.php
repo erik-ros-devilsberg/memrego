@@ -2,6 +2,7 @@
 
 namespace App\Events;
 
+use App\Jobs\SendProjectChanged;
 use App\Live\LiveMessages;
 use App\Models\Milestone;
 use App\Models\Project;
@@ -16,6 +17,7 @@ use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 
@@ -29,6 +31,8 @@ use function Illuminate\Support\enum_value;
  * API) gets one notification on their private channel (`user.{id}`) listing
  * those items (type, id, deleted, updated_at and what addresses them) and
  * readable messages, never the items: the SPA fetches what it does not hold.
+ * The save answers at once: who hears what, and the push, run on the queue
+ * (SendProjectChanged), skipping the tab that saved.
  */
 class ProjectChanged implements ShouldBroadcastNow
 {
@@ -43,7 +47,7 @@ class ProjectChanged implements ShouldBroadcastNow
     /**
      * Tell who may see them that these items changed. Pass each model as it
      * was saved (or deleted), so it still knows what changed; lists and
-     * collections are flattened, and an item listed twice counts once. Sent
+     * collections are flattened, and an item listed twice counts once. Queued
      * after the surrounding transaction commits.
      *
      * @param  Model|iterable<Model>  ...$items
@@ -59,7 +63,8 @@ class ProjectChanged implements ShouldBroadcastNow
             return;
         }
 
-        DB::afterCommit(fn () => self::broadcastTo($project, array_values($changes)));
+        $socket = Broadcast::socket();
+        DB::afterCommit(fn () => SendProjectChanged::dispatch($project, array_values($changes), $socket));
     }
 
     /**
@@ -92,19 +97,21 @@ class ProjectChanged implements ShouldBroadcastNow
         $gone = ['action' => 'deleted', 'gate' => $from, 'wire' => ['deleted' => true] + $change['wire']] + $change;
         $arrived = ['action' => 'created', 'gate' => $to] + $change;
 
-        DB::afterCommit(function () use ($from, $to, $gone, $arrived) {
-            self::broadcastTo($from, [$gone]);
-            self::broadcastTo($to, [$arrived]);
+        $socket = Broadcast::socket();
+        DB::afterCommit(function () use ($from, $to, $gone, $arrived, $socket) {
+            SendProjectChanged::dispatch($from, [$gone], $socket);
+            SendProjectChanged::dispatch($to, [$arrived], $socket);
         });
     }
 
     /**
      * One notification per user, with what that user may see. Users who see
-     * the same items share one broadcast.
+     * the same items share one broadcast. Run by the queued SendProjectChanged;
+     * `socket` is the saving tab's, which the push skips.
      *
      * @param  array<int, array<string, mixed>>  $changes
      */
-    private static function broadcastTo(Project $project, array $changes): void
+    public static function broadcastTo(Project $project, array $changes, ?string $socket = null): void
     {
         $users = $project->users()->get()
             ->merge(User::where('is_admin', true)->get())
@@ -127,8 +134,9 @@ class ProjectChanged implements ShouldBroadcastNow
                 'messages' => LiveMessages::for($group['changes']),
                 'changes' => array_column($group['changes'], 'wire'),
             ]);
+            $event->socket = $socket;
             // A push server that is down never fails the write (logged instead).
-            LiveUpdate::send($event);
+            LiveUpdate::send($event, toOthers: false);
         }
     }
 
