@@ -619,14 +619,14 @@ other write is on the session surface. Both story comment controllers share `Man
   user-constrained `votes` relation, so there is no N+1). `presentRequest` hydrates a row that was not, so every
   request response carries the tally and a store never takes a row with zeros.
 
-**Agent chat** — `chat_messages(project_id, token_id, sender[agent|human], body, read_at?)`: the turn-based
-chat between a human and their agent, **one per project per agent token** (a developer running several
-agents has one chat each). The agent reports its progress there each turn and reads the replies on its
-next; questions about the work go to story and work package comments, never the chat. A chat is
-**private to the token's owner**: no product owner or admin reaches another's (404). `token_id` cascades
-from `personal_access_tokens`, so **revoking a token deletes its chat**. `read_at` is when the other side
-read it: the agent on its next `GET`, the human on opening the chat; marking stops at the last message
-returned, so one sent meanwhile stays unread. Both controllers share `ManagesChat`.
+**Agent chat** — `chat_messages(project_id, user_id?, token_id?, agent_name?, sender[agent|human], body, read_at?)`
+and `chat_reads(project_id, user_id? | token_id?, last_read_id)`. **Being reworked into one chat per project**
+(story 116, sprint team-chat): each message names its person (`user_id`: who wrote it, or the agent's owner)
+and, from an agent, the agent by its token's name (`agent_name`); `token_id` nulls when the token is
+revoked, so **revoking a token keeps its messages**. Read state is a mark per reader per project (a person
+or an agent token): everything up to `last_read_id` is read. The migration carried existing chats over,
+read by every member and every token. Until the APIs move, they still serve the old per-token chats
+(`sender`, `read_at`), private to the token's owner; both controllers share `ManagesChat`.
 
 **Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
 created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, ...)`, both

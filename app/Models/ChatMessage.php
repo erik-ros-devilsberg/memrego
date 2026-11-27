@@ -17,12 +17,14 @@ use Laravel\Sanctum\PersonalAccessToken;
  *
  * @property int $id
  * @property int $project_id
- * @property int $token_id
+ * @property int|null $user_id
+ * @property int|null $token_id
+ * @property string|null $agent_name
  * @property string $sender
  * @property string $body
  * @property Carbon|null $read_at
  */
-#[Fillable(['project_id', 'token_id', 'sender', 'body', 'read_at'])]
+#[Fillable(['project_id', 'user_id', 'token_id', 'agent_name', 'sender', 'body', 'read_at'])]
 class ChatMessage extends Model
 {
     public const AGENT = 'agent';

@@ -155,15 +155,4 @@ class ChatTest extends TestCase
         $this->asAgent($plain)->getJson($this->url($project))->assertForbidden();
         $this->asAgent($plain)->postJson($this->url($project), ['body' => 'Hi'])->assertForbidden();
     }
-
-    public function test_revoking_the_token_deletes_its_chat(): void
-    {
-        $project = Project::factory()->create();
-        [, $token] = $this->token($this->member('developer', $project), [$project]);
-        $this->message($project, $token, 'agent', 'Report');
-
-        $token->delete();
-
-        $this->assertSame(0, ChatMessage::count());
-    }
 }
