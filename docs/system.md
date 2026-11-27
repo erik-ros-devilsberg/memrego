@@ -1334,10 +1334,11 @@ bell's list steps back a page when its page empties.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
 - **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header, in the same
-  `.list-page` column as every other page, first an **Upcoming milestones** card when any is coming up
+  `.list-page` column as every other page (inside `.with-aside`), with an **Upcoming milestones** card in the
+  right-hand column beside it (under the cards on a narrower screen) when any is coming up
   (`GET /api/milestones` through the `upcomingMilestones` store in `modules/roadmaps`, reloaded on opening
   the Overview): one row per milestone, earliest first, its title over its date and project name, linking
-  to the project's roadmap (`roadmaps?roadmap=<id>`). Then a flat two-column card grid (one on a phone) of the
+  to the project's roadmap (`roadmaps?roadmap=<id>`). The main column is a flat two-column card grid (one on a phone) of the
   visible active projects, **busiest first**: most open requests plus open stories (`counts.requests +
   counts.stories`; sprints do not count), ties by name
   on the shared `.card`: name, slug, description, then where the project stands from the row's `counts`
@@ -1704,7 +1705,9 @@ self-contained.
     `.action-group` on the right and one line under both, the actions first on a phone; a link in a page
     bar's quiet `.row__meta` line takes the ink), `.breadcrumb`
     (the small line above a detail page's title; the current name cut short with an ellipsis),
-    `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; `--narrow-first` for a
+    `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column),
+    `.with-aside(__main, __side)` (a centred 48rem main column with an aside in the right-hand space beside it,
+    at least 14rem; the left track gives way first, and under 64rem the aside goes under the main column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; `--narrow-first` for a
     list that chooses what the wide column shows; one column under 60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
     `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles), `.notice-bar` (a quiet strip across the top of the page for an installation-wide notice, its button wrapping under the text on a phone). Inside a `.stack` or a `.fold__body` the gap spaces things: a

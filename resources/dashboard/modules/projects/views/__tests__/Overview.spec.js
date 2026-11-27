@@ -131,6 +131,11 @@ describe('Overview.vue', () => {
         expect(rows[0].text()).toContain('Live');
         expect(rows[0].text()).toContain('2026');
         expect(rows[0].attributes('href')).toBe('/projects/live/roadmaps?roadmap=3');
+        // Beside the cards' centre column, not above the cards.
+        const aside = wrapper.get('[data-milestones]');
+        expect(aside.element.tagName).toBe('ASIDE');
+        expect(aside.classes()).toContain('with-aside__side');
+        expect(wrapper.get('.with-aside__main').find('[data-milestones]').exists()).toBe(false);
     });
 
     it('shows no milestone list when none is coming up', async () => {

@@ -117,6 +117,16 @@ class BrandComponentsTest extends TestCase
         $this->assertMatchesRegularExpression('/\.tabs::-webkit-scrollbar\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
     }
 
+    public function test_a_page_with_an_aside_keeps_its_centre_column_and_puts_the_aside_right(): void
+    {
+        $layout = (string) file_get_contents(resource_path('css/layout.css'));
+
+        // Centre column as wide as a list page; the aside takes the right-hand space.
+        $this->assertMatchesRegularExpression('/\.with-aside\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*48rem\)\s+minmax\(14rem,\s*1fr\)/', $layout);
+        $this->assertMatchesRegularExpression('/\.with-aside__main\s*\{[^}]*grid-column:\s*2/', $layout);
+        $this->assertMatchesRegularExpression('/\.with-aside__side\s*\{[^}]*grid-column:\s*3/', $layout);
+    }
+
     public function test_badges_are_outlined_not_filled(): void
     {
         preg_match('/\.badge\s*\{([^}]*)\}/', $this->appCss(), $m);

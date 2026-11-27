@@ -97,6 +97,25 @@
   max-width: 48rem;
   margin-inline: auto;
 }
+/* A page with an aside (the Overview's milestones): the main column stays a
+   centred list page, the aside takes the right-hand space beside it. The left
+   track gives way first, so the main column shifts left before the aside
+   drops; without room for both, the aside goes under the main column. */
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 48rem) minmax(14rem, 1fr);
+  column-gap: 1.25rem;
+  align-items: start;
+}
+.with-aside__main { grid-column: 2; }
+.with-aside__side { grid-column: 3; max-width: 22rem; }
+@media (max-width: 64rem) {
+  .with-aside { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; }
+  .with-aside__main,
+  .with-aside__side { grid-column: 1; }
+  .with-aside__side { width: 100%; max-width: 48rem; margin-inline: auto; }
+}
+
 /* The narrow variant (the auth screens): one small card, set down from the
    top, with the logo centred above it. */
 .list-page--narrow { max-width: 26rem; padding-top: 8vh; }
