@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\Agent\WorkPackageCommentController as AgentWorkPack
 use App\Http\Controllers\Api\Agent\WorkPackageController as AgentWorkPackageController;
 use App\Http\Controllers\Api\AuditEventController;
 use App\Http\Controllers\Api\ChatController;
+use App\Http\Controllers\Api\ColourModeController;
 use App\Http\Controllers\Api\InstallationController;
 use App\Http\Controllers\Api\MilestoneCommentController;
 use App\Http\Controllers\Api\MilestoneController;
@@ -52,6 +53,8 @@ Route::get('/installation/logo', [InstallationController::class, 'showLogo'])->m
 // a 403, reactivation aside), on this surface and the agent's.
 Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.visible', 'project.writable'])->group(function () {
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
+    // The signed-in person's colour mode (light or dark), on their account.
+    Route::put('/colour-mode', [ColourModeController::class, 'update'])->name('api.colour-mode.update');
     // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
     Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
     Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');

@@ -37,6 +37,8 @@ class WhoamiResource extends JsonResource
             'is_admin' => (bool) $this->is_admin,
             // Two-factor is optional; the SPA offers to set it up when off.
             'two_factor' => $this->two_factor_confirmed_at !== null,
+            // Light or dark, saved on the account so every device shows it.
+            'colour_mode' => $this->colour_mode,
             'auth' => $isToken ? 'token' : 'session',
             'abilities' => $isToken ? ($token->abilities ?? []) : [],
             'projects' => $isToken

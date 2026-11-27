@@ -824,7 +824,9 @@ allowed gets 422 before 403.
   on the chosen roadmap of each active project whose roadmaps the viewer may see (`viewRoadmaps`; an admin
   every active project), earliest first: `{id, title, target_date, roadmap:{id,name}, project:{slug,name}}`.
   Undated and past milestones are left out (a milestone has no done state). Session-only.
-- `GET /api/whoami` — identity + `auth:session` marker; the agent whoami adds `human_sends_to_review`.
+- `GET /api/whoami` — identity + `auth:session` marker and `colour_mode`; the agent whoami adds
+  `human_sends_to_review`. `PUT /api/colour-mode` (`{colour_mode: light|dark}`, session-only) saves the
+  person's colour mode on their account (`users.colour_mode`, default `light`) and answers the whoami shape.
 - `GET /api/users` — every account by name for admins (`UserPolicy::viewAny`, 403 otherwise):
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
   false on the last admin. `DELETE /api/users/{user}` (204) deletes an account (see "Deleting a user").
