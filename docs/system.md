@@ -937,6 +937,11 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   plugin version this server ships (`plugins/hub/.claude-plugin/plugin.json`, read into config
   `hub.plugin_version`; global middleware `ReportHubPluginVersion`, as the security headers). It exists for
   the CLI: when the agent API moved to `/api/agent/v1`, an old plugin got only 404s and nothing said why.
+  The CLI reads its own version from its `plugin.json` (`core.plugin_version`), and after every command,
+  success or failure, warns on stderr when it is older (numeric `x.y.z` compare; no header or an
+  unreadable version says nothing), naming `claude plugin marketplace update memrego && claude plugin update
+  hub@memrego`. The command still runs and keeps its exit code. **Bump the plugin version** whenever the CLI
+  or the agent API it calls changes, or older installs are never told.
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
   (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;

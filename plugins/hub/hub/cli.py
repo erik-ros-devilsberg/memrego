@@ -45,6 +45,7 @@ def main(argv=None, environ=None, cwd=None, opener=None, stdout=None, stderr=Non
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
     config = None
+    client = None
 
     def scrub(text):
         # Belt and braces: whatever the API or a network error echoes back,
@@ -52,10 +53,18 @@ def main(argv=None, environ=None, cwd=None, opener=None, stdout=None, stderr=Non
         token = config.token if config else None
         return text.replace(token, "***") if token else text
 
+    def warn_if_outdated():
+        # The server names the plugin version it ships: an older CLI says so,
+        # success or failure, and the command still ran.
+        warning = core.version_warning(client.server_version if client else None)
+        if warning:
+            stderr.write(warning + "\n")
+
     try:
         args = build_parser().parse_args(argv)
         config = core.Config(environ, cwd or os.getcwd(), getattr(args, "project", None))
-        result = args.run(core.Client(config, opener), args)
+        client = core.Client(config, opener)
+        result = args.run(client, args)
     except SystemExit as exit_:
         # --help prints and exits 0 through argparse.
         return exit_.code or 0
@@ -64,10 +73,12 @@ def main(argv=None, environ=None, cwd=None, opener=None, stdout=None, stderr=Non
         return core.EXIT_GENERIC
     except core.HubError as error:
         stderr.write(scrub(str(error)) + "\n")
+        warn_if_outdated()
         return error.exit_code
 
     if result is not None:
         stdout.write(scrub(json.dumps(result, indent=2, ensure_ascii=False)) + "\n")
+    warn_if_outdated()
     return 0
 
 

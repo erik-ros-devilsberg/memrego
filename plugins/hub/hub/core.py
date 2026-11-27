@@ -28,6 +28,42 @@ EXIT_NETWORK = 7     # the API could not be reached
 
 STATUS_EXIT = {401: EXIT_AUTH, 403: EXIT_FORBIDDEN, 404: EXIT_NOT_FOUND, 422: EXIT_VALIDATION}
 
+# The server names the plugin version it ships on every response.
+VERSION_HEADER = "X-Hub-Plugin-Version"
+UPDATE_COMMAND = "claude plugin marketplace update memrego && claude plugin update hub@memrego"
+MANIFEST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".claude-plugin", "plugin.json")
+
+
+def plugin_version():
+    """This plugin's version, from its manifest; None when unreadable."""
+    try:
+        with open(MANIFEST) as fh:
+            return json.load(fh).get("version")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def parse_version(text):
+    try:
+        return tuple(int(part) for part in str(text).split("."))
+    except ValueError:
+        return None
+
+
+def is_older(mine, theirs):
+    """Whether version `mine` is older than `theirs`; False when either is unreadable."""
+    a, b = parse_version(mine), parse_version(theirs)
+    return a is not None and b is not None and a < b
+
+
+def version_warning(server_version):
+    """The warning for an out-of-date plugin, or None."""
+    mine = plugin_version()
+    if not server_version or not is_older(mine, server_version):
+        return None
+    return (f"Warning: hub plugin {mine} is older than the server's {server_version}; "
+            f"commands may fail. Update it: {UPDATE_COMMAND} (then restart Claude Code).")
+
 
 class HubError(Exception):
     """A failure with a message for stderr and an exit code for the agent."""
@@ -112,6 +148,7 @@ class Client:
         self.config = config
         self.base = config.url.rstrip("/") + "/api/agent/v1"
         self.opener = opener or urllib.request.urlopen
+        self.server_version = None  # from the last reply, success or error
 
     def project_path(self, *parts):
         """`/projects/<project>/<parts...>`, every part escaped."""
@@ -152,13 +189,20 @@ class Client:
         request = urllib.request.Request(url, data=data, headers=headers, method=method)
         try:
             with self.opener(request, timeout=30) as response:
+                self.note_version(response.headers)
                 raw = response.read()
         except urllib.error.HTTPError as error:
+            self.note_version(error.headers)
             raise http_failure(error) from None
         except urllib.error.URLError as error:
             raise HubError(f"Could not reach {self.config.url}: {error.reason}", EXIT_NETWORK) from None
 
         return raw
+
+    def note_version(self, headers):
+        version = headers.get(VERSION_HEADER) if headers is not None else None
+        if version:
+            self.server_version = version
 
     def multipart(self, field, path):
         """One file as a multipart/form-data body; returns (body, content type)."""

@@ -29,9 +29,10 @@ ENV = {
 
 
 class FakeResponse:
-    def __init__(self, status, body):
+    def __init__(self, status, body, headers=None):
         self.status = status
         self._body = body
+        self.headers = headers or {}
 
     def read(self):
         return self._body
@@ -50,9 +51,11 @@ class FakeOpener:
     (status, payload) or an exception instance to raise.
     """
 
-    def __init__(self, *responses):
+    def __init__(self, *responses, headers=None):
         self.responses = list(responses) or [(200, {"data": []})]
         self.requests = []
+        # Response headers on every success (the server's plugin version).
+        self.headers = headers or {}
 
     def __call__(self, request, timeout=None):
         self.requests.append(request)
@@ -62,7 +65,7 @@ class FakeOpener:
         status, payload = item
         # `raw` stands in for a non-JSON body (an image).
         body = getattr(self, "raw", None) or (b"" if payload is None else json.dumps(payload).encode())
-        return FakeResponse(status, body)
+        return FakeResponse(status, body, self.headers)
 
     @property
     def last(self):
@@ -73,10 +76,10 @@ class FakeOpener:
         return None if data is None else json.loads(data.decode())
 
 
-def http_error(status, payload):
+def http_error(status, payload, headers=None):
     """The exception urlopen raises for a non-2xx response."""
     body = io.BytesIO(json.dumps(payload).encode())
-    return urllib.error.HTTPError(BASE + "/x", status, "error", {}, body)
+    return urllib.error.HTTPError(BASE + "/x", status, "error", headers or {}, body)
 
 
 def run(argv, env=None, opener=None, cwd=None):

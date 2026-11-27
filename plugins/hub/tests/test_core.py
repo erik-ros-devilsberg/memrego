@@ -7,6 +7,7 @@ import unittest
 import urllib.error
 
 from helpers import BASE, ENV, TOKEN, FakeOpener, http_error, run
+from hub import core
 
 
 def write_env_file(text):
@@ -200,3 +201,48 @@ class TokenSecrecyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VersionCheckTest(unittest.TestCase):
+    """The server names the plugin version it ships (X-Hub-Plugin-Version); an
+    older CLI warns on stderr, naming the update command, and still runs."""
+
+    def own(self):
+        return core.plugin_version()
+
+    def test_the_cli_knows_its_own_version_from_the_plugin_manifest(self):
+        manifest = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".claude-plugin", "plugin.json")
+        with open(manifest) as fh:
+            self.assertEqual(json.load(fh)["version"], self.own())
+
+    def test_an_older_cli_warns_and_still_prints_the_result(self):
+        opener = FakeOpener((200, {"data": {"id": 1}}), headers={"X-Hub-Plugin-Version": "999.0.0"})
+        code, out, err, _ = run(["whoami"], opener=opener)
+        self.assertEqual(0, code)
+        self.assertEqual({"data": {"id": 1}}, json.loads(out))
+        self.assertIn(f"hub plugin {self.own()} is older than the server's 999.0.0", err)
+        self.assertIn("claude plugin marketplace update memrego && claude plugin update hub@memrego", err)
+
+    def test_an_older_cli_warns_on_a_failure_too(self):
+        opener = FakeOpener(http_error(404, {"message": "Not Found"}, {"X-Hub-Plugin-Version": "999.0.0"}))
+        code, _, err, _ = run(["whoami"], opener=opener)
+        self.assertEqual(core.EXIT_NOT_FOUND, code)
+        self.assertIn("HTTP 404", err)
+        self.assertIn("is older than the server's 999.0.0", err)
+
+    def test_a_current_or_newer_cli_says_nothing(self):
+        for server in (self.own(), "0.0.1"):
+            opener = FakeOpener((200, {"data": {}}), headers={"X-Hub-Plugin-Version": server})
+            _, _, err, _ = run(["whoami"], opener=opener)
+            self.assertEqual("", err)
+
+    def test_no_or_an_unreadable_version_says_nothing(self):
+        for headers in ({}, {"X-Hub-Plugin-Version": "next"}):
+            _, _, err, _ = run(["whoami"], opener=FakeOpener((200, {"data": {}}), headers=headers))
+            self.assertEqual("", err)
+
+    def test_versions_compare_as_numbers(self):
+        self.assertTrue(core.is_older("0.9.0", "0.11.0"))
+        self.assertFalse(core.is_older("0.11.0", "0.9.0"))
+        self.assertFalse(core.is_older("0.11.0", "0.11.0"))
+        self.assertFalse(core.is_older("0.11.0", "garbage"))

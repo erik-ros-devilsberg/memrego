@@ -50,7 +50,11 @@ directory (run it from the repo root):
    product-owner of this project can be assigned"); the fix is a role in the dashboard's project
    members. `whoami` does not show roles, so mention this when claiming fails.
 
-6. **Report** one line per check: OK, or what's wrong and the fix.
+6. **Plugin up to date?** When the server ships a newer plugin, every command warns on stderr
+   ("hub plugin X is older than the server's Y") and names the update command. The command still ran,
+   but an outdated plugin may call paths the API no longer has (404s). Tell the human to update.
+
+7. **Report** one line per check: OK, or what's wrong and the fix.
 
 ## Exit codes
 
