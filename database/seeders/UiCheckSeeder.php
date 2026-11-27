@@ -74,21 +74,28 @@ class UiCheckSeeder extends Seeder
     }
 
     /**
-     * Two agent tokens of the UI-check account on the demo project, so the chat
-     * page shows its agent list, and a turn-based chat with long lines.
+     * Two agent tokens of the UI-check account on the demo project, and the
+     * project's chat with both agents and the account in it, with long lines.
      */
     private function chats(Project $project, User $owner): void
     {
         $owner->tokens()->where('name', 'like', 'ui-check-%')->delete();
         $builder = AgentToken::mint($owner, 'ui-check-builder-agent-with-a-rather-long-name', [$project])->accessToken;
-        AgentToken::mint($owner, 'ui-check-reviewer', [$project]);
+        $reviewer = AgentToken::mint($owner, 'ui-check-reviewer', [$project])->accessToken;
 
         foreach ([
-            ['agent', 'Claimed work package 3 and started it. '.self::LONG, now()],
-            ['human', 'Skip the docs for now; run the gates before you report.', now()],
-            ['agent', 'Gates green. Work package 3 done; starting 4.', null],
-        ] as [$sender, $body, $readAt]) {
-            ChatMessage::create(['project_id' => $project->id, 'token_id' => $builder->id, 'sender' => $sender, 'body' => $body, 'read_at' => $readAt]);
+            [$builder, 'Claimed work package 3 and started it. '.self::LONG],
+            [null, 'Skip the docs for now; run the gates before you report.'],
+            [$reviewer, 'Reviewed work package 2: two comments on the work package.'],
+        ] as [$agent, $body]) {
+            ChatMessage::create([
+                'project_id' => $project->id,
+                'user_id' => $owner->id,
+                'token_id' => $agent?->id,
+                'agent_name' => $agent?->name,
+                'sender' => $agent ? ChatMessage::AGENT : ChatMessage::HUMAN,
+                'body' => $body,
+            ]);
         }
     }
 

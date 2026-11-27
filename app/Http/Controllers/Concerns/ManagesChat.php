@@ -8,44 +8,23 @@ use App\Models\ChatMessage;
 use App\Models\ChatRead;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * Chat reads and writes shared by the agent's and the human's chat controllers.
- * A chat is a project and an agent token; each side reads what the other wrote.
- * A message posted, or messages read, tell the token's owner (ChatChanged, never
- * a ProjectChanged): their pill and their other tabs follow.
+ * The project's one chat, shared by the agent's and the people's controllers.
+ * Read state is a mark per reader (a person or an agent token): everything up to
+ * `last_read_id` is read, and a mark only moves to the last message fetched, so
+ * one posted meanwhile stays unread. A message tells every member (ChatChanged,
+ * never a ProjectChanged); a person's read tells only them.
  */
 trait ManagesChat
 {
     /**
-     * The chat, oldest first: all of it, or only what `$reader` has not read.
-     * Whatever the other side sent becomes read by `$reader`.
-     *
-     * @return Collection<int, ChatMessage>
-     */
-    protected function readChat(Project $project, PersonalAccessToken $token, string $reader, bool $all = true): Collection
-    {
-        $messages = ChatMessage::query()->chat($project, $token)
-            ->when(! $all, fn ($query) => $query->unreadBy($reader))
-            ->get();
-
-        // Only what was returned: a message sent meanwhile stays unread.
-        $unread = $messages->filter(fn (ChatMessage $message) => $message->sender !== $reader && $message->read_at === null);
-        $unread->each(fn (ChatMessage $message) => $message->forceFill(['read_at' => now()])->save());
-        if ($unread->isNotEmpty()) {
-            ChatChanged::send($project, $token);
-        }
-
-        return $messages;
-    }
-
-    /**
      * The project's chat as an agent reads it, oldest first: all of it, or what
-     * anyone but this agent posted since its read mark (a new agent: since the
-     * token was made). The mark moves to the last message fetched, so one
-     * posted meanwhile stays unread.
+     * anyone but this agent posted since its mark (a new agent: since the token
+     * was made). An agent's read tells nobody.
      *
      * @return Collection<int, ChatMessage>
      */
@@ -53,19 +32,48 @@ trait ManagesChat
     {
         $mark = ChatRead::query()->where('project_id', $project->id)->where('token_id', $token->id)->first();
 
-        $messages = ChatMessage::query()->with('user')
-            ->where('project_id', $project->id)
+        $messages = $this->chat($project)
             ->when(! $all && $mark !== null, fn ($query) => $query->where('id', '>', $mark?->last_read_id))
             ->when(! $all && $mark === null, fn ($query) => $query->where('created_at', '>=', $token->created_at))
-            ->orderBy('id')
             ->get();
-
-        $last = $messages->max('id');
-        if (is_int($last) && $last > (int) $mark?->last_read_id) {
-            ChatRead::query()->updateOrCreate(['project_id' => $project->id, 'token_id' => $token->id], ['last_read_id' => $last]);
-        }
+        $this->markRead($messages, ['project_id' => $project->id, 'token_id' => $token->id], $mark);
 
         return $all ? $messages : $messages->reject(fn (ChatMessage $message) => $message->token_id === $token->id)->values();
+    }
+
+    /**
+     * The whole chat as a person reads it, oldest first; it becomes read by
+     * them, and their other tabs are told when something did.
+     *
+     * @return Collection<int, ChatMessage>
+     */
+    protected function readAsPerson(Project $project, User $reader): Collection
+    {
+        $mark = ChatRead::query()->where('project_id', $project->id)->where('user_id', $reader->id)->first();
+        $messages = $this->chat($project)->get();
+
+        if ($this->markRead($messages, ['project_id' => $project->id, 'user_id' => $reader->id], $mark)
+            && $this->unreadQuery($project, $reader, (int) $mark?->last_read_id)->exists()) {
+            ChatChanged::send($project, $reader);
+        }
+
+        return $messages;
+    }
+
+    /**
+     * How many messages are new to this person: after their mark, and not
+     * their own (their agents' messages count: someone else wrote them).
+     */
+    protected function unreadFor(Project $project, User $reader): int
+    {
+        $mark = ChatRead::query()->where('project_id', $project->id)->where('user_id', $reader->id)->value('last_read_id');
+
+        return $this->unreadQuery($project, $reader, (int) $mark)->count();
+    }
+
+    protected function postAsPerson(StoreChatMessageRequest $request, Project $project, User $author): ChatMessage
+    {
+        return $this->post($project, $request->validated() + ['user_id' => $author->id, 'sender' => ChatMessage::HUMAN]);
     }
 
     /**
@@ -73,29 +81,58 @@ trait ManagesChat
      */
     protected function postAsAgent(StoreChatMessageRequest $request, Project $project, PersonalAccessToken $token): ChatMessage
     {
-        $message = ChatMessage::create($request->validated() + [
-            'project_id' => $project->id,
+        return $this->post($project, $request->validated() + [
             'user_id' => $token->tokenable_type === User::class ? $token->tokenable_id : null,
             'token_id' => $token->id,
             'agent_name' => $token->name,
             'sender' => ChatMessage::AGENT,
         ]);
-        ChatChanged::send($project, $token);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function post(Project $project, array $attributes): ChatMessage
+    {
+        $message = ChatMessage::create($attributes + ['project_id' => $project->id]);
+        ChatChanged::send($project);
 
         return $message->load('user');
     }
 
-    protected function postToChat(StoreChatMessageRequest $request, Project $project, PersonalAccessToken $token, string $sender): ChatMessage
+    /**
+     * @return Builder<ChatMessage>
+     */
+    private function chat(Project $project): Builder
     {
-        $data = $request->validated();
+        return ChatMessage::query()->with('user')->where('project_id', $project->id)->orderBy('id');
+    }
 
-        $message = ChatMessage::create($data + [
-            'project_id' => $project->id,
-            'token_id' => $token->id,
-            'sender' => $sender,
-        ]);
-        ChatChanged::send($project, $token);
+    /**
+     * @return Builder<ChatMessage>
+     */
+    private function unreadQuery(Project $project, User $reader, int $after): Builder
+    {
+        return ChatMessage::query()
+            ->where('project_id', $project->id)
+            ->where('id', '>', $after)
+            ->where(fn ($query) => $query->where('sender', ChatMessage::AGENT)->orWhere('user_id', '!=', $reader->id)->orWhereNull('user_id'));
+    }
 
-        return $message;
+    /**
+     * Move the reader's mark to the last message fetched. Whether it moved.
+     *
+     * @param  Collection<int, ChatMessage>  $messages
+     * @param  array<string, int>  $reader
+     */
+    private function markRead(Collection $messages, array $reader, ?ChatRead $mark): bool
+    {
+        $last = $messages->max('id');
+        if (! is_int($last) || $last <= (int) $mark?->last_read_id) {
+            return false;
+        }
+        ChatRead::query()->updateOrCreate($reader, ['last_read_id' => $last]);
+
+        return true;
     }
 }

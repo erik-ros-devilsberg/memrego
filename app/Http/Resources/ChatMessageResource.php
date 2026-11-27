@@ -27,7 +27,6 @@ class ChatMessageResource extends JsonResource
             'agent' => $this->agent_name,
             'body' => $this->body,
             'created_at' => $this->created_at,
-            'read_at' => $this->read_at,
         ];
     }
 }

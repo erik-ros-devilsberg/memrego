@@ -8,39 +8,44 @@ use App\Support\LiveUpdate;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
-use Laravel\Sanctum\PersonalAccessToken;
 
 /**
- * A chat between a human and their agent changed: a message came in, or one was
- * read. Told to the token's owner alone, on their `user.{id}` channel, as
- * `chat.changed`. Deliberately not a ProjectChanged: a chat message shows as a
- * pill on the header's chat icon, never in the event feed. The payload names the
- * chat; the SPA fetches it.
+ * A project's chat changed: a message came in (every member is told), or a
+ * person read it (only they are told, for their other tabs' pill). On each
+ * person's `user.{id}` channel, as `chat.changed`. Deliberately not a
+ * ProjectChanged: a chat message shows as a pill on the header's chat icon,
+ * never in the event feed. The payload names the project; the SPA fetches.
  */
 class ChatChanged implements ShouldBroadcastNow
 {
     use InteractsWithSockets;
 
-    public function __construct(private int $ownerId, private string $project, private int $tokenId) {}
+    /**
+     * @param  list<int>  $userIds
+     */
+    public function __construct(private array $userIds, private string $project) {}
 
     /**
      * Sent at once (no transaction around a chat write) and never fails the
-     * write: a push server that is down is reported, not thrown.
+     * write: a push server that is down is reported, not thrown. Without a
+     * reader, every member of the project is told.
      */
-    public static function send(Project $project, PersonalAccessToken $token): void
+    public static function send(Project $project, ?User $reader = null): void
     {
-        if ($token->tokenable_type !== User::class) {
+        $userIds = $reader !== null
+            ? [$reader->id]
+            : array_values($project->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all());
+        if ($userIds === []) {
             return;
         }
-        $event = new self((int) $token->tokenable_id, $project->slug, $token->id);
 
-        LiveUpdate::send($event);
+        LiveUpdate::send(new self($userIds, $project->slug));
     }
 
     /** @return PrivateChannel[] */
     public function broadcastOn(): array
     {
-        return [new PrivateChannel('user.'.$this->ownerId)];
+        return array_map(fn (int $id) => new PrivateChannel('user.'.$id), $this->userIds);
     }
 
     public function broadcastAs(): string
@@ -49,10 +54,10 @@ class ChatChanged implements ShouldBroadcastNow
     }
 
     /**
-     * @return array{project: string, token_id: int}
+     * @return array{project: string}
      */
     public function broadcastWith(): array
     {
-        return ['project' => $this->project, 'token_id' => $this->tokenId];
+        return ['project' => $this->project];
     }
 }

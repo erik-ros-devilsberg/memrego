@@ -619,14 +619,17 @@ other write is on the session surface. Both story comment controllers share `Man
   user-constrained `votes` relation, so there is no N+1). `presentRequest` hydrates a row that was not, so every
   request response carries the tally and a store never takes a row with zeros.
 
-**Agent chat** — `chat_messages(project_id, user_id?, token_id?, agent_name?, sender[agent|human], body, read_at?)`
-and `chat_reads(project_id, user_id? | token_id?, last_read_id)`. **Being reworked into one chat per project**
-(story 116, sprint team-chat): each message names its person (`user_id`: who wrote it, or the agent's owner)
-and, from an agent, the agent by its token's name (`agent_name`); `token_id` nulls when the token is
-revoked, so **revoking a token keeps its messages**. Read state is a mark per reader per project (a person
-or an agent token): everything up to `last_read_id` is read. The migration carried existing chats over,
-read by every member and every token. Until the APIs move, they still serve the old per-token chats
-(`sender`, `read_at`), private to the token's owner; both controllers share `ManagesChat`.
+**Project chat** — `chat_messages(project_id, user_id?, token_id?, agent_name?, sender[agent|human], body)` and
+`chat_reads(project_id, user_id? | token_id?, last_read_id)`: **one chat per project** for every member and
+every agent on it (story 116). Agents report progress there each turn; questions about the work go to story
+and work package comments, never the chat. A message names its person (`user_id`: who wrote it, or the
+agent's owner) and, from an agent, the agent by its token's name (`agent_name`); `token_id` nulls when the
+token is revoked, so **revoking a token keeps its messages**. Read state is a mark per reader per project (a
+person or an agent token): everything up to `last_read_id` is read, and a mark moves only to the last
+message fetched, so one posted meanwhile stays unread. A person's own messages are never new to them; their
+agents' are. A new agent token without a mark starts at its creation, not the whole history. The migration
+carried the old per-token chats over, read by every member and every token. Both controllers share
+`ManagesChat`.
 
 **Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
 created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, ...)`, both
@@ -659,7 +662,7 @@ sprint's slugs; 422 "<slug> is not a story of this sprint.").
 **Every response is built by a Resource** (`app/Http/Resources`, the agent's in `Resources/Agent`), its
 fields listed one by one; never a model's `toArray()`, a model `present()` method or a hand-built map. A
 Resource that needs context takes it in its constructor (the viewer for `can` blocks:
-`DashboardSubmissionResource`, `UserResource`, `InstallationResource`; a count: `ChatSummaryResource`; a
+`DashboardSubmissionResource`, `UserResource`, `InstallationResource`; a count: `ChatUnreadResource`; a
 name: `AuditEventResource`). `NewTokenResource` adds the one-time `plain_text_token`. `WhoamiResource`
 answers unwrapped (`$wrap = null`), as the hub CLI reads it. The SPA shell's `#installation` JSON is
 `InstallationResource` without a viewer (no `can`). `tests/Unit/ResponsesThroughResourcesTest` scans
@@ -868,11 +871,11 @@ the human requests, so starting a sprint and `done` are rejected 422.
 - **Chat.** Agent: `GET /api/agent/v1/projects/{p}/chat` (the project's one chat: what anyone but this
   agent posted since its read mark, or since the token was made when it has none; the mark moves to the last
   message fetched; `?all=1` the whole chat, its own included, oldest first) and `POST …/chat` (a report, under
-  the agent's token name with its owner as `author`). An agent's read tells nobody: read state is per reader. Human:
-  `GET /api/projects/{p}/chats` (the viewer's own tokens scoped to the project: `{token_id, name, unread}`),
-  `GET …/chats/{token}/messages` (the whole chat, oldest first; the agent's messages become read) and
-  `POST …/chats/{token}/messages` (a reply). A message is `{id, sender, author:{id,name}|null, agent, body, created_at, read_at}` (`agent`: the token name when an agent wrote it), body
-  at most 4000 characters.
+  the agent's token name with its owner as `author`). An agent's read tells nobody: read state is per reader.
+  People (any member; `project.visible` 404s the rest, an archived project refuses a post): `GET
+  /api/projects/{p}/chat` (the whole chat, oldest first; it becomes read by the viewer), `GET …/chat/unread`
+  (`{unread}`, the header's pill) and `POST …/chat`. A message is `{id, sender, author:{id,name}|null, agent,
+  body, created_at}` (`agent`: the token name when an agent wrote it), body at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/v1/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
   slug, then position). This is how an agent finds its human's work. Payloads are lean and carry the
@@ -1013,8 +1016,9 @@ scaling stays off (one Reverb process).
   Gotcha: a pending broadcast sends when it is destroyed, so `broadcast()` must die inside that `try`
   (never return the pending broadcast from it). Other unhandled errors are logged by Laravel's default
   exception handler (`withExceptions` adds nothing).
-- **A chat has its own event, `ChatChanged`** (`chat.changed`, `{ project, token_id }`), to the token's
-  owner alone: a message posted, or messages read (only when something became read). It is deliberately
+- **A chat has its own event, `ChatChanged`** (`chat.changed`, `{ project }`): a message posted tells every
+  member of the project, each on their `user.{id}` channel; a person's read tells only them (their other tabs'
+  pill), and only when something new to them became read; an agent's read tells nobody. It is deliberately
   not a `ProjectChanged`, so a chat message never reaches the event feed or the tray; it shows as the pill
   on the header's chat icon. Same `toOthers` and `LiveUpdate::send` rules.
 - **Sprint ready for review** (the `SendSprintToReview` action, reached from both sprint update

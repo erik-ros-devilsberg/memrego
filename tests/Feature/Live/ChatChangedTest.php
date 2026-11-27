@@ -9,38 +9,31 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
-use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 
 /**
- * A chat write tells the token's owner alone, by its own event: never a
- * ProjectChanged, so it never reaches the event feed or the tray. Reading tells
- * too (the unread count moved), but only when something became read.
+ * A message in the project chat tells every member, on their own channel, by
+ * its own event: never a ProjectChanged, so it never reaches the event feed or
+ * the tray. Reading tells only the reader (their other tabs' pill), and only
+ * when something became read. An agent's read tells nobody.
  */
 class ChatChangedTest extends TestCase
 {
     use RefreshDatabase;
 
     /**
-     * @return array{0: Project, 1: User, 2: PersonalAccessToken, 3: string}
+     * @return array{0: Project, 1: User, 2: User, 3: string}
      */
     private function chat(): array
     {
         $project = Project::factory()->create();
         $dev = User::factory()->create(['is_admin' => false]);
+        $po = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($dev->id, ['role' => 'developer']);
-        $this->member($project);
-        $new = $dev->createToken('agent', ["project:{$project->id}"]);
+        $project->users()->attach($po->id, ['role' => 'product-owner']);
+        $plain = $dev->createToken('agent', ["project:{$project->id}"])->plainTextToken;
 
-        return [$project, $dev, $new->accessToken, $new->plainTextToken];
-    }
-
-    private function member(Project $project): User
-    {
-        $user = User::factory()->create(['is_admin' => false]);
-        $project->users()->attach($user->id, ['role' => 'product-owner']);
-
-        return $user;
+        return [$project, $dev, $po, $plain];
     }
 
     private function asAgent(string $plain): self
@@ -50,47 +43,53 @@ class ChatChangedTest extends TestCase
         return $this->withHeader('Authorization', 'Bearer '.$plain);
     }
 
-    private function assertToldOwner(User $owner, Project $project, PersonalAccessToken $token): void
+    /**
+     * @param  list<User>  $users
+     */
+    private function assertTold(array $users, Project $project): void
     {
         Event::assertDispatchedTimes(ChatChanged::class, 1);
         $event = Event::dispatched(ChatChanged::class)->first()[0];
-        $this->assertSame(['private-user.'.$owner->id], array_map(fn ($channel) => $channel->name, $event->broadcastOn()));
+        $expected = array_map(fn (User $user) => 'private-user.'.$user->id, $users);
+        $actual = array_map(fn ($channel) => $channel->name, $event->broadcastOn());
+        sort($expected);
+        sort($actual);
+        $this->assertSame($expected, $actual);
         $this->assertSame('chat.changed', $event->broadcastAs());
-        $this->assertSame(['project' => $project->slug, 'token_id' => $token->id], $event->broadcastWith());
+        $this->assertSame(['project' => $project->slug], $event->broadcastWith());
         Event::assertNotDispatched(ProjectChanged::class);
     }
 
-    public function test_an_agent_report_tells_its_owner_alone(): void
+    public function test_an_agent_report_tells_every_member(): void
     {
-        [$project, $dev, $token, $plain] = $this->chat();
+        [$project, $dev, $po, $plain] = $this->chat();
         Event::fake([ChatChanged::class, ProjectChanged::class]);
 
         $this->asAgent($plain)->postJson("/api/agent/v1/projects/{$project->slug}/chat", ['body' => 'Done'])->assertCreated();
 
-        $this->assertToldOwner($dev, $project, $token);
+        $this->assertTold([$dev, $po], $project);
     }
 
-    public function test_a_reply_tells_the_owners_other_tabs(): void
+    public function test_a_members_message_tells_every_member(): void
     {
-        [$project, $dev, $token] = $this->chat();
+        [$project, $dev, $po] = $this->chat();
         Event::fake([ChatChanged::class, ProjectChanged::class]);
 
-        $this->actingAs($dev)->postJson(route('api.projects.chats.messages.store', [$project, $token->id]), ['body' => 'Go on'])->assertCreated();
+        $this->actingAs($po)->postJson(route('api.projects.chat.store', $project), ['body' => 'Hi'])->assertCreated();
 
-        $this->assertToldOwner($dev, $project, $token);
+        $this->assertTold([$dev, $po], $project);
     }
 
-    public function test_reading_tells_only_when_something_became_read(): void
+    public function test_reading_tells_the_reader_only_and_only_when_something_became_read(): void
     {
-        [$project, $dev, $token, $plain] = $this->chat();
-        ChatMessage::create(['project_id' => $project->id, 'token_id' => $token->id, 'sender' => 'agent', 'body' => 'Report']);
+        [$project, $dev, $po, $plain] = $this->chat();
+        ChatMessage::create(['project_id' => $project->id, 'user_id' => $po->id, 'sender' => 'human', 'body' => 'Hi']);
         Event::fake([ChatChanged::class, ProjectChanged::class]);
 
-        $this->actingAs($dev)->getJson(route('api.projects.chats.messages.index', [$project, $token->id]))->assertOk();
-        $this->assertToldOwner($dev, $project, $token);
+        $this->actingAs($dev)->getJson(route('api.projects.chat.index', $project))->assertOk();
+        $this->assertTold([$dev], $project);
 
-        // Nothing left to read: no second notification.
-        $this->actingAs($dev)->getJson(route('api.projects.chats.messages.index', [$project, $token->id]))->assertOk();
+        $this->actingAs($dev)->getJson(route('api.projects.chat.index', $project))->assertOk();
         $this->asAgent($plain)->getJson("/api/agent/v1/projects/{$project->slug}/chat")->assertOk();
         Event::assertDispatchedTimes(ChatChanged::class, 1);
     }

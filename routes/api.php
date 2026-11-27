@@ -197,12 +197,11 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
         Route::delete('/projects/{project:slug}/members/{user}', [ProjectMemberController::class, 'destroy'])->name('api.projects.members.destroy');
     });
 
-    // The viewer's chats with their agents, one per agent token of theirs on the
-    // project. {token} binds by id; the controller 404s unless it is the viewer's
-    // and scoped to the project.
-    Route::get('/projects/{project:slug}/chats', [ChatController::class, 'index'])->name('api.projects.chats.index');
-    Route::get('/projects/{project:slug}/chats/{token}/messages', [ChatController::class, 'messages'])->name('api.projects.chats.messages.index');
-    Route::post('/projects/{project:slug}/chats/{token}/messages', [ChatController::class, 'reply'])->name('api.projects.chats.messages.store');
+    // The project's one chat: every member reads it, posts to it, and has their
+    // own unread count (the header's pill).
+    Route::get('/projects/{project:slug}/chat', [ChatController::class, 'index'])->name('api.projects.chat.index');
+    Route::get('/projects/{project:slug}/chat/unread', [ChatController::class, 'unread'])->name('api.projects.chat.unread');
+    Route::post('/projects/{project:slug}/chat', [ChatController::class, 'store'])->name('api.projects.chat.store');
 
     // Agent tokens scoped to a project (agent-tokens tab). Not under scopeBindings:
     // {token} is a personal access token bound by id, not a project relation —
@@ -279,9 +278,9 @@ Route::prefix('agent/v1')->middleware(['auth:sanctum', 'authvia:token', 'throttl
         Route::get('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'index']);
         Route::post('sprints/{sprint:slug}/work-packages/{workPackage}/comments', [AgentWorkPackageCommentController::class, 'store']);
 
-        // The chat with the token's human, one per project per token: each turn
-        // the agent reads what its human wrote since its last turn and posts its
-        // progress. Questions go to story and work package comments instead.
+        // The project's one chat: each turn the agent reads what anyone but itself
+        // posted since its last read and posts its progress. Questions go to story
+        // and work package comments instead.
         Route::get('chat', [AgentChatController::class, 'index']);
         Route::post('chat', [AgentChatController::class, 'store']);
 

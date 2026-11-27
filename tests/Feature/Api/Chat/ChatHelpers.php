@@ -8,32 +8,32 @@ use App\Models\User;
 use App\Support\TokenScope;
 use Laravel\Sanctum\PersonalAccessToken;
 
+/**
+ * Shared fixtures for the project chat tests: members, agent tokens and
+ * messages from either.
+ */
 trait ChatHelpers
 {
-    private function member(string $role, Project $project): User
+    private function member(string $role, Project $project, string $name = 'Member'): User
     {
-        $user = User::factory()->create(['is_admin' => false]);
+        $user = User::factory()->create(['is_admin' => false, 'name' => $name]);
         $project->users()->attach($user->id, ['role' => $role]);
 
         return $user;
     }
 
-    /**
-     * @param  list<Project>  $projects
-     */
-    private function token(User $user, array $projects, string $name = 'agent'): PersonalAccessToken
+    private function token(User $user, Project $project, string $name = 'agent'): PersonalAccessToken
     {
-        return $user->createToken($name, array_map(fn (Project $project) => TokenScope::ability($project), $projects))->accessToken;
+        return $user->createToken($name, [TokenScope::ability($project)])->accessToken;
     }
 
-    private function message(Project $project, PersonalAccessToken $token, string $sender, string $body, ?string $readAt = null): ChatMessage
+    /**
+     * A message in the project's chat: from a person, or from an agent token.
+     */
+    private function said(Project $project, User|PersonalAccessToken $from, string $body): ChatMessage
     {
-        return ChatMessage::create([
-            'project_id' => $project->id,
-            'token_id' => $token->id,
-            'sender' => $sender,
-            'body' => $body,
-            'read_at' => $readAt,
-        ]);
+        return ChatMessage::create($from instanceof User
+            ? ['project_id' => $project->id, 'user_id' => $from->id, 'sender' => 'human', 'body' => $body]
+            : ['project_id' => $project->id, 'user_id' => $from->tokenable_id, 'token_id' => $from->id, 'agent_name' => $from->name, 'sender' => 'agent', 'body' => $body]);
     }
 }
