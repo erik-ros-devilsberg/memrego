@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { mount, RouterLinkStub } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 import ChatButton from '../ChatButton.vue';
-import { useChatsStore } from '../../stores/chats.js';
+import { useChatStore } from '../../stores/chat.js';
 
 function mountButton() {
     return mount(ChatButton, { props: { project: 'p' }, global: { stubs: { RouterLink: RouterLinkStub } } });
@@ -13,47 +13,33 @@ describe('ChatButton.vue', () => {
 
     beforeEach(() => {
         setActivePinia(createPinia());
-        store = useChatsStore();
+        store = useChatStore();
         store.project = 'p';
         store.loaded = true;
     });
 
-    it('is disabled without an agent token on the project', () => {
-        store.chats = [];
-
+    it('opens the project chat, with nothing new', () => {
         const wrapper = mountButton();
 
-        const button = wrapper.get('button');
-        expect(button.attributes('disabled')).toBeDefined();
-        expect(button.attributes('title')).toBe('No agent token on this project');
-        expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false);
-    });
-
-    it('links to the project\'s chat page with an agent', () => {
-        store.chats = [{ token_id: 3, name: 'builder', unread: 0 }];
-
-        const wrapper = mountButton();
-
-        expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/projects/p/chat');
+        const link = wrapper.getComponent(RouterLinkStub);
+        expect(link.props('to')).toBe('/projects/p/chat');
+        expect(link.attributes('aria-label')).toBe('Project chat');
         expect(wrapper.find('.badge--count').exists()).toBe(false);
     });
 
-    it('shows the unread messages as a pill', () => {
-        store.chats = [{ token_id: 3, name: 'builder', unread: 2 }, { token_id: 5, name: 'reviewer', unread: 1 }];
+    it('counts the messages new to the viewer', () => {
+        store.unread = 4;
 
         const wrapper = mountButton();
 
-        expect(wrapper.get('.badge--count').text()).toBe('3');
-        expect(wrapper.getComponent(RouterLinkStub).attributes('aria-label')).toBe('Chat with your agents, 3 unread');
+        expect(wrapper.get('.badge--count').text()).toBe('4');
+        expect(wrapper.getComponent(RouterLinkStub).attributes('aria-label')).toBe('Project chat, 4 unread');
     });
 
-    it('stays disabled while the chats of another project are held', () => {
+    it('shows no count held for another project', () => {
         store.project = 'q';
-        store.chats = [{ token_id: 3, name: 'builder', unread: 4 }];
+        store.unread = 4;
 
-        const wrapper = mountButton();
-
-        expect(wrapper.get('button').attributes('disabled')).toBeDefined();
-        expect(wrapper.find('.badge--count').exists()).toBe(false);
+        expect(mountButton().find('.badge--count').exists()).toBe(false);
     });
 });

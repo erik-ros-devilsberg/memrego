@@ -14,9 +14,9 @@
 // in the background and pusher-js can still say connected. The socket id goes on
 // every write (api.js), so the tab that made a change does not hear it back.
 //
-// A chat with an agent changing comes as its own event, `chat.changed`
-// ({ project, token_id }), to the chat listeners only (`onChat`): it is a pill
-// on the header's chat icon, never a line in the event feed.
+// A project's chat changing comes as its own event, `chat.changed`
+// ({ project }), to the chat listeners only (`onChat`): it is a pill on the
+// header's chat icon, never a line in the event feed.
 //
 // The connection's state goes to `onLiveConnection` handlers, each change once:
 // `{ status: connecting | connected | offline, reason, reconnected }`. Offline

@@ -119,13 +119,13 @@ describe('live updates', () => {
         const chat = vi.fn();
         const off = onChat(chat);
 
-        echo.handlers['.chat.changed']({ project: 'alpha', token_id: 3 });
+        echo.handlers['.chat.changed']({ project: 'alpha' });
 
-        expect(chat).toHaveBeenCalledWith({ project: 'alpha', token_id: 3 });
+        expect(chat).toHaveBeenCalledWith({ project: 'alpha' });
         expect(refresh).not.toHaveBeenCalled();
 
         off();
-        echo.handlers['.chat.changed']({ project: 'alpha', token_id: 3 });
+        echo.handlers['.chat.changed']({ project: 'alpha' });
         expect(chat).toHaveBeenCalledTimes(1);
     });
 

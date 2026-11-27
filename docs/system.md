@@ -1204,11 +1204,11 @@ sprint) only when its sprint's work packages are held. It also holds the open wo
 package open in the dialog (oldest first), loaded each time the dialog shows them; a write hands the
 returned work package row to the work packages store (its `comment_count`).
 
-**The chats store (`modules/chat/stores/chats.js`)** holds the viewer's chats in the open project
-(`{token_id, name, unread}`; `unread` and `hasAgent` getters for the header) and the open chat's
-messages (`timeline`, oldest first). The project layout loads it with the other stores and hands it
-`live.js`'s `onChat` events: `take` reloads the list, and the open chat when it changed; a resync
-reloads both. Opening a chat reads it, so its count drops to 0.
+**The chat store (`modules/chat/stores/chat.js`)** holds the open project's one chat: `unread` (how many
+messages are new to the viewer, from `GET …/chat/unread`, for the header) and, while the chat page is open,
+its messages (`timeline`, oldest first). The project layout loads the count with the other stores and hands
+it `live.js`'s `onChat` events: `take` reads the chat again while it is open, else recounts; a resync does the
+same. Opening the chat reads it, so the count drops to 0.
 
 The **agent-token** plaintext is returned once on create; the store keeps only metadata and hands the
 secret to the component for a single ephemeral reveal.
@@ -1283,13 +1283,12 @@ bell's list steps back a page when its page empties.
     and scrolls sideways within itself.
   - A `role` prop (the viewer's role on the current project, null elsewhere) is handed to the account menu.
 - **`ChatButton.vue`** (`modules/chat`, in the header between the event feed and the account menu, in a
-  project only) — the one entrance to the viewer's chats with their agents in that project
-  (`/projects/:slug/chat`). A `.badge--count` pill counts the agents' unread messages. Without an agent
-  token on the project it is a disabled button ("No agent token on this project").
-- **Chat page (`ChatPage.vue`, `/projects/:slug/chat`, no menu item)** — the timeline (the agent by its
-  token's name, the viewer as "You") with an input and Send at the bottom. With more than one agent token
-  the agents are listed on the left (`.columns--narrow-first`, the open one `.row--selected`, each with its
-  unread pill) and choose the chat; with one there is no list. Leaving closes the chat.
+  project only) — the entrance to the project's chat (`/projects/:slug/chat`), for every member. A
+  `.badge--count` pill counts the messages new to the viewer.
+- **Chat page (`ChatPage.vue`, `/projects/:slug/chat`, no menu item)** — the project's one timeline, each
+  message headed by its sender ("You", a person's name, or "<agent> for <person>"; "A former member" once
+  the account is gone) and time, with an input and Send at the bottom. There is no agent picker. Leaving
+  closes the chat.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
   "Set up two-factor" while 2FA is off, "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
