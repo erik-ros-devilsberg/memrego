@@ -7,13 +7,14 @@ use App\Models\Project;
 use App\Models\User;
 use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 
 /**
- * The turn-based chat between a human and their agent: one per project per
- * token. Each turn the agent reads what its human wrote since its last turn and
- * posts its progress.
+ * The agent's side of the project's one chat: each turn it reads what anyone
+ * but itself posted since its last read (people and other agents) and posts its
+ * progress under its own name.
  */
 class ChatTest extends TestCase
 {
@@ -50,86 +51,103 @@ class ChatTest extends TestCase
         return "/api/agent/v1/projects/{$project->slug}/chat{$query}";
     }
 
-    private function message(Project $project, PersonalAccessToken $token, string $sender, string $body, ?string $readAt = null): ChatMessage
+    /**
+     * A message in the project's chat: from a person, or from an agent token.
+     */
+    private function said(Project $project, User|PersonalAccessToken $from, string $body): ChatMessage
     {
-        return ChatMessage::create([
-            'project_id' => $project->id,
-            'token_id' => $token->id,
-            'sender' => $sender,
-            'body' => $body,
-            'read_at' => $readAt,
-        ]);
+        return ChatMessage::create($from instanceof User
+            ? ['project_id' => $project->id, 'user_id' => $from->id, 'sender' => 'human', 'body' => $body]
+            : ['project_id' => $project->id, 'user_id' => $from->tokenable_id, 'token_id' => $from->id, 'agent_name' => $from->name, 'sender' => 'agent', 'body' => $body]);
     }
 
-    public function test_an_agent_posts_its_progress(): void
+    public function test_an_agent_posts_its_progress_to_the_project_chat_under_its_name(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
+        $owner = $this->member('developer', $project);
+        $owner->forceFill(['name' => 'Ada'])->save();
+        [$plain, $token] = $this->token($owner, [$project]);
 
         $this->asAgent($plain)->postJson($this->url($project), ['body' => 'Work package 3 done; starting 4.'])
             ->assertCreated()
             ->assertJsonPath('data.sender', 'agent')
+            ->assertJsonPath('data.agent', 'agent')
+            ->assertJsonPath('data.author', ['id' => $owner->id, 'name' => 'Ada'])
             ->assertJsonPath('data.body', 'Work package 3 done; starting 4.');
 
         $message = ChatMessage::sole();
         $this->assertSame($token->id, $message->token_id);
+        $this->assertSame($owner->id, $message->user_id);
+        $this->assertSame('agent', $message->agent_name);
         $this->assertSame($project->id, $message->project_id);
-        $this->assertNull($message->read_at);
     }
 
-    public function test_an_agent_reads_what_its_human_wrote_since_its_last_turn(): void
+    public function test_an_agent_reads_what_anyone_but_itself_posted_since_its_last_read(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
-        $this->message($project, $token, 'human', 'Seen before', '2026-11-01 10:00:00');
-        $this->message($project, $token, 'agent', 'My report');
-        $this->message($project, $token, 'human', 'Skip the docs');
-        $this->message($project, $token, 'human', 'And run the gates');
+        $owner = $this->member('developer', $project);
+        $po = $this->member('product-owner', $project);
+        [$plain, $token] = $this->token($owner, [$project]);
+        [, $sibling] = $this->token($this->member('developer', $project), [$project]);
+        $this->said($project, $owner, 'Skip the docs');
+        $this->said($project, $token, 'My report');
+        $this->said($project, $po, 'Story 3 first');
+        $this->said($project, $sibling, 'I took work package 4');
 
         $this->asAgent($plain)->getJson($this->url($project))
             ->assertOk()
-            ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.body', 'Skip the docs')
-            ->assertJsonPath('data.1.body', 'And run the gates');
+            ->assertJsonPath('data.*.body', ['Skip the docs', 'Story 3 first', 'I took work package 4']);
 
-        // Read now: the next turn has nothing new.
+        // Read now: the next turn has only what came in since.
+        $this->said($project, $po, 'And run the gates');
         $this->asAgent($plain)->getJson($this->url($project))
             ->assertOk()
-            ->assertJsonCount(0, 'data');
+            ->assertJsonPath('data.*.body', ['And run the gates']);
+        $this->asAgent($plain)->getJson($this->url($project))->assertOk()->assertJsonCount(0, 'data');
     }
 
-    public function test_an_agent_reads_the_whole_history_oldest_first(): void
+    public function test_a_new_agent_starts_at_its_creation_not_at_the_whole_history(): void
     {
         $project = Project::factory()->create();
-        [$plain, $token] = $this->token($this->member('developer', $project), [$project]);
-        $this->message($project, $token, 'human', 'One', '2026-11-01 10:00:00');
-        $this->message($project, $token, 'agent', 'Two');
-        $this->message($project, $token, 'human', 'Three');
+        $owner = $this->member('developer', $project);
+        Carbon::setTestNow('2026-11-01 10:00:00');
+        $this->said($project, $owner, 'Long ago');
+        Carbon::setTestNow('2026-11-20 10:00:00');
+        [$plain] = $this->token($owner, [$project]);
+        Carbon::setTestNow('2026-11-20 11:00:00');
+        $this->said($project, $owner, 'Welcome');
+        Carbon::setTestNow();
+
+        $this->asAgent($plain)->getJson($this->url($project))->assertOk()->assertJsonPath('data.*.body', ['Welcome']);
+    }
+
+    public function test_an_agent_reads_the_whole_history_oldest_first_its_own_included(): void
+    {
+        $project = Project::factory()->create();
+        $owner = $this->member('developer', $project);
+        [$plain, $token] = $this->token($owner, [$project]);
+        $this->said($project, $owner, 'One');
+        $this->said($project, $token, 'Two');
+        $this->said($project, $owner, 'Three');
 
         $this->asAgent($plain)->getJson($this->url($project, '?all=1'))
             ->assertOk()
-            ->assertJsonCount(3, 'data')
-            ->assertJsonPath('data.0.body', 'One')
-            ->assertJsonPath('data.2.body', 'Three');
+            ->assertJsonPath('data.*.body', ['One', 'Two', 'Three']);
 
-        $this->assertSame(0, ChatMessage::where('sender', 'human')->whereNull('read_at')->count());
+        // Read up to there.
+        $this->asAgent($plain)->getJson($this->url($project))->assertOk()->assertJsonCount(0, 'data');
     }
 
-    public function test_an_agent_never_reads_another_tokens_or_projects_chat(): void
+    public function test_an_agent_never_reads_another_projects_chat(): void
     {
         $project = Project::factory()->create();
         $other = Project::factory()->create();
         $dev = $this->member('developer', $project);
         $other->users()->attach($dev->id, ['role' => 'developer']);
-        [$plain, $token] = $this->token($dev, [$project, $other]);
-        [, $sibling] = $this->token($dev, [$project]);
-        $this->message($project, $sibling, 'human', 'For the other agent');
-        $this->message($other, $token, 'human', 'In the other project');
+        [$plain] = $this->token($dev, [$project, $other]);
+        $this->said($other, $dev, 'In the other project');
 
-        $this->asAgent($plain)->getJson($this->url($project, '?all=1'))
-            ->assertOk()
-            ->assertJsonCount(0, 'data');
-        $this->assertSame(2, ChatMessage::whereNull('read_at')->count());
+        $this->asAgent($plain)->getJson($this->url($project, '?all=1'))->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_a_body_is_required_and_at_most_4000_characters(): void

@@ -865,11 +865,13 @@ the human requests, so starting a sprint and `done` are rejected 422.
   stakeholder) and `submissions` as `{id, type, title, status}`. The text of a work package is read on
   `GET .../work-packages/{id}`. A new agent read follows the same rule: references on `show`,
   nothing embedded on `index`. (Request #127: an absent collection read as an empty one.)
-- **Chat.** Agent: `GET /api/agent/v1/projects/{p}/chat` (what the human wrote since the token's last
-  read, now read; `?all=1` the whole chat, oldest first) and `POST …/chat` (a report). Human:
+- **Chat.** Agent: `GET /api/agent/v1/projects/{p}/chat` (the project's one chat: what anyone but this
+  agent posted since its read mark, or since the token was made when it has none; the mark moves to the last
+  message fetched; `?all=1` the whole chat, its own included, oldest first) and `POST …/chat` (a report, under
+  the agent's token name with its owner as `author`). An agent's read tells nobody: read state is per reader. Human:
   `GET /api/projects/{p}/chats` (the viewer's own tokens scoped to the project: `{token_id, name, unread}`),
   `GET …/chats/{token}/messages` (the whole chat, oldest first; the agent's messages become read) and
-  `POST …/chats/{token}/messages` (a reply). A message is `{id, sender, body, created_at, read_at}`, body
+  `POST …/chats/{token}/messages` (a reply). A message is `{id, sender, author:{id,name}|null, agent, body, created_at, read_at}` (`agent`: the token name when an agent wrote it), body
   at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/v1/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint

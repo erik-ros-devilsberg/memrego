@@ -21,6 +21,10 @@ class ChatMessageResource extends JsonResource
         return [
             'id' => $this->id,
             'sender' => $this->sender,
+            // The person who wrote it, or the agent's owner; null once deleted.
+            'author' => $this->user ? ['id' => $this->user->id, 'name' => $this->user->name] : null,
+            // The agent, by its token's name, when an agent wrote it.
+            'agent' => $this->agent_name,
             'body' => $this->body,
             'created_at' => $this->created_at,
             'read_at' => $this->read_at,

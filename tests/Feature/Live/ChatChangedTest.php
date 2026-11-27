@@ -94,15 +94,4 @@ class ChatChangedTest extends TestCase
         $this->asAgent($plain)->getJson("/api/agent/v1/projects/{$project->slug}/chat")->assertOk();
         Event::assertDispatchedTimes(ChatChanged::class, 1);
     }
-
-    public function test_the_agent_reading_its_humans_messages_tells_the_owner(): void
-    {
-        [$project, $dev, $token, $plain] = $this->chat();
-        ChatMessage::create(['project_id' => $project->id, 'token_id' => $token->id, 'sender' => 'human', 'body' => 'Skip it']);
-        Event::fake([ChatChanged::class, ProjectChanged::class]);
-
-        $this->asAgent($plain)->getJson("/api/agent/v1/projects/{$project->slug}/chat")->assertOk();
-
-        $this->assertToldOwner($dev, $project, $token);
-    }
 }

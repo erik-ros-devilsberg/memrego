@@ -42,6 +42,12 @@ class ChatMessage extends Model
         return $this->belongsTo(Project::class);
     }
 
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     /** @return BelongsTo<PersonalAccessToken, $this> */
     public function token(): BelongsTo
     {
