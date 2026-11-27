@@ -226,4 +226,18 @@ describe('StoryList.vue changed rows', () => {
         await wrapper.get('[data-story]').trigger('click');
         expect(wrapper.get('[data-story]').classes()).not.toContain('row--changed');
     });
+
+    it('opening a story hands the story page the filtered list, every page of it, to go on to the next', async () => {
+        mockApi({ items: [
+            story({ id: 1, slug: '01-a', title: 'Board a' }),
+            story({ id: 2, slug: '02-b', title: 'Other' }),
+            story({ id: 3, slug: '03-c', title: 'Board c', status: 'done' }),
+            story({ id: 4, slug: '04-d', title: 'Board d', status: 'shaping' }),
+        ] });
+        const wrapper = await mountList({ status: 'active', q: 'board', page: 1 });
+
+        await wrapper.findAll('[data-story]')[1].trigger('click');
+
+        expect(useStoriesStore().trail).toEqual({ project: 'kw', slugs: ['01-a', '04-d'], at: '04-d' });
+    });
 });

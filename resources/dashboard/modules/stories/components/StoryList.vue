@@ -101,6 +101,13 @@ function meta(story) {
         count(submissionsStore.forStory(story.id).length, 'request'),
     ].filter(Boolean).join(' · ');
 }
+
+// Opening a story marks it seen and hands the story page this list (filtered,
+// searched and ordered, every page) so it can go on to the next.
+function opened(story) {
+    live.seen(props.slug, `story:${story.slug}`);
+    storiesStore.follow(props.slug, filtered.value.map((s) => s.slug), story.slug);
+}
 </script>
 
 <template>
@@ -144,7 +151,7 @@ function meta(story) {
                     :to="`/projects/${slug}/stories/${story.slug}`"
                     :class="['row', 'row--stack', 'row--link', { 'row--changed': live.isChanged(slug, `story:${story.slug}`) }]"
                     data-story
-                    @click="live.seen(slug, `story:${story.slug}`)"
+                    @click="opened(story)"
                 >
                     <span class="row__head">
                         <span class="row__title">{{ story.title }}</span>

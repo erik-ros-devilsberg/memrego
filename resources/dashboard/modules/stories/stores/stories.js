@@ -15,7 +15,11 @@
 //
 // It also holds the story pages' state: the open story (from the URL), the
 // dialog open on the page and the last failed action. A dialog's draft (what is
-// typed in it) stays in the dialog, so closing it discards the draft.
+// typed in it) stays in the dialog, so closing it discards the draft. And the
+// trail: the slugs of the list a story was opened from (its filters, search and
+// order; every page), and the one the user is at, so the story page offers the
+// next. Only the list and the page's next control set it: a story opened any
+// other way is not `at`, and shows no next control.
 import { defineStore } from 'pinia';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiPath, under } from '../../../shared/api.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
@@ -30,6 +34,7 @@ export const useStoriesStore = defineStore('stories', {
         project: null, // the slug the rows belong to
         byId: {},
         openSlug: null, // the story open on its page (from its URL)
+        trail: null, // { project, slugs, at }: the list a story was opened from
         dialog: null, // 'new' | 'edit' | 'sprint' | 'archive' | null
         failure: null, // what the last action on a story page could not do
         loading: false,
@@ -46,6 +51,14 @@ export const useStoriesStore = defineStore('stories', {
 
         findBySlug() {
             return (slug) => this.items.find((s) => s.slug === slug) ?? null;
+        },
+
+        // On the trail at this story: the next slug, or null at the end.
+        // Undefined when the story was not opened from a list.
+        nextOnTrail: (state) => (project, slug) => {
+            const { trail } = state;
+            if (!trail || trail.project !== project || trail.at !== slug) return undefined;
+            return trail.slugs[trail.slugs.indexOf(slug) + 1] ?? null;
         },
     },
 
@@ -73,6 +86,10 @@ export const useStoriesStore = defineStore('stories', {
         show(dialog) {
             this.dialog = dialog;
             this.failure = null;
+        },
+
+        follow(project, slugs, at) {
+            this.trail = { project, slugs, at };
         },
 
         fail(message) {

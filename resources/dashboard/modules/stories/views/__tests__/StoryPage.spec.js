@@ -687,3 +687,42 @@ describe('StoryPage.vue changed mark', () => {
         expect(live.isChanged('kw', 'story:01-first')).toBe(false);
     });
 });
+
+// Next story: the list the user came from (the stories store's trail) says
+// what comes next; a story opened any other way has no next control.
+describe('StoryPage.vue (next story)', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    const next = (wrapper) => wrapper.find('[data-next-story]');
+
+    it('links to the next story of the list the story was opened from', async () => {
+        useStoriesStore().follow('kw', ['00-zero', '01-first', '07-seventh'], '01-first');
+        const wrapper = await mountPage();
+
+        const link = wrapper.getComponent('[data-next-story]');
+        expect(link.props('to')).toBe('/projects/kw/stories/07-seventh');
+        expect(link.attributes('aria-label')).toBe('Next story');
+
+        await link.trigger('click');
+        expect(useStoriesStore().trail.at).toBe('07-seventh');
+    });
+
+    it('disables the control on the last story of that list', async () => {
+        useStoriesStore().follow('kw', ['00-zero', '01-first'], '01-first');
+        const wrapper = await mountPage();
+
+        expect(next(wrapper).element.tagName).toBe('BUTTON');
+        expect(next(wrapper).attributes('disabled')).toBeDefined();
+    });
+
+    it('shows no control for a story opened directly, not from the list', async () => {
+        const wrapper = await mountPage();
+        expect(next(wrapper).exists()).toBe(false);
+
+        // A trail left at another story does not count either.
+        useStoriesStore().follow('kw', ['01-first', '07-seventh'], '07-seventh');
+        const again = await mountPage();
+        expect(next(again).exists()).toBe(false);
+    });
+});

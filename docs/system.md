@@ -1131,6 +1131,10 @@ no longer selected is dropped.
   status in the writer's tab at once. Writes: `create`, `update` (also a status move or a restore),
   `accept`, `archive` (the API's delete), `plan`; `fetchOne(slug)` for a story the
   store does not hold. Calls take the story slug only: the store knows its project.
+- **The trail** (`trail: {project, slugs, at}`, set by `follow`): opening a story from `StoryList` records
+  the list's filtered, searched and ordered slugs (every page, not only the shown one) and the story;
+  `nextOnTrail(project, slug)` is the next slug, null on the last, undefined when the story is not the
+  trail's `at` (opened any other way). In memory, not in the URL; only the list and the next control set it.
 - Getters: `items` (by slug, as the API lists them), `find(id)`, `findBySlug(slug)`. `StoryList`,
   `StoryPicker` (requests) and `SprintForm` read `items`; the story page reads `findBySlug`; none of them
   loads the list.
@@ -1436,7 +1440,8 @@ bell's list steps back a page when its page empties.
   and every write or notification shows on it; a story the store does not hold yet is fetched once into
   it, and one that cannot be fetched shows "No access". The Requests count waits for the requests store.
   Laid out as the sprint page, in the 48rem column: a breadcrumb
-  (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
+  (Stories / title), the title bar (`.page-bar--title`: title and pen, then **Next story** (`next` icon) when
+  the story was opened from the list: a link to the next one on the trail, disabled on the last), a quiet line with the status and
   the sprint link ("Not planned" when none; left out for a viewer who sees no sprints); then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, the sprint group, Archive, Restore). The sprint group (`.segmented`,

@@ -14,6 +14,7 @@ import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import SubmissionDetail from '../../requests/components/SubmissionDetail.vue';
 import { closesFold } from '../../../shared/fold.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import AppIcon from '../../../shared/components/AppIcon.vue';
 import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
@@ -44,6 +45,10 @@ live.seen(props.slug, `story:${props.storySlug}`);
 // store does not hold yet (a deep link before the list arrives, or one the
 // list does not carry) is fetched once, into the store.
 const story = computed(() => storiesStore.findBySlug(props.storySlug));
+
+// Opened from the stories list: the next story on it (null on the last one);
+// opened any other way: undefined, and no next control.
+const nextSlug = computed(() => storiesStore.nextOnTrail(props.slug, props.storySlug));
 
 // The page's own state: the first fetch, whether the story is out of reach,
 // the request picker and a restore on its way.
@@ -188,6 +193,18 @@ const tabs = computed(() => [
                 <div class="page-bar page-bar--title" data-title>
                     <h1 class="card__title">{{ story.title }}</h1>
                     <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="storiesStore.show('edit')" />
+                    <template v-if="nextSlug !== undefined">
+                        <router-link
+                            v-if="nextSlug"
+                            :class="['btn', 'btn--icon', { 'page-bar__end': !canEdit }]"
+                            :to="`/projects/${slug}/stories/${nextSlug}`"
+                            aria-label="Next story"
+                            title="Next story"
+                            data-next-story
+                            @click="storiesStore.follow(slug, storiesStore.trail.slugs, nextSlug)"
+                        ><AppIcon name="next" /></router-link>
+                        <IconButton v-else :class="{ 'page-bar__end': !canEdit }" icon="next" label="Next story" disabled data-next-story />
+                    </template>
                 </div>
                 <!-- Where it stands: status and sprint. -->
                 <div class="page-bar" data-story-when>
