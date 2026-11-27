@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAuthMechanism;
 use App\Http\Middleware\EnsureProjectScope;
 use App\Http\Middleware\EnsureProjectVisible;
 use App\Http\Middleware\EnsureProjectWritable;
+use App\Http\Middleware\ReportHubPluginVersion;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Security headers (CSP, framing, nosniff, referrer, HSTS) on every
         // response, errors included.
         $middleware->append(SecurityHeaders::class);
+        // The hub plugin version on every API response, errors included.
+        $middleware->append(ReportHubPluginVersion::class);
 
         $middleware->alias([
             'project.scope' => EnsureProjectScope::class,

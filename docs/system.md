@@ -933,6 +933,10 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
 - **Output contract**: success → API JSON on stdout, exit 0 (204 prints nothing). Failure → one message
   on stderr and a distinct code: 1 generic/usage, 2 = 401, 3 = 403, 4 = 404, 5 = 422 (each field error on
   its own line), 6 = missing config, 7 = unreachable. The token is scrubbed from every output path.
+- **Version check**: every `/api/*` response, a 401 or a 404 included, carries `X-Hub-Plugin-Version`: the
+  plugin version this server ships (`plugins/hub/.claude-plugin/plugin.json`, read into config
+  `hub.plugin_version`; global middleware `ReportHubPluginVersion`, as the security headers). It exists for
+  the CLI: when the agent API moved to `/api/agent/v1`, an old plugin got only 404s and nothing said why.
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
   (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;
