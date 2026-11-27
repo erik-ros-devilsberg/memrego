@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onUnmounted } from 'vue';
 import { timeAgo } from '../../../shared/dates.js';
-import { DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestNumber, requestPill } from '../submissionStatus.js';
+import { ACTIVE_REQUEST_STATUSES, DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestNumber, requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -38,11 +38,10 @@ const narrowed = computed(() => current.value.status !== DEFAULT_REQUEST_STATUS 
 
 // `all` is the UI's word for "no status filter"; `active` is new and promoted
 // (as the API's filter reads it). Search looks in the title and the body.
-const ACTIVE = ['new', 'promoted'];
 const filtered = computed(() => {
     const { status, type, q } = current.value;
     const needle = q.trim().toLowerCase();
-    return submissionsStore.items.filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
+    return submissionsStore.items.filter((s) => (status === 'all' || (status === 'active' ? ACTIVE_REQUEST_STATUSES.includes(s.status) : s.status === status))
         && (!type || s.type === type)
         && (!needle || `${s.title} ${s.body ?? ''}`.toLowerCase().includes(needle)));
 });

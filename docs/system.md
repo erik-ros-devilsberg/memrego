@@ -1240,7 +1240,8 @@ bell's list steps back a page when its page empties.
   `--pale-oak`). Inside a project only its own changes show; on the Overview all of them.
 - **Counter pills**: the project menu's Requests, Stories, Sprints and Roadmaps tabs carry `.badge--count` with the
   number of changed items of that kind not interacted with yet (work packages count through their
-  sprint); at 0 it goes.
+  sprint); at 0 it goes. Requests and stories count only what their list shows by default (active): a story
+  gone to done or archived could never be clicked, so the pill would never drop.
 - **Changed rows** get `.row--changed` (a `--pale-oak` tint, its border the full colour) until interacted
   with: requests, stories, sprints and roadmaps in their lists. On the sprint page a story's head is tinted while
   its fold is closed and one of its work packages changed; open, the mark sits on the work package until

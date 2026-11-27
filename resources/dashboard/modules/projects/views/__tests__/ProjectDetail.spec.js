@@ -503,6 +503,36 @@ describe('ProjectDetail.vue (counter pills)', () => {
         await flushPromises();
         expect(pill(wrapper, 'Requests').exists()).toBe(false);
     });
+
+    it('leaves out a changed story or request the list hides, as it can never be clicked', async () => {
+        global.fetch = mockApi();
+        const { wrapper } = await mountAt('/projects/kopplr-werkt');
+        const live = useLiveEventsStore();
+        const stories = useStoriesStore();
+        const requests = useSubmissionsStore();
+        stories.apply({ id: 51, slug: '51-open', title: 'Open', status: 'in_sprint' });
+        stories.apply({ id: 52, slug: '52-accepted', title: 'Accepted', status: 'done' });
+        stories.apply({ id: 53, slug: '53-old', title: 'Old', status: 'archived' });
+        requests.apply({ id: 61, type: 'bug', title: 'Open', status: 'new', created_at: '2026-11-01T10:00:00.000000Z' });
+        requests.apply({ id: 62, type: 'bug', title: 'Declined', status: 'declined', created_at: '2026-11-01T10:00:00.000000Z' });
+
+        live.receive({ project: 'kopplr-werkt', messages: ['x'], changes: [
+            { type: 'story', id: 51, slug: '51-open', deleted: false },
+            { type: 'story', id: 52, slug: '52-accepted', deleted: false },
+            { type: 'story', id: 53, slug: '53-old', deleted: false },
+            { type: 'request', id: 61, deleted: false },
+            { type: 'request', id: 62, deleted: false },
+        ] });
+        await flushPromises();
+
+        expect(pill(wrapper, 'Stories').text()).toBe('1');
+        expect(pill(wrapper, 'Requests').text()).toBe('1');
+
+        // A story accepted after its change stops counting.
+        stories.apply({ id: 51, slug: '51-open', title: 'Open', status: 'done' });
+        await flushPromises();
+        expect(pill(wrapper, 'Stories').exists()).toBe(false);
+    });
 });
 
 // An archived project is read only: its pages say so, and whoever may

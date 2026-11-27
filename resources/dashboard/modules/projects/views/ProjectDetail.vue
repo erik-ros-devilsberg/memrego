@@ -12,6 +12,8 @@ import AppHeader from '../../../shared/components/AppHeader.vue';
 import { onChat, useLive } from '../../../shared/live.js';
 import { useChatsStore } from '../../chat/stores/chats.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
+import { ACTIVE_REQUEST_STATUSES } from '../../requests/submissionStatus.js';
+import { ACTIVE_STORY_STATUSES } from '../../stories/storyStatus.js';
 
 // The project layout: the header row (with this project's identity), the project menu, and the page for the
 // current menu item rendered below it. The project loads here once, and the
@@ -51,9 +53,16 @@ const menu = [
 const shown = (item) => !item.can || project.value?.can?.[item.can] === true;
 
 // Requests, Stories, Sprints and Roadmaps count the items changed by someone
-// else (live.js) not interacted with yet; at 0 the pill goes.
+// else (live.js) not interacted with yet; at 0 the pill goes. Requests and
+// stories count only what their list shows by default (active); one not
+// loaded yet counts. Sprints and roadmaps show every item.
 const liveEvents = useLiveEventsStore();
-const pill = (item) => (['requests', 'stories', 'sprints', 'roadmaps'].includes(item.key) ? liveEvents.count(props.slug, item.key) : 0);
+const listedIn = (status, active) => !status || active.includes(status);
+const LISTED = {
+    requests: (id) => listedIn(useSubmissionsStore().find(Number(id))?.status, ACTIVE_REQUEST_STATUSES),
+    stories: (slug) => listedIn(useStoriesStore().findBySlug(slug)?.status, ACTIVE_STORY_STATUSES),
+};
+const pill = (item) => (['requests', 'stories', 'sprints', 'roadmaps'].includes(item.key) ? liveEvents.count(props.slug, item.key, LISTED[item.key]) : 0);
 const visibleMenu = computed(() => menu.filter(shown));
 
 const activeMenu = computed(() => route.meta.menu);

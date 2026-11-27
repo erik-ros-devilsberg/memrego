@@ -3,7 +3,7 @@ import { computed, onUnmounted, reactive, watch } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
-import { DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
+import { ACTIVE_STORY_STATUSES, DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 import StoryForm from './StoryForm.vue';
 
@@ -37,12 +37,11 @@ const narrowed = computed(() => current.value.status !== DEFAULT_STORY_STATUS ||
 // `active` is backlog, shaping, ready and in sprint, as the API reads it. Search looks
 // in the title, the slug and the description.
 
-const ACTIVE = ['backlog', 'shaping', 'ready', 'in_sprint'];
 const filtered = computed(() => {
     const { status, q } = current.value;
     const needle = q.trim().toLowerCase();
     return storiesStore.items
-        .filter((s) => (status === 'all' || (status === 'active' ? ACTIVE.includes(s.status) : s.status === status))
+        .filter((s) => (status === 'all' || (status === 'active' ? ACTIVE_STORY_STATUSES.includes(s.status) : s.status === status))
             && (!needle || `${s.title} ${s.slug} ${s.description ?? ''}`.toLowerCase().includes(needle)));
 });
 

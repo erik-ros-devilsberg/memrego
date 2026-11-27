@@ -9,8 +9,8 @@
 // `sprint:{slug}`, `wp:{id}`, `roadmap:{id}` and `milestone:{id}`. A work
 // package change also marks its sprint (the sprints list tints it) and
 // remembers its story, whose row on the sprint page is tinted while its fold
-// is closed; a milestone change marks its roadmap. A tab's pill counts its own kind;
-// work packages count through their sprint. Interacting with a request also
+// is closed; a milestone change marks its roadmap. A tab's pill counts its own kind,
+// only the items its list shows; work packages count through their sprint. Interacting with a request also
 // drops the lines about it (its notifications that led with it): they have been read.
 //
 // It also holds the live connection's state (live.js), so the feed can say
@@ -50,9 +50,11 @@ export const useLiveEventsStore = defineStore('liveEvents', {
 
         isChanged: (state) => (project, key) => `${project}|${key}` in state.changed,
 
-        count: (state) => (project, tab) => {
+        // `listed(idOrSlug)` says whether the tab's list shows the item; one it
+        // hides (a story gone to done) can never be clicked, so it does not count.
+        count: (state) => (project, tab, listed = () => true) => {
             const prefix = `${project}|${TAB_PREFIX[tab]}`;
-            return Object.keys(state.changed).filter((key) => key.startsWith(prefix)).length;
+            return Object.keys(state.changed).filter((key) => key.startsWith(prefix) && listed(key.slice(prefix.length))).length;
         },
 
         storyHasChangedWork: (state) => (project, storySlug) =>

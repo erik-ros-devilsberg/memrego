@@ -26,6 +26,9 @@ export const STORY_STATUS_FILTERS = [
 
 export const DEFAULT_STORY_STATUS = 'active';
 
+// The statuses `active` covers, as the API reads it: what the list shows by default.
+export const ACTIVE_STORY_STATUSES = ['backlog', 'shaping', 'ready', 'in_sprint'];
+
 // A status as a pill reads it: "In sprint".
 export function storyPill(status) {
     const label = STATUS_LABELS[status] ?? status;

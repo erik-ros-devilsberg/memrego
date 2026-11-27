@@ -14,6 +14,9 @@ export const REQUEST_STATUS_FILTERS = [
 
 export const DEFAULT_REQUEST_STATUS = 'active';
 
+// The statuses `active` covers, as the API reads it: what the list shows by default.
+export const ACTIVE_REQUEST_STATUSES = ['new', 'promoted'];
+
 // A request's pill says one short thing: its status. A bug is still told
 // apart by the pill's danger-coloured outline (`.badge--bug`).
 export function requestPill(submission) {
