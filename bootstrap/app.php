@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureAuthMechanism;
 use App\Http\Middleware\EnsureProjectScope;
 use App\Http\Middleware\EnsureProjectVisible;
 use App\Http\Middleware\EnsureProjectWritable;
+use App\Http\Middleware\RefuseEncodedSeparators;
 use App\Http\Middleware\ReportHubPluginVersion;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -34,6 +35,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         // The hub plugin version on every API response, errors included.
         $middleware->append(ReportHubPluginVersion::class);
+        // An encoded slash in an API path never reaches another endpoint.
+        $middleware->append(RefuseEncodedSeparators::class);
 
         $middleware->alias([
             'project.scope' => EnsureProjectScope::class,

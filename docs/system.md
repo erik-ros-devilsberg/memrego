@@ -274,7 +274,10 @@ sprints, and submissions hang off a project.
 **Slugs.** Project, story and sprint slugs all follow one format, `App\Support\Slug::RULE`: lower-case
 letters and digits in words joined by single hyphens (`^[a-z0-9]+(?:-[a-z0-9]+)*$`), enforced in every
 request that sets one, on both surfaces. A slug ends up in URLs, so dots, slashes and percent signs can
-never get in.
+never get in. And a crafted value in a URL segment never reaches another endpoint: the router decodes the
+path before it matches, so an API path with an encoded slash or backslash (`%2F`, `%5C`) is a 404 before
+routing (global middleware `RefuseEncodedSeparators`), or `/api/projects/alpha%2Fmembers%2F5` would land
+on the members route. Gotcha: MariaDB compares slugs case-insensitively, so `ALPHA` finds `alpha`.
 
 **Projects** — `projects(slug unique, name, description, status, goals?, priorities?,
 definition_of_done json, module_tags json, config json, ...)`. `goals`/`priorities` are nullable prose framing. `config` is an inert legacy JSON
@@ -1824,13 +1827,15 @@ self-contained.
   rolled-back transaction; writes carry a valid body (`body()`), so a 422 left means state or a file upload
   the sweep does not send. Throttling is off there. After a deliberate access change, run it with
   `MATRIX_RECORD=1` and review the diff of the matrix file: that diff is the review. A guard in the same
-  class fails on a route without an entry, and on an entry whose route is gone.
+  class fails on a route without an entry, and on an entry whose route is gone. `CrossProjectAccessTest`
+  sweeps the seams over every project route: a member or token of project A never reaches B (404, or a
+  token's 403), B's items never bind under A even for someone on both (404), traversal and encoded-separator
+  slugs never reach an endpoint, and every answer carries `nosniff`, `X-Frame-Options: DENY` and
+  `X-Hub-Plugin-Version`. Both share the `AccessFixture` trait (one of every item, and route URLs).
 - **Don't run the full suite** with a bare `php artisan test` — filter by file/name (see CLAUDE.md).
 
 ## Open follow-ups
 
-- Story `24-access-control-seam-tests` — lock the agent authorization model end-to-end
-  (cross-project human writes, role isolation, scoped bindings).
 - A read-only agent project-read endpoint (`GET /api/agent/v1/projects/{slug}`) — none exists yet.
 - Flexible client-defined project categorisation (the rigid `kind` enum was removed, not replaced).
 - `StoryPicker` still loads the full story list.
