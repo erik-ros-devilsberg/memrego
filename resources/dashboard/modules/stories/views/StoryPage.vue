@@ -227,7 +227,7 @@ const tabs = computed(() => [
                                 :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
                                 :title="story.sprint.name"
                             >{{ story.sprint.name }}</router-link>
-                            <IconButton v-if="plannable" icon="edit" label="Change sprint" @click="storiesStore.show('sprint')" />
+                            <IconButton v-if="plannable" icon="link" label="Change sprint" @click="storiesStore.show('sprint')" />
                         </template>
                         <button v-else type="button" class="btn" @click="storiesStore.show('sprint')">Add to sprint</button>
                     </div>

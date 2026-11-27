@@ -235,6 +235,10 @@ describe('StoryPage.vue', () => {
         expect(open.attributes('title')).toBe(name);
         expect(wrapper.findAll('button').some((b) => b.text() === 'Add to sprint')).toBe(false);
 
+        // A link icon, not a second pen beside Edit story.
+        const change = group.getComponent({ name: 'IconButton' });
+        expect(change.props('label')).toBe('Change sprint');
+        expect(change.props('icon')).toBe('link');
         await group.get('button[aria-label="Change sprint"]').trigger('click');
         expect(wrapper.findComponent(StorySprintPicker).exists()).toBe(true);
     });

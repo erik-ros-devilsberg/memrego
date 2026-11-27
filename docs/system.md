@@ -1431,7 +1431,7 @@ bell's list steps back a page when its page empties.
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, the sprint group, Archive, Restore). The sprint group (`.segmented`,
   `data-sprint`) is a `.btn--label` named after the story's sprint (cut with an ellipsis, full name in the
-  title) that opens the sprint page, and beside it, while the story is plannable, a pen "Change sprint";
+  title) that opens the sprint page, and beside it, while the story is plannable, a link icon "Change sprint" (not a second pen beside Edit);
   without a sprint only "Add to sprint". The page opens on
   **Story** (the chosen tab is remembered for the session, on every story): one grey card with the description (text) and the criteria (the story's list) as white boxes (`.card--paper`), then the slug and "created … by …". **Comments** is
   `CommentThread` (its own grey card; the tab carries the count). **Requests** lists the linked requests
@@ -1447,7 +1447,7 @@ bell's list steps back a page when its page empties.
   the sprint's work packages into the work packages store only to know that, and shows no Accept until
   they are held). **No work packages on the story page**: they belong to
   the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
-  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" or the "Change sprint" pen opens `StorySprintPicker` (proposed and in progress
+  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" or the "Change sprint" link icon opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
   it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
