@@ -90,7 +90,9 @@ class BrandComponentsTest extends TestCase
         preg_match('/^\.btn\s*\{([^}]*)\}/m', $css, $m);
         $this->assertNotEmpty($m, '.btn block not found.');
         $this->assertMatchesRegularExpression('/background:\s*var\(--neutral\)/', $m[1]);
-        $this->assertMatchesRegularExpression('/color:\s*var\(--primary\)/', $m[1]);
+        // The go colour as text: the same token in light mode (dark mode lightens it).
+        $this->assertMatchesRegularExpression('/color:\s*var\(--primary-ink\)/', $m[1]);
+        $this->assertMatchesRegularExpression('/--primary-ink:\s*var\(--primary\)/', $css);
         $this->assertDoesNotMatchRegularExpression('/--neutral:\s*var\(--(pale-oak|rosy-copper)\)/', $css);
     }
 

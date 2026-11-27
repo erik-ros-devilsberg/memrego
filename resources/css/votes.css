@@ -48,6 +48,6 @@
 
 /* The viewer's own vote turns its arrow the accent colour. */
 .vote-control__btn--active {
-  color: var(--primary);
+  color: var(--primary-ink);
 }
 

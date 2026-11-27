@@ -14,7 +14,7 @@
   letter-spacing: 0.08em;
   text-decoration: none;
   text-align: center;
-  color: var(--primary);
+  color: var(--primary-ink);
   background: var(--neutral);
   border: none;
   border-radius: var(--radius);

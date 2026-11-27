@@ -1670,11 +1670,14 @@ the import manifest plus the app shell; the marketing `devilsberg/` copy is dele
 self-contained.
 
 - **`base.css` is the only place raw values live**: brand palette + a semantic token layer (`--surface*`,
-  `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--neutral`, `--danger/success/warning`,
+  `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--primary-ink` (go as text), `--neutral`, `--danger/success/warning`,
   `--radius*`, `--shadow-*`, and `--font`) plus the one `@font-face`, reset, typography, the link style
   (links take the surrounding ink, never underlined) and `.visually-hidden`. **One typeface: Inter**
   (self-hosted variable woff2 in `public/fonts`, OFL licence beside it); headings differ by size and
-  weight only. **Change one token → every consumer restyles.**
+  weight only. **Change one token → every consumer restyles.** **Dark mode** is one block there,
+  `:root[data-colour-mode="dark"]`: it switches only the semantic tokens (surfaces, ink, lines, shadows,
+  `--primary-ink` to pale oak, `color-scheme: dark`), never the brand colours, and the page is the brand's
+  pitch black, so an installation's brand still shows.
 - **The generic set** — every style the UI uses comes from these primitive files:
   - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
     `__end` pushes a control to the far end, `__fill` takes the room left; `--title` a detail page's title

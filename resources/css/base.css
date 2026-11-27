@@ -47,7 +47,8 @@
   /* Lines & accents: go is a deep brown, no is light grey with brown text,
      danger is rosy copper. Go is never orange, so go and danger never look alike. */
   --border: #d6d1cc;                     /* light grey lines, never heavy */
-  --primary: var(--oak-brown);           /* go: primary buttons; also the plain button's text */
+  --primary: var(--oak-brown);           /* go: primary buttons */
+  --primary-ink: var(--primary);         /* go as text: the plain button's label, an own vote */
   --neutral: #eceae7;                    /* plain / cancel / decline button fill: light grey */
   --danger: var(--rosy-copper);          /* danger: the orange-red, no longer the go colour */
   --success: var(--sea-green);           /* outcomes only: "Saved.", a met criterion */
@@ -61,6 +62,31 @@
   /* Elevation */
   --shadow-modal: 0 10px 40px rgba(20, 17, 15, 0.25);
   --shadow-card: 0 2px 12px rgba(20, 17, 15, 0.08);
+}
+
+/* Dark mode: the person's choice, saved on their account; the SPA sets
+   `data-colour-mode` on the root element. Only the semantic tokens switch: the
+   brand colours are the installation's, and the page is its pitch black, so a
+   brand keeps its face. Go stays the oak-brown fill with white text. */
+:root[data-colour-mode="dark"] {
+  color-scheme: dark;
+
+  --page: var(--pitch-black);
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-hover: #2b241f;
+  --surface-solid: #1f1b18;
+  --surface-input: #1f1b18;
+  --overlay: rgba(0, 0, 0, 0.6);
+
+  --ink: #efe9e3;
+  --muted: rgba(239, 233, 227, 0.66);
+
+  --border: #3b342e;
+  --neutral: #2f2a26;
+  --primary-ink: var(--pale-oak);        /* oak-brown text would vanish on the dark */
+
+  --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.4);
 }
 
 /* Reset */
