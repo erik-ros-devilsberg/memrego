@@ -1817,6 +1817,13 @@ self-contained.
   membership mid-test, act with `$user->fresh()` or call `$this->app['auth']->forgetGuards()` (as
   `OwnerAuthorizationTest::asAgent()` does). Production builds a fresh user per request, so this is
   test-only.
+- **The authorisation matrix** (`tests/Feature/Access/AuthorisationMatrixTest.php`, story 112) checks access
+  as a whole: every `api/*` route, for admin, product owner, developer, stakeholder and non-member, on the
+  session surface and on the token surface (an agent token of that person, scoped to the project), against
+  `authorisation-matrix.php` (`ok` for any 2xx, else the status). One fixture, each request in its own
+  rolled-back transaction; writes carry a valid body (`body()`), so a 422 left means state or a file upload
+  the sweep does not send. Throttling is off there. After a deliberate access change, run it with
+  `MATRIX_RECORD=1` and review the diff of the matrix file: that diff is the review.
 - **Don't run the full suite** with a bare `php artisan test` — filter by file/name (see CLAUDE.md).
 
 ## Open follow-ups
