@@ -148,8 +148,10 @@
   min-width: 0;
 }
 @media (max-width: 40rem) {
-  /* Any tab bar that scrolls sideways fades at the right edge to show it. */
-  .tabs { mask-image: linear-gradient(to right, #000 85%, transparent); }
+  /* Any tab bar that scrolls sideways fades at the right edge to show it, so
+     it needs no scrollbar (one drew over the active tab's underline). */
+  .tabs { mask-image: linear-gradient(to right, #000 85%, transparent); scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
   /* The project menu takes its own row under logo, name and account. */
   .tabs--header { order: 1; flex-basis: 100%; }
 }
