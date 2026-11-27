@@ -1001,7 +1001,11 @@ scaling stays off (one Reverb process).
   push**: after the surrounding transaction commits, `send` queues `App\Jobs\SendProjectChanged` with the
   changes (whole models, no `SerializesModels`, so a deleted item still gates who hears it) and the saving
   tab's socket id (`Broadcast::socket()`, read in the request; the job sets it on the event, as `toOthers`
-  would). The job works out the recipients and pushes. A moved request queues one job per project;
+  would). The job works out the recipients and pushes; **a failed push throws, so the queue retries**
+  (3 tries, backing off 5 s then 30 s; a retry may repeat a notification already sent to another group),
+  and `failed()` logs the last failure as "Live update not sent" (`event`, `project`, `error`). Queuing
+  itself never fails the save: a queue that refuses the job (or the `sync` queue, which runs it at once and
+  rethrows) is caught and logged as "Live update not queued". A moved request queues one job per project;
   `sendRemoved` (one user) and `ChatChanged` still push from the request. Production needs the queue
   worker running (as for the queued emails); tests run the queue `sync`. No observer, hook or middleware sends anything: a write that does not call
   `send` tells nobody (`EveryWriteTellsTest` pins what each endpoint tells).
@@ -1021,8 +1025,9 @@ scaling stays off (one Reverb process).
   a line naming one request carries its number, "Request #12 "Login" edited"; being chosen reads as a
   roadmap's status, "Roadmap "Plan A" chosen" / "no longer chosen").
 - The send skips the tab that made the change (`toOthers`, the `X-Socket-ID` header: it has the
-  response) and **never fails the write**: every send goes through `App\Support\LiveUpdate::send($event)`,
-  which catches a failure and logs a warning "Live update not sent" with the event name and the error.
+  response) and **never fails the write**: a push from the request (`sendRemoved`, `ChatChanged`) goes
+  through `App\Support\LiveUpdate::send($event)`, which catches a failure and logs a warning "Live update
+  not sent" with the event name and the error; the queued `ProjectChanged` push retries instead (above).
   Gotcha: a pending broadcast sends when it is destroyed, so `broadcast()` must die inside that `try`
   (never return the pending broadcast from it). Other unhandled errors are logged by Laravel's default
   exception handler (`withExceptions` adds nothing).

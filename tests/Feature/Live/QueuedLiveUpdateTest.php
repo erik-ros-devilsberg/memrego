@@ -5,11 +5,16 @@ namespace Tests\Feature\Live;
 use App\Events\ProjectChanged;
 use App\Jobs\SendProjectChanged;
 use App\Models\Project;
-use App\Models\User;
 use App\Models\Roadmap;
+use App\Models\User;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Contracts\Broadcasting\Broadcaster;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Mockery;
 use Tests\TestCase;
 
 /**
@@ -74,5 +79,52 @@ class QueuedLiveUpdateTest extends TestCase
             fn (array $change) => ['type' => $change['type'], 'id' => $change['id'], 'deleted' => $change['deleted']],
             $event->broadcastWith()['changes'],
         ));
+    }
+
+    public function test_a_failed_push_throws_so_the_queue_retries_it_three_times(): void
+    {
+        $this->pushServerDown();
+        $job = new SendProjectChanged($this->project, [$this->projectChange()], null);
+
+        $this->assertSame(3, $job->tries);
+        $this->assertNotEmpty($job->backoff);
+        $this->expectException(BroadcastException::class);
+        $job->handle();
+    }
+
+    public function test_the_last_failure_is_logged_with_what_it_was_about(): void
+    {
+        Log::spy();
+        $job = new SendProjectChanged($this->project, [$this->projectChange()], null);
+
+        $job->failed(new BroadcastException('Reverb is down'));
+
+        Log::shouldHaveReceived('warning')
+            ->withArgs(fn (string $message, array $context) => str_contains($message, 'Live update not sent')
+                && ($context['event'] ?? null) === 'project.changed'
+                && ($context['project'] ?? null) === $this->project->slug
+                && str_contains((string) ($context['error'] ?? ''), 'Reverb is down'))
+            ->once();
+    }
+
+    private function pushServerDown(): void
+    {
+        $down = Mockery::mock(Broadcaster::class);
+        $down->shouldReceive('broadcast')->andThrow(new BroadcastException('Reverb is down'));
+        Broadcast::extend('down', fn () => $down);
+        config(['broadcasting.connections.down' => ['driver' => 'down'], 'broadcasting.default' => 'down']);
+    }
+
+    /**
+     * The project's own change, as `send` takes it.
+     *
+     * @return array<string, mixed>
+     */
+    private function projectChange(): array
+    {
+        Queue::fake();
+        $this->actingAs($this->owner)->patchJson(route('api.projects.update', $this->project), ['name' => 'Renamed'])->assertOk();
+
+        return Queue::pushed(SendProjectChanged::class)->first()->changes[0];
     }
 }

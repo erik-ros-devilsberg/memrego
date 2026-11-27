@@ -18,8 +18,11 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Broadcast;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use LogicException;
+use Throwable;
 
 use function Illuminate\Support\enum_value;
 
@@ -64,7 +67,7 @@ class ProjectChanged implements ShouldBroadcastNow
         }
 
         $socket = Broadcast::socket();
-        DB::afterCommit(fn () => SendProjectChanged::dispatch($project, array_values($changes), $socket));
+        DB::afterCommit(fn () => self::queue($project, array_values($changes), $socket));
     }
 
     /**
@@ -99,9 +102,25 @@ class ProjectChanged implements ShouldBroadcastNow
 
         $socket = Broadcast::socket();
         DB::afterCommit(function () use ($from, $to, $gone, $arrived, $socket) {
-            SendProjectChanged::dispatch($from, [$gone], $socket);
-            SendProjectChanged::dispatch($to, [$arrived], $socket);
+            self::queue($from, [$gone], $socket);
+            self::queue($to, [$arrived], $socket);
         });
+    }
+
+    /**
+     * Queue the push. Queuing never fails the save: a queue that cannot take
+     * it (or the sync queue, which runs it at once and rethrows after the job
+     * has logged its failure) is logged and the request goes on.
+     *
+     * @param  array<int, array<string, mixed>>  $changes
+     */
+    private static function queue(Project $project, array $changes, ?string $socket): void
+    {
+        try {
+            Bus::dispatch(new SendProjectChanged($project, $changes, $socket));
+        } catch (Throwable $e) {
+            Log::warning('Live update not queued', ['event' => 'project.changed', 'project' => $project->slug, 'error' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -135,8 +154,8 @@ class ProjectChanged implements ShouldBroadcastNow
                 'changes' => array_column($group['changes'], 'wire'),
             ]);
             $event->socket = $socket;
-            // A push server that is down never fails the write (logged instead).
-            LiveUpdate::send($event, toOthers: false);
+            // Off the request: a failure throws, so the queue tries again.
+            broadcast($event);
         }
     }
 
