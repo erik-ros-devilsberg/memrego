@@ -1,5 +1,7 @@
 """Each command builds the right method, path, query and body."""
 
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -331,6 +333,14 @@ class ChatTest(CommandCase):
     def test_post_reports_progress(self):
         opener = self.call("chat", "post", "--body", "Work package 3 done")
         self.assert_request(opener, "POST", PROJECT + "/chat", body={"body": "Work package 3 done"})
+
+    def test_the_help_speaks_of_the_projects_one_chat(self):
+        # argparse prints --help to the real stdout.
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run(["chat", "--help"])
+        self.assertIn("the project's chat", out.getvalue())
+        self.assertNotIn("your human", out.getvalue())
 
 
 class RepositoriesTest(CommandCase):

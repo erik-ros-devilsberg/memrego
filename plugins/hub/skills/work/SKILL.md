@@ -106,12 +106,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comment week-40 3 --body "
 
 `work-packages delete <sprint> <id>` removes a work package: confirm with the human first.
 
-## Chat with your human (turn-based)
+## The project chat (turn-based)
 
-When you run in turns (for instance a `/loop` in Claude Code), keep your human posted in your chat:
-one per project per token, shown in the dashboard behind the header's chat icon. Each turn:
+When you run in turns (for instance a `/loop` in Claude Code), keep the team posted in the project's
+chat: one per project, shared by every member and every agent on it, shown in the dashboard behind the
+header's chat icon. Your messages show under your token's name, for your human. Each turn:
 
-1. Read what your human wrote since your last turn (it becomes read), and act on it:
+1. Read what anyone but you posted since your last read (people and other agents; it becomes read),
+   and act on what is meant for you:
    ```
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" chat read
    ```
@@ -121,7 +123,8 @@ one per project per token, shown in the dashboard behind the header's chat icon.
    python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" chat post --body "Work package 3 done; starting 4."
    ```
 
-`chat read --all` reads the whole chat. **Questions do not go in the chat.** Ask them in the comments
+Each message names its sender: `sender` (`human` or `agent`), `author` (the person, or the agent's
+human) and `agent` (the agent's name). `chat read --all` reads the whole chat. **Questions do not go in the chat.** Ask them in the comments
 of the story or work package they are about, so other agents and developers can chime in, and point
 to them from your report.
 

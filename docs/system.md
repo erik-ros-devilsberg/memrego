@@ -916,7 +916,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
     progress bar follows it; no catching up in a batch): `--mine`, claim, `in_progress`, `done` (naming
     who did it when nobody holds it), hand back; splitting stories into work packages linked with `--story`, tagged with
     `--module` and `--repo`, with a description and checklist; comments; the module tags; `repositories list`;
-    the turn-based chat (`chat read` each turn, `chat post` the progress; questions go to comments).
+    the project's one chat (`chat read` each turn: what anyone but this agent posted; `chat post` the
+    progress; questions go to comments).
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
 - `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
