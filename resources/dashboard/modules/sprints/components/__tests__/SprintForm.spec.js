@@ -54,6 +54,13 @@ describe('SprintForm.vue', () => {
         expect(wrapper.findAll('.checklist__item .row__slug').map((n) => n.text())).toEqual(['01-login', '02-signup', '05-ready']);
     });
 
+    it('shows each offered story\'s status, so the ready ones stand out', async () => {
+        mockApi(() => null);
+        const wrapper = await mountForm();
+
+        expect(wrapper.findAll('.checklist__item .badge').map((n) => n.text())).toEqual(['Backlog', 'Shaping', 'Ready for implementation']);
+    });
+
     it('proposes the sprint with its slug from the name and the picked stories', async () => {
         const posts = mockApi((body) => ({ ok: true, status: 201, json: async () => ({ data: { id: 9, ...body, status: 'proposed' }, stories: [], requests: [] }) }));
         const wrapper = await mountForm();

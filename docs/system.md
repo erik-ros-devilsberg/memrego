@@ -1474,7 +1474,7 @@ bell's list steps back a page when its page empties.
   every tab; both work on the project's sprints in the store, so switching and searching never call the
   server. The shown tab is the one picked, else Running when something runs. A "+"
   (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates, optional
-  backlog/shaping stories as checkboxes; slug from the name) and then opens the new sprint's page. Each
+  backlog, shaping and ready stories as checkboxes, each with its status pill; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
   name, then a grey meta line led by the slug (`.row__slug`, as the sprint page's line under its title), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
   pill, the goal on a line of its own (`.row > .prose`; a `.checklist` or `.field__error` in a row does the same) and, for a running sprint, a thin moving progress

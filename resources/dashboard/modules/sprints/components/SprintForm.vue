@@ -4,6 +4,7 @@ import { ApiError } from '../../../shared/api.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { slugify } from '../../../shared/text.js';
+import { storyPill } from '../../stories/storyStatus.js';
 
 // Plan a new sprint from the Sprints page: name, goal, dates, and optionally
 // stories from the backlog. It is proposed; the product owner approves it,
@@ -16,7 +17,8 @@ const close = () => sprintsStore.show(null);
 // The project's stories are the stories store's, loaded with the project.
 const storiesStore = useStoriesStore();
 
-// Only stories nobody has planned yet can join a new sprint.
+// Only stories nobody has planned yet can join a new sprint; each shows its
+// status, as a product owner may plan one that is not ready yet on purpose.
 const offered = computed(() => storiesStore.items.filter((s) => ['backlog', 'shaping', 'ready'].includes(s.status)));
 
 // The dialog's draft: what is typed and how the last save went.
@@ -79,6 +81,7 @@ async function propose() {
                     <label v-for="story in offered" :key="story.slug" class="checklist__item">
                         <input v-model="state.form.stories" type="checkbox" :value="story.slug" />
                         <span class="row__main"><span>{{ story.title }}</span><span class="row__slug">{{ story.slug }}</span></span>
+                        <span class="badge">{{ storyPill(story.status) }}</span>
                     </label>
                 </fieldset>
                 <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
