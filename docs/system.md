@@ -817,6 +817,10 @@ allowed gets 422 before 403.
   roadmap in the URL. Writes answer `{data: milestone, roadmap: row}` (delete and order: `{roadmap: row}`).
   Comments: `…/roadmaps/{roadmap}/comments` and `…/milestones/{milestone}/comments`, as the story comments,
   answering `roadmap: row` where those answer `story: row`. All session-only.
+- `GET /api/milestones` (`api.milestones.upcoming`) — the Overview's list: the milestones dated today or later
+  on the chosen roadmap of each active project whose roadmaps the viewer may see (`viewRoadmaps`; an admin
+  every active project), earliest first: `{id, title, target_date, roadmap:{id,name}, project:{slug,name}}`.
+  Undated and past milestones are left out (a milestone has no done state). Session-only.
 - `GET /api/whoami` — identity + `auth:session` marker; the agent whoami adds `human_sends_to_review`.
 - `GET /api/users` — every account by name for admins (`UserPolicy::viewAny`, 403 otherwise):
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is

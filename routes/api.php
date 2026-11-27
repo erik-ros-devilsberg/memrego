@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\SubmissionCommentController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubmissionVoteController;
+use App\Http\Controllers\Api\UpcomingMilestoneController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserStoryController;
 use App\Http\Controllers\Api\WhoamiController;
@@ -66,6 +67,8 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     // The audit trail: admins read it; nothing changes it. Human-only.
     Route::get('/audit-events', [AuditEventController::class, 'index'])->name('api.audit-events.index');
 
+    // The Overview's upcoming milestones, across the viewer's projects. Human-only.
+    Route::get('/milestones', [UpcomingMilestoneController::class, 'index'])->name('api.milestones.upcoming');
     Route::get('/projects', [ProjectController::class, 'index'])->name('api.projects.index');
     Route::post('/projects', [ProjectController::class, 'store'])->name('api.projects.store');
     Route::get('/projects/{project:slug}', [ProjectController::class, 'show'])->name('api.projects.show');
