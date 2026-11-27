@@ -12,7 +12,7 @@ use Tests\TestCase;
 class DarkModeCssTest extends TestCase
 {
     /** The semantic colour tokens that must change in the dark. */
-    private const SWITCHED = ['--page', '--surface', '--surface-hover', '--surface-solid', '--surface-input', '--overlay', '--ink', '--muted', '--border', '--neutral', '--primary-ink', '--shadow-modal', '--shadow-card'];
+    private const SWITCHED = ['--page', '--surface', '--surface-hover', '--surface-solid', '--surface-input', '--overlay', '--ink', '--muted', '--border', '--neutral', '--primary-ink', '--flash', '--shadow-modal', '--shadow-card'];
 
     private function darkBlock(): string
     {
@@ -43,5 +43,26 @@ class DarkModeCssTest extends TestCase
         foreach (['--pitch-black', '--pale-oak', '--rosy-copper', '--oak-brown'] as $brand) {
             $this->assertDoesNotMatchRegularExpression('/'.preg_quote($brand, '/').':/', $dark, "{$brand} is the installation's: dark mode leaves it.");
         }
+    }
+
+    public function test_no_partial_paints_with_a_raw_colour_or_the_go_brown_itself(): void
+    {
+        foreach (glob(resource_path('css/*.css')) ?: [] as $file) {
+            if (basename($file) === 'base.css') {
+                continue;
+            }
+            $css = (string) preg_replace('#/\*.*?\*/#s', '', (string) file_get_contents($file));
+            // Oak-brown text or bars vanish on the dark: they take --primary-ink.
+            $this->assertDoesNotMatchRegularExpression('/var\(--oak-brown\)/', $css, basename($file).' uses --oak-brown directly.');
+            // Colours live in base.css; a mask's #000 is opacity, not a colour.
+            $this->assertDoesNotMatchRegularExpression('/(?<!#000 )#[0-9a-f]{3,8}\b(?! 85%)/i', $css, basename($file).' has a raw hex colour.');
+        }
+    }
+
+    public function test_the_event_flash_reads_in_the_dark(): void
+    {
+        $app = (string) file_get_contents(resource_path('css/app.css'));
+
+        $this->assertMatchesRegularExpression('/@keyframes event-flash\s*\{[^}]*background-color:\s*var\(--flash\)/', $app);
     }
 }

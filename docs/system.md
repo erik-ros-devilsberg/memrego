@@ -1680,8 +1680,10 @@ self-contained.
   (self-hosted variable woff2 in `public/fonts`, OFL licence beside it); headings differ by size and
   weight only. **Change one token → every consumer restyles.** **Dark mode** is one block there,
   `:root[data-colour-mode="dark"]`: it switches only the semantic tokens (surfaces, ink, lines, shadows,
-  `--primary-ink` to pale oak, `color-scheme: dark`), never the brand colours, and the page is the brand's
-  pitch black, so an installation's brand still shows.
+  `--primary-ink` to pale oak, `--flash` to a dark tint, `color-scheme: dark`), never the brand colours, and
+  the page is the brand's pitch black, so an installation's brand still shows. No partial paints with a raw
+  colour or `--oak-brown` itself (a test holds it): go as text or a bar is `--primary-ink`, the event log's
+  flash `--flash`. The pale-oak tint of a changed row and the drop outline read on both.
 - **The generic set** — every style the UI uses comes from these primitive files:
   - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
     `__end` pushes a control to the far end, `__fill` takes the room left; `--title` a detail page's title

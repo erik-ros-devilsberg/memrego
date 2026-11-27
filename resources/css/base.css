@@ -48,7 +48,8 @@
      danger is rosy copper. Go is never orange, so go and danger never look alike. */
   --border: #d6d1cc;                     /* light grey lines, never heavy */
   --primary: var(--oak-brown);           /* go: primary buttons */
-  --primary-ink: var(--primary);         /* go as text: the plain button's label, an own vote */
+  --primary-ink: var(--primary);         /* go as text or a bar: the plain button's label, an own vote, progress */
+  --flash: var(--pale-oak);              /* the event log's flash behind ink */
   --neutral: #eceae7;                    /* plain / cancel / decline button fill: light grey */
   --danger: var(--rosy-copper);          /* danger: the orange-red, no longer the go colour */
   --success: var(--sea-green);           /* outcomes only: "Saved.", a met criterion */
@@ -84,6 +85,7 @@
   --border: #3b342e;
   --neutral: #2f2a26;
   --primary-ink: var(--pale-oak);        /* oak-brown text would vanish on the dark */
+  --flash: color-mix(in srgb, var(--pale-oak) 35%, var(--pitch-black)); /* pale oak behind light ink would not read */
 
   --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.4);

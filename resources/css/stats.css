@@ -60,7 +60,7 @@ a.stat--tile:hover { background: var(--surface-hover); }
 /* Work someone holds right now: a paler part that pulses, so what is being
    worked on stands out from what is done. Still under reduced motion. */
 .progress .progress__fill--claimed {
-  background-color: color-mix(in srgb, var(--oak-brown) 55%, transparent);
+  background-color: color-mix(in srgb, var(--primary-ink) 55%, transparent);
   background-image: none;
   animation: progress-pulse 1.2s ease-in-out infinite alternate;
 }
@@ -76,9 +76,9 @@ a.stat--tile:hover { background: var(--surface-hover); }
   display: block;
   width: 100%;
   height: 0.2rem;
-  background: color-mix(in srgb, var(--oak-brown) 20%, transparent);
+  background: color-mix(in srgb, var(--primary-ink) 20%, transparent);
 }
-.progress--thin .progress__fill { display: block; background-color: var(--oak-brown); }
+.progress--thin .progress__fill { display: block; background-color: var(--primary-ink); }
 .row > .progress--thin { flex: 1 0 100%; }
 
 /* A running sprint's bar moves: a soft light sweeps across the fill, so work

@@ -157,7 +157,7 @@
 }
 /* One flash sequence when an event arrives (three pulses), then still. */
 @keyframes event-flash {
-  16%, 50%, 83% { background-color: var(--pale-oak); }
+  16%, 50%, 83% { background-color: var(--flash); }
 }
 .event-feed--flash { animation: event-flash 1.2s ease-in-out 1; }
 @media (prefers-reduced-motion: reduce) {
