@@ -1,18 +1,27 @@
 <script setup>
-import { onMounted } from 'vue';
+import { computed, onMounted } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useProjectsStore } from '../stores/projects.js';
+import { useUpcomingMilestonesStore } from '../../roadmaps/stores/upcomingMilestones.js';
+import { dayDate } from '../../../shared/dates.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
 
-// The grid reads the projects store's active projects (name-sorted), the same
-// source the header's project switcher uses, so a change anywhere shows here at
-// once. Archived projects sit behind one Archived card at the end. Each card
-// says where the project stands: its counts and the running work's bar, which
-// the project rows carry; coming back here refetches them behind the cards.
+// The grid reads the projects store's active projects, the same source the
+// header's project switcher uses, so a change anywhere shows here at once. The
+// busiest come first: most open requests plus open stories (the row's active
+// counts), then by name. Archived projects sit behind one Archived card at the
+// end. Each card says where the project stands: its counts and the running
+// work's bar, which the project rows carry; coming back here refetches them
+// behind the cards. Above the grid, the milestones coming up, earliest first.
 const projectsStore = useProjectsStore();
-const { active: projects, archived, loading, error, loaded } = storeToRefs(projectsStore);
+const { archived, error, loaded } = storeToRefs(projectsStore);
+const openWork = ({ counts }) => counts.requests + counts.stories;
+const projects = computed(() => [...projectsStore.active].sort((a, b) => openWork(b) - openWork(a)));
+
+const milestonesStore = useUpcomingMilestonesStore();
 
 function load() {
+    milestonesStore.load();
     return projectsStore.load({ force: true });
 }
 
@@ -35,7 +44,21 @@ const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
         <h1 class="visually-hidden">Projects</h1>
     </AppHeader>
 
-    <section class="list-page">
+    <section class="list-page stack">
+
+        <section v-if="milestonesStore.items.length" class="card" aria-label="Upcoming milestones" data-milestones>
+            <h2 class="section-title">Upcoming milestones</h2>
+            <ul class="rows">
+                <li v-for="milestone in milestonesStore.items" :key="milestone.id">
+                    <router-link class="row row--link" :to="`/projects/${milestone.project.slug}/roadmaps?roadmap=${milestone.roadmap.id}`">
+                        <span class="row__main">
+                            <span class="row__title">{{ milestone.title }}</span>
+                            <span class="row__meta">{{ dayDate(milestone.target_date) }} · {{ milestone.project.name }}</span>
+                        </span>
+                    </router-link>
+                </li>
+            </ul>
+        </section>
 
         <div v-if="error" class="field__error">
             <p>Could not load projects.</p>

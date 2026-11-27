@@ -1296,7 +1296,12 @@ bell's list steps back a page when its page empties.
   - An outside-`mousedown` listener is registered only while the panel is open. Item refs are rebuilt
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
 - **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header, in the same
-  `.list-page` column as every other page, is a flat alphabetical two-column card grid (one on a phone) of the visible active projects
+  `.list-page` column as every other page, first an **Upcoming milestones** card when any is coming up
+  (`GET /api/milestones` through the `upcomingMilestones` store in `modules/roadmaps`, reloaded on opening
+  the Overview): one row per milestone, earliest first, its title over its date and project name, linking
+  to the project's roadmap (`roadmaps?roadmap=<id>`). Then a flat two-column card grid (one on a phone) of the
+  visible active projects, **busiest first**: most open requests plus open stories (`counts.requests +
+  counts.stories`; sprints do not count), ties by name
   on the shared `.card`: name, slug, description, then where the project stands from the row's `counts`
   ("2 requests · 3 stories · 1 sprint", active ones) and a thin progress bar of the running sprints'
   work (`work`), on every card, also an empty one, with the claimed work pulsing. Opening the Overview

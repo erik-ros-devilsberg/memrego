@@ -19,12 +19,11 @@ const stubGlobalRouterLink = {
 // counts and the running work. Nothing going on, unless a test says otherwise.
 const STANDING = { counts: { requests: 0, stories: 0, sprints: 0 }, work: { total: 0, done: 0, in_progress: 0 } };
 
-function mockFetchOnce(payload, { ok = true, status = 200 } = {}) {
-    return vi.fn().mockResolvedValue({
-        ok,
-        status,
-        json: () => Promise.resolve(payload),
-    });
+// The projects answer `payload`; the upcoming milestones answer `milestones`.
+function mockFetchOnce(payload, { ok = true, status = 200 } = {}, milestones = []) {
+    return vi.fn((url) => Promise.resolve(url.startsWith('/api/milestones')
+        ? { ok: true, status: 200, json: () => Promise.resolve({ data: milestones }) }
+        : { ok, status, json: () => Promise.resolve(payload) }));
 }
 
 describe('Overview.vue', () => {
@@ -97,6 +96,50 @@ describe('Overview.vue', () => {
         expect(busy.get('.progress__fill--claimed').attributes('style')).toContain('width: 25%');
         expect(quiet.get('.progress').attributes('aria-valuenow')).toBe('0');
         expect(quiet.find('.progress__fill--claimed').exists()).toBe(false);
+    });
+
+    it('puts the projects with the most open requests and stories first, then by name', async () => {
+        const at = (requests, stories) => ({ ...STANDING, counts: { requests, stories, sprints: 9 } });
+        global.fetch = mockFetchOnce({
+            data: [
+                { ...at(1, 1), id: 1, slug: 'alpha', name: 'Alpha', status: 'active' },
+                { ...at(0, 5), id: 2, slug: 'bravo', name: 'Bravo', status: 'active' },
+                { ...at(2, 0), id: 3, slug: 'charlie', name: 'Charlie', status: 'active' },
+                { ...at(3, 0), id: 4, slug: 'delta', name: 'Delta', status: 'active' },
+            ],
+        });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        // Sprints do not count; Alpha and Charlie tie at 2 and keep name order.
+        expect(wrapper.findAll('.card__title').map((t) => t.text())).toEqual(['Bravo', 'Delta', 'Alpha', 'Charlie']);
+    });
+
+    it('lists the upcoming milestones earliest first, each with its date and project, linked to its roadmap', async () => {
+        global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] }, {}, [
+            { id: 7, title: 'Beta', target_date: '2026-12-15', roadmap: { id: 3, name: 'Plan A' }, project: { slug: 'live', name: 'Live' } },
+            { id: 8, title: 'Launch', target_date: '2027-02-01', roadmap: { id: 3, name: 'Plan A' }, project: { slug: 'live', name: 'Live' } },
+        ]);
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        expect(global.fetch).toHaveBeenCalledWith('/api/milestones', expect.anything());
+        const rows = wrapper.findAll('[data-milestones] .row');
+        expect(rows.map((r) => r.get('.row__title').text())).toEqual(['Beta', 'Launch']);
+        expect(rows[0].text()).toContain('Live');
+        expect(rows[0].text()).toContain('2026');
+        expect(rows[0].attributes('href')).toBe('/projects/live/roadmaps?roadmap=3');
+    });
+
+    it('shows no milestone list when none is coming up', async () => {
+        global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        expect(wrapper.find('[data-milestones]').exists()).toBe(false);
     });
 
     it('keeps archived projects off the grid, behind one Archived card at the end', async () => {
