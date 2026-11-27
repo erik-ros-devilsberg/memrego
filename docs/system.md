@@ -1748,7 +1748,7 @@ self-contained.
   (`.row__end`) and the buttons of an `.action-group` wrap as whole groups; a split actions row (`.form__actions--split`) puts its left part
   above the buttons; a modal never outgrows its overlay; a toolbar's `__fill` control may shrink so its
   button stays beside it; a label button is at most the width of its card; every tab bar fades at the
-  right edge when it scrolls sideways and shows no scrollbar (it drew over the active underline), and the project menu keeps its active item in view. In the header
+  right edge when it scrolls sideways and, on a phone, keeps room under its tabs so the scrollbar runs below the active underline (hiding it was worse), and the project menu keeps its active item in view. In the header
   logo, project name (ellipsis) and account share the first row; the menu takes the second.
 - **What a row mark means** (nothing else may tint or stripe a row): the thin oak-brown stripe is the
   **open** fold-out item (`.fold--open`); the attention-coloured (rosy copper) stripe is a story **ready

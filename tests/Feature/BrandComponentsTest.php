@@ -106,15 +106,16 @@ class BrandComponentsTest extends TestCase
         $this->assertMatchesRegularExpression('/\.row__head > \.badge,\s*\.row--split > \.row__end > \.badge\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
     }
 
-    public function test_a_sideways_tab_bar_hides_its_scrollbar_on_a_phone(): void
+    public function test_a_sideways_tab_bar_keeps_its_scrollbar_under_the_active_underline_on_a_phone(): void
     {
-        $modals = file_get_contents(resource_path('css/modals.css'));
+        $modals = (string) file_get_contents(resource_path('css/modals.css'));
 
-        // The scrollbar drew over the active tab's underline; the fade shows the scroll.
+        // The scrollbar drew over the active tab's underline: room under the tabs
+        // moves it below the line. Hiding it made matters worse.
         preg_match('/@media \(max-width: 40rem\)\s*\{(.*?)\n\}/s', $modals, $m);
         $this->assertNotEmpty($m, 'No phone-width block in modals.css.');
-        $this->assertMatchesRegularExpression('/\.tabs\s*\{[^}]*scrollbar-width:\s*none/', $m[1]);
-        $this->assertMatchesRegularExpression('/\.tabs::-webkit-scrollbar\s*\{\s*display:\s*none;?\s*\}/', $m[1]);
+        $this->assertMatchesRegularExpression('/\.tabs\s*\{[^}]*padding-bottom:\s*0\.5rem/', $m[1]);
+        $this->assertDoesNotMatchRegularExpression('/scrollbar-width:\s*none|::-webkit-scrollbar/', $modals);
     }
 
     public function test_a_page_with_an_aside_keeps_its_centre_column_and_puts_the_aside_right(): void
