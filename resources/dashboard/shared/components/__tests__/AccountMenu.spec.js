@@ -204,4 +204,27 @@ describe('AccountMenu.vue', () => {
             expect(panel(wrapper).find('[role="alert"]').text()).toBe('The last admin cannot be deleted.');
         });
     });
+
+    it('switches the viewer between light and dark, saved on their account', async () => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        global.fetch = vi.fn(async (url, opts = {}) => (url.includes('/sanctum/csrf-cookie')
+            ? { ok: true, status: 204, json: async () => null }
+            : { ok: true, status: 200, json: async () => ({ ...user, colour_mode: JSON.parse(opts.body).colour_mode }) }));
+        const wrapper = mountMenu({}, { ...user, colour_mode: 'light' });
+        await toggle(wrapper).trigger('click');
+
+        const item = wrapper.get('[data-colour-mode-toggle]');
+        expect(item.attributes('role')).toBe('menuitemcheckbox');
+        expect(item.attributes('aria-checked')).toBe('false');
+        expect(item.text()).toBe('Dark mode');
+
+        await item.trigger('click');
+        await flushPromises();
+
+        const put = global.fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+        expect(put[0]).toBe('/api/colour-mode');
+        expect(JSON.parse(put[1].body)).toEqual({ colour_mode: 'dark' });
+        expect(useAuthStore().user.colour_mode).toBe('dark');
+        expect(wrapper.get('[data-colour-mode-toggle]').attributes('aria-checked')).toBe('true');
+    });
 });

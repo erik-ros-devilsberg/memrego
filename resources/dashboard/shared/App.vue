@@ -32,6 +32,12 @@ watch(() => auth.user?.id, (id) => {
         liveEvents.clear();
     }
 }, { immediate: true });
+
+// The signed-in person's colour mode (base.css switches the tokens on it); light
+// for nobody. The shell already opens in it, so a dark page never flashes light.
+watch(() => auth.user?.colour_mode ?? 'light', (mode) => {
+    document.documentElement.dataset.colourMode = mode;
+}, { immediate: true });
 </script>
 
 <template>

@@ -94,5 +94,23 @@ describe('App shell', () => {
 
         expect(useLiveEventsStore().connection.status).toBe('offline');
     });
-});
 
+    it('shows the signed-in person\'s colour mode, and light once signed out', async () => {
+        global.fetch = mockProjects();
+        const auth = useAuthStore();
+        auth.user = { id: 1, name: 'A', colour_mode: 'dark' };
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+        expect(document.documentElement.dataset.colourMode).toBe('dark');
+
+        auth.user = { ...auth.user, colour_mode: 'light' };
+        await flushPromises();
+        expect(document.documentElement.dataset.colourMode).toBe('light');
+
+        auth.user = { ...auth.user, colour_mode: 'dark' };
+        await flushPromises();
+        auth.user = null;
+        await flushPromises();
+        expect(document.documentElement.dataset.colourMode).toBe('light');
+    });
+});

@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Http\Resources\InstallationResource;
 use App\Models\Installation;
+use App\Models\User;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\Response;
 
 /**
  * The one entry for every UI route: an HTML page that loads the SPA, and
  * nothing else. No Blade and no user data; the SPA asks the API who is signed
- * in. It does carry the installation's brand, which is not personal and must
+ * in. The one exception is the signed-in person's colour mode, on `<html>`, so
+ * a dark page never flashes light while the SPA loads (a setting, not content).
+ * It does carry the installation's brand, which is not personal and must
  * show before anyone signs in: the set colours as a style block (no flash of
  * the default look) and the brand as JSON for the SPA (`#installation`). The asset tags come from Laravel's Vite helper so the dev server (HMR)
  * and the built manifest both work. `no-store` keeps the browser from showing a
@@ -23,21 +26,23 @@ class SpaController extends Controller
         // Restore a remembered sign-in: asking the web guard for its user logs
         // the visitor back in from the remember cookie when the session has
         // expired, so the SPA's first API call finds a session again.
-        auth()->guard('web')->user();
+        $user = auth()->guard('web')->user();
+        $mode = $user instanceof User && $user->colour_mode === 'dark' ? 'dark' : 'light';
+        $themeColour = $mode === 'dark' ? '#14110f' : '#fbfbfa';
 
         $assets = $vite(['resources/css/app.css', 'resources/dashboard/app.js'])->toHtml();
         $brand = $this->brand(Installation::current());
 
         $html = <<<HTML
             <!DOCTYPE html>
-            <html lang="en">
+            <html lang="en" data-colour-mode="{$mode}">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>Memrego</title>
                 <link rel="icon" href="/favicon.ico" sizes="any">
                 <link rel="manifest" href="/manifest.webmanifest">
-                <meta name="theme-color" content="#fbfbfa">
+                <meta name="theme-color" content="{$themeColour}">
                 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
                 <meta name="mobile-web-app-capable" content="yes">
                 <meta name="apple-mobile-web-app-capable" content="yes">

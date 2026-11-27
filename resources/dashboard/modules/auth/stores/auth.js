@@ -54,6 +54,11 @@ export const useAuthStore = defineStore('auth', {
             await this.fetchUser();
         },
 
+        // Light or dark, saved on the account; the answer is the whoami shape.
+        async setColourMode(mode) {
+            this.user = await apiPut('/api/colour-mode', { colour_mode: mode });
+        },
+
         async signOut() {
             try {
                 await apiPost('/logout');

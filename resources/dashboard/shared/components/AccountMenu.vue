@@ -17,6 +17,7 @@ const props = defineProps({
 
 const auth = useAuthStore();
 const user = computed(() => auth.user);
+const dark = computed(() => user.value?.colour_mode === 'dark');
 
 // The menu's own state: whether it is open, whether deleting the account
 // awaits confirmation, and why the last delete was refused.
@@ -55,6 +56,16 @@ function onOutside(event) {
 function onKeydown(event) {
     if (event.key === 'Escape') {
         close({ refocus: true });
+    }
+}
+
+// Light or dark, saved on the account so every device follows.
+async function switchColourMode() {
+    state.error = null;
+    try {
+        await auth.setColourMode(dark.value ? 'light' : 'dark');
+    } catch {
+        state.error = 'Could not switch the colours. Please try again.';
     }
 }
 
@@ -142,6 +153,15 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item"
                 @click="close()"
             >Set up two-factor</router-link>
+            <button
+                v-if="user"
+                type="button"
+                role="menuitemcheckbox"
+                class="menu__item"
+                :aria-checked="dark ? 'true' : 'false'"
+                data-colour-mode-toggle
+                @click="switchColourMode"
+            >Dark mode</button>
             <router-link
                 v-if="user"
                 to="/password"

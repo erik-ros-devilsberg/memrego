@@ -22,7 +22,9 @@ relevant section rather than appending history. `/agile:wrap-sprint` maintains t
   and any path ending in a file extension: a static file the web server did not serve 404s instead of
   getting the page, since an icon answered with HTML shows no icon): the Vite asset tags (Laravel's `Vite`
   helper, so dev HMR and the built manifest both work), the favicon, the PWA tags (see "Install as an
-  app"), an empty `#app`, **no user data** but the installation's brand (see "The installation"), and `Cache-Control: no-store` so the browser never shows a stored copy
+  app"), an empty `#app`, **no user data** but the installation's brand (see "The installation") and the
+  signed-in person's colour mode on `<html data-colour-mode>` (with a matching `theme-color`; `light` for a
+  visitor), so a dark page never flashes light while the SPA loads, and `Cache-Control: no-store` so the browser never shows a stored copy
   (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
   `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
   resolve those names. Old `/dashboard/...` links redirect to `/...` (leading slashes and backslashes stripped, so never off-host).
@@ -1294,7 +1296,9 @@ bell's list steps back a page when its page empties.
   closes the chat.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
-  "Set up two-factor" while 2FA is off, "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
+  "Set up two-factor" while 2FA is off, **Dark mode** (a `menuitemcheckbox`; the auth store's
+  `setColourMode`, saved on the account; `App.vue` puts the user's `colour_mode` on the root element, light
+  when signed out), "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
   on `/login`) and "Delete my account" (behind `ConfirmDialog`, with a password field in its default slot;
   the auth store's `deleteAccount(password)`, then the same reload; a wrong password keeps the dialog open
   with the error, any other refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside

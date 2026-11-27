@@ -55,6 +55,22 @@ class SpaShellTest extends TestCase
             ->assertDontSee('dashboard-logout-form', false);
     }
 
+    public function test_the_shell_opens_in_the_signed_in_persons_colour_mode_without_a_light_flash(): void
+    {
+        $dark = User::factory()->create(['colour_mode' => 'dark']);
+
+        $this->actingAs($dark)->get('/')
+            ->assertOk()
+            ->assertSee('<html lang="en" data-colour-mode="dark">', false)
+            ->assertSee('<meta name="theme-color" content="#14110f">', false);
+        $this->actingAs(User::factory()->create())->get('/')->assertOk()->assertSee('<html lang="en" data-colour-mode="light">', false);
+    }
+
+    public function test_a_signed_out_visitor_gets_light(): void
+    {
+        $this->get('/login')->assertOk()->assertSee('<html lang="en" data-colour-mode="light">', false);
+    }
+
     public function test_old_dashboard_links_move_to_the_root(): void
     {
         $this->get('/dashboard')->assertRedirect('/');
