@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: Write and shape the backlog in the Memrego hub - create and edit user stories, create sprints, attach stories, move story and sprint status. Use when the user asks to write a story, shape or plan a sprint, or check what is in the backlog.
+description: Write and shape the backlog in the Memrego hub - create and edit user stories, create sprints, attach stories, move story and sprint status, read and write the project's roadmaps and milestones. Use when the user asks to write a story, shape or plan a sprint, check what is in the backlog, or work on a roadmap.
 user-invocable: true
 allowed-tools:
   - Bash
@@ -119,6 +119,31 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" definition-of-done list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" definition-of-done set --item "Tests pass" --item "docs/system.md is current"
 ```
 
+## Roadmaps
+
+A roadmap is a scenario for where the project is going: a name, a description and its milestones in
+order (each a title, a description and an optional target date). Every member reads them; product
+owners and developers write them. The project's chosen roadmap is marked `chosen`; choosing one is
+done in the dashboard. Roadmaps and milestones are addressed by id. `list` and `show` carry the
+milestones:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" roadmaps list
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" roadmaps show 4
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" roadmaps create --name "Agents first" --description "Agent API before the dashboard."
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" roadmaps update 4 --name "Agents first, then teams"
+```
+
+Milestones are added at the end of their roadmap. `order` takes every milestone of the roadmap,
+each once, in the new order. `--no-description` and `--no-target-date` clear a field:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones add 4 --title "Public beta" --target-date 2027-01-15
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones update 9 --title "Open beta" --no-target-date
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones order 4 --id 9 --id 7
+```
+
+`roadmaps delete <id>` deletes a roadmap with its milestones, and `milestones delete <id>` one
+milestone: confirm with the human first.
+
 ## Exit codes
 
 | Exit | Meaning | Next step |
@@ -127,7 +152,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" definition-of-done set --item "Tests pas
 | 1 | Generic error or bad command line | Read the message; check `stories --help` / `sprints --help`. |
 | 2 | 401: token rejected | Stop; run the `setup` skill. |
 | 3 | 403: not allowed | The human's role doesn't permit this (backlog writes need product owner). Stop and tell the human. |
-| 4 | 404: no such story or sprint | Check the slug with `list`. |
+| 4 | 404: no such story, sprint, roadmap or milestone | Check the slug or id with `list`. |
 | 5 | 422: validation failed | E.g. slug taken, illegal status move, starting a sprint or setting `done` as an agent. Fix the named fields and retry once. |
 | 6 | A setting is missing | Run the `setup` skill. |
 | 7 | The hub can't be reached | Tell the human the hub seems down. |

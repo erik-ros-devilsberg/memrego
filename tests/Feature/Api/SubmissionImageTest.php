@@ -227,6 +227,26 @@ class SubmissionImageTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_an_image_whose_file_is_gone_is_404(): void
+    {
+        $image = $this->storedImage();
+        Storage::disk('local')->delete($image->path);
+
+        $this->actingAs($this->submitter)
+            ->get(route('api.projects.submissions.images.show', [$this->project, $this->request, $image]))
+            ->assertNotFound();
+    }
+
+    public function test_an_agent_gets_404_for_an_image_whose_file_is_gone(): void
+    {
+        // Stored directly: an upload would sign the test in, and a session and a token can't share requests.
+        $image = $this->request->images()->create(['path' => 'request-images/gone.webp', 'width' => 1, 'height' => 1, 'size' => 4]);
+
+        $this->asAgentOf($this->submitter)
+            ->get(route('api.agent.projects.submissions.images.show', [$this->project, $this->request, $image]))
+            ->assertNotFound();
+    }
+
     public function test_the_disk_does_not_serve_the_files_itself(): void
     {
         $image = $this->storedImage();

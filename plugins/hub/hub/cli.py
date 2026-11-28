@@ -12,9 +12,11 @@ import os
 import sys
 
 from . import core
-from .resources import chat, definition_of_done, module_tags, repositories, sprints, stories, submissions, whoami, work_packages
+from .resources import (chat, definition_of_done, milestones, module_tags, repositories, roadmaps, sprints, stories,
+                        submissions, whoami, work_packages)
 
-RESOURCES = (whoami, submissions, stories, sprints, work_packages, chat, module_tags, repositories, definition_of_done)
+RESOURCES = (whoami, submissions, stories, sprints, work_packages, chat, module_tags, repositories, definition_of_done,
+             roadmaps, milestones)
 
 
 class ArgumentError(Exception):

@@ -555,7 +555,7 @@ until it is at most 1 MB; a file GD cannot read is a 422. Both surfaces share `M
   surface: `GET …/submissions/{submission}/images/{image}` (human, session) or its agent twin (token), gated
   by the request's `view`. The URL is stable and the endpoint answers `Cache-Control: private,
   max-age=31536000, immutable` (an image never changes; a new one gets a new id), so applying a fresh
-  payload never downloads an image again. Signed, expiring URLs were dropped: they changed on every payload
+  payload never downloads an image again. A row whose file is gone from the disk answers 404, not 500. Signed, expiring URLs were dropped: they changed on every payload
   (the browser re-downloaded each image) and let anyone with a leaked link in. The endpoint streams from the
   disk, so S3 is configuration (`REQUEST_IMAGES_DISK=s3`, the AWS values, `league/flysystem-aws-s3-v3`), at
   the cost of the traffic going through the app.
@@ -824,7 +824,8 @@ allowed gets 422 before 403.
   project** (bound through `Project::milestones()`, has-many-through), so its comment thread needs no
   roadmap in the URL. Writes answer `{data: milestone, roadmap: row}` (delete and order: `{roadmap: row}`).
   Comments: `…/roadmaps/{roadmap}/comments` and `…/milestones/{milestone}/comments`, as the story comments,
-  answering `roadmap: row` where those answer `story: row`. All session-only.
+  answering `roadmap: row` where those answer `story: row`. The writes live in `ManagesRoadmaps`
+  (authorise, write, tell), shared with the agent twins; comments and choosing are session-only.
 - `GET /api/milestones` (`api.milestones.upcoming`) — the Overview's list: the milestones dated today or later
   on the chosen roadmap of each active project whose roadmaps the viewer may see (`viewRoadmaps`; an admin
   every active project), earliest first: `{id, title, target_date, roadmap:{id,name}, project:{slug,name}}`.
@@ -875,6 +876,13 @@ the human requests, so starting a sprint and `done` are rejected 422.
   stakeholder) and `submissions` as `{id, type, title, status}`. The text of a work package is read on
   `GET .../work-packages/{id}`. A new agent read follows the same rule: references on `show`,
   nothing embedded on `index`. (Request #127: an absent collection read as an empty one.)
+- **Roadmaps.** Agent: `GET`/`POST …/roadmaps`, `GET`/`PATCH`/`DELETE …/roadmaps/{roadmap}`, `POST
+  …/roadmaps/{roadmap}/milestones`, `PUT …/milestones/order {ids}`, `PATCH`/`DELETE …/milestones/{milestone}`:
+  the human routes' writes (`ManagesRoadmaps`) and policies, so the agent writes what its human may write in
+  the dashboard. The row (`Agent\RoadmapResource`) embeds its milestones (`Agent\MilestoneResource`), as the
+  story asked for them together; it is lean (`project_id`, no `can`, no `created_by_name`). The same
+  envelopes as the human surface (`{data}`; milestone writes `{data, roadmap}`, delete and order
+  `{roadmap}`). No choose route and no comment routes: those stay in the dashboard.
 - **Chat.** Agent: `GET /api/agent/v1/projects/{p}/chat` (the project's one chat: what anyone but this
   agent posted since its read mark, or since the token was made when it has none; the mark moves to the last
   message fetched; `?all=1` the whole chat, its own included, oldest first) and `POST …/chat` (a report, under
@@ -917,7 +925,8 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
     not done unasked).
   - `backlog` — stories (with the status transition table; `done` is the product owner's accept) and
     sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
-    instead); approving, accepting and closing are human-only. A finished sprint goes to `review` by the
+    instead), and roadmaps with their milestones (by id; choosing one stays in the dashboard); approving,
+    accepting and closing are human-only. A finished sprint goes to `review` by the
     agent only when `whoami` says `human_sends_to_review: false`; otherwise the agent reports and stops.
   - `work` — the work-package loop, one at a time and updated as the work happens (the sprint's
     progress bar follows it; no catching up in a batch): `--mine`, claim, `in_progress`, `done` (naming
@@ -936,7 +945,7 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),
   `hub/cli.py` (argparse wiring, output contract), one module per resource in `hub/resources/`
   (`whoami`, `submissions`, `stories`, `sprints`, `work_packages` → `work-packages`, `chat`, `module_tags` → `module-tags`, `repositories`,
-  `definition_of_done` → `definition-of-done`), each registering its
+  `definition_of_done` → `definition-of-done`, `roadmaps`, `milestones`), each registering its
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
   first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
@@ -1166,8 +1175,9 @@ no longer selected is dropped.
   store does not hold. Calls take the story slug only: the store knows its project.
 - **The trail** (`trail: {project, slugs, at}`, set by `follow`): opening a story from `StoryList` records
   the list's filtered, searched and ordered slugs (every page, not only the shown one) and the story;
-  `nextOnTrail(project, slug)` is the next slug, null on the last, undefined when the story is not the
-  trail's `at` (opened any other way). In memory, not in the URL; only the list and the next control set it.
+  `aroundOnTrail(project, slug)` is `{previous, next}` (each null at that end), undefined when the story is
+  not the trail's `at` (opened any other way). In memory, not in the URL; only the list and the story page's
+  previous and next controls (a `list-foot` at the bottom of the page, under the tab panels) set it.
 - Getters: `items` (by slug, as the API lists them), `find(id)`, `findBySlug(slug)`. `StoryList`,
   `StoryPicker` (requests) and `SprintForm` read `items`; the story page reads `findBySlug`; none of them
   loads the list.
@@ -1475,8 +1485,7 @@ bell's list steps back a page when its page empties.
   and every write or notification shows on it; a story the store does not hold yet is fetched once into
   it, and one that cannot be fetched shows "No access". The Requests count waits for the requests store.
   Laid out as the sprint page, in the 48rem column: a breadcrumb
-  (Stories / title), the title bar (`.page-bar--title`: title and pen, then **Next story** (`next` icon) when
-  the story was opened from the list: a link to the next one on the trail, disabled on the last), a quiet line with the status and
+  (Stories / title), the title bar (`.page-bar--title`: title and pen), a quiet line with the status and
   the sprint link ("Not planned" when none; left out for a viewer who sees no sprints); then a tab bar (`.page-bar--tabs`, `data-story-bar`) with **Story | Comments n | Requests
   n** (counts as `.badge--count`; the comment count is the story row's `comment_count`)
   and the actions on the right (Accept, the sprint group, Archive, Restore). The sprint group (`.segmented`,
@@ -1488,7 +1497,8 @@ bell's list steps back a page when its page empties.
   from the requests store (`forStory`); a click unfolds one in its row (`SubmissionDetail`, editing and
   triage included where allowed) without leaving the story. The open one is the requests store's `openId`,
   so one at a time; the page clears it on mount and unmount, so it neither inherits nor leaves an open
-  request for the requests page. The tabs are `v-show` panels.
+  request for the requests page. The tabs are `v-show` panels. Under them, when the story was opened from the list, **Previous story** and **Next story**
+  (`previous` and `next` icons, a `list-foot`): links along the trail, each disabled at its end.
   A product owner or admin (the project's `role`, from the layout's provided project) links an open
   request from there ("Link a request", `RequestPicker`: the project's new requests, linked through the
   requests store's `attachStory`, so it shows at once); everyone else sees the list read-only. With `can.accept` (the

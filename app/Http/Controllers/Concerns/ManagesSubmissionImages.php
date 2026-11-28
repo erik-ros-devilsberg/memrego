@@ -44,9 +44,12 @@ trait ManagesSubmissionImages
     /**
      * The image file, for whoever may see the request (the caller authorises).
      * An image never changes (a new one gets a new id), so the browser keeps it.
+     * A row whose file is gone from the disk is a 404, not a 500.
      */
     protected function serveImage(SubmissionImage $image): StreamedResponse
     {
+        abort_unless(SubmissionImage::disk()->exists($image->path), 404);
+
         return SubmissionImage::disk()->response($image->path, null, [
             'Content-Type' => 'image/webp',
             'Cache-Control' => 'private, max-age=31536000, immutable',

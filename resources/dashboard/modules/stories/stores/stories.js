@@ -18,8 +18,8 @@
 // typed in it) stays in the dialog, so closing it discards the draft. And the
 // trail: the slugs of the list a story was opened from (its filters, search and
 // order; every page), and the one the user is at, so the story page offers the
-// next. Only the list and the page's next control set it: a story opened any
-// other way is not `at`, and shows no next control.
+// previous and the next. Only the list and the page's controls set it: a story
+// opened any other way is not `at`, and shows no controls.
 import { defineStore } from 'pinia';
 import { apiGet, apiPost, apiPatch, apiPut, apiDelete, apiPath, under } from '../../../shared/api.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
@@ -53,12 +53,13 @@ export const useStoriesStore = defineStore('stories', {
             return (slug) => this.items.find((s) => s.slug === slug) ?? null;
         },
 
-        // On the trail at this story: the next slug, or null at the end.
-        // Undefined when the story was not opened from a list.
-        nextOnTrail: (state) => (project, slug) => {
+        // On the trail at this story: { previous, next } slugs, each null at
+        // that end. Undefined when the story was not opened from a list.
+        aroundOnTrail: (state) => (project, slug) => {
             const { trail } = state;
             if (!trail || trail.project !== project || trail.at !== slug) return undefined;
-            return trail.slugs[trail.slugs.indexOf(slug) + 1] ?? null;
+            const i = trail.slugs.indexOf(slug);
+            return { previous: trail.slugs[i - 1] ?? null, next: trail.slugs[i + 1] ?? null };
         },
     },
 

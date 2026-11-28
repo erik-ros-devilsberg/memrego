@@ -46,9 +46,10 @@ live.seen(props.slug, `story:${props.storySlug}`);
 // list does not carry) is fetched once, into the store.
 const story = computed(() => storiesStore.findBySlug(props.storySlug));
 
-// Opened from the stories list: the next story on it (null on the last one);
-// opened any other way: undefined, and no next control.
-const nextSlug = computed(() => storiesStore.nextOnTrail(props.slug, props.storySlug));
+// Opened from the stories list: the previous and next stories on it (each null
+// at that end); opened any other way: undefined, and no controls.
+const around = computed(() => storiesStore.aroundOnTrail(props.slug, props.storySlug));
+const goTo = (storySlug) => storiesStore.follow(props.slug, storiesStore.trail.slugs, storySlug);
 
 // The page's own state: the first fetch, whether the story is out of reach,
 // the request picker and a restore on its way.
@@ -193,18 +194,6 @@ const tabs = computed(() => [
                 <div class="page-bar page-bar--title" data-title>
                     <h1 class="card__title">{{ story.title }}</h1>
                     <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="storiesStore.show('edit')" />
-                    <template v-if="nextSlug !== undefined">
-                        <router-link
-                            v-if="nextSlug"
-                            :class="['btn', 'btn--icon', { 'page-bar__end': !canEdit }]"
-                            :to="`/projects/${slug}/stories/${nextSlug}`"
-                            aria-label="Next story"
-                            title="Next story"
-                            data-next-story
-                            @click="storiesStore.follow(slug, storiesStore.trail.slugs, nextSlug)"
-                        ><AppIcon name="next" /></router-link>
-                        <IconButton v-else :class="{ 'page-bar__end': !canEdit }" icon="next" label="Next story" disabled data-next-story />
-                    </template>
                 </div>
                 <!-- Where it stands: status and sprint. -->
                 <div class="page-bar" data-story-when>
@@ -302,6 +291,30 @@ const tabs = computed(() => [
                 <p v-else class="row__meta">No requests point at this story.</p>
                 <RequestPicker v-if="state.linking" :story-id="story.id" @linked="state.linking = false" @close="state.linking = false" />
             </section>
+
+            <!-- Opened from the stories list: step through it without going back. -->
+            <nav v-if="around" class="list-foot list-page" aria-label="Previous and next story" data-story-nav>
+                <router-link
+                    v-if="around.previous"
+                    class="btn btn--icon"
+                    :to="`/projects/${slug}/stories/${around.previous}`"
+                    aria-label="Previous story"
+                    title="Previous story"
+                    data-previous-story
+                    @click="goTo(around.previous)"
+                ><AppIcon name="previous" /></router-link>
+                <IconButton v-else icon="previous" label="Previous story" disabled data-previous-story />
+                <router-link
+                    v-if="around.next"
+                    class="btn btn--icon"
+                    :to="`/projects/${slug}/stories/${around.next}`"
+                    aria-label="Next story"
+                    title="Next story"
+                    data-next-story
+                    @click="goTo(around.next)"
+                ><AppIcon name="next" /></router-link>
+                <IconButton v-else icon="next" label="Next story" disabled data-next-story />
+            </nav>
 
             <StoryEditDialog v-if="storiesStore.dialog === 'edit'" :story="story" />
             <StorySprintPicker v-if="storiesStore.dialog === 'sprint'" :story="story" />

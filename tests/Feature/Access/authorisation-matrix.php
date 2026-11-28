@@ -3,6 +3,8 @@
 // Who gets what, per API route. Columns: admin, product-owner, developer, stakeholder, outsider.
 // Pinned by AuthorisationMatrixTest; record with MATRIX_RECORD=1, then review the diff.
 return [
+    'DELETE api/agent/v1/projects/{project}/milestones/{milestone}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
+    'DELETE api/agent/v1/projects/{project}/roadmaps/{roadmap}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'DELETE api/agent/v1/projects/{project}/sprints/{sprint}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
     'DELETE api/agent/v1/projects/{project}/sprints/{sprint}/work-packages/{workPackage}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
     'DELETE api/agent/v1/projects/{project}/stories/{story}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
@@ -33,6 +35,8 @@ return [
     'GET api/agent/v1/projects/{project}/definition-of-done' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
     'GET api/agent/v1/projects/{project}/module-tags' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
     'GET api/agent/v1/projects/{project}/repositories' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
+    'GET api/agent/v1/projects/{project}/roadmaps' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
+    'GET api/agent/v1/projects/{project}/roadmaps/{roadmap}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
     'GET api/agent/v1/projects/{project}/sprints' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'GET api/agent/v1/projects/{project}/sprints/{sprint}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'GET api/agent/v1/projects/{project}/sprints/{sprint}/work-packages' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
@@ -76,6 +80,8 @@ return [
     'GET api/projects/{project}/tokens' => ['session' => 'ok ok ok ok 404', 'token' => '403 403 403 403 403'],
     'GET api/users' => ['session' => 'ok 403 403 403 403', 'token' => '403 403 403 403 403'],
     'GET api/whoami' => ['session' => 'ok ok ok ok ok', 'token' => '403 403 403 403 403'],
+    'PATCH api/agent/v1/projects/{project}/milestones/{milestone}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
+    'PATCH api/agent/v1/projects/{project}/roadmaps/{roadmap}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PATCH api/agent/v1/projects/{project}/sprints/{sprint}/work-packages/{workPackage}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PATCH api/installation' => ['session' => 'ok 403 403 403 403', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}' => ['session' => 'ok ok 403 403 404', 'token' => '403 403 403 403 403'],
@@ -93,6 +99,8 @@ return [
     'PATCH api/projects/{project}/submissions/{submission}/comments/{comment}' => ['session' => '403 403 ok 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/tokens/{token}' => ['session' => '403 403 ok 403 404', 'token' => '403 403 403 403 403'],
     'POST api/agent/v1/projects/{project}/chat' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok ok 404'],
+    'POST api/agent/v1/projects/{project}/roadmaps' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
+    'POST api/agent/v1/projects/{project}/roadmaps/{roadmap}/milestones' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'POST api/agent/v1/projects/{project}/sprints' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
     'POST api/agent/v1/projects/{project}/sprints/{sprint}/work-packages' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'POST api/agent/v1/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/comments' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
@@ -128,6 +136,7 @@ return [
     'POST api/projects/{project}/tokens' => ['session' => 'ok ok ok ok 404', 'token' => '403 403 403 403 403'],
     'PUT api/agent/v1/projects/{project}/definition-of-done' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PUT api/agent/v1/projects/{project}/module-tags' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
+    'PUT api/agent/v1/projects/{project}/roadmaps/{roadmap}/milestones/order' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PUT api/agent/v1/projects/{project}/sprints/{sprint}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PUT api/agent/v1/projects/{project}/sprints/{sprint}/work-packages/{workPackage}/assignee' => ['session' => '403 403 403 403 403', 'token' => 'ok ok ok 403 404'],
     'PUT api/agent/v1/projects/{project}/stories/{story}' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],

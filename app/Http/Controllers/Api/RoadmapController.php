@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Events\ProjectChanged;
+use App\Http\Controllers\Concerns\ManagesRoadmaps;
 use App\Http\Controllers\Concerns\PresentsRoadmaps;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SaveRoadmapRequest;
@@ -16,12 +17,13 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * A project's roadmaps: its scenarios for the future, each with its milestones.
- * Human-only (session surface; no agent route). Every member reads, product
- * owners and developers write, a product owner marks one chosen. Every write
- * answers the roadmap row and tells it.
+ * Human surface; the agent's twin shares the writes (`ManagesRoadmaps`). Every
+ * member reads, product owners and developers write, a product owner marks one
+ * chosen. Every write answers the roadmap row and tells it.
  */
 class RoadmapController extends Controller
 {
+    use ManagesRoadmaps;
     use PresentsRoadmaps;
 
     /**
@@ -51,12 +53,7 @@ class RoadmapController extends Controller
     public function store(SaveRoadmapRequest $request, Project $project): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
-        $this->authorize('create', [Roadmap::class, $project]);
-
-        $roadmap = $project->roadmaps()->create($request->validated() + [
-            'created_by' => $this->actor($request)->id,
-        ]);
-        ProjectChanged::send($project, $roadmap);
+        $roadmap = $this->createRoadmap($this->actor($request), $project, $request->validated());
 
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)], 201);
     }
@@ -64,26 +61,15 @@ class RoadmapController extends Controller
     public function update(SaveRoadmapRequest $request, Project $project, Roadmap $roadmap): JsonResponse
     {
         $this->guardRoadmapsVisible($request, $project);
-        $roadmap->setRelation('project', $project);
-        $this->authorize('update', $roadmap);
-
-        $roadmap->update($request->validated());
-        ProjectChanged::send($project, $roadmap);
+        $this->updateRoadmap($project, $roadmap, $request->validated());
 
         return response()->json(['data' => $this->roadmapRow($request, $roadmap, $project)]);
     }
 
-    /**
-     * Its milestones go with it (the foreign key cascades).
-     */
     public function destroy(Request $request, Project $project, Roadmap $roadmap): Response
     {
         $this->guardRoadmapsVisible($request, $project);
-        $roadmap->setRelation('project', $project);
-        $this->authorize('delete', $roadmap);
-
-        $roadmap->delete();
-        ProjectChanged::send($project, $roadmap);
+        $this->deleteRoadmap($project, $roadmap);
 
         return response()->noContent();
     }

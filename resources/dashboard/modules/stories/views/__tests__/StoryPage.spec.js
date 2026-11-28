@@ -688,41 +688,73 @@ describe('StoryPage.vue changed mark', () => {
     });
 });
 
-// Next story: the list the user came from (the stories store's trail) says
-// what comes next; a story opened any other way has no next control.
-describe('StoryPage.vue (next story)', () => {
+// Previous and next story: the list the user came from (the stories store's
+// trail) says what comes before and after; a story opened any other way has
+// no controls. They sit at the bottom of the page.
+describe('StoryPage.vue (previous and next story)', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    const next = (wrapper) => wrapper.find('[data-next-story]');
+    const nav = (wrapper) => wrapper.find('[data-story-nav]');
+    const control = (wrapper, which) => wrapper.find(`[data-${which}-story]`);
 
-    it('links to the next story of the list the story was opened from', async () => {
+    it('links to the previous and the next story of the list the story was opened from', async () => {
         useStoriesStore().follow('kw', ['00-zero', '01-first', '07-seventh'], '01-first');
         const wrapper = await mountPage();
 
-        const link = wrapper.getComponent('[data-next-story]');
-        expect(link.props('to')).toBe('/projects/kw/stories/07-seventh');
-        expect(link.attributes('aria-label')).toBe('Next story');
+        const previous = wrapper.getComponent('[data-previous-story]');
+        expect(previous.props('to')).toBe('/projects/kw/stories/00-zero');
+        expect(previous.attributes('aria-label')).toBe('Previous story');
+        const next = wrapper.getComponent('[data-next-story]');
+        expect(next.props('to')).toBe('/projects/kw/stories/07-seventh');
+        expect(next.attributes('aria-label')).toBe('Next story');
 
-        await link.trigger('click');
+        await next.trigger('click');
         expect(useStoriesStore().trail.at).toBe('07-seventh');
     });
 
-    it('disables the control on the last story of that list', async () => {
+    it('moves the trail back when going to the previous story', async () => {
+        useStoriesStore().follow('kw', ['00-zero', '01-first', '07-seventh'], '01-first');
+        const wrapper = await mountPage();
+
+        await wrapper.getComponent('[data-previous-story]').trigger('click');
+        expect(useStoriesStore().trail.at).toBe('00-zero');
+    });
+
+    it('sits at the bottom of the page, after the tab panels', async () => {
+        useStoriesStore().follow('kw', ['00-zero', '01-first', '07-seventh'], '01-first');
+        const wrapper = await mountPage();
+
+        expect(wrapper.find('[data-title] [data-next-story]').exists()).toBe(false);
+        const html = wrapper.html();
+        expect(html.indexOf('data-story-nav')).toBeGreaterThan(html.indexOf('data-story-panel="requests"'));
+    });
+
+    it('disables next on the last story of that list', async () => {
         useStoriesStore().follow('kw', ['00-zero', '01-first'], '01-first');
         const wrapper = await mountPage();
 
-        expect(next(wrapper).element.tagName).toBe('BUTTON');
-        expect(next(wrapper).attributes('disabled')).toBeDefined();
+        expect(control(wrapper, 'next').element.tagName).toBe('BUTTON');
+        expect(control(wrapper, 'next').attributes('disabled')).toBeDefined();
+        expect(control(wrapper, 'previous').attributes('disabled')).toBeUndefined();
     });
 
-    it('shows no control for a story opened directly, not from the list', async () => {
+    it('disables previous on the first story of that list', async () => {
+        useStoriesStore().follow('kw', ['01-first', '07-seventh'], '01-first');
         const wrapper = await mountPage();
-        expect(next(wrapper).exists()).toBe(false);
+
+        expect(control(wrapper, 'previous').element.tagName).toBe('BUTTON');
+        expect(control(wrapper, 'previous').attributes('disabled')).toBeDefined();
+        expect(control(wrapper, 'next').attributes('disabled')).toBeUndefined();
+    });
+
+    it('shows no controls for a story opened directly, not from the list', async () => {
+        const wrapper = await mountPage();
+        expect(nav(wrapper).exists()).toBe(false);
 
         // A trail left at another story does not count either.
         useStoriesStore().follow('kw', ['01-first', '07-seventh'], '07-seventh');
         const again = await mountPage();
-        expect(next(again).exists()).toBe(false);
+        expect(nav(again).exists()).toBe(false);
     });
 });

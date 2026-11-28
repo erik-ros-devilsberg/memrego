@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\Api\Agent\ChatController as AgentChatController;
 use App\Http\Controllers\Api\Agent\DefinitionOfDoneController as AgentDefinitionOfDoneController;
+use App\Http\Controllers\Api\Agent\MilestoneController as AgentMilestoneController;
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\RepositoryController as AgentRepositoryController;
+use App\Http\Controllers\Api\Agent\RoadmapController as AgentRoadmapController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\StoryCommentController as AgentStoryCommentController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
@@ -164,7 +166,7 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
         Route::post('/projects/{project:slug}/submissions/{submission}/images', [SubmissionController::class, 'storeImage'])->middleware('throttle:uploads')->name('api.projects.submissions.images.store');
         Route::delete('/projects/{project:slug}/submissions/{submission}/images/{image}', [SubmissionController::class, 'destroyImage'])->name('api.projects.submissions.images.destroy');
 
-        // Roadmaps and their milestones, human-only. {roadmap} binds by id within
+        // Roadmaps and their milestones (agent twins below). {roadmap} binds by id within
         // the project's roadmaps(); {milestone} within the project's milestones()
         // (through its roadmaps), so one from another project is a 404.
         Route::get('/projects/{project:slug}/roadmaps', [RoadmapController::class, 'index'])->name('api.projects.roadmaps.index');
@@ -292,6 +294,19 @@ Route::prefix('agent/v1')->middleware(['auth:sanctum', 'authvia:token', 'throttl
         Route::get('repositories', [AgentRepositoryController::class, 'index']);
         Route::get('module-tags', [AgentModuleTagController::class, 'index']);
         Route::put('module-tags', [AgentModuleTagController::class, 'update']);
+
+        // Roadmaps and their milestones: the same policies and writes as the human
+        // surface (every member reads; product owners and developers write), lean
+        // rows. Choosing a roadmap stays in the dashboard.
+        Route::get('roadmaps', [AgentRoadmapController::class, 'index']);
+        Route::post('roadmaps', [AgentRoadmapController::class, 'store']);
+        Route::get('roadmaps/{roadmap}', [AgentRoadmapController::class, 'show']);
+        Route::patch('roadmaps/{roadmap}', [AgentRoadmapController::class, 'update']);
+        Route::delete('roadmaps/{roadmap}', [AgentRoadmapController::class, 'destroy']);
+        Route::post('roadmaps/{roadmap}/milestones', [AgentMilestoneController::class, 'store']);
+        Route::put('roadmaps/{roadmap}/milestones/order', [AgentMilestoneController::class, 'order']);
+        Route::patch('milestones/{milestone}', [AgentMilestoneController::class, 'update']);
+        Route::delete('milestones/{milestone}', [AgentMilestoneController::class, 'destroy']);
 
         // The Definition of Done: any member reads it, the team (product owners
         // and developers) sets it.

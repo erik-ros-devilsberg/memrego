@@ -394,3 +394,57 @@ if __name__ == "__main__":
     def test_the_old_tasks_command_is_gone(self):
         code, _, _, _ = run(["tasks", "list"])
         self.assertNotEqual(code, 0)
+
+
+class RoadmapsTest(CommandCase):
+    def test_list(self):
+        self.assert_request(self.call("roadmaps", "list"), "GET", PROJECT + "/roadmaps")
+
+    def test_show(self):
+        self.assert_request(self.call("roadmaps", "show", "4"), "GET", PROJECT + "/roadmaps/4")
+
+    def test_create(self):
+        opener = self.call("roadmaps", "create", "--name", "Plan A", "--description", "Fast")
+        self.assert_request(opener, "POST", PROJECT + "/roadmaps", body={"name": "Plan A", "description": "Fast"})
+
+    def test_update_sends_only_given_options(self):
+        opener = self.call("roadmaps", "update", "4", "--name", "Plan B")
+        self.assert_request(opener, "PATCH", PROJECT + "/roadmaps/4", body={"name": "Plan B"})
+
+    def test_update_clears_the_description(self):
+        opener = self.call("roadmaps", "update", "4", "--no-description")
+        self.assert_request(opener, "PATCH", PROJECT + "/roadmaps/4", body={"description": None})
+
+    def test_delete(self):
+        opener = self.call("roadmaps", "delete", "4", opener=FakeOpener((204, None)))
+        self.assert_request(opener, "DELETE", PROJECT + "/roadmaps/4")
+
+    def test_there_is_no_choose(self):
+        code, _, _, opener = run(["roadmaps", "choose", "4"])
+        self.assertEqual(code, 1)
+        self.assertEqual(opener.requests, [])
+
+
+class MilestonesTest(CommandCase):
+    def test_add(self):
+        opener = self.call("milestones", "add", "4", "--title", "Beta", "--target-date", "2027-01-15")
+        self.assert_request(opener, "POST", PROJECT + "/roadmaps/4/milestones",
+                            body={"title": "Beta", "target_date": "2027-01-15"})
+
+    def test_update(self):
+        opener = self.call("milestones", "update", "9", "--title", "Public beta", "--description", "Open to all")
+        self.assert_request(opener, "PATCH", PROJECT + "/milestones/9",
+                            body={"title": "Public beta", "description": "Open to all"})
+
+    def test_update_clears_the_description_and_date(self):
+        opener = self.call("milestones", "update", "9", "--no-description", "--no-target-date")
+        self.assert_request(opener, "PATCH", PROJECT + "/milestones/9",
+                            body={"description": None, "target_date": None})
+
+    def test_order(self):
+        opener = self.call("milestones", "order", "4", "--id", "9", "--id", "7")
+        self.assert_request(opener, "PUT", PROJECT + "/roadmaps/4/milestones/order", body={"ids": [9, 7]})
+
+    def test_delete(self):
+        opener = self.call("milestones", "delete", "9")
+        self.assert_request(opener, "DELETE", PROJECT + "/milestones/9")

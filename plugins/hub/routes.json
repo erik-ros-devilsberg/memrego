@@ -45,5 +45,15 @@
     {"method": "GET", "uri": "api/agent/v1/projects/{project}/repositories", "example": ["repositories", "list"]},
     {"method": "PUT", "uri": "api/agent/v1/projects/{project}/module-tags", "example": ["module-tags", "set", "--tag", "api", "--tag", "sprints"]},
     {"method": "GET", "uri": "api/agent/v1/projects/{project}/definition-of-done", "example": ["definition-of-done", "list"]},
-    {"method": "PUT", "uri": "api/agent/v1/projects/{project}/definition-of-done", "example": ["definition-of-done", "set", "--item", "Tests pass"]}
+    {"method": "PUT", "uri": "api/agent/v1/projects/{project}/definition-of-done", "example": ["definition-of-done", "set", "--item", "Tests pass"]},
+
+    {"method": "GET", "uri": "api/agent/v1/projects/{project}/roadmaps", "example": ["roadmaps", "list"]},
+    {"method": "POST", "uri": "api/agent/v1/projects/{project}/roadmaps", "example": ["roadmaps", "create", "--name", "Plan A"]},
+    {"method": "GET", "uri": "api/agent/v1/projects/{project}/roadmaps/{roadmap}", "example": ["roadmaps", "show", "4"]},
+    {"method": "PATCH", "uri": "api/agent/v1/projects/{project}/roadmaps/{roadmap}", "example": ["roadmaps", "update", "4", "--name", "Plan B"]},
+    {"method": "DELETE", "uri": "api/agent/v1/projects/{project}/roadmaps/{roadmap}", "example": ["roadmaps", "delete", "4"]},
+    {"method": "POST", "uri": "api/agent/v1/projects/{project}/roadmaps/{roadmap}/milestones", "example": ["milestones", "add", "4", "--title", "Beta"]},
+    {"method": "PUT", "uri": "api/agent/v1/projects/{project}/roadmaps/{roadmap}/milestones/order", "example": ["milestones", "order", "4", "--id", "9", "--id", "7"]},
+    {"method": "PATCH", "uri": "api/agent/v1/projects/{project}/milestones/{milestone}", "example": ["milestones", "update", "9", "--title", "Public beta"]},
+    {"method": "DELETE", "uri": "api/agent/v1/projects/{project}/milestones/{milestone}", "example": ["milestones", "delete", "9"]}
 ]
