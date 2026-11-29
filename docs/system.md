@@ -3,7 +3,7 @@
 What the hub is and how it works — current state, organised by topic. Read this to
 understand the system without reading all the code. Keep it tight: describe how things
 work *now* and the non-obvious decisions; when a sprint reverses an earlier one, edit the
-relevant section rather than appending history. `/agile:wrap-sprint` maintains this file.
+relevant section rather than appending history. The agent keeps it current as it builds each work package.
 
 ## Stack and shape
 
