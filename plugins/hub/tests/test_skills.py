@@ -17,7 +17,7 @@ from helpers import FakeOpener, run
 PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = os.path.dirname(os.path.dirname(PLUGIN))
 SKILLS = os.path.join(PLUGIN, "skills")
-EXPECTED_SKILLS = {"setup", "requests", "backlog", "work"}
+EXPECTED_SKILLS = {"setup", "requests", "backlog", "work", "commit"}
 
 # The one way a skill calls the CLI; everything after it is the argv.
 INVOCATION = re.compile(r'python3 "\$\{CLAUDE_PLUGIN_ROOT\}/bin/hub" ([^\n`]*)')
@@ -108,6 +108,19 @@ class SkillTest(unittest.TestCase):
                     opener = FakeOpener((200, {"id": 1}), (200, {"data": {}}))
                     code, _, err, _ = run(shlex.split(call), opener=opener, cwd=self.cwd)
                     self.assertEqual(code, 0, err)
+
+    def test_the_commit_skill_runs_the_plugin_commit_script(self):
+        text = skill_text("commit")
+        self.assertIn('python3 "${CLAUDE_PLUGIN_ROOT}/bin/commit"', text)
+        self.assertTrue(os.access(os.path.join(PLUGIN, "bin", "commit"), os.X_OK))
+        for code in range(1, 4):
+            self.assertRegex(text, rf"\*\*Exit {code}\*\*")
+
+    def test_the_commit_skill_defaults_to_the_running_sprint_and_never_pushes(self):
+        text = skill_text("commit")
+        self.assertIn("sprints list", text)
+        self.assertIn("Never pushes", text)
+        self.assertNotRegex(text, r"git push")
 
     def test_a_skill_that_sets_review_respects_human_sends_to_review(self):
         # An agent whose token has the setting on must report and stop instead

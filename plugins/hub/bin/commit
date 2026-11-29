@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Commit all work: `python3 <plugin>/bin/commit <message>`.
+
+Sets version.json at the repository root (when there is one) to X.Y.Z.<UTC yyyymmddhhmmss>, stages
+everything and commits as `[YYYY-MM-DD HH:MM:SS] - <message>` (UTC). Never pushes.
+
+Exit codes: 1 = no message or not a git repository, 2 = staging failed, 3 = commit failed
+(nothing to commit included).
+"""
+
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+VERSION = re.compile(r"^(\d+\.\d+\.\d+)(?:\.\d+)?$")
+
+
+def git(*args, cwd=None):
+    return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+
+
+def bump_version(root, stamp):
+    """Set version.json's version to X.Y.Z.<stamp>; return the new version, or None."""
+    path = os.path.join(root, "version.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path) as fh:
+            data = json.load(fh)
+        match = VERSION.match(str(data.get("version", "")))
+    except (ValueError, AttributeError):
+        match = None
+    if not match:
+        print("Warning: version.json has no X.Y.Z version; left unchanged", file=sys.stderr)
+        return None
+    data["version"] = f"{match.group(1)}.{stamp}"
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent="\t")
+        fh.write("\n")
+    return data["version"]
+
+
+def main(argv):
+    message = " ".join(argv).strip()
+    if not message:
+        print("Usage: commit <message>", file=sys.stderr)
+        return 1
+
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        print("Error: not inside a git repository", file=sys.stderr)
+        return 1
+    root = top.stdout.strip()
+
+    now = datetime.datetime.now(datetime.timezone.utc)
+    version = bump_version(root, now.strftime("%Y%m%d%H%M%S"))
+
+    staged = git("add", "-A", cwd=root)
+    if staged.returncode != 0:
+        print(f"Error: staging failed\n{staged.stderr}", file=sys.stderr)
+        return 2
+
+    subject = f"[{now.strftime('%Y-%m-%d %H:%M:%S')}] - {message}"
+    committed = git("commit", "-m", subject, cwd=root)
+    if committed.returncode != 0:
+        print(f"Error: commit failed\n{committed.stdout}{committed.stderr}", file=sys.stderr)
+        return 3
+
+    branch = git("branch", "--show-current", cwd=root).stdout.strip()
+    files = git("show", "--name-only", "--format=", "HEAD", cwd=root).stdout.split()
+    print(f"Committed on {branch}: {subject}")
+    print(f"Files: {len(files)}")
+    if version:
+        print(f"Version: {version}")
+    print("Not pushed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

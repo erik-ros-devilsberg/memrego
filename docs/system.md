@@ -906,8 +906,8 @@ the human requests, so starting a sprint and `done` are rejected 422.
 ## Hub plugin and CLI (`plugins/hub`)
 
 The agent-side client of the Agent API, shipped as a Claude Code plugin: a CLI
-(`python3 plugins/hub/bin/hub <resource> <action> [options]`) plus four skills that teach agents to use
-it. Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
+(`python3 plugins/hub/bin/hub <resource> <action> [options]`) plus skills that teach agents to use
+it, and a commit script (`bin/commit`). Experimental — this repo uses it to develop the hub through the hub (see CLAUDE.md, "Dogfooding").
 
 - **Packaging**: this repo is a marketplace (`.claude-plugin/marketplace.json`, name `memrego`)
   listing one plugin, `hub` (`plugins/hub/.claude-plugin/plugin.json`). Install with
@@ -934,12 +934,20 @@ it. Experimental — this repo uses it to develop the hub through the hub (see C
     `--module` and `--repo`, with a description and checklist; comments; the module tags; `repositories list`;
     the project's one chat (`chat read` each turn: what anyone but this agent posted; `chat post` the
     progress; questions go to comments).
+  - `commit` — runs `bin/commit` with the message given, or else the running sprint's slug (`sprints
+    list`; none or several: ask). Only when the human asks.
   Skills call the CLI only as `python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" ...` (Claude Code substitutes the
   variable when the skill loads). Each carries its own exit-code table with the agent's next step.
 - `tests/test_skills.py` runs **every CLI call written in a skill** through the real parser (fake
   opener), so a skill can't teach a command or option the CLI lacks. It also checks the manifests,
   the skill set, frontmatter, the exit-code tables, that no skill hardcodes the CLI path, and that a skill
   telling the agent to set `review` also covers `human_sends_to_review`.
+- **`bin/commit <message>`** replaces the agile plugin's commit, so every hub project commits the same
+  way. From anywhere in the repo: sets the root `version.json` (when there is one) to `X.Y.Z.<UTC
+  yyyymmddhhmmss>` (other keys kept; no `X.Y.Z` → warning, left alone), `git add -A`, commits as
+  `[YYYY-MM-DD HH:MM:SS] - <message>` (UTC, the same instant as the version) with no trailers. Never
+  pushes. Exit 1 no message or no repo, 2 staging, 3 commit (nothing to commit included).
+  `tests/test_commit.py` runs it against throwaway git repos.
 
 - **Python 3.9+, stdlib only**, so it runs in any agent repo whatever its stack; agents call it as a
   command, never import it. Package layout: `hub/core.py` (config, `urllib` HTTP, errors, exit codes),

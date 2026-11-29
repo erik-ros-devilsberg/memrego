@@ -39,7 +39,7 @@ request.
    that serves the sprint goal), then sets the sprint to `review`. The human accepts each finished
    story against the Definition of Done and closes the sprint in the dashboard (stories not accepted
    go back to the backlog). `/agile:review` is optional.
-4. **Commit** with `/agile:commit` when the human asks.
+4. **Commit** with `/hub:commit` when the human asks (the sprint slug is the message).
 
 **`docs/system.md` stays tight:** it describes what the system *is now*, not a changelog. Edit the
 relevant topic section in place; when a decision is reversed, rewrite the section and delete the old
