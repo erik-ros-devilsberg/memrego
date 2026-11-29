@@ -111,13 +111,21 @@ describe('StoryPage.vue', () => {
         expect(wrapper.find('.vote-control').exists()).toBe(false);
     });
 
-    it('keeps the title to the title, and leads the facts line under it with the slug', async () => {
+    it('keeps the title to the title, and leads the line under it with the slug', async () => {
         const wrapper = await mountPage();
 
         expect(wrapper.get('[data-title] h1').text()).toBe('First story');
-        const line = wrapper.get('[data-story-facts]');
+        const line = facts(wrapper);
         expect(line.get('.row__slug').text()).toBe('01-first');
         expect(line.text()).toMatch(/^01-first · /);
+    });
+
+    it('says who created the story at the foot of the details, without repeating the slug', async () => {
+        const wrapper = await mountPage();
+
+        const line = wrapper.get('[data-story-facts]');
+        expect(line.find('.row__slug').exists()).toBe(false);
+        expect(line.text()).toMatch(/^created /);
         expect(line.text()).toContain('by Erik');
     });
 

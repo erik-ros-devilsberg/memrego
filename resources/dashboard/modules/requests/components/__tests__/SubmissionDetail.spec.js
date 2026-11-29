@@ -98,27 +98,49 @@ describe('SubmissionDetail.vue', () => {
         expect(readOnly.find('[aria-label="Edit request"]').exists()).toBe(false);
     });
 
-    it('offers a triager Decline and Add to story on a new request', async () => {
+    // The same three groups in every state: the story, the status, Edit and Move.
+    const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
+    const labels = (group) => group.findAll('button').map((b) => b.attributes('aria-label') ?? b.text());
+    const disabled = (wrapper) => groups(wrapper).at(1).findAll('button')
+        .filter((b) => b.attributes('disabled') !== undefined).map((b) => b.attributes('aria-label'));
+
+    it('offers a triager Add to story and Decline on a new request', async () => {
         const wrapper = mountDetail();
 
         await iconButton(wrapper, 'Decline').trigger('click');
         expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
 
-        await iconButton(wrapper, 'Add to story').trigger('click');
+        await button(wrapper, 'Add to story').trigger('click');
         expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
     });
 
-    it('puts Decline, Add to story and Edit as icons in one centred group', () => {
-        const wrapper = mountDetail();
-        const group = wrapper.find('.action-group');
+    it('puts Add to story, the status and Edit in the same three groups as a request with a story', () => {
+        const wrapper = mountDetail({ can: { update: true, triage: true, move: true } });
 
-        for (const label of ['Decline', 'Add to story', 'Edit request']) {
-            const b = group.find(`button[aria-label="${label}"]`);
-            expect(b.exists()).toBe(true);
-            expect(b.text()).toBe('');
-            expect(b.find('svg').exists()).toBe(true);
+        expect(groups(wrapper).map(labels)).toEqual([
+            ['Add to story'],
+            ['Back to new', 'Decline', 'Done'],
+            ['Edit request', 'Move to another project'],
+        ]);
+    });
+
+    it('keeps every status button in place, disabling the one the request has', () => {
+        expect(disabled(mountDetail())).toEqual(['Back to new']);
+        expect(disabled(mountDetail({ status: 'declined' }))).toEqual(['Decline']);
+        expect(disabled(mountDetail({ status: 'done' }))).toEqual(['Done']);
+        for (const status of ['declined', 'done']) {
+            expect(labels(groups(mountDetail({ status })).at(1))).toEqual(['Back to new', 'Decline', 'Done']);
         }
-        expect(wrapper.find('.title-row [aria-label="Edit request"]').exists()).toBe(false);
+    });
+
+    it('marks a request without a story done by hand', async () => {
+        const wrapper = mountDetail();
+
+        await iconButton(wrapper, 'Done').trigger('click');
+        await flushPromises();
+
+        const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
+        expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/done');
     });
 
     describe('a promoted request, for a triager (mockup B)', () => {
@@ -128,8 +150,6 @@ describe('SubmissionDetail.vue', () => {
             user_story: { slug: '12-markdown', title: 'Render Markdown in the Dashboard', status: 'backlog' },
             ...overrides,
         });
-        const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
-
         it('shows the story on its own button, which opens the story picker', async () => {
             const wrapper = promoted();
             const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
@@ -142,10 +162,7 @@ describe('SubmissionDetail.vue', () => {
         });
 
         it('puts the story, the status and Edit in three groups', () => {
-            const wrapper = promoted();
-            const labels = (group) => group.findAll('button').map((b) => b.attributes('aria-label') ?? b.text());
-
-            expect(groups(wrapper).map(labels)).toEqual([
+            expect(groups(promoted()).map(labels)).toEqual([
                 ['Story: Render Markdown in the Dashboard'],
                 ['Back to new', 'Decline', 'Done'],
                 ['Edit request'],
@@ -166,20 +183,18 @@ describe('SubmissionDetail.vue', () => {
             expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
         });
 
-        it('offers each status but the one it has', () => {
-            const statuses = (status) => groups(promoted({ status })).at(1).findAll('button').map((b) => b.attributes('aria-label'));
-
-            expect(statuses('declined')).toEqual(['Back to new', 'Done']);
-            expect(statuses('done')).toEqual(['Back to new', 'Decline']);
-            expect(statuses('new')).toEqual(['Decline', 'Done']);
+        it('disables only the status it has', () => {
+            expect(disabled(promoted())).toEqual([]);
+            expect(disabled(promoted({ status: 'declined' }))).toEqual(['Decline']);
+            expect(disabled(promoted({ status: 'done' }))).toEqual(['Done']);
         });
     });
 
-    it('shows a declined request with its reason and lets a triager reopen it', async () => {
+    it('shows a declined request with its reason and lets a triager send it back to new', async () => {
         const wrapper = mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' });
 
         expect(wrapper.text()).toContain('Out of scope for now');
-        await iconButton(wrapper, 'Reopen').trigger('click');
+        await iconButton(wrapper, 'Back to new').trigger('click');
         await flushPromises();
 
         const reopen = global.fetch.mock.calls.find(([url, opts]) => opts?.method === 'POST' && url.endsWith('/reopen'));
@@ -218,6 +233,12 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.text()).toContain('filed by Ada');
         expect(wrapper.text()).toContain('Fields show raw text.');
         expect(wrapper.find('.action-group').exists()).toBe(false);
+    });
+
+    it('gives someone who cannot triage only Edit and Move, in the same order', () => {
+        const wrapper = mountDetail({ can: { update: true, triage: false, move: true } });
+
+        expect(groups(wrapper).map(labels)).toEqual([['Edit request', 'Move to another project']]);
     });
 
     it('offers Move to whoever may move it, opening the move dialog', async () => {

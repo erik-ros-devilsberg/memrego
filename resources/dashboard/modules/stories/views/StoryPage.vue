@@ -195,10 +195,10 @@ const tabs = computed(() => [
                     <h1 class="card__title">{{ story.title }}</h1>
                     <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="storiesStore.show('edit')" />
                 </div>
-                <!-- Where it stands: status and sprint. -->
+                <!-- Its number, then where it stands: status and sprint. -->
                 <div class="page-bar" data-story-when>
                     <span class="row__meta">
-                        {{ storyPill(story.status) }}<template v-if="seesSprints"> · <router-link
+                        <span class="row__slug">{{ story.slug }}</span> · {{ storyPill(story.status) }}<template v-if="seesSprints"> · <router-link
                             v-if="story.sprint"
                             :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
                         >{{ story.sprint.name }}</router-link><template v-else>Not planned</template></template>
@@ -257,7 +257,7 @@ const tabs = computed(() => [
                     </ul>
                     <p v-else class="row__meta">No criteria yet.</p>
                 </section>
-                <p class="row__meta" data-story-facts><span class="row__slug">{{ story.slug }}</span> · created {{ created }}</p>
+                <p class="row__meta" data-story-facts>created {{ created }}</p>
             </section>
 
             <div v-show="tab === 'comments'" class="stack" role="tabpanel" aria-label="Comments" data-story-panel="comments">

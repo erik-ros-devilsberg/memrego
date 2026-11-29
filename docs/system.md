@@ -1628,7 +1628,7 @@ bell's list steps back a page when its page empties.
     `#id` (`requestNumber`, the number the hub CLI and agent API use; global, so not consecutive within
     a project): the list, the request picker and the story page's requests (the detail under a row does
     not repeat it). A
-    story's and a sprint's is the whole slug: the stories list, the story page's facts line, the sprint
+    story's and a sprint's is the whole slug: the stories list, the story page's status line, the sprint
     backlog's groups, a closed sprint's delivered and returned rows, both story pickers, the sprint cards,
     the sprint page and the dashboard's running sprint.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
@@ -1672,14 +1672,13 @@ bell's list steps back a page when its page empties.
     click beside it closes). The lightbox has one fixed size (the overlay's height); the image scales to fit
     inside it (`object-fit: contain`), so nothing moves.
   - **Detail** (the fold body). "filed by <name> · <date>",
-    the body, and the decline reason on a declined request, then a centred `.action-group`. Without a story,
-    one group of icon buttons: a triager (`can.triage`) gets Decline (`remove`; opens `DeclineDialog`:
-    optional reason, the requester sees it), or Reopen (`reopen`) on a declined or done request, and Add to
-    story (`link`; opens `StoryPicker`); Edit (`edit`, `can.update`, not on a done request) and Move close
-    the group. **With a story, a triager gets three groups** (mockup B, `mockups/request-promoted.html`):
-    the label button "Story: <title>" (`.btn--label`), which opens the picker (swap or remove the story);
-    the status by hand, Back to new (`reopen`), Decline and Done (`done`, the store's `markDone`), each but
-    the one it has; then Edit. Someone who cannot triage sees "Covered by <story>", or "Shipped with
+    the body, and the decline reason on a declined request, then a centred `.action-group` with the same
+    three groups in every state, so no button moves. For a triager (`can.triage`): a label button
+    (`.btn--label`) that opens `StoryPicker`, "Story: <title>" (swap or remove the story) or "Add to story";
+    then the status by hand, always Back to new (`reopen`), Decline (`remove`; opens `DeclineDialog`:
+    optional reason, the requester sees it) and Done (`done`, the store's `markDone`), the one the request
+    has disabled; a story stays attached. Last Edit (`edit`, `can.update`, not on a done request) and Move.
+    Someone who cannot triage gets only Edit and Move, and sees "Covered by <story>", or "Shipped with
     <story>" on a done request, and no triage actions. The request's `CommentThread` closes the detail, for every viewer.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
     ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,

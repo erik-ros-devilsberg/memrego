@@ -3,7 +3,7 @@ import { reactive } from 'vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
 
 // Decline a request, with an optional reason the requester sees. Declining is
-// reversible (Reopen), so this is a plain modal rather than a ConfirmDialog.
+// reversible (Back to new), so this is a plain modal rather than a ConfirmDialog.
 const props = defineProps({
     submission: { type: Object, required: true },
 });
