@@ -22,7 +22,7 @@ class RoadmapsTest extends TestCase
     // Lean, as every agent row: no `can` block, no names the agent can look up.
     private const ROADMAP = ['id', 'project_id', 'name', 'description', 'chosen', 'created_by', 'comment_count', 'milestones', 'created_at', 'updated_at'];
 
-    private const MILESTONE = ['id', 'roadmap_id', 'position', 'title', 'description', 'target_date', 'comment_count', 'created_at', 'updated_at'];
+    private const MILESTONE = ['id', 'roadmap_id', 'position', 'title', 'description', 'target_date', 'reached', 'reached_at', 'comment_count', 'created_at', 'updated_at'];
 
     private Project $project;
 

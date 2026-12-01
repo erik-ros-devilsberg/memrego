@@ -116,7 +116,7 @@ async function save() {
             <button type="button" class="modal__close" aria-label="Close" @click="close">&times;</button>
             <h3 class="modal__heading">{{ isNew ? 'New work package' : 'Work package' }}</h3>
             <p v-if="wp" class="row__meta">
-                {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned') }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
+                <span class="row__slug">#{{ wp.id }}</span> · {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned') }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
             </p>
 
             <nav v-if="wp" class="tabs" role="tablist" aria-label="Details or comments">

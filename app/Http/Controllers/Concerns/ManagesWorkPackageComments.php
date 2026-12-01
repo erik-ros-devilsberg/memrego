@@ -44,7 +44,7 @@ trait ManagesWorkPackageComments
 
         $data = $request->validated();
 
-        $comment = $workPackage->comments()->create($data + ['user_id' => $this->actor($request)->id]);
+        $comment = $workPackage->comments()->create($data + $this->authorship($request));
         $workPackage->touch();
         ProjectChanged::send($project, $workPackage);
 

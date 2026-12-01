@@ -192,6 +192,8 @@ button.row {
    line up at the end in every list; with too little room (a phone) the
    trailing part wraps under the title instead of squeezing it. */
 .row > .row__title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+/* Stacked, the title's flex basis would be a height: it keeps its own. */
+.row--stack > .row__title { flex: none; }
 /* A title that is a button (it opens the thing in place). */
 button.row__title {
   padding: 0;

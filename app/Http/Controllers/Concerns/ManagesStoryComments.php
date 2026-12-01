@@ -40,7 +40,7 @@ trait ManagesStoryComments
     {
         $data = $request->validated();
 
-        $comment = $story->comments()->create($data + ['user_id' => $this->actor($request)->id]);
+        $comment = $story->comments()->create($data + $this->authorship($request));
         $story->touch();
         ProjectChanged::send($project, $story);
 

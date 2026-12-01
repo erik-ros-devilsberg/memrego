@@ -12,8 +12,9 @@ import AppHeader from '../../../shared/components/AppHeader.vue';
 // counts), then by name. Archived projects sit behind one Archived card at the
 // end. Each card says where the project stands: its counts and the running
 // work's bar, which the project rows carry; coming back here refetches them
-// behind the cards. Beside them, in the right-hand column, the milestones coming
-// up, earliest first (under the cards when there is no room).
+// behind the cards. Beside them, in the right-hand column, the milestones not
+// yet reached, earliest first and undated last, a past-due one marked (under
+// the cards when there is no room).
 const projectsStore = useProjectsStore();
 const { archived, error, loaded } = storeToRefs(projectsStore);
 const openWork = ({ counts }) => counts.requests + counts.stories;
@@ -100,8 +101,9 @@ const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
                     <router-link class="row row--link" :to="`/projects/${milestone.project.slug}/roadmaps?roadmap=${milestone.roadmap.id}`">
                         <span class="row__main">
                             <span class="row__title">{{ milestone.title }}</span>
-                            <span class="row__meta">{{ dayDate(milestone.target_date) }} · {{ milestone.project.name }}</span>
+                            <span class="row__meta">{{ [dayDate(milestone.target_date), milestone.project.name].filter(Boolean).join(' · ') }}</span>
                         </span>
+                        <span v-if="milestone.overdue" class="badge badge--alarm">Past due</span>
                     </router-link>
                 </li>
             </ul>

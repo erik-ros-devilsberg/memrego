@@ -26,6 +26,8 @@ class WorkPackageCommentResource extends JsonResource
                 'id' => $this->author->id,
                 'name' => $this->author->name,
             ] : null,
+            // The agent, by its token's name, when an agent wrote it.
+            'agent' => $this->agent_name,
             'created_at' => $this->created_at,
             'can' => [
                 'delete' => (bool) $request->user()?->can('delete', $this->resource),

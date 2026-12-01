@@ -97,8 +97,8 @@ class AgentShapeTest extends TestCase
         $this->assertKeys(self::WORK_PACKAGE, $this->getJson($sprintBase)->json('data.0'), 'sprint index');
         $this->assertKeys(self::WORK_PACKAGE, $this->getJson("{$sprintBase}/{$this->workPackage->id}")->json('data'), 'show');
 
-        $this->assertKeys(['id', 'body', 'author', 'created_at', 'edited'], $this->postJson("{$this->base}/stories/{$this->story->slug}/comments", ['body' => 'Hi'])->assertCreated()->json('data'), 'story comment');
-        $this->assertKeys(['id', 'body', 'author', 'created_at'], $this->postJson("{$sprintBase}/{$this->workPackage->id}/comments", ['body' => 'Hi'])->assertCreated()->json('data'), 'work package comment');
+        $this->assertKeys(['id', 'body', 'author', 'agent', 'created_at', 'edited'], $this->postJson("{$this->base}/stories/{$this->story->slug}/comments", ['body' => 'Hi'])->assertCreated()->json('data'), 'story comment');
+        $this->assertKeys(['id', 'body', 'author', 'agent', 'created_at'], $this->postJson("{$sprintBase}/{$this->workPackage->id}/comments", ['body' => 'Hi'])->assertCreated()->json('data'), 'work package comment');
 
         $this->assertKeys(['id', 'name', 'url'], $this->getJson("{$this->base}/repositories")->json('data.0'), 'repository');
     }

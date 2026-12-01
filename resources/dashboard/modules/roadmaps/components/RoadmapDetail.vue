@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive } from 'vue';
-import { dayDate } from '../../../shared/dates.js';
+import { dayDate, shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import CommentThread from '../../comments/components/CommentThread.vue';
@@ -11,8 +11,8 @@ import RoadmapDialog from './RoadmapDialog.vue';
 
 // The open roadmap's body: its description, its actions (Choose for a product
 // owner, edit and delete for a writer), then two tabs: its milestones in order
-// (each title opens its dialog; move up and remove for a writer, and "Add
-// milestone") and its comment thread. The tabs are `v-if` panels: only one
+// (each title opens its dialog and says when it was reached; a reached box,
+// move up and remove for a writer, and "Add milestone") and its comment thread. The tabs are `v-if` panels: only one
 // thread is open at a time (the comments store holds one), and a milestone's
 // thread opens from the Milestones tab. Dialogs open through the store's `dialog`.
 const props = defineProps({
@@ -48,6 +48,14 @@ const destroy = () => act(async () => {
     store.show(null);
     await store.destroy(props.roadmap.id);
 }, 'Could not delete the roadmap.');
+const setReached = (milestone, event) => act(async () => {
+    try {
+        await store.updateMilestone(milestone.id, { reached: event.target.checked });
+    } catch (e) {
+        event.target.checked = milestone.reached;
+        throw e;
+    }
+}, 'Could not change whether the milestone is reached.');
 const moveUp = (milestone) => act(() => store.moveMilestone(milestone.id, -1), 'Could not move the milestone.');
 const remove = () => {
     const milestone = state.removing;
@@ -58,6 +66,7 @@ const remove = () => {
 function details(milestone) {
     return [
         milestone.target_date ? dayDate(milestone.target_date) : 'No target date',
+        milestone.reached ? `Reached ${shortDate(milestone.reached_at)}` : null,
         milestone.comment_count ? `${milestone.comment_count} comment${milestone.comment_count === 1 ? '' : 's'}` : null,
     ].filter(Boolean).join(' · ');
 }
@@ -105,6 +114,16 @@ function details(milestone) {
                     <span class="row__meta">{{ details(m) }}</span>
                 </span>
                 <div v-if="can.update" class="row__end">
+                    <label class="checklist__item">
+                        <input
+                            type="checkbox"
+                            :aria-label="`${m.title} reached`"
+                            :checked="m.reached"
+                            :disabled="state.busy"
+                            @change="setReached(m, $event)"
+                        />
+                        Reached
+                    </label>
                     <div class="segmented">
                         <IconButton v-if="index > 0" icon="up" :label="`Move ${m.title} up`" :disabled="state.busy" @click="moveUp(m)" />
                         <IconButton icon="remove" :label="`Remove ${m.title}`" @click="state.removing = m" />

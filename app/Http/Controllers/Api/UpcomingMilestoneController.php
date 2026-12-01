@@ -11,9 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * The Overview's milestone list: the dated milestones from today on, on the
+ * The Overview's milestone list: every milestone not yet reached, on the
  * chosen roadmap of each active project whose roadmaps the viewer may see,
- * earliest first. Human-only.
+ * dated earliest first, then undated. Human-only.
  */
 class UpcomingMilestoneController extends Controller
 {
@@ -26,11 +26,12 @@ class UpcomingMilestoneController extends Controller
             ->get()
             ->filter(fn (Project $project) => $user->can('viewRoadmaps', [Roadmap::class, $project]));
 
+        // Not reached yet, whatever the date: dated earliest first, then undated.
         $milestones = Milestone::query()
-            ->whereNotNull('target_date')
-            ->whereDate('target_date', '>=', today())
+            ->whereNull('reached_at')
             ->whereHas('roadmap', fn ($roadmap) => $roadmap->where('chosen', true)->whereIn('project_id', $projects->modelKeys()))
             ->with('roadmap.project')
+            ->orderByRaw('target_date is null')
             ->orderBy('target_date')
             ->orderBy('position')
             ->get();

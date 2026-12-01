@@ -134,10 +134,12 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" roadmaps update 4 --name "Agents first, 
 ```
 
 Milestones are added at the end of their roadmap. `order` takes every milestone of the roadmap,
-each once, in the new order. `--no-description` and `--no-target-date` clear a field:
+each once, in the new order. `--no-description` and `--no-target-date` clear a field. A milestone
+stays on the overview until it is marked `--reached` (`--not-reached` takes the mark off):
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones add 4 --title "Public beta" --target-date 2027-01-15
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones update 9 --title "Open beta" --no-target-date
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones update 9 --reached
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" milestones order 4 --id 9 --id 7
 ```
 

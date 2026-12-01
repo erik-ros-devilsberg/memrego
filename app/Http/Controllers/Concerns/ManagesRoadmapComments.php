@@ -42,9 +42,7 @@ trait ManagesRoadmapComments
     {
         $this->guardRoadmapsVisible($request, $project);
 
-        $comment = $owner->comments()->create($request->validated() + [
-            'user_id' => $this->actor($request)->id,
-        ]);
+        $comment = $owner->comments()->create($request->validated() + $this->authorship($request));
         $owner->touch();
         ProjectChanged::send($project, $owner);
 

@@ -25,6 +25,8 @@ class MilestoneResource extends JsonResource
             'title' => $this->title,
             'description' => $this->description,
             'target_date' => $this->target_date?->format('Y-m-d'),
+            'reached' => $this->reached_at !== null,
+            'reached_at' => $this->reached_at,
             'comment_count' => (int) ($this->comment_count ?? 0),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

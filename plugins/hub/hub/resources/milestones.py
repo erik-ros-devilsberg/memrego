@@ -1,6 +1,6 @@
 """`hub milestones ...`: a roadmap's milestones. Added and ordered under their
-roadmap, edited and deleted by their own id. Whoever may edit the roadmap may
-write them."""
+roadmap, edited (marked reached too) and deleted by their own id. Whoever may
+edit the roadmap may write them."""
 
 from . import add_action, add_resource, body_from
 
@@ -11,6 +11,8 @@ def fields(args):
         body["description"] = None
     if getattr(args, "no_target_date", False):
         body["target_date"] = None
+    if getattr(args, "reached", None) is not None:
+        body["reached"] = args.reached
     return body
 
 
@@ -48,6 +50,11 @@ def register(resources, common):
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--target-date", metavar="YYYY-MM-DD")
     target.add_argument("--no-target-date", action="store_true", help="clear the target date")
+    reached = parser.add_mutually_exclusive_group()
+    reached.add_argument("--reached", action="store_const", const=True, dest="reached",
+                         help="mark it reached: it leaves the overview")
+    reached.add_argument("--not-reached", action="store_const", const=False, dest="reached",
+                         help="take the reached mark off")
 
     parser = add_action(actions, common, "order", "reorder a roadmap's milestones", order)
     parser.add_argument("roadmap", type=int, help="roadmap id")

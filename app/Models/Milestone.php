@@ -12,13 +12,14 @@ use Illuminate\Support\Carbon;
 
 /**
  * One step on a roadmap: a title, a description and an optional target date,
- * at its position in the roadmap. Who may write it is who may update its
- * roadmap.
+ * at its position in the roadmap, reached once someone marks it so. Who may
+ * write it is who may update its roadmap.
  *
  * @property Carbon|null $target_date
+ * @property Carbon|null $reached_at
  * @property-read Roadmap $roadmap
  */
-#[Fillable(['roadmap_id', 'position', 'title', 'description', 'target_date'])]
+#[Fillable(['roadmap_id', 'position', 'title', 'description', 'target_date', 'reached_at'])]
 class Milestone extends Model
 {
     /** @use HasFactory<MilestoneFactory> */
@@ -29,6 +30,7 @@ class Milestone extends Model
         return [
             'position' => 'integer',
             'target_date' => 'date:Y-m-d',
+            'reached_at' => 'datetime',
         ];
     }
 

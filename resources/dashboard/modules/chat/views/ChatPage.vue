@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
 import { shortDate } from '../../../shared/dates.js';
+import { writtenBy } from '../../../shared/text.js';
 import { useChatStore } from '../stores/chat.js';
 import { useAuthStore } from '../../auth/stores/auth.js';
 
@@ -27,9 +28,8 @@ onUnmounted(() => chatStore.close());
 
 // Who wrote it: "You", a person's name, or an agent and the person it acts for.
 function sender(message) {
-    const person = message.author?.name ?? 'A former member';
-    if (message.sender === 'agent') return `${message.agent} for ${person}`;
-    return message.author && message.author.id === auth.user?.id ? 'You' : person;
+    if (message.sender !== 'agent' && message.author && message.author.id === auth.user?.id) return 'You';
+    return writtenBy(message, 'A former member');
 }
 
 function when(value) {

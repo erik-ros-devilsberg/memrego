@@ -94,6 +94,14 @@ describe('CommentThread.vue', () => {
         expect(wrapper.find('li').text()).toContain('Deleted user');
     });
 
+    it('names an agent with its person, as chat does', async () => {
+        seed([comment({ agent: 'Builder' })]);
+        const wrapper = mount(CommentThread, mountOpts);
+        await flushPromises();
+
+        expect(wrapper.find('li').text()).toContain('Builder for Ada');
+    });
+
     it('marks edited comments', async () => {
         seed([comment({ id: 2, edited: true }), comment({ id: 1, edited: false })]);
         const wrapper = mount(CommentThread, mountOpts);

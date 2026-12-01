@@ -18,7 +18,12 @@
   white-space: nowrap;
 }
 
-/* A bug keeps its alarm colour in the outline; a feature is plain ink. */
+/* Alarm: something past due keeps the danger colour in the outline. */
+.badge--alarm {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
 /* Fixed — one width for a column of pills (a sprint's story statuses), so
    they line up whatever their text. */
 .badge--fixed {

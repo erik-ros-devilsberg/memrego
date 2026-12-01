@@ -222,7 +222,8 @@ Security actions leave a trace in **`audit_events`** (`App\Models\AuditEvent`): 
   the id).
 - **What is recorded** (actions, subject, details; `project_id` where there is one):
   - `token.minted` (token; `name`, `owner_id`, and `projects` from `agent:token` on the console) in
-    `ProjectTokenController::store` and `IssueAgentToken`; `token.revoked` (token; `name`, `owner_id`).
+    `ProjectTokenController::store` and `IssueAgentToken`; `token.revoked` (token; `name`, `owner_id`); `token.renamed` (token; `from`, `to`, `owner_id`) in
+    `ProjectTokenController::update`.
   - `member.added` (user; `role`, `new_account`), `member.role_changed` (`from`, `to`),
     `member.removed` (`role`) in `ProjectMemberController`.
   - `user.deleted` (user; `tokens_revoked`) in `UserController::destroy`, inside its transaction.
@@ -322,8 +323,8 @@ removing or demoting the sole owner is a 422 (even for an admin; they promote an
 **Agent-token management.** The project's agent tokens are managed through the tokens API (below), gated by
 `viewTokens`/`createToken` (any member) and `manageProjectTokens` (product-owner; admins bypass) on
 `ProjectPolicy`. Any member mints a token they own; a developer/stakeholder sees and revokes only their own,
-an owner/admin sees and revokes every token on the project. Per token, `revokeToken` (owner or manager) and
-`configureToken` (its owner alone: the one ability `before()` gives an admin no bypass on). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
+an owner/admin sees and revokes every token on the project. Per token, `revokeToken` and `renameToken` (owner or
+manager) and `configureToken` (its owner alone: the one ability `before()` gives an admin no bypass on). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
 
 **The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, license_code?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
@@ -612,6 +613,10 @@ other write is on the session surface. Both story comment controllers share `Man
   body, edited_at?)`, the same rules: body plain text, max 2000 characters; comments cascade with their owner; a
   deleted author nulls `user_id` and the comment stays ("Deleted user"). "Edited" means `edited_at` is set, which
   the update stamps; it is deliberately not inferred from `updated_at`, which has only second precision.
+- **Every comment names its agent, as chat does.** All five comment tables (story, request, work package,
+  roadmap, milestone) carry `token_id?` and `agent_name?`: `Controller::authorship()` fills them from the
+  writing token (null from a session), and every comment resource returns `agent` next to `author`. Revoking
+  the token nulls `token_id` and keeps `agent_name`.
 - `StoryCommentPolicy` and `SubmissionCommentPolicy`: **update is author-only, with no admin bypass**
   (moderators remove comments, they never rewrite them). **Delete** is allowed for the author, the project's
   product-owner, or an admin. Reading and adding follow the owner's visibility (any member).
@@ -637,10 +642,11 @@ carried the old per-token chats over, read by every member and every token. Both
 `ManagesChat`.
 
 **Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
-created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, ...)`, both
+created_by?, ...)` and `milestones(roadmap_id, position, title, description?, target_date?, reached_at?, ...)`, both
 cascading (project → roadmaps → milestones); a deleted author nulls `created_by`. `RoadmapPolicy`: **every
 member reads** (`viewRoadmaps`, stakeholders too) and comments; product owners and developers create,
-edit and delete a roadmap and write its milestones (`update` covers them, there is no milestone policy);
+edit and delete a roadmap and write its milestones, marking one reached too (`update` covers them, there is no
+milestone policy);
 only a product owner `choose`s; admins bypass. **At most one roadmap per project is chosen**: the choose
 endpoint unmarks the one chosen before in the same transaction (no database constraint); `chosen` is never
 written by create or update. Milestones are ordered by `position` (`max + 1` on create; the order endpoint
@@ -805,31 +811,36 @@ allowed gets 422 before 403.
   8025) on the queue `composer dev` runs.
 - `/api/projects/{project:slug}/tokens` — the project's agent tokens (not under `scopeBindings()`: `{token}`
   binds by id, the controller verifies its project scope → 404 otherwise). `index` returns
-  `TokenResource` rows (owner block, `expires_at`, `last_used_at`, `human_sends_to_review`, `can:{revoke,configure}`) scoped to the
+  `TokenResource` rows (owner block, `expires_at`, `last_used_at`, `human_sends_to_review`, `can:{revoke,rename,configure}`) scoped to the
   actor's reach plus `meta:{can_create}`; `store` (name required, description optional, the actor's current
   `password` required: a stolen session must not become a token) mints a token on
-  the acting user and returns `plain_text_token` **once**; `PATCH {human_sends_to_review: bool}` is the
-  owner's only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
+  the acting user and returns `plain_text_token` **once**; `PATCH {name?, human_sends_to_review?}` (at least
+  one): `name` renames the agent (`renameToken`, audited `token.renamed` with `from`/`to`) and, through
+  `RenameAgentToken`, its earlier chat messages and comments: each comment's owner is touched and told in one
+  `ProjectChanged` per project, each changed chat in one `ChatChanged`; `human_sends_to_review` is the owner's
+  only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
   creates/lists-own/revokes-own, owner/admin lists+revokes all.
 - `/api/projects/{project:slug}/roadmaps` — index (the chosen first, then oldest; constant-query,
   `meta.can_create`), `POST` (201), `GET`/`PATCH`/`DELETE …/roadmaps/{roadmap}` (`{name, description}`;
   delete 204). `{roadmap}` binds within the project. **The roadmap row** (`RoadmapResource`, hydrated by
   `Roadmap::scopeWithRow()` / `loadRow()`) carries `chosen`, `created_by_name`, `comment_count`,
-  `milestones` (each `{id, roadmap_id, position, title, description, target_date (Y-m-d), comment_count,
-  …}`, in order) and `can:{update,delete,choose}`; every roadmap write answers it as `data`. `PUT
+  `milestones` (each `{id, roadmap_id, position, title, description, target_date (Y-m-d), reached, reached_at,
+  comment_count, …}`, in order) and `can:{update,delete,choose}`; every roadmap write answers it as `data`. `PUT
   …/{roadmap}/chosen` marks it chosen and answers the one it unmarked as `roadmaps`; `DELETE …/chosen`
   unmarks it. Milestones: `POST …/roadmaps/{roadmap}/milestones` (appended; 201), `PUT …/milestones/order
   {ids}` (every milestone of the roadmap, each once, else 422 on `ids`; tells only the ones that moved), and
-  `PATCH`/`DELETE /api/projects/{project:slug}/milestones/{milestone}`: **a milestone is addressed under its
+  `PATCH`/`DELETE /api/projects/{project:slug}/milestones/{milestone}` (the PATCH also takes `reached: bool`:
+  true stamps `reached_at`, keeping an earlier stamp, false clears it; refused on create): **a milestone is addressed under its
   project** (bound through `Project::milestones()`, has-many-through), so its comment thread needs no
   roadmap in the URL. Writes answer `{data: milestone, roadmap: row}` (delete and order: `{roadmap: row}`).
   Comments: `…/roadmaps/{roadmap}/comments` and `…/milestones/{milestone}/comments`, as the story comments,
   answering `roadmap: row` where those answer `story: row`. The writes live in `ManagesRoadmaps`
   (authorise, write, tell), shared with the agent twins; comments and choosing are session-only.
-- `GET /api/milestones` (`api.milestones.upcoming`) — the Overview's list: the milestones dated today or later
+- `GET /api/milestones` (`api.milestones.upcoming`) — the Overview's list: every milestone not yet reached
   on the chosen roadmap of each active project whose roadmaps the viewer may see (`viewRoadmaps`; an admin
-  every active project), earliest first: `{id, title, target_date, roadmap:{id,name}, project:{slug,name}}`.
-  Undated and past milestones are left out (a milestone has no done state). Session-only.
+  every active project), past due and undated too: dated earliest first, then undated, by position:
+  `{id, title, target_date, overdue, roadmap:{id,name}, project:{slug,name}}` (`overdue`: dated before
+  today). A reached milestone leaves it. Session-only.
 - `GET /api/whoami` — identity + `auth:session` marker and `colour_mode`; the agent whoami adds
   `human_sends_to_review`. `PUT /api/colour-mode` (`{colour_mode: light|dark}`, session-only) saves the
   person's colour mode on their account (`users.colour_mode`, default `light`) and answers the whoami shape.
@@ -1102,7 +1113,7 @@ files at the root:
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
   (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog` (its default slot holds extra input, such as a password), `ListEditor`: an ordered text list edited in place,
   for the Definition of Done and acceptance criteria)
-  and helpers (`dates`, `text` (incl. `DELETED_USER`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
+  and helpers (`dates`, `text` (incl. `DELETED_USER`, `writtenBy`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
 
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
@@ -1353,9 +1364,10 @@ bell's list steps back a page when its page empties.
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
 - **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header, in the same
   `.list-page` column as every other page (inside `.with-aside`), with an **Upcoming milestones** card in the
-  right-hand column beside it (under the cards on a narrower screen) when any is coming up
+  right-hand column beside it (under the cards on a narrower screen) when any is not yet reached
   (`GET /api/milestones` through the `upcomingMilestones` store in `modules/roadmaps`, reloaded on opening
-  the Overview): one row per milestone, earliest first, its title over its date and project name, linking
+  the Overview): one row per milestone, earliest first and undated last, its title over its date (if any) and
+  project name, a past-due one with a "Past due" `badge--alarm`, linking
   to the project's roadmap (`roadmaps?roadmap=<id>`). The main column is a flat two-column card grid (one on a phone) of the
   visible active projects, **busiest first**: most open requests plus open stories (`counts.requests +
   counts.stories`; sprints do not count), ties by name
@@ -1463,8 +1475,9 @@ bell's list steps back a page when its page empties.
   picker so a PO is never offered `product-owner`. Read-only for developers/stakeholders. Mutations reflect
   in place; the last-owner 422 surfaces inline.
 - **`ProjectTokens.vue`** (Agent tokens tab) — token rows from the tokens store (name, owner, created, last
-  used) with a revoke icon (`can.revoke`) behind the shared `ConfirmDialog`; "New token"
-  (`meta.can_create`) opens a modal (name required, description optional). After create the row shows the
+  used) with a rename icon (`can.rename`: the name turns into an inline form) and a revoke icon (`can.revoke`)
+  behind the shared `ConfirmDialog`; "New token" (`meta.can_create`) opens a modal (the agent's name required,
+  explained as how the agent shows up; description optional). After create the row shows the
   plaintext once, held in the component's one reactive `state` (never in store state). The owner
   (`can.configure`) gets a checkbox "A human developer sends the sprint to review"; others see the line
   read-only when it is on.
@@ -1527,15 +1540,18 @@ bell's list steps back a page when its page empties.
   "n milestones · n comments". The "+" (`meta.can_create`) opens `RoadmapDialog` (name, description); a new
   roadmap opens. The body: who wrote it, the description, the actions (Choose / Unchoose for `can.choose`,
   edit, and delete behind `ConfirmDialog`), then **Milestones n | Comments n** as `v-if` tabs (one thread at a
-  time). Milestones: rows in order with the target date (`dayDate`, with the year) and comment count; the
+  time). Milestones: rows in order with the target date (`dayDate`, with the year), "Reached <day>" once
+  reached, and comment count; the
   title opens `MilestoneDialog` (**Details**: title, description, a date input, Save, a 422 under its field,
-  read-only without `can.update`; **Comments n** on a saved one, for every viewer); move up and remove
-  (`ConfirmDialog`) and "Add milestone" for `can.update`. No down arrow (`AppIcon` has no `down`): moving the
+  read-only without `can.update`; **Comments n** on a saved one, for every viewer); a **Reached** checkbox
+  (`PATCH {reached}`, put back when refused), move up and remove (`ConfirmDialog`) and "Add milestone" for
+  `can.update`. No down arrow (`AppIcon` has no `down`): moving the
   next one up does it.
 - **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone`,
   `owner` slug or id, `version` the owner row's `updated_at`), backed by the comments store. On the story
   page's Comments tab, at the end of the request detail, and on a roadmap's and a milestone's Comments tab. Comments read oldest first (the store keeps the
-  API's newest-first order) with author and short date, edit and delete as icon buttons gated on each
+  API's newest-first order) with who wrote it (`writtenBy`, `shared/text.js`: the person, or "<agent> for
+  <person>" as chat names an agent; work package comments and chat use it too) and short date, edit and delete as icon buttons gated on each
   comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at the bottom.
 - **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to
@@ -1596,15 +1612,15 @@ bell's list steps back a page when its page empties.
     with the requests' foot; an add row at the end, `meta.can_create`, opens the dialog).
     A "+" at the top of the backlog adds a work package linked to a chosen story or loose. Work packages
     with no story (or a story no longer in the sprint) form "Not linked to a story". Each work package is a
-    **`WorkPackageRow`**: its title (a `button.row__title` that opens the dialog) and "status · assignee ·
-    module · ticked/items · n comments", then two joined groups (`.row__end`): the words
+    **`WorkPackageRow`**: its title (a `button.row__title` that opens the dialog) and "#id · status · assignee ·
+    module · ticked/items · n comments" (the id as `.row__slug`, to name it to an agent), then two joined groups (`.row__end`): the words
     (Start / Done / Reopen, Claim / Release, as `can` says: Start and Claim only in a running sprint; a done
     work package offers neither Claim nor Release) and the
     icons (delete through `ConfirmDialog`; on a proposed sprint (`planning`) a link icon reveals the story
     select to move it); on a phone each group wraps whole. No pen: a work package is edited in its dialog.
   - The row names the repository when the project has several. The dialog has a repository select when it has any: required for new work, preselected when there is one, optional on older work that has none.
   - **`WorkPackageDialog`** (mockup `mockups/work-package.html`): the shared modal, opened by the store's
-    `dialog` from a row's title or any add. **Details**: title, description, the story (new only), the
+    `dialog` from a row's title or any add; a saved one's meta line starts with its `#id`. **Details**: title, description, the story (new only), the
     module (the project's tags; a removed tag still shows) and the checklist (tick, edit, move up, remove,
     "Add item"; empty items dropped), saved together with Save. A product owner (`can.reassign`) also picks
     the assignee from the project's developers and product owners (the members store); on a done work
@@ -1741,8 +1757,8 @@ self-contained.
     with an ellipsis, at body weight). A title straight in a row takes
     the room, so trailing pills and buttons line up; `button.row__title` is a title that opens the thing.
   - `badges.css`: a pill is **outlined text with no fill** (filled shapes are buttons); `--count` is a
-    count in a tab, tight beside its label, in ink; bug keeps the
-    danger colour in its outline, feature is plain ink. `.badge--fixed` gives a column of pills one
+    count in a tab, tight beside its label, in ink; `--alarm` keeps the danger colour in its outline
+    (a past-due milestone). `.badge--fixed` gives a column of pills one
     width (a sprint's story statuses) so they line up.
   - `stats.css`: `.stats` grid, `.stat(__value/__label/__meta)`, `.stat--tile`, `.stat--attention`,
     `.progress(__fill)` (a flex track; each part's width set inline) with `__fill--claimed` (work in

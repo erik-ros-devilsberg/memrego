@@ -23,6 +23,8 @@ class UpcomingMilestoneResource extends JsonResource
             'id' => $this->id,
             'title' => $this->title,
             'target_date' => $this->target_date?->format('Y-m-d'),
+            // Its date has passed and it is not reached yet.
+            'overdue' => $this->target_date !== null && $this->target_date->lt(today()),
             'roadmap' => ['id' => $this->roadmap->id, 'name' => $this->roadmap->name],
             'project' => ['slug' => $this->roadmap->project->slug, 'name' => $this->roadmap->project->name],
         ];

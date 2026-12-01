@@ -11,12 +11,23 @@ const props = defineProps({
 
 // The token rows and the can_create meta are the tokens store's; the component
 // keeps only its own state: the inline error, the create form's draft, the
-// one-time reveals and the token awaiting a revoke confirmation. The reveals
+// one-time reveals, the token being renamed with its draft, and the token
+// awaiting a revoke confirmation. The reveals
 // (plaintext by token id) are deliberately ephemeral: the store keeps only
 // metadata, so a reload drops the secret and it can never be resurrected.
 const tokensStore = useTokensStore();
 
-const state = reactive({ error: null, creating: false, name: '', description: '', password: '', reveals: {}, pendingRevoke: null });
+const state = reactive({
+    error: null,
+    creating: false,
+    name: '',
+    description: '',
+    password: '',
+    reveals: {},
+    renamingId: null,
+    renameDraft: '',
+    pendingRevoke: null,
+});
 
 onMounted(() => tokensStore.load(props.slug));
 
@@ -29,6 +40,27 @@ async function setHumanSendsToReview(t, event) {
     } catch {
         event.target.checked = t.human_sends_to_review;
         state.error = 'Could not change the setting. Please try again.';
+    }
+}
+
+// Rename a token in place: the name is the agent's, shown in chat and comments.
+function startRename(t) {
+    state.error = null;
+    state.renamingId = t.id;
+    state.renameDraft = t.name;
+}
+
+async function rename() {
+    const name = state.renameDraft.trim();
+    if (!name) {
+        return;
+    }
+    state.error = null;
+    try {
+        await tokensStore.update(state.renamingId, { name });
+        state.renamingId = null;
+    } catch (e) {
+        report(e);
     }
 }
 
@@ -130,7 +162,14 @@ async function revoke() {
                     </template>
 
                     <template v-else>
-                        <div class="row__main">
+                        <form v-if="state.renamingId === t.id" class="form row__main" aria-label="Rename token" @submit.prevent="rename">
+                            <input class="field__input" name="name" aria-label="New agent name" maxlength="255" v-model="state.renameDraft" required>
+                            <div class="form__actions">
+                                <button type="button" class="btn" @click="state.renamingId = null">Cancel</button>
+                                <button type="submit" class="btn btn--primary" :disabled="!state.renameDraft.trim()">Save</button>
+                            </div>
+                        </form>
+                        <div v-else class="row__main">
                             <span class="row__title">{{ t.name }}</span>
                             <span v-if="t.description" class="row__meta">{{ t.description }}</span>
                             <span class="row__meta">
@@ -147,7 +186,10 @@ async function revoke() {
                             </label>
                             <span v-else-if="t.human_sends_to_review" class="row__meta">A human developer sends the sprint to review</span>
                         </div>
-                        <IconButton v-if="t.can?.revoke" icon="delete" label="Revoke token" @click="state.pendingRevoke = t" />
+                        <div v-if="state.renamingId !== t.id && (t.can?.rename || t.can?.revoke)" class="segmented">
+                            <IconButton v-if="t.can?.rename" icon="edit" label="Rename token" @click="startRename(t)" />
+                            <IconButton v-if="t.can?.revoke" icon="delete" label="Revoke token" @click="state.pendingRevoke = t" />
+                        </div>
                     </template>
                 </li>
             </ul>
@@ -162,10 +204,11 @@ async function revoke() {
             <div class="modal" role="dialog" aria-modal="true" aria-label="New agent token">
                 <button type="button" class="modal__close" aria-label="Close" @click="state.creating = false">&times;</button>
                 <h3 class="modal__heading">New agent token</h3>
+                <p class="modal__message">The agent's name is how the agent shows up in chat and comments, next to yours.</p>
                 <form class="form" @submit.prevent="create">
                     <label class="field">
-                        <span class="field__label">Name</span>
-                        <input class="field__input" name="name" aria-label="Token name" placeholder="e.g. laptop agent" v-model="state.name" required>
+                        <span class="field__label">Agent name</span>
+                        <input class="field__input" name="name" aria-label="Agent name" placeholder="e.g. Builder" maxlength="255" v-model="state.name" required>
                     </label>
                     <label class="field">
                         <span class="field__label">Description (optional)</span>

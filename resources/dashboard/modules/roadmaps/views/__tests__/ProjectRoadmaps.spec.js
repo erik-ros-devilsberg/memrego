@@ -220,6 +220,39 @@ describe('ProjectRoadmaps.vue', () => {
         expect(sent[2]).toMatchObject({ method: 'DELETE', url: '/api/projects/kw/milestones/11' });
     });
 
+    it('marks a milestone reached and takes the mark off again', async () => {
+        const open = milestone({ id: 11, title: 'Alpha', reached: false, reached_at: null });
+        const reached = { ...open, reached: true, reached_at: '2026-12-01T10:00:00.000000Z' };
+        let answer = reached;
+        const { wrapper, sent } = await mountAt('/projects/kw/roadmaps?roadmap=1', {
+            items: [roadmap({ milestones: [open] })],
+            write: () => ({ data: answer, roadmap: roadmap({ milestones: [answer] }) }),
+        });
+
+        const box = () => wrapper.get('[data-milestone] input[type="checkbox"][aria-label="Alpha reached"]');
+        expect(box().element.checked).toBe(false);
+        await box().setValue(true);
+        await flushPromises();
+        expect(sent[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { reached: true } });
+        expect(wrapper.get('[data-milestone] .row__meta').text()).toContain('Reached');
+
+        answer = open;
+        await box().setValue(false);
+        await flushPromises();
+        expect(sent[1]).toEqual({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { reached: false } });
+        expect(wrapper.get('[data-milestone] .row__meta').text()).not.toContain('Reached');
+    });
+
+    it('shows a reader which milestones are reached, without the control', async () => {
+        const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', {
+            canCreate: false,
+            items: [roadmap({ can: NONE, milestones: [milestone({ reached: true, reached_at: '2026-12-01T10:00:00.000000Z' })] })],
+        });
+
+        expect(wrapper.find('[data-milestone] input[type="checkbox"]').exists()).toBe(false);
+        expect(wrapper.get('[data-milestone] .row__meta').text()).toContain('Reached');
+    });
+
     it('reads only for a viewer who may not write', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { canCreate: false, items: [roadmap({ can: NONE, milestones: [milestone()] })] });
 

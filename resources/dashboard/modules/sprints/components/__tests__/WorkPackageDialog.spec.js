@@ -121,6 +121,13 @@ describe('WorkPackageDialog.vue', () => {
         expect(wrapper.findAll('select[name="assignee"] option').map((o) => o.text())).toEqual(['Deleted user', 'Ada']);
     });
 
+    it('shows the work package id', () => {
+        mockApi(() => null);
+        const wrapper = mountDialog(workPackage({ id: 719 }));
+
+        expect(wrapper.get('[role="dialog"] .row__meta').text()).toMatch(/^#719 · Open/);
+    });
+
     it('offers no assignee to anyone else', () => {
         mockApi(() => null);
         const wrapper = mountDialog(workPackage());

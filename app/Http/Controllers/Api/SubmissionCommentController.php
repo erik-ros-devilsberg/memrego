@@ -47,9 +47,7 @@ class SubmissionCommentController extends Controller
     {
         $this->guardVisible($request, $project, $submission);
 
-        $comment = $submission->comments()->create($request->validated() + [
-            'user_id' => $this->actor($request)->id,
-        ]);
+        $comment = $submission->comments()->create($request->validated() + $this->authorship($request));
         $submission->touch();
         ProjectChanged::send($project, $submission);
 

@@ -76,7 +76,7 @@ describe('WorkPackageRow.vue', () => {
         expect(meta([{ name: 'api' }, { name: 'web' }])).toContain('api');
         expect(meta([{ name: 'api' }])).not.toContain('api');
     });
-    it('says its module, checklist progress and comments after the status and assignee', () => {
+    it('says its id, then module, checklist progress and comments after the status and assignee', () => {
         const wrapper = mountRow(workPackage({
             assignee: ME,
             module: 'api',
@@ -84,12 +84,12 @@ describe('WorkPackageRow.vue', () => {
             comment_count: 2,
         }));
 
-        expect(wrapper.get('.row__meta').text()).toBe('Open · Ada · api · 1/2 · 2 comments');
+        expect(wrapper.get('.row__meta').text()).toBe('#3 · Open · Ada · api · 1/2 · 2 comments');
     });
 
     it('names who did a done work package as Deleted user once their account is gone', () => {
-        expect(mountRow(workPackage({ status: 'done', assignee: null })).get('.row__meta').text()).toBe('Done · Deleted user');
-        expect(mountRow(workPackage({ status: 'open', assignee: null })).get('.row__meta').text()).toBe('Open · Unassigned');
+        expect(mountRow(workPackage({ status: 'done', assignee: null })).get('.row__meta').text()).toBe('#3 · Done · Deleted user');
+        expect(mountRow(workPackage({ status: 'open', assignee: null })).get('.row__meta').text()).toBe('#3 · Open · Unassigned');
     });
 
     it('has no pen: the details are edited in the dialog', () => {

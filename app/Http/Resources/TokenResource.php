@@ -45,6 +45,7 @@ class TokenResource extends JsonResource
             'can' => [
                 // The owner revokes their own token, a product owner or admin any.
                 'revoke' => (bool) $actor?->can('revokeToken', [$project, $this->resource]),
+                'rename' => (bool) $actor?->can('renameToken', [$project, $this->resource]),
                 'configure' => (bool) $actor?->can('configureToken', [$project, $this->resource]),
             ],
         ];

@@ -138,6 +138,21 @@ describe('Overview.vue', () => {
         expect(wrapper.get('.with-aside__main').find('[data-milestones]').exists()).toBe(false);
     });
 
+    it('marks a past-due milestone and lists an undated one without a date', async () => {
+        global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] }, {}, [
+            { id: 7, title: 'Alpha', target_date: '2026-11-01', overdue: true, roadmap: { id: 3, name: 'Plan A' }, project: { slug: 'live', name: 'Live' } },
+            { id: 8, title: 'Someday', target_date: null, overdue: false, roadmap: { id: 3, name: 'Plan A' }, project: { slug: 'live', name: 'Live' } },
+        ]);
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        const rows = wrapper.findAll('[data-milestones] .row');
+        expect(rows[0].get('.badge').text()).toBe('Past due');
+        expect(rows[1].find('.badge').exists()).toBe(false);
+        expect(rows[1].get('.row__meta').text()).toBe('Live');
+    });
+
     it('shows no milestone list when none is coming up', async () => {
         global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] });
 

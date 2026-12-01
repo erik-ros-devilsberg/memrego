@@ -90,7 +90,7 @@ export const useTokensStore = defineStore('tokens', {
             return { token, plainText };
         },
 
-        // The owner's settings on their token (`human_sends_to_review`).
+        // A token's name (the agent's) or its owner's settings (`human_sends_to_review`).
         update(id, body) {
             return this.write((base) => apiPatch(under(base)`/${id}`, body));
         },

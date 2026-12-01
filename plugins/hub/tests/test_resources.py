@@ -441,6 +441,12 @@ class MilestonesTest(CommandCase):
         self.assert_request(opener, "PATCH", PROJECT + "/milestones/9",
                             body={"description": None, "target_date": None})
 
+    def test_update_marks_it_reached_and_takes_the_mark_off(self):
+        opener = self.call("milestones", "update", "9", "--reached")
+        self.assert_request(opener, "PATCH", PROJECT + "/milestones/9", body={"reached": True})
+        opener = self.call("milestones", "update", "9", "--not-reached")
+        self.assert_request(opener, "PATCH", PROJECT + "/milestones/9", body={"reached": False})
+
     def test_order(self):
         opener = self.call("milestones", "order", "4", "--id", "9", "--id", "7")
         self.assert_request(opener, "PUT", PROJECT + "/roadmaps/4/milestones/order", body={"ids": [9, 7]})

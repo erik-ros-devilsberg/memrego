@@ -32,6 +32,9 @@ function mockApi({ tokens = [], canCreate = true, write } = {}) {
         if (method === 'DELETE') {
             return { ok: true, status: 204, json: async () => null };
         }
+        if (method === 'PATCH') {
+            return { ok: true, status: 200, json: async () => ({ data: { ...token({ id: Number(url.split('/').pop()) }), ...body } }) };
+        }
         return { ok: true, status: 201, json: async () => ({ data: { ...token({ id: 99 }), ...body, plain_text_token: '99|secretplaintext' } }) };
     });
 }
@@ -124,7 +127,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         await openCreate(wrapper);
-        await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label="Agent name"]').setValue('ci-agent');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
 
@@ -140,7 +143,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         await openCreate(wrapper);
-        await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label="Agent name"]').setValue('ci-agent');
         await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -157,7 +160,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         await openCreate(wrapper);
-        await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label="Agent name"]').setValue('ci-agent');
         await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('textarea[aria-label="Token description"]').setValue('Nightly build.');
         await wrapper.get('form').trigger('submit.prevent');
@@ -186,7 +189,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         await openCreate(wrapper);
-        await wrapper.get('input[aria-label="Token name"]').setValue('brand-new');
+        await wrapper.get('input[aria-label="Agent name"]').setValue('brand-new');
         await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -204,7 +207,7 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         await openCreate(wrapper);
-        await wrapper.get('input[aria-label="Token name"]').setValue('ci-agent');
+        await wrapper.get('input[aria-label="Agent name"]').setValue('ci-agent');
         await wrapper.get('input[aria-label=\"Current password\"]').setValue('secret');
         await wrapper.get('form').trigger('submit.prevent');
         await flushPromises();
@@ -255,6 +258,60 @@ describe('ProjectTokens.vue', () => {
         expect(sent).toBeNull();
         expect(wrapper.find('.modal--confirm').exists()).toBe(false);
         expect(wrapper.text()).toContain('ci-agent');
+    });
+
+    it('asks for the agent name and says it is how the agent shows up', async () => {
+        mockApi();
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await openCreate(wrapper);
+        const dialog = wrapper.get('[role="dialog"]');
+        expect(dialog.text()).toContain('Agent name');
+        expect(dialog.text()).toContain('how the agent shows up');
+    });
+
+    it('renames a token in place', async () => {
+        const writes = [];
+        mockApi({ tokens: [token({ can: { revoke: true, rename: true } })], write: (w) => writes.push(w) });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await wrapper.get('button[aria-label="Rename token"]').trigger('click');
+        const input = wrapper.get('input[aria-label="New agent name"]');
+        expect(input.element.value).toBe('ci-agent');
+        await input.setValue('Builder');
+        await wrapper.get('form[aria-label="Rename token"]').trigger('submit.prevent');
+        await flushPromises();
+
+        expect(writes).toEqual([{ url: '/api/projects/kopplr-werkt/tokens/1', method: 'PATCH', body: { name: 'Builder' } }]);
+        expect(wrapper.find('input[aria-label="New agent name"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Builder');
+    });
+
+    it('does not send an empty name, and cancelling keeps the old one', async () => {
+        const writes = [];
+        mockApi({ tokens: [token({ can: { revoke: true, rename: true } })], write: (w) => writes.push(w) });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        await wrapper.get('button[aria-label="Rename token"]').trigger('click');
+        await wrapper.get('input[aria-label="New agent name"]').setValue('   ');
+        await wrapper.get('form[aria-label="Rename token"]').trigger('submit.prevent');
+        await flushPromises();
+        expect(writes).toEqual([]);
+
+        await wrapper.findAll('button').find((b) => b.text() === 'Cancel').trigger('click');
+        expect(wrapper.find('input[aria-label="New agent name"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('ci-agent');
+    });
+
+    it('offers no rename where the token does not allow it', async () => {
+        mockApi({ tokens: [token({ can: { revoke: true, rename: false } })] });
+        const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
+        await flushPromises();
+
+        expect(wrapper.find('button[aria-label="Rename token"]').exists()).toBe(false);
     });
 
     it('creates in a modal titled New agent token', async () => {

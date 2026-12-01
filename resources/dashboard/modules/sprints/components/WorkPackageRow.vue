@@ -93,7 +93,7 @@ async function remove() {
     <li class="row" data-work-package>
         <span class="row__main">
             <button type="button" class="row__title" data-title @click="store.show({ id: wp.id })">{{ wp.title }}</button>
-            <span class="row__meta">{{ [STATUS_LABELS[wp.status] ?? wp.status, wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned'), ...details].join(' · ') }}</span>
+            <span class="row__meta"><span class="row__slug">#{{ wp.id }}</span> · {{ [STATUS_LABELS[wp.status] ?? wp.status, wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned'), ...details].join(' · ') }}</span>
         </span>
         <!-- Two joined groups, the words and the icons: on a phone each wraps whole. -->
         <div class="row__end">

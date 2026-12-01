@@ -23,6 +23,7 @@ class CommentResource extends JsonResource
             'id' => $this->id,
             'body' => $this->body,
             'author' => $this->author === null ? null : ['id' => $this->author->id, 'name' => $this->author->name],
+            'agent' => $this->agent_name,
             'created_at' => $this->created_at,
             'edited' => $this->resource->isEdited(),
         ];

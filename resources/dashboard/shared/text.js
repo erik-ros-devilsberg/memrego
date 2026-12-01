@@ -4,6 +4,13 @@
 // reference to them is null.
 export const DELETED_USER = 'Deleted user';
 
+// Who wrote a comment or a message: the person, or the agent and the person it
+// acts for ("Builder for Ada"). `nobody` names a person whose account is gone.
+export function writtenBy(item, nobody = DELETED_USER) {
+    const person = item.author?.name ?? nobody;
+    return item.agent ? `${item.agent} for ${person}` : person;
+}
+
 // Derive a URL-ish slug from a free-text title: lowercase, spaces to hyphens,
 // drop anything that is not a-z/0-9/hyphen, and collapse repeated hyphens.
 export function slugify(title) {

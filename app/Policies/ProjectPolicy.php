@@ -170,6 +170,14 @@ class ProjectPolicy
     }
 
     /**
+     * Renaming one token (the agent's name): whoever may revoke it.
+     */
+    public function renameToken(User $user, Project $project, PersonalAccessToken $token): bool
+    {
+        return $this->revokeToken($user, $project, $token);
+    }
+
+    /**
      * Configuring one token (who sends its sprints to review): its owner alone.
      */
     public function configureToken(User $user, Project $project, PersonalAccessToken $token): bool

@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * The owner's settings for their agent token.
+ * A token's name (the agent's name) and its owner's settings. Either or both.
  */
 class UpdateProjectTokenRequest extends FormRequest
 {
@@ -20,7 +20,8 @@ class UpdateProjectTokenRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'human_sends_to_review' => ['required', 'boolean'],
+            'name' => ['required_without:human_sends_to_review', 'string', 'max:255'],
+            'human_sends_to_review' => ['required_without:name', 'boolean'],
         ];
     }
 }

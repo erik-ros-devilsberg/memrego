@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Tokens\RenameAgentToken;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreProjectTokenRequest;
 use App\Http\Requests\UpdateProjectTokenRequest;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -64,18 +66,36 @@ class ProjectTokenController extends Controller
     }
 
     /**
-     * The owner's settings for their token: whether a human developer sends the
-     * sprint to review (the agent may not). Only the person in charge of the
-     * agent changes it, not a product owner overseeing the project's tokens.
+     * A token's name and its owner's settings. Renaming (the agent's name) is
+     * for whoever may revoke it, and renames the agent's earlier chat messages
+     * and comments. Whether a human developer sends the sprint to review is the
+     * owner's alone, not a product owner's overseeing the project's tokens.
      */
-    public function update(UpdateProjectTokenRequest $request, Project $project, PersonalAccessToken $token): JsonResponse
+    public function update(UpdateProjectTokenRequest $request, Project $project, PersonalAccessToken $token, RenameAgentToken $rename): JsonResponse
     {
         $this->guardTokenOnProject($project, $token);
 
-        $this->authorize('configureToken', [$project, $token]);
+        if ($request->has('name')) {
+            $this->authorize('renameToken', [$project, $token]);
+        }
+        if ($request->has('human_sends_to_review')) {
+            $this->authorize('configureToken', [$project, $token]);
+        }
 
-        $data = $request->validated();
-        $token->forceFill($data)->save();
+        DB::transaction(function () use ($request, $project, $token, $rename) {
+            if ($request->has('human_sends_to_review')) {
+                $token->forceFill(['human_sends_to_review' => $request->boolean('human_sends_to_review')])->save();
+            }
+            if ($request->has('name') && $request->string('name')->value() !== $token->name) {
+                $from = $token->name;
+                $rename->handle($token, $request->string('name')->value());
+                Audit::record($request, 'token.renamed', $token, [
+                    'from' => $from,
+                    'to' => $token->name,
+                    'owner_id' => $token->tokenable_id,
+                ], $project->id);
+            }
+        });
 
         return (new TokenResource($token->loadMissing('tokenable')))->response();
     }

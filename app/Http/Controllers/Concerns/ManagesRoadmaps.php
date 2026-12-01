@@ -80,6 +80,10 @@ trait ManagesRoadmaps
     {
         $roadmap = $this->writableRoadmapOf($project, $milestone);
 
+        if (array_key_exists('reached', $data)) {
+            $data['reached_at'] = $data['reached'] ? ($milestone->reached_at ?? now()) : null;
+            unset($data['reached']);
+        }
         $milestone->update($data);
         ProjectChanged::send($project, $milestone);
 

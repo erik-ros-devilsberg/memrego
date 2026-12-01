@@ -38,6 +38,14 @@ describe('WorkPackageComments.vue', () => {
         expect(wrapper.findAll('.row__body').map((p) => p.text())).toEqual(['First', 'Second']);
     });
 
+    it('names an agent with its person, as chat does', async () => {
+        mockApi([{ ...comment(1, 'Takes a slug.'), agent: 'Builder' }]);
+        const wrapper = mountComments();
+        await flushPromises();
+
+        expect(wrapper.find('li').text()).toContain('Builder for Ada');
+    });
+
     it('adds a comment, and the work package takes its new count', async () => {
         const writes = mockApi([], () => ({ ok: true, status: 201, json: async () => ({ data: comment(5, 'Hi'), work_package: row({ comment_count: 1 }) }) }));
         const wrapper = mountComments(row({ comment_count: 0 }));

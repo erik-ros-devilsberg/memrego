@@ -9,8 +9,9 @@ use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 /**
- * The Overview's milestone list: the dated milestones still ahead on each
- * visible project's chosen roadmap, earliest first, each naming its project.
+ * The Overview's milestone list: every milestone not yet reached on each
+ * visible project's chosen roadmap, past due or undated too: dated earliest
+ * first, then undated. A past-due one says so; a reached one is left out.
  */
 class UpcomingMilestonesTest extends TestCase
 {
@@ -28,7 +29,7 @@ class UpcomingMilestonesTest extends TestCase
         $this->getJson(route('api.milestones.upcoming'))->assertUnauthorized();
     }
 
-    public function test_a_member_reads_the_chosen_roadmaps_dated_milestones_ahead_earliest_first(): void
+    public function test_a_member_reads_the_chosen_roadmaps_milestones_not_yet_reached(): void
     {
         Carbon::setTestNow('2026-12-01 09:00:00');
         $other = Project::factory()->create(['name' => 'Other']);
@@ -36,19 +37,21 @@ class UpcomingMilestonesTest extends TestCase
         $other->users()->attach($user->id, ['role' => 'developer']);
 
         $chosen = $this->roadmap(['name' => 'Plan A', 'chosen' => true]);
-        $this->milestone($chosen, ['title' => 'Launch', 'target_date' => '2027-02-01']);
-        $this->milestone($chosen, ['title' => 'Today', 'target_date' => '2026-12-01']);
-        $this->milestone($chosen, ['title' => 'Past', 'target_date' => '2026-11-30']);
-        $this->milestone($chosen, ['title' => 'Undated', 'target_date' => null]);
+        $this->milestone($chosen, ['title' => 'Launch', 'target_date' => '2027-02-01', 'position' => 1]);
+        $this->milestone($chosen, ['title' => 'Today', 'target_date' => '2026-12-01', 'position' => 2]);
+        $this->milestone($chosen, ['title' => 'Past', 'target_date' => '2026-11-30', 'position' => 3]);
+        $this->milestone($chosen, ['title' => 'Undated', 'target_date' => null, 'position' => 4]);
+        $this->milestone($chosen, ['title' => 'Reached', 'target_date' => '2026-12-05', 'reached_at' => '2026-11-29 12:00:00', 'position' => 5]);
         $this->milestone($this->roadmap(['name' => 'Plan B']), ['title' => 'Not chosen', 'target_date' => '2026-12-10']);
         $this->milestone($this->roadmap(['chosen' => true], $other), ['title' => 'Beta', 'target_date' => '2026-12-15']);
 
         $this->actingAs($user)
             ->getJson(route('api.milestones.upcoming'))
             ->assertOk()
-            ->assertJsonPath('data.*.title', ['Today', 'Beta', 'Launch'])
-            ->assertJsonPath('data.1.target_date', '2026-12-15')
-            ->assertJsonPath('data.1.project', ['slug' => $other->slug, 'name' => 'Other'])
+            ->assertJsonPath('data.*.title', ['Past', 'Today', 'Beta', 'Launch', 'Undated'])
+            ->assertJsonPath('data.*.overdue', [true, false, false, false, false])
+            ->assertJsonPath('data.2.target_date', '2026-12-15')
+            ->assertJsonPath('data.2.project', ['slug' => $other->slug, 'name' => 'Other'])
             ->assertJsonPath('data.0.roadmap', ['id' => $chosen->id, 'name' => 'Plan A']);
     }
 
