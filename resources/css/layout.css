@@ -109,11 +109,19 @@
 }
 .with-aside__main { grid-column: 2; }
 .with-aside__side { grid-column: 3; max-width: 22rem; }
+/* Tabs that choose between the two once they would stack: hidden while both
+   fit side by side. `--side` shows the aside, else the main column shows.
+   Scoped to `.with-aside` so it outranks `.tabs` (modals.css, later). */
+.with-aside > .with-aside__tabs { display: none; }
 @media (max-width: 64rem) {
   .with-aside { grid-template-columns: minmax(0, 1fr); row-gap: 1rem; }
   .with-aside__main,
   .with-aside__side { grid-column: 1; }
   .with-aside__side { width: 100%; max-width: 48rem; margin-inline: auto; }
+  .with-aside > .with-aside__tabs { display: flex; grid-column: 1; width: 100%; max-width: 48rem; margin: 0 auto; }
+  .with-aside__tabs ~ .with-aside__side,
+  .with-aside--side > .with-aside__main { display: none; }
+  .with-aside--side > .with-aside__tabs ~ .with-aside__side { display: block; }
 }
 
 /* The narrow variant (the auth screens): one small card, set down from the

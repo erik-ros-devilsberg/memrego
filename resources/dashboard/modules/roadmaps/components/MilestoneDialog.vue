@@ -1,13 +1,14 @@
 <script setup>
 import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
-import { dayDate } from '../../../shared/dates.js';
+import { dayDate, shortDate } from '../../../shared/dates.js';
 import { useRoadmapsStore } from '../stores/roadmaps.js';
 import CommentThread from '../../comments/components/CommentThread.vue';
 
 // One milestone of a roadmap, opened from its title (or "Add milestone", with
-// no `milestone`). Details: its title, description and target date, edited with
-// Save by whoever may update the roadmap, else read. Comments (a saved one
+// no `milestone`). Details: its title, description, target date and (a saved
+// one only) whether it is reached, edited with Save by whoever may update the
+// roadmap, else read. Comments (a saved one
 // only): its thread, for every viewer.
 const props = defineProps({
     slug: { type: String, required: true },
@@ -28,6 +29,7 @@ const state = reactive({
         title: props.milestone?.title ?? '',
         description: props.milestone?.description ?? '',
         target_date: props.milestone?.target_date ?? '',
+        reached: props.milestone?.reached === true,
     },
     busy: false,
     errors: {},
@@ -42,6 +44,7 @@ async function save() {
         title: state.form.title.trim(),
         description: state.form.description.trim() || null,
         target_date: state.form.target_date || null,
+        ...(isNew.value ? {} : { reached: state.form.reached }),
     };
     try {
         if (isNew.value) await store.addMilestone(props.roadmap.id, body);
@@ -99,6 +102,13 @@ async function save() {
                     <input v-model="state.form.target_date" type="date" class="field__input" name="target_date" />
                     <span v-if="state.errors.target_date" class="field__error">{{ state.errors.target_date[0] }}</span>
                 </label>
+                <div v-if="!isNew" class="field">
+                    <span class="field__label">Reached</span>
+                    <label class="field__choice">
+                        <input v-model="state.form.reached" type="checkbox" name="reached" />
+                        This milestone is reached{{ milestone.reached ? ` (${shortDate(milestone.reached_at)})` : '' }}
+                    </label>
+                </div>
                 <div class="form__actions">
                     <button type="button" class="btn" @click="emit('close')">Cancel</button>
                     <button type="submit" class="btn btn--primary" :disabled="state.busy || !state.form.title.trim()">Save</button>
@@ -107,6 +117,7 @@ async function save() {
             <div v-else class="stack">
                 <p class="card__title">{{ milestone.title }}</p>
                 <p v-if="milestone.target_date" class="row__meta">Target: {{ dayDate(milestone.target_date) }}</p>
+                <p v-if="milestone.reached" class="row__meta">Reached {{ shortDate(milestone.reached_at) }}</p>
                 <p v-if="milestone.description" class="prose">{{ milestone.description }}</p>
             </div>
         </div>

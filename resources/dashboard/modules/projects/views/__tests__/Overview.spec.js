@@ -153,6 +153,27 @@ describe('Overview.vue', () => {
         expect(rows[1].get('.row__meta').text()).toBe('Live');
     });
 
+    it('offers Projects and Milestones tabs that choose the panel shown on a narrow screen', async () => {
+        global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] }, {}, [
+            { id: 7, title: 'Beta', target_date: '2026-12-15', roadmap: { id: 3, name: 'Plan A' }, project: { slug: 'live', name: 'Live' } },
+        ]);
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+
+        const tabs = wrapper.findAll('.with-aside__tabs [role="tab"]');
+        expect(tabs.map((t) => t.text())).toEqual(['Projects', 'Milestones']);
+        expect(tabs[0].attributes('aria-selected')).toBe('true');
+        expect(wrapper.get('.with-aside').classes()).not.toContain('with-aside--side');
+
+        await tabs[1].trigger('click');
+        expect(tabs[1].attributes('aria-selected')).toBe('true');
+        expect(wrapper.get('.with-aside').classes()).toContain('with-aside--side');
+
+        await tabs[0].trigger('click');
+        expect(wrapper.get('.with-aside').classes()).not.toContain('with-aside--side');
+    });
+
     it('shows no milestone list when none is coming up', async () => {
         global.fetch = mockFetchOnce({ data: [{ ...STANDING, id: 1, slug: 'live', name: 'Live', status: 'active' }] });
 
@@ -160,6 +181,10 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         expect(wrapper.find('[data-milestones]').exists()).toBe(false);
+
+        // The Milestones tab (narrow screens) says so.
+        await wrapper.findAll('.with-aside__tabs [role="tab"]')[1].trigger('click');
+        expect(wrapper.get('[data-milestones]').text()).toContain('No upcoming milestones.');
     });
 
     it('keeps archived projects off the grid, behind one Archived card at the end', async () => {
@@ -178,6 +203,31 @@ describe('Overview.vue', () => {
         expect(cards.map((c) => c.find('.card__title').text())).toEqual(['Live', 'Archived']);
         expect(cards[1].attributes('href')).toBe('/archived');
         expect(cards[1].text()).toContain('2 projects');
+    });
+
+    it('narrows the project cards by name as you type, case ignored, and says when none match', async () => {
+        global.fetch = mockFetchOnce({
+            data: [
+                { ...STANDING, id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', status: 'active' },
+                { ...STANDING, id: 2, slug: 'devilsberg-os', name: 'DevilsbergOS', status: 'active' },
+            ],
+        });
+
+        const wrapper = mount(Overview, stubGlobalRouterLink);
+        await flushPromises();
+        const titles = () => wrapper.findAll('.card__title').map((t) => t.text());
+        const filter = wrapper.get('input[type="search"][aria-label="Filter projects"]');
+
+        await filter.setValue('KOPP');
+        expect(titles()).toEqual(['Kopplr Werkt']);
+        expect(wrapper.text()).not.toContain('No projects match');
+
+        await filter.setValue('nothing');
+        expect(titles()).toEqual([]);
+        expect(wrapper.text()).toContain('No projects match');
+
+        await filter.setValue('');
+        expect(titles()).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
     });
 
     it('shows no Archived card when nothing is archived', async () => {

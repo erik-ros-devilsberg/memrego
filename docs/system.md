@@ -1380,12 +1380,14 @@ bell's list steps back a page when its page empties.
     `onBeforeUpdate`, so a store change never leaves a stale element in the focus order.
 - **Overview** — its hidden "Projects" `h1` sits in the header slot. Below the header, in the same
   `.list-page` column as every other page (inside `.with-aside`), with an **Upcoming milestones** card in the
-  right-hand column beside it (under the cards on a narrower screen) when any is not yet reached
+  right-hand column beside it when any is not yet reached; under 64rem, where it would go under the cards,
+  **Projects | Milestones** tabs above both show one at a time (Projects first)
   (`GET /api/milestones` through the `upcomingMilestones` store in `modules/roadmaps`, reloaded on opening
   the Overview): one row per milestone, earliest first and undated last, its title over its date (if any) and
   project name, a past-due one with a "Past due" `badge--alarm`, linking
   to the project's roadmap (`roadmaps?roadmap=<id>`). The main column is a flat two-column card grid (one on a phone) of the
-  visible active projects, **busiest first**: most open requests plus open stories (`counts.requests +
+  visible active projects, under a **Filter projects** search box that narrows them by name as you type (case
+  ignored; "No projects match." when none does), **busiest first**: most open requests plus open stories (`counts.requests +
   counts.stories`; sprints do not count), ties by name
   on the shared `.card`: name, slug, description, then where the project stands from the row's `counts`
   ("2 requests · 3 stories · 1 sprint", active ones) and a thin progress bar of the running sprints'
@@ -1559,13 +1561,13 @@ bell's list steps back a page when its page empties.
   "n milestones · n comments". The "+" (`meta.can_create`) opens `RoadmapDialog` (name, description); a new
   roadmap opens. The body: who wrote it, the description, the actions (Choose / Unchoose for `can.choose`,
   edit, and delete behind `ConfirmDialog`), then **Milestones n | Comments n** as `v-if` tabs (one thread at a
-  time). Milestones: rows in order with the target date (`dayDate`, with the year), "Reached <day>" once
+  time). Milestones: rows by target date, undated last (ties in the API's `position` order), with the target date (`dayDate`, with the year), "Reached (<day>)" once
   reached, and comment count; the
-  title opens `MilestoneDialog` (**Details**: title, description, a date input, Save, a 422 under its field,
-  read-only without `can.update`; **Comments n** on a saved one, for every viewer); a **Reached** checkbox
-  (`PATCH {reached}`, put back when refused), move up and remove (`ConfirmDialog`) and "Add milestone" for
-  `can.update`. No down arrow (`AppIcon` has no `down`): moving the
-  next one up does it.
+  title opens `MilestoneDialog` (**Details**: title, description, a date input and, on a saved one, a
+  **Reached** field (a checkbox sent as `reached` with the Save; a milestone is not a to-do item, so its
+  row carries no checkbox), a 422 under its field, read-only without `can.update`; **Comments n** on a
+  saved one, for every viewer); remove (`ConfirmDialog`) and "Add milestone" for `can.update`. The
+  dashboard does not reorder milestones; the order endpoint stays for agents.
 - **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone`,
   `owner` slug or id, `version` the owner row's `updated_at`), backed by the comments store. On the story
   page's Comments tab, at the end of the request detail, and on a roadmap's and a milestone's Comments tab. Comments read oldest first (the store keeps the
@@ -1759,8 +1761,9 @@ self-contained.
     bar's quiet `.row__meta` line takes the ink), `.breadcrumb`
     (the small line above a detail page's title; the current name cut short with an ellipsis),
     `.list-page(--narrow)` (a centred list column, full width up to 48rem; `--narrow` the auth card's 26rem column),
-    `.with-aside(__main, __side)` (a centred 48rem main column with an aside in the right-hand space beside it,
-    at least 14rem; the left track gives way first, and under 64rem the aside goes under the main column), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; `--narrow-first` for a
+    `.with-aside(__main, __side, __tabs, --side)` (a centred 48rem main column with an aside in the right-hand space beside it,
+    at least 14rem; the left track gives way first, and under 64rem the aside goes under the main column; with
+    `__tabs` (a `.tabs` bar, hidden while both fit) only one shows under 64rem, the aside with `--side`), `.columns` (three equal; `--half` two equal; `--wide-first` for text | facts; `--narrow-first` for a
     list that chooses what the wide column shows; one column under 60rem), `.stack(--tight)` (a column with one even gap: 1rem, 0.5rem), `.section-title` (a section's quiet
     uppercase eyebrow), `.title-row`, `.panel-head(__end)`, `.action-group`, `.list-foot`,
     `.prose(--lead)` / `.prose-list`, `.thumbs(__item/__remove)` (a wrapping row of square image tiles), `.notice-bar` (a quiet strip across the top of the page for an installation-wide notice, its button wrapping under the text on a phone). Inside a `.stack` or a `.fold__body` the gap spaces things: a

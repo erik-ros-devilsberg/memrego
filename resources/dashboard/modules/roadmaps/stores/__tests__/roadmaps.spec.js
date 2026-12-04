@@ -123,19 +123,6 @@ describe('roadmaps store', () => {
         ]);
     });
 
-    it('moves a milestone by sending the whole new order', async () => {
-        const a = milestone({ id: 11, position: 1 });
-        const b = milestone({ id: 12, position: 2 });
-        const sent = mockApi({ index: [roadmap({ milestones: [a, b] })], write: () => ({ roadmap: roadmap({ milestones: [b, a] }) }) });
-        const store = useRoadmapsStore();
-        await store.load('p');
-
-        await store.moveMilestone(12, -1);
-
-        expect(sent[0]).toEqual({ url: '/api/projects/p/roadmaps/1/milestones/order', method: 'PUT', body: { ids: [12, 11] } });
-        expect(store.find(1).milestones.map((m) => m.id)).toEqual([12, 11]);
-    });
-
     it('never lets an older version overwrite a newer one', () => {
         const store = useRoadmapsStore();
         store.apply(roadmap({ name: 'New', updated_at: '2026-10-02T10:00:00.000000Z' }));

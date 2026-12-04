@@ -182,16 +182,5 @@ export const useRoadmapsStore = defineStore('roadmaps', {
         removeMilestone(id) {
             return this.write((base) => apiDelete(under(base)`/milestones/${id}`));
         },
-
-        // One step up (-1) or down (+1): the whole new order goes to the API.
-        moveMilestone(id, step) {
-            const roadmap = this.items.find((r) => r.milestones.some((m) => m.id === id));
-            const ids = roadmap.milestones.map((m) => m.id);
-            const from = ids.indexOf(id);
-            const to = from + step;
-            if (to < 0 || to >= ids.length) return undefined;
-            [ids[from], ids[to]] = [ids[to], ids[from]];
-            return this.write((base) => apiPut(under(base)`/roadmaps/${roadmap.id}/milestones/order`, { ids }));
-        },
     },
 });

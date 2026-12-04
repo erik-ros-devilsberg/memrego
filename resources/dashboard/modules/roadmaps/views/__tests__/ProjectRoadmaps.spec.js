@@ -92,13 +92,19 @@ describe('ProjectRoadmaps.vue', () => {
         expect(router.currentRoute.value.query.roadmap).toBeUndefined();
     });
 
-    it('shows the open roadmap\'s milestones in order with their target dates', async () => {
+    it('shows the open roadmap\'s milestones by target date, undated last, with their dates', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', {
-            items: [roadmap({ milestones: [milestone({ title: 'Alpha', target_date: '2027-01-15' }), milestone({ id: 12, position: 2, title: 'Beta' })] })],
+            items: [roadmap({ milestones: [
+                milestone({ id: 11, position: 1, title: 'Someday' }),
+                milestone({ id: 12, position: 2, title: 'Launch', target_date: '2027-03-01' }),
+                milestone({ id: 13, position: 3, title: 'Alpha', target_date: '2027-01-15' }),
+                milestone({ id: 14, position: 4, title: 'Later' }),
+            ] })],
         });
 
         const titles = wrapper.findAll('[data-milestone] .row__title').map((t) => t.text());
-        expect(titles).toEqual(['Alpha', 'Beta']);
+        expect(titles).toEqual(['Alpha', 'Launch', 'Someday', 'Later']);
+        expect(button(wrapper, 'Move Launch up')).toBeUndefined();
         expect(wrapper.find('[data-milestone]').text()).toContain('2027');
     });
 
@@ -194,12 +200,12 @@ describe('ProjectRoadmaps.vue', () => {
         expect(wrapper.find('[role="dialog"]').text()).toContain('Not a date.');
     });
 
-    it('edits a milestone from its title, moves one up, and removes one after the confirmation', async () => {
+    it('edits a milestone from its title, and removes one after the confirmation', async () => {
         const a = milestone({ id: 11, title: 'Alpha' });
         const b = milestone({ id: 12, position: 2, title: 'Beta' });
         const { wrapper, sent } = await mountAt('/projects/kw/roadmaps?roadmap=1', {
             items: [roadmap({ milestones: [a, b] })],
-            write: ({ method }) => (method === 'PATCH' ? { data: a, roadmap: roadmap({ milestones: [a, b] }) } : { roadmap: roadmap({ milestones: [b, a] }) }),
+            write: ({ method }) => (method === 'PATCH' ? { data: a, roadmap: roadmap({ milestones: [a, b] }) } : { roadmap: roadmap({ milestones: [b] }) }),
         });
 
         await wrapper.findAll('[data-milestone] .row__title')[0].trigger('click');
@@ -209,18 +215,14 @@ describe('ProjectRoadmaps.vue', () => {
         await flushPromises();
         expect(sent[0]).toMatchObject({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { title: 'Alpha 2' } });
 
-        await button(wrapper, 'Move Beta up').trigger('click');
-        await flushPromises();
-        expect(sent[1]).toEqual({ method: 'PUT', url: '/api/projects/kw/roadmaps/1/milestones/order', body: { ids: [12, 11] } });
-
         await button(wrapper, 'Remove Alpha').trigger('click');
-        expect(sent).toHaveLength(2);
+        expect(sent).toHaveLength(1);
         await wrapper.find('[role="alertdialog"] .btn--danger').trigger('click');
         await flushPromises();
-        expect(sent[2]).toMatchObject({ method: 'DELETE', url: '/api/projects/kw/milestones/11' });
+        expect(sent[1]).toMatchObject({ method: 'DELETE', url: '/api/projects/kw/milestones/11' });
     });
 
-    it('marks a milestone reached and takes the mark off again', async () => {
+    it('marks a milestone reached in its dialog and takes the mark off again', async () => {
         const open = milestone({ id: 11, title: 'Alpha', reached: false, reached_at: null });
         const reached = { ...open, reached: true, reached_at: '2026-12-01T10:00:00.000000Z' };
         let answer = reached;
@@ -228,19 +230,37 @@ describe('ProjectRoadmaps.vue', () => {
             items: [roadmap({ milestones: [open] })],
             write: () => ({ data: answer, roadmap: roadmap({ milestones: [answer] }) }),
         });
+        const edit = async (value) => {
+            await wrapper.get('[data-milestone] .row__title').trigger('click');
+            const box = wrapper.get('[role="dialog"] input[type="checkbox"][name="reached"]');
+            expect(box.element.checked).toBe(!value);
+            await box.setValue(value);
+            await wrapper.get('[role="dialog"] form').trigger('submit');
+            await flushPromises();
+        };
 
-        const box = () => wrapper.get('[data-milestone] input[type="checkbox"][aria-label="Alpha reached"]');
-        expect(box().element.checked).toBe(false);
-        await box().setValue(true);
-        await flushPromises();
-        expect(sent[0]).toEqual({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { reached: true } });
-        expect(wrapper.get('[data-milestone] .row__meta').text()).toContain('Reached');
+        await edit(true);
+        expect(sent[0]).toMatchObject({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { title: 'Alpha', reached: true } });
 
         answer = open;
-        await box().setValue(false);
-        await flushPromises();
-        expect(sent[1]).toEqual({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { reached: false } });
-        expect(wrapper.get('[data-milestone] .row__meta').text()).not.toContain('Reached');
+        await edit(false);
+        expect(sent[1]).toMatchObject({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { reached: false } });
+    });
+
+    it('offers no Reached field on a milestone not yet saved', async () => {
+        const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap()] });
+
+        await button(wrapper, 'Add milestone').trigger('click');
+        expect(wrapper.find('[role="dialog"] input[name="reached"]').exists()).toBe(false);
+    });
+
+    it('shows on its row when a milestone was reached, without a checkbox', async () => {
+        const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', {
+            items: [roadmap({ milestones: [milestone({ reached: true, reached_at: '2026-12-01T10:00:00.000000Z' })] })],
+        });
+
+        expect(wrapper.find('[data-milestone] input[type="checkbox"]').exists()).toBe(false);
+        expect(wrapper.get('[data-milestone] .row__meta').text()).toMatch(/Reached \(.+\)/);
     });
 
     it('shows a reader which milestones are reached, without the control', async () => {
