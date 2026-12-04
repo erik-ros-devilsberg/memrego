@@ -94,9 +94,8 @@ class UserStoryControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
-        $closed = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::DONE]);
         $running = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $story->sprints()->attach([$closed->id, $running->id]);
+        $story->sprint()->associate($running)->save();
         $bug = Submission::factory()->bug()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'title' => 'It breaks', 'status' => SubmissionStatus::PROMOTED]);
         $feature = Submission::factory()->feature()->create(['project_id' => $project->id, 'user_story_id' => $story->id, 'title' => 'Add it', 'status' => SubmissionStatus::PROMOTED]);
         $token = $this->agentToken($project, 'read');
@@ -130,7 +129,7 @@ class UserStoryControllerTest extends TestCase
         $project = Project::factory()->create();
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $story->sprints()->attach($sprint->id);
+        $story->sprint()->associate($sprint)->save();
         $token = $this->agentToken($project, 'read', 'stakeholder');
 
         $this->asAgent($token)

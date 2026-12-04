@@ -402,9 +402,12 @@ the item texts copied, so the record survives later edits; one row per accept). 
 never a gate: a missing or false tick does not refuse the accept. Nothing reads the record yet.
 
 **Sprints** — `sprints(project_id, slug, name, goal, start_date?, end_date?,
-risks?, status, shaped_by?, approved_by?, approved_at?, closed_by?, closed_at?, ...)` +
-`sprint_story(sprint_id, user_story_id, outcome?)` pivot (named explicitly; `outcome` is the close
-record, see Closing).
+risks?, status, shaped_by?, approved_by?, approved_at?, closed_by?, closed_at?, ...)`. **A story is in
+one sprint at most**: `user_stories.sprint_id` (nullable, `nullOnDelete`; `Sprint::stories()` hasMany,
+`UserStory::sprint()` belongsTo), null in the backlog. A closed sprint keeps only the stories accepted in
+it. The migration that replaced the old many-to-many pivot kept one sprint per story (`keep()`: the
+running one, else the newest proposed, else the newest; links the story had left, returned at close or in
+a cancelled sprint, were dropped) and dropped the pivot and its close `outcome`.
 A sprint is a timebox: `start_date`/`end_date` (`Y-m-d`, cast `date:Y-m-d`) are **required on create**
 (end on or after start; a one-day sprint is fine) but nullable in the table, so sprints from before dates
 existed stay valid. An update may send one date; `UpdateSprintRequest::after()` checks it against the
@@ -433,28 +436,41 @@ No plain create/update may start a sprint: a create can't set a started status (
 an update reaches `in_progress` only from review. `close` (Sign off, from running or review) is the only
 way to `done` (`assignable()` excludes it) and records `closed_by/at`. `review` is how an agent (or a
 human) says the work is finished; it emails the product owners who are not in the app.
-**Cancelling** (`SprintPolicy::cancel`, product owner only, whether by the cancel endpoint or a write to
-`cancelled`) **cascades to linked stories** (→`backlog`) as a direct system action, bypassing
-story-status rules; other moves leave stories alone. Changing a sprint's `stories` list moves the stories
-as the plan endpoint moves one: one added to a proposed sprint goes to `shaping`, to a started one
-`in_sprint`, one removed to `backlog` (done and archived ones keep their status; a done or cancelled
-sprint's list moves none). The sync lives in the `SyncsSprintStories` trait, shared by human and agent
-controllers. A move that moves stories lets their requests follow (`followStories`) and tells them
-after the sprint.
+**Cancelling** (`SprintPolicy::cancel`, product owner only) **empties the sprint**: each story is archived
+or goes back to the backlog, out of the sprint, as a direct system action (`CancelSprint`). The cancel
+endpoint takes the choice per story (`stories: {slug: archive|backlog}`, `CancelSprintRequest`); a story
+without a choice is a 422 on `stories`. A write to `cancelled` (`MoveSprint`, both surfaces; the agent's
+only way) sends no choices, so it is refused (422 on `status`) while the sprint still has stories: the
+agent sends each back to the backlog or archives it first. Uncancelling proposes an empty sprint. Other
+moves leave stories alone.
+**Moving a story between sprints** (`GuardSprintMove`, before anything is written): adding a story that is
+in a running sprint (`in_progress`/`review`) to another is refused, naming that sprint (422 on `stories`, or
+`sprint` on the plan endpoint); out of a proposed sprint it moves only when the request confirms it
+(`move: true`; a 422 on `move` naming the sprint otherwise); from no sprint or a closed one it moves freely.
+This holds on sprint create and update (both surfaces, `refuseMoves()`) and the story's plan endpoint. A
+moved story's work packages stay where they are. The agent's not-ready check skips stories in a proposed
+sprint (their readiness was checked when they were planned). **Back to the backlog always leaves the
+sprint**: the plan endpoint with `sprint: null`, a status write to `backlog` (`MoveStory`), reopening a
+done story (`ReopenStory`) and closing; archiving (`ArchiveStory`) leaves an open sprint, while an accepted
+story archived later stays in its closed sprint. Each tells the sprint it left.
+Changing a sprint's `stories` list moves the stories as the plan endpoint moves one: one added to a
+proposed sprint goes to `shaping`, to a started one `in_sprint`, one removed to `backlog` (done and archived
+ones keep their status; a done or cancelled sprint's list moves none). The sync lives in the
+`SyncsSprintStories` trait, shared by human and agent controllers. A move that moves stories lets their
+requests follow (`followStories`) and tells them after the sprint.
 A change of the stories list changes the sprint and every story it added or removed (a story's sprint is
 part of the story): `syncStories` touches the sprint, moves the stories of a started sprint through the
-model and touches each story it linked or unlinked, and returns them; the endpoint lists them after the
-sprint and answers them (the removed ones included). Every write goes through the model:
+model, touches each story it added or removed and each sprint a moved story left, and returns them; the
+endpoint lists them after the sprint and answers the stories (the removed ones included). Close, cancel and
+update also answer the stories that left. Every write goes through the model:
 `NoMassWritesTest` fails on an update or delete called on a query. A data migration moved sprints that were `approved` to `in_progress`.
 **Deleting** a sprint (agent surface only) sends its open stories back to the backlog and deletes its work
 packages through the model first, and tells all of them. **Closing** takes **no decisions**. Stories are accepted beforehand, one by one, on the sprint page
 (against the Definition of Done). Only a started sprint closes (422 otherwise). In one transaction,
-each linked story already `done` gets `outcome: accepted`; every other story goes to `backlog` (per-story
-updates, so requests follow) with `outcome: returned`; work packages stay on the closed sprint exactly as
-they are (they only mean something within their sprint). Nothing moves into another sprint: unfinished
-work goes back to the product backlog to be re-prioritised. The request body is ignored. The closed sprint
-keeps all its story links as history; `outcome` is null while a sprint is open and for sprints closed
-before it existed. The gates (404 for a non-visible project, then the `close` policy) sit in
+each story already `done` stays in it; every other story goes to `backlog`, out of the sprint (per-story
+updates, so requests follow); work packages stay on the closed sprint exactly as they are (they only mean
+something within their sprint). Nothing moves into another sprint: unfinished work goes back to the
+product backlog to be re-prioritised. The request body is ignored. The gates (404 for a non-visible project, then the `close` policy) sit in
 `CloseSprintRequest::authorize()`.
 
 **Work packages** — the unit of **parallel work** within a sprint, created by the developers (humans or
@@ -744,7 +760,7 @@ allowed gets 422 before 403.
   (product owner). `store` stamps `shaped_by`, accepts a `stories` slug array.
   **The sprint row** (`SprintResource`) is one shape on index, show and every write: the attributes
   (`closed_by` is the id), `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
-  `work_packages_done_count`, `stories:[{id, outcome}]` (by slug; the stories themselves are not copied)
+  `work_packages_done_count`, `stories:[{id}]` (by slug; the stories themselves are not copied)
   and `can:{update,approve,close,cancel}`. Hydrate with `Sprint::scopeWithRow()` / `loadRow()`; the
   index stays constant in queries and adds `meta.can_create` (product owner). Show and every write answer
   `{data: row, stories: [...], requests: [...]}`: the sprint's stories (and any a stories change took
@@ -871,8 +887,7 @@ sprints, and submissions, each mirroring the human controllers' authorization (o
 payloads (no `can` blocks). **Every agent row is a Resource** in `App\Http\Resources\Agent` (`StoryResource`,
 `StoryDetailResource`, `SprintResource`, `SprintDetailResource`, `WorkPackageResource`, the comment and
 repository resources; requests use `SubmissionResource`), its fields listed one by one, the same in a list,
-on its own and after a write; `tests/Feature/Api/Agent/AgentShapeTest` pins them. A story inside a sprint
-carries `pivot:{sprint_id, user_story_id, outcome, created_at, updated_at}`. Agent submission edits and triage endpoints are identical to the human
+on its own and after a write; `tests/Feature/Api/Agent/AgentShapeTest` pins them. Agent submission edits and triage endpoints are identical to the human
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only) and no vote route. Comments, lean `{id, body, author, created_at, edited}` and newest
 first: agents read a request's (`GET …/submissions/{submission}/comments`; no write) and read and add a
@@ -986,6 +1001,7 @@ it, and a commit script (`bin/commit`). Experimental — this repo uses it to de
 - **Bodies come from named options only** (no raw JSON). Only the options given are sent, so `update`
   is a partial PATCH. `--new-slug` renames. Sprint `--start`/`--end` send `start_date`/`end_date`
   (`YYYY-MM-DD`; both required on create). Sprint `--story` replaces the whole list on update;
+  `--move` (0.16.0) sends `move: true`, confirming stories taken out of another proposed sprint;
   sprints have no criteria options (`sprints show` returns the Definition of Done). Story `--criterion` (repeatable)
   sends the acceptance criteria as a list in order, replacing it on update; `--no-criteria` clears it
   (0.5.0; older CLIs sent text, which the API still splits). `definition-of-done set --item … | --none`
@@ -1215,7 +1231,7 @@ no longer selected is dropped.
 
 **The sprints store (`modules/sprints/stores/sprints.js`)** is built the same way: the open project's
 sprints once, by id, loaded once by `ProjectDetail` for who sees sprints; `apply`/`remove` the only
-writers; `take` for a sprint notification. A row names its stories by id (with their outcome); the sprint
+writers; `take` for a sprint notification. A row names its stories by id; the sprint
 page reads them from the stories store.
 - Every sprint response is `{data: row, stories, requests}`: `write()` applies the row and hands the stories
   and requests to their stores, so approving, cancelling, closing or changing the stories shows them all
@@ -1530,7 +1546,10 @@ bell's list steps back a page when its page empties.
   the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
   criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" or the "Change sprint" link icon opens `StorySprintPicker` (proposed and in progress
   sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
-  it; "Back to the backlog" when planned), all through the plan endpoint. With `can.delete`: Archive opens
+  it; "Back to the backlog" when planned), all through the plan endpoint. A 422 on `move` (the story
+  is in another proposed sprint; `sprints/moves.js` `moveRefusal`) opens a `ConfirmDialog` with the API's
+  message and Continue | Cancel; Continue sends the same plan with `move: true` (a new sprint is proposed
+  once), Cancel changes nothing. `SprintForm` does the same on propose. With `can.delete`: Archive opens
   `StoryArchiveDialog` (optional reason, kept as an "Archived: …" comment; the requests stay linked); an
   archived story offers Restore (back to the backlog; a failure shows as the store's `failure`). The dialogs
   open and close through the stories store's `dialog`.
@@ -1577,21 +1596,22 @@ bell's list steps back a page when its page empties.
   Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
 - **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is, in the
   backlog's 48rem column (`.list-page`). It shows at once from the sprints store; only the show payload
-  carries the stories, their outcomes and the Definition of Done, so it is fetched once when the store
+  carries the stories and the Definition of Done, so it is fetched once when the store
   lacks it (a list row), and until then the backlog tab says it is loading. Top down: a breadcrumb (Sprints / name); the title bar
   (`.page-bar--title`: only the name and its pen at the far end); a quiet line with the date range and
   the stage ("5 Oct – 9 Oct · Running"; no pill, stepper, day count, countdown or time bar); then a tab bar
   (`.page-bar--tabs`, `data-sprint-bar`): **Sprint backlog | Details** on the left (the page opens on
   the sprint backlog; the chosen tab is remembered for the session, on every sprint) and the actions on the right, "Saved." beside them. The
-  tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered | Back
-  to the backlog by `stories[].outcome`, falling back to the story status for sprints closed before
-  outcomes existed, and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
+  tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered: the
+  stories it kept, the accepted ones; and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
   one grey card holding the goal and the risks as white boxes (`.card--paper`), each with its own pen. The
   **Definition of Done is not on the sprint page**: it is the project's, edited in Settings and checked in
   the Accept dialog.
   - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
     (started, `can.close`, primary only in review); Send back (review, `can.update`);
-    Cancel sprint (proposed/running, `can.cancel`, through `ConfirmDialog`). A stakeholder sees
+    Cancel sprint (proposed/running, `can.cancel`, through `SprintCancelDialog`: a `ConfirmDialog`
+    listing each story with Back to the backlog | Archive radios, nothing preselected; "Yes, cancel it"
+    waits (`confirmDisabled`) until every story has a choice). A stakeholder sees
     none. Every write goes through the sprints store, so the list follows without a reload.
   - **Edit in place**: the header has **one pen for the name and both dates** (the header reads name,
     date range, status pill, pen); the goal and the risks each carry their own pen (`can.update`). Each is
@@ -1653,7 +1673,7 @@ bell's list steps back a page when its page empties.
     a project): the list, the request picker and the story page's requests (the detail under a row does
     not repeat it). A
     story's and a sprint's is the whole slug: the stories list, the story page's status line, the sprint
-    backlog's groups, a closed sprint's delivered and returned rows, both story pickers, the sprint cards,
+    backlog's groups, a closed sprint's delivered rows, both story pickers, the sprint cards,
     the sprint page and the dashboard's running sprint.
   - **URL is the state.** `ProjectRequests` reads `status` (absent = `active`, the default; `all` = no
     status filter), `type`, `q`, `page` and `request` (the open id) from the query and writes them

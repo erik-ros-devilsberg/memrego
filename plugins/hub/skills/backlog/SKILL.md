@@ -83,14 +83,20 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage
 ```
 
 Create a sprint from ready stories: a story that is not ready is refused (422, naming it), and nothing is
-created. Stories already in the sprint are left alone on update. `--story` attaches a story by slug and repeats:
+created. Stories already in the sprint are left alone on update. `--story` attaches a story by slug and repeats.
+
+A story is in **one sprint at most**. A story in a running sprint (`in_progress` or `review`) is refused
+(422 on `stories`, naming that sprint). A story in another proposed sprint is refused too (422 on `move`)
+unless you pass `--move`, which takes it out of that sprint; its work packages stay where they are.
+Sending a story back to the backlog (`stories update <slug> --status backlog`), or archiving one in an
+open sprint, takes it out of its sprint:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints create --slug request-triage --name "Request Triage" --start 2026-09-28 --end 2026-10-02 --goal "Product owners triage requests in the dashboard." --risks "None" --story 41-human-request-triage
 ```
 
 Update. `--story` **replaces the whole list**, so pass all of them. The goal and the dates are fixed
 once the sprint is approved (422); to change them, a product owner cancels the sprint, sets it back to
-`proposed` and has it approved again:
+`proposed` (it comes back without stories) and has it approved again:
 ```
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints update request-triage --risks "Paging may be slow" --story 41-human-request-triage
 ```
@@ -106,7 +112,10 @@ report the work as done and stop, because a human developer verifies it and send
 `review` (the API refuses an agent's move into or out of review with a 422). With
 `human_sends_to_review: false`, set it to `review` yourself and stop. Either way the product owner
 then accepts the finished stories (checking each against the Definition of Done) and closes the
-sprint in the dashboard. Closing sends every story not accepted back to the backlog.
+sprint in the dashboard. Closing sends every story not accepted back to the backlog, out of the sprint.
+
+Cancelling empties the sprint. `sprints update <slug> --status cancelled` is refused (422) while the
+sprint still has stories: send each back to the backlog or archive it first.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
 

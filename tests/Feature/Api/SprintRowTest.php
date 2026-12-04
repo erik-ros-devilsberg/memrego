@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 /**
  * One sprint row on every surface (index, show, every write): its stories by
- * id with their close outcome, no story copies. Show and every write also
+ * id, no story copies. Show and every write also
  * answer the stories the sprint holds or moved, complete, and their requests,
  * so the SPA applies each to its own store.
  */
@@ -46,7 +46,7 @@ class SprintRowTest extends TestCase
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
         foreach ($stories as $slug => $storyStatus) {
             $story = UserStory::factory()->for($this->project)->create(['slug' => $slug, 'status' => $storyStatus]);
-            $sprint->stories()->attach($story);
+            $sprint->stories()->save($story);
             Submission::factory()->for($this->project)->create([
                 'user_story_id' => $story->id,
                 'status' => SubmissionStatus::PROMOTED,
@@ -69,14 +69,14 @@ class SprintRowTest extends TestCase
         $this->assertSame($fromShow, $fromWrite);
     }
 
-    public function test_the_row_names_its_stories_by_id_with_their_outcome_and_copies_none(): void
+    public function test_the_row_names_its_stories_by_id_and_copies_none(): void
     {
         $sprint = $this->sprintWith(SprintStatus::PROPOSED, ['02-b' => UserStoryStatus::SHAPING, '01-a' => UserStoryStatus::SHAPING]);
         $ids = UserStory::orderBy('slug')->pluck('id')->all();
 
         $row = $this->actingAs($this->owner)->getJson($this->url($sprint))->assertOk()->json('data');
 
-        $this->assertSame([['id' => $ids[0], 'outcome' => null], ['id' => $ids[1], 'outcome' => null]], $row['stories']);
+        $this->assertSame([['id' => $ids[0]], ['id' => $ids[1]]], $row['stories']);
         $this->assertArrayNotHasKey('definition_of_done', $row);
         $this->assertSame(2, $row['stories_count']);
         $this->assertArrayHasKey('closed_by', $row);
@@ -113,7 +113,7 @@ class SprintRowTest extends TestCase
     {
         $sprint = $this->sprintWith(SprintStatus::IN_PROGRESS, ['01-a' => UserStoryStatus::IN_SPRINT]);
 
-        $this->actingAs($this->owner)->patchJson($this->url($sprint, 'cancel'))
+        $this->actingAs($this->owner)->patchJson($this->url($sprint, 'cancel'), ['stories' => ['01-a' => 'backlog']])
             ->assertOk()
             ->assertJsonPath('data.status', SprintStatus::CANCELLED)
             ->assertJsonPath('stories.0.status', UserStoryStatus::BACKLOG)
@@ -126,9 +126,9 @@ class SprintRowTest extends TestCase
 
         $this->actingAs($this->owner)->patchJson($this->url($sprint, 'close'))
             ->assertOk()
-            ->assertJsonPath('data.stories.0.outcome', Sprint::OUTCOME_ACCEPTED)
-            ->assertJsonPath('data.stories.1.outcome', Sprint::OUTCOME_RETURNED)
+            ->assertJsonCount(1, 'data.stories')
             ->assertJsonPath('stories.1.status', UserStoryStatus::BACKLOG)
+            ->assertJsonPath('stories.1.sprint', null)
             ->assertJsonCount(2, 'requests');
     }
 

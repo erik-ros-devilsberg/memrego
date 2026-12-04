@@ -12,8 +12,8 @@ import { isReady } from '../../stories/storyStatus.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { sessionRef } from '../../../shared/session.js';
 import IconButton from '../../../shared/components/IconButton.vue';
-import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
+import SprintCancelDialog from '../components/SprintCancelDialog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
 
 // The sprint page, built around what a sprint is: one goal, a fixed timebox,
@@ -113,12 +113,9 @@ const actions = computed(() => ({
     cancel: ['proposed', 'in_progress'].includes(status.value) && can.value.cancel,
 }));
 
-// The increment of a done sprint: what was accepted and what went back. A sprint
-// closed before outcomes were recorded falls back to the story's status.
-const outcomeOf = (story) => sprint.value.stories.find((s) => s.id === story.id)?.outcome
-    ?? (story.status === 'done' ? 'accepted' : 'returned');
-const delivered = computed(() => stories.value.filter((s) => outcomeOf(s) === 'accepted'));
-const returned = computed(() => stories.value.filter((s) => outcomeOf(s) !== 'accepted'));
+// The increment of a done sprint: the stories accepted in it, the only ones it
+// keeps (closing sends the rest back to the backlog, out of the sprint).
+const delivered = computed(() => stories.value.filter((s) => s.status === 'done'));
 
 // What each field sends: only itself. Dates go together; an empty date (an
 // old, undated sprint) is left out, the API refuses to clear one.
@@ -177,9 +174,10 @@ function sendBack() {
     return act('send back', () => sprintsStore.update(props.sprintSlug, { status: 'in_progress' }));
 }
 
-function doCancel() {
+// Each story's choice (story slug to `backlog` or `archive`) goes with it.
+function doCancel(choices) {
     sprintsStore.show(null);
-    return act('cancel', () => sprintsStore.cancel(props.sprintSlug));
+    return act('cancel', () => sprintsStore.cancel(props.sprintSlug, choices));
 }
 
 // Start editing a field: its draft starts from the sprint as it is now, and a
@@ -371,25 +369,14 @@ async function signOff() {
                     <p class="row__meta">
                         Signed off<template v-if="sprint.closed_at || sprint.closed_by_name"> by {{ sprint.closed_by_name ?? DELETED_USER }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
                     </p>
-                    <div class="columns columns--half">
-                        <div aria-label="Delivered">
-                            <h3 class="section-title">Delivered</h3>
-                            <ul v-if="delivered.length" class="rows rows--plain">
-                                <li v-for="story in delivered" :key="story.slug" class="row">
-                                    <span class="row__main"><router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link><span class="row__slug">{{ story.slug }}</span></span>
-                                </li>
-                            </ul>
-                            <p v-else class="row__meta">No stories were accepted.</p>
-                        </div>
-                        <div aria-label="Back to the backlog">
-                            <h3 class="section-title">Back to the backlog</h3>
-                            <ul v-if="returned.length" class="rows rows--plain">
-                                <li v-for="story in returned" :key="story.slug" class="row">
-                                    <span class="row__main"><router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link><span class="row__slug">{{ story.slug }}</span></span>
-                                </li>
-                            </ul>
-                            <p v-else class="row__meta">Nothing went back.</p>
-                        </div>
+                    <div aria-label="Delivered">
+                        <h3 class="section-title">Delivered</h3>
+                        <ul v-if="delivered.length" class="rows rows--plain">
+                            <li v-for="story in delivered" :key="story.slug" class="row">
+                                <span class="row__main"><router-link class="row__title" :to="`/projects/${slug}/stories/${story.slug}`">{{ story.title }}</router-link><span class="row__slug">{{ story.slug }}</span></span>
+                            </li>
+                        </ul>
+                        <p v-else class="row__meta">No stories were accepted.</p>
                     </div>
                 </section>
 
@@ -406,12 +393,9 @@ async function signOff() {
             </div>
 
 
-            <ConfirmDialog
+            <SprintCancelDialog
                 v-if="sprintsStore.dialog === 'cancel'"
-                title="Cancel sprint"
-                message="Its linked stories return to the backlog."
-                confirm-label="Yes, cancel it"
-                cancel-label="Keep sprint"
+                :stories="stories"
                 @confirm="doCancel"
                 @cancel="sprintsStore.show(null)"
             />

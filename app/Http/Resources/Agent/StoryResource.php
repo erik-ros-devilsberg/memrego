@@ -7,8 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The agent's story row: the story's own fields, listed one by one. Inside a
- * sprint it also carries the sprint link (`pivot`: its outcome there).
+ * The agent's story row: the story's own fields, listed one by one.
  *
  * @mixin UserStory
  */
@@ -30,13 +29,6 @@ class StoryResource extends JsonResource
             'created_by' => $this->created_by,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            'pivot' => $this->whenPivotLoaded('sprint_story', fn () => [
-                'sprint_id' => $this->pivot->sprint_id,
-                'user_story_id' => $this->pivot->user_story_id,
-                'outcome' => $this->pivot->outcome,
-                'created_at' => $this->pivot->created_at,
-                'updated_at' => $this->pivot->updated_at,
-            ]),
         ];
     }
 }

@@ -49,7 +49,7 @@ class ArchivedProjectCanBlocksTest extends TestCase
 
         $story = UserStory::factory()->create(['project_id' => $this->project->id]);
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $workPackage = WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id, 'assignee_id' => $this->owner->id]);
         $submission = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->owner->id]);
         $roadmap = Roadmap::factory()->create(['project_id' => $this->project->id]);

@@ -85,6 +85,26 @@ describe('SprintForm.vue', () => {
         expect(useSprintsStore().dialog).toBeNull();
     });
 
+    it('warns before taking a story out of its proposed sprint, and Continue proposes with the move', async () => {
+        const posts = mockApi((body) => (body.move
+            ? { ok: true, status: 201, json: async () => ({ data: { id: 9, ...body, status: 'proposed' }, stories: [], requests: [] }) }
+            : { ok: false, status: 422, json: async () => ({ message: 'x', errors: { move: ['Story 02-signup is in the proposed sprint "Other"; moving it takes it out of that sprint.'] } }) }));
+        const wrapper = await mountForm();
+
+        await wrapper.find('input[name="name"]').setValue('Next');
+        await wrapper.find('input[value="02-signup"]').setValue(true);
+        await wrapper.find('form').trigger('submit');
+        await flushPromises();
+        const warning = wrapper.find('[role="alertdialog"]');
+        expect(warning.text()).toContain('in the proposed sprint "Other"');
+
+        await warning.findAll('button').find((b) => b.text() === 'Continue').trigger('click');
+        await flushPromises();
+
+        expect(posts.at(-1).body).toMatchObject({ stories: ['02-signup'], move: true });
+        expect(wrapper.emitted('created')[0][0]).toMatchObject({ slug: 'next' });
+    });
+
     it('shows the first validation error and stays open', async () => {
         mockApi(() => ({ ok: false, status: 422, json: async () => ({ message: 'x', errors: { end_date: ['The end must be after the start.'] } }) }));
         const wrapper = await mountForm();

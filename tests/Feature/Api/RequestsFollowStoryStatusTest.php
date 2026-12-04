@@ -107,7 +107,7 @@ class RequestsFollowStoryStatusTest extends TestCase
         [$accepted, $doneRequest] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
         [$unfinished, $openRequest] = $this->storyWithRequest(UserStoryStatus::IN_SPRINT, SubmissionStatus::PROMOTED);
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::REVIEW]);
-        $sprint->stories()->attach([$accepted->id, $unfinished->id]);
+        $sprint->stories()->saveMany([$accepted, $unfinished]);
 
         $this->actingAs($this->owner)
             ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/close")
@@ -122,21 +122,24 @@ class RequestsFollowStoryStatusTest extends TestCase
         // The cancel cascade returns even done stories to the backlog.
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
         $this->actingAs($this->owner)
-            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel")
+            ->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel", ['stories' => [$story->slug => 'backlog']])
             ->assertStatus(200);
 
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
     }
 
-    public function test_agent_sprint_update_cascade_keeps_requests_in_step(): void
+    public function test_an_agent_reopening_a_story_out_of_its_sprint_keeps_requests_in_step(): void
     {
         [$story, $request] = $this->storyWithRequest(UserStoryStatus::DONE, SubmissionStatus::DONE);
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
+        $this->asAgent()
+            ->patchJson("/api/agent/v1/projects/{$this->project->slug}/stories/{$story->slug}", ['status' => 'backlog', 'reopen' => true])
+            ->assertStatus(200);
         $this->asAgent()
             ->patchJson("/api/agent/v1/projects/{$this->project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::CANCELLED,

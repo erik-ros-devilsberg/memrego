@@ -54,7 +54,7 @@ function holdSprints({ running = true } = {}) {
         running && {
             id: 4, slug: 'members', name: 'Members and Quick Fixes', status: 'in_progress',
             start_date: '2026-09-28', end_date: '2026-10-02',
-            stories: [24, 21, 23, 22].map((id) => ({ id, outcome: null })),
+            stories: [24, 21, 23, 22].map((id) => ({ id })),
         },
     ].filter(Boolean).forEach((row) => store.apply({ updated_at: STAMP, ...row }));
 }

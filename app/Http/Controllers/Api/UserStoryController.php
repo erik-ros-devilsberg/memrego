@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\Stories\AcceptStory;
 use App\Actions\Stories\ArchiveStory;
+use App\Actions\Stories\GuardSprintMove;
 use App\Actions\Stories\MoveStory;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PagesOnRequest;
@@ -110,11 +111,11 @@ class UserStoryController extends Controller
 
     /**
      * Plan the story: into an open sprint (`sprint`: slug) or back to the
-     * backlog (`sprint`: null). The story leaves any other open sprint, closed
-     * sprints keep it as history, and its status follows: shaping in a proposed
+     * backlog (`sprint`: null). The story leaves the sprint it was in, by the
+     * rules of GuardSprintMove, and its status follows: shaping in a proposed
      * sprint, in sprint in a started one, backlog without one.
      */
-    public function plan(PlanUserStoryRequest $request, Project $project, UserStory $story): JsonResponse
+    public function plan(PlanUserStoryRequest $request, Project $project, UserStory $story, GuardSprintMove $guard): JsonResponse
     {
         $this->authorize('update', $story);
 
@@ -127,22 +128,25 @@ class UserStoryController extends Controller
         $target = $request->validated('sprint') === null
             ? null
             : $project->sprints()->where('slug', $request->validated('sprint'))->firstOrFail();
+        if ($target !== null) {
+            $guard->handle([$story], $target, $request->boolean('move'), 'sprint');
+        }
 
         // The sprints the story left or joined change too: their stories are
         // part of them.
         $changed = DB::transaction(function () use ($story, $target, $project) {
-            $open = $story->sprints()->whereIn('status', SprintStatus::open())->pluck('sprints.id');
-            $left = $open->reject(fn ($id) => $id === $target?->id)->values();
-            $story->sprints()->detach($left);
-            $joined = $target === null ? [] : $story->sprints()->syncWithoutDetaching([$target->id])['attached'];
+            $from = $story->sprint_id;
+            $story->update([
+                'sprint_id' => $target?->id,
+                'status' => match (true) {
+                    $target === null => UserStoryStatus::BACKLOG,
+                    $target->status === SprintStatus::PROPOSED => UserStoryStatus::SHAPING,
+                    default => UserStoryStatus::IN_SPRINT,
+                },
+            ]);
+            $changed = $from === $target?->id ? [] : array_filter([$from, $target?->id]);
 
-            $story->update(['status' => match (true) {
-                $target === null => UserStoryStatus::BACKLOG,
-                $target->status === SprintStatus::PROPOSED => UserStoryStatus::SHAPING,
-                default => UserStoryStatus::IN_SPRINT,
-            }]);
-
-            return $project->sprints()->whereKey([...$left, ...$joined])->orderBy('id')->get()
+            return $project->sprints()->whereKey($changed)->orderBy('id')->get()
                 ->each(fn (Sprint $sprint) => $sprint->touch());
         });
         ProjectChanged::send($project, $story, $changed, Submission::followStories($story->wasChanged('status') ? [$story->id] : []));

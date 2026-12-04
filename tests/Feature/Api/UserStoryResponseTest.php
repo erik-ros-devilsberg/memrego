@@ -77,8 +77,8 @@ class UserStoryResponseTest extends TestCase
     public function test_the_index_row_carries_the_creator_and_the_open_sprint(): void
     {
         $story = $this->story();
-        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::DONE, 'slug' => 'old'])->stories()->attach($story);
-        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS, 'slug' => 'now', 'name' => 'Now'])->stories()->attach($story);
+        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::DONE, 'slug' => 'old'])->stories()->save($story);
+        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS, 'slug' => 'now', 'name' => 'Now'])->stories()->save($story);
 
         $row = $this->indexRow($story, $this->owner);
 
@@ -89,7 +89,7 @@ class UserStoryResponseTest extends TestCase
     public function test_a_stakeholder_sees_no_sprint_on_any_row(): void
     {
         $story = $this->story();
-        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS])->stories()->attach($story);
+        Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS])->stories()->save($story);
         $stakeholder = $this->member('stakeholder');
 
         $this->assertNull($this->indexRow($story, $stakeholder)['sprint']);
@@ -152,11 +152,11 @@ class UserStoryResponseTest extends TestCase
     {
         $story = $this->story(['status' => UserStoryStatus::SHAPING]);
         $left = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::PROPOSED, 'slug' => 'before']);
-        $left->stories()->attach($story);
+        $left->stories()->save($story);
         Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS, 'slug' => 'now']);
 
         $response = $this->actingAs($this->owner)
-            ->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => 'now'])
+            ->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => 'now', 'move' => true])
             ->assertOk();
 
         $sprints = collect($response->json('sprints'))->keyBy('slug');
@@ -170,7 +170,7 @@ class UserStoryResponseTest extends TestCase
     {
         $story = $this->story(['status' => UserStoryStatus::IN_SPRINT]);
         $sprint = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS]);
-        $sprint->stories()->attach($story);
+        $sprint->stories()->save($story);
         WorkPackage::factory()->create(['sprint_id' => $sprint->id, 'user_story_id' => $story->id]);
 
         $this->actingAs($this->owner)

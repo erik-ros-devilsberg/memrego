@@ -4,11 +4,11 @@ import { useSprintsStore } from '../sprints.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 
-// The sprint row: one shape on every endpoint, its stories by id with their outcome.
+// The sprint row: one shape on every endpoint, its stories by id.
 function sprint(overrides = {}) {
     return {
         id: 1, slug: '01-first', name: 'First', status: 'proposed', goal: 'g', stories_count: 1,
-        shaped_by_name: 'Ada', stories: [{ id: 9, outcome: null }], updated_at: '2026-10-01T10:00:00.000000Z',
+        shaped_by_name: 'Ada', stories: [{ id: 9 }], updated_at: '2026-10-01T10:00:00.000000Z',
         can: { update: true, approve: true, close: false, cancel: true }, ...overrides,
     };
 }

@@ -10,16 +10,16 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property UserStoryStatus $status
  * @property list<string> $acceptance_criteria
  * @property-read Project $project
- * @property-read object{sprint_id: int, user_story_id: int, outcome: string|null, created_at: mixed, updated_at: mixed} $pivot Present when read through a sprint's `stories()`.
+ * @property int|null $sprint_id
+ * @property-read Sprint|null $sprint
  */
-#[Fillable(['project_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
+#[Fillable(['project_id', 'sprint_id', 'slug', 'title', 'description', 'acceptance_criteria', 'status', 'created_by'])]
 class UserStory extends Model
 {
     use FreshOrFail;
@@ -54,14 +54,14 @@ class UserStory extends Model
     }
 
     /**
-     * Every sprint the story was planned into; closed sprints keep the link as
-     * history. Pivot is `sprint_story`.
+     * The one sprint the story is in, or none in the backlog. A closed sprint
+     * keeps the stories accepted in it.
      *
-     * @return BelongsToMany<Sprint, $this>
+     * @return BelongsTo<Sprint, $this>
      */
-    public function sprints(): BelongsToMany
+    public function sprint(): BelongsTo
     {
-        return $this->belongsToMany(Sprint::class, 'sprint_story')->withTimestamps();
+        return $this->belongsTo(Sprint::class);
     }
 
     /** @return HasMany<WorkPackage, $this> */
@@ -113,7 +113,7 @@ class UserStory extends Model
     /**
      * Everything the story row needs, without an N+1 across a list: the
      * comment count, the creator's name and, for a viewer who sees sprints, the
-     * sprints (the row shows the open one, else the latest).
+     * story's sprint.
      *
      * @param  Builder<UserStory>  $query
      */
@@ -137,25 +137,10 @@ class UserStory extends Model
     {
         $relations = ['creator:id,name'];
         if ($withSprints) {
-            $relations['sprints'] = fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.name', 'sprints.status');
+            $relations[] = 'sprint:id,slug,name,status';
         }
 
         return $relations;
-    }
-
-    /**
-     * The sprint the row shows, from the loaded sprints: an open one over the
-     * closed history, the latest first. Null when the sprints are not loaded.
-     */
-    public function shownSprint(): ?Sprint
-    {
-        if (! $this->relationLoaded('sprints')) {
-            return null;
-        }
-
-        return $this->sprints
-            ->sortByDesc(fn (Sprint $sprint) => [in_array($sprint->status, SprintStatus::open(), true), $sprint->id])
-            ->first();
     }
 
     /**

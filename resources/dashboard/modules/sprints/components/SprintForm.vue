@@ -5,11 +5,15 @@ import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { slugify } from '../../../shared/text.js';
 import { storyPill } from '../../stories/storyStatus.js';
+import { moveRefusal } from '../moves.js';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 
 // Plan a new sprint from the Sprints page: name, goal, dates, and optionally
 // stories from the backlog. It is proposed; the product owner approves it,
 // which starts it. It is the sprints store's `new` dialog and closes through
-// the store; the created sprint is emitted so the page opens it.
+// the store; the created sprint is emitted so the page opens it. A picked story
+// in another proposed sprint is taken out of it only once confirmed: a warning
+// naming that sprint asks first, and Continue proposes again with the move.
 const emit = defineEmits(['created']);
 
 const sprintsStore = useSprintsStore();
@@ -21,14 +25,21 @@ const storiesStore = useStoriesStore();
 // status, as a product owner may plan one that is not ready yet on purpose.
 const offered = computed(() => storiesStore.items.filter((s) => ['backlog', 'shaping', 'ready'].includes(s.status)));
 
-// The dialog's draft: what is typed and how the last save went.
+// The dialog's draft: what is typed, how the last save went, and the warning
+// of a move waiting for confirmation.
 const state = reactive({
     form: { name: '', goal: '', start_date: '', end_date: '', stories: [] },
     busy: false,
     error: null,
+    move: null,
 });
 
-async function propose() {
+function confirmMove() {
+    state.move = null;
+    propose(true);
+}
+
+async function propose(move = false) {
     const { form } = state;
     state.busy = true;
     state.error = null;
@@ -40,12 +51,16 @@ async function propose() {
             start_date: form.start_date,
             end_date: form.end_date,
             stories: form.stories,
+            ...(move ? { move: true } : {}),
         });
         close();
         emit('created', sprint);
     } catch (e) {
         const errors = e instanceof ApiError ? e.body?.errors : null;
-        state.error = errors ? Object.values(errors)[0][0] : 'Could not plan the sprint. Please try again.';
+        state.move = moveRefusal(e);
+        if (!state.move) {
+            state.error = errors ? Object.values(errors)[0][0] : 'Could not plan the sprint. Please try again.';
+        }
     } finally {
         state.busy = false;
     }
@@ -57,7 +72,7 @@ async function propose() {
         <div class="modal" role="dialog" aria-modal="true" aria-label="Plan a new sprint">
             <button type="button" class="modal__close" aria-label="Close" @click="close">&times;</button>
             <h3 class="modal__heading">Plan a new sprint</h3>
-            <form class="form" @submit.prevent="propose">
+            <form class="form" @submit.prevent="propose()">
                 <label class="field">
                     <span class="field__label">Name</span>
                     <input v-model="state.form.name" class="field__input" name="name" required />
@@ -91,5 +106,15 @@ async function propose() {
                 </div>
             </form>
         </div>
+
+        <ConfirmDialog
+            v-if="state.move"
+            title="Move story"
+            :message="state.move"
+            confirm-label="Continue"
+            cancel-label="Cancel"
+            @confirm="confirmMove"
+            @cancel="state.move = null"
+        />
     </div>
 </template>

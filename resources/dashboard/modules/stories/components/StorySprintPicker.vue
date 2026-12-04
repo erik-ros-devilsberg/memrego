@@ -5,12 +5,16 @@ import { dateRange } from '../../../shared/dates.js';
 import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useStoriesStore } from '../stores/stories.js';
+import { moveRefusal } from '../../sprints/moves.js';
 import { slugify } from '../../../shared/text.js';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 
 // Plan a story: pick a proposed or running sprint, plan a new sprint with it,
 // or send it back to the backlog. One PUT on the story does the move (the API
-// takes it out of any other open sprint and sets its status); the stories
-// store applies the story it returns and the dialog closes.
+// takes it out of the sprint it is in and sets its status); the stories store
+// applies the story it returns and the dialog closes. Out of a proposed sprint
+// the API wants the move confirmed: a warning naming that sprint asks first,
+// and Continue sends the same write again with the move confirmed.
 const props = defineProps({
     story: { type: Object, required: true },
 });
@@ -27,13 +31,15 @@ const sprints = computed(() =>
         .sort((a, b) => PICKABLE.indexOf(a.status) - PICKABLE.indexOf(b.status)),
 );
 
-// The dialog's draft: which step shows, the new sprint being written and how
-// the last save went.
+// The dialog's draft: which step shows, the new sprint being written, how the
+// last save went, and the move waiting for confirmation (its warning and the
+// write to send again).
 const state = reactive({
     planning: false,
     form: { name: '', goal: '', start_date: '', end_date: '' },
     busy: false,
     error: null,
+    move: null,
 });
 
 function messageFrom(e) {
@@ -41,29 +47,43 @@ function messageFrom(e) {
     return errors ? Object.values(errors)[0][0] : 'Could not plan the story. Please try again.';
 }
 
-async function save(write) {
+// `write(move)` sends the plan, `move` confirming a move out of a proposed sprint.
+async function save(write, move = false) {
     state.busy = true;
     state.error = null;
     try {
-        await write();
+        await write(move);
         storiesStore.show(null);
     } catch (e) {
-        state.error = messageFrom(e);
+        const warning = moveRefusal(e);
+        if (warning) {
+            state.move = { warning, write };
+        } else {
+            state.error = messageFrom(e);
+        }
     } finally {
         state.busy = false;
     }
 }
 
-function plan(sprintSlug) {
-    save(() => storiesStore.plan(props.story.slug, sprintSlug));
+function confirmMove() {
+    const { write } = state.move;
+    state.move = null;
+    save(write, true);
 }
 
-// "Plan a new sprint": propose one, then put the story in it.
+function plan(sprintSlug) {
+    save((move) => storiesStore.plan(props.story.slug, sprintSlug, move));
+}
+
+// "Plan a new sprint": propose one, then put the story in it. A confirmed move
+// sends only the plan again: the sprint is proposed once.
 function proposeSprint() {
     const { form } = state;
-    save(async () => {
-        const sprint = await sprintsStore.create({ ...form, slug: slugify(form.name) });
-        await storiesStore.plan(props.story.slug, sprint.slug);
+    let sprint = null;
+    save(async (move) => {
+        sprint ??= await sprintsStore.create({ ...form, slug: slugify(form.name) });
+        await storiesStore.plan(props.story.slug, sprint.slug, move);
     });
 }
 
@@ -143,5 +163,15 @@ function meta(sprint) {
                 </div>
             </form>
         </div>
+
+        <ConfirmDialog
+            v-if="state.move"
+            title="Move story"
+            :message="state.move.warning"
+            confirm-label="Continue"
+            cancel-label="Cancel"
+            @confirm="confirmMove"
+            @cancel="state.move = null"
+        />
     </div>
 </template>

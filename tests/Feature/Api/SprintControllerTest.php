@@ -61,7 +61,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $shaper = User::factory()->create(['name' => 'Ada Agent']);
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'shaped_by' => $shaper->id]);
-        $sprint->stories()->attach(UserStory::factory()->count(2)->create(['project_id' => $project->id]));
+        $sprint->stories()->saveMany(UserStory::factory()->count(2)->create(['project_id' => $project->id]));
 
         $user = $this->member('product-owner', $project);
 
@@ -103,7 +103,7 @@ class SprintControllerTest extends TestCase
             // Sprint criteria are gone: a sent list is ignored.
             ->assertJsonMissingPath('data.acceptance_criteria');
 
-        $this->assertDatabaseHas('sprint_story', ['user_story_id' => $story->id]);
+        $this->assertDatabaseHas('user_stories', ['id' => $story->id, 'sprint_id' => $response->json('data.id')]);
     }
 
     public function test_show_carries_no_sprint_criteria(): void
@@ -338,7 +338,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $developer = $this->member('developer', $project);
         $url = "/api/projects/{$project->slug}/sprints/{$sprint->slug}";
 
@@ -358,7 +358,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::REVIEW]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::IN_SPRINT]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $admin = $this->admin();
 
         foreach (['approved', SprintStatus::DONE->value] as $status) {
@@ -380,7 +380,7 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::BACKLOG]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
         // Same product-owner human, two ways in. Via a personal access token
         // (an agent) approval is refused...
@@ -450,10 +450,10 @@ class SprintControllerTest extends TestCase
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::DONE]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $admin = $this->admin();
 
-        $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/cancel")
+        $this->actingAs($admin)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/cancel", ['stories' => [$story->slug => 'backlog']])
             ->assertStatus(200)
             ->assertJsonPath('data.status', SprintStatus::CANCELLED);
 
@@ -502,7 +502,7 @@ class SprintControllerTest extends TestCase
             $stories[$slug] = UserStory::factory()->create([
                 'project_id' => $project->id, 'slug' => $slug, 'status' => $storyStatus,
             ]);
-            $sprint->stories()->attach($stories[$slug]->id);
+            $sprint->stories()->save($stories[$slug]);
         }
 
         return [$sprint, $stories];
@@ -529,11 +529,11 @@ class SprintControllerTest extends TestCase
         $this->assertSame(UserStoryStatus::DONE, $stories['01-done']->fresh()->status);
         $this->assertSame(UserStoryStatus::BACKLOG, $stories['02-open']->fresh()->status);
         $this->assertSame(UserStoryStatus::BACKLOG, $stories['03-shaping']->fresh()->status);
-        // The closed sprint keeps its links as history.
-        $this->assertSame(3, $sprint->stories()->count());
+        // Only the accepted story stays in the closed sprint.
+        $this->assertSame(1, $sprint->stories()->count());
     }
 
-    public function test_closing_records_each_storys_outcome_and_who_closed(): void
+    public function test_closing_keeps_the_accepted_stories_and_records_who_closed(): void
     {
         $project = Project::factory()->create();
         [$sprint] = $this->sprintWithStories($project, SprintStatus::REVIEW, [
@@ -547,26 +547,13 @@ class SprintControllerTest extends TestCase
         $this->actingAs($owner)->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/close")
             ->assertOk()
             ->assertJsonPath('data.closed_by_name', 'Olive Owner')
-            ->assertJsonPath('data.stories.0.outcome', 'accepted')
-            ->assertJsonPath('data.stories.1.outcome', 'returned')
+            ->assertJsonCount(1, 'data.stories')
             ->assertJsonPath('data.can.close', true);
 
+        $this->assertNull(UserStory::where('slug', '02-open')->value('sprint_id'));
         $this->actingAs($owner)->getJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}")
-            ->assertJsonPath('data.stories.0.outcome', 'accepted')
-            ->assertJsonPath('data.stories.1.outcome', 'returned');
-    }
-
-    public function test_the_stories_of_an_open_sprint_have_no_outcome(): void
-    {
-        $project = Project::factory()->create();
-        [$sprint] = $this->sprintWithStories($project, SprintStatus::IN_PROGRESS, [
-            '01-open' => UserStoryStatus::IN_SPRINT,
-        ]);
-
-        $this->actingAs($this->member('developer', $project))
-            ->getJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}")
-            ->assertOk()
-            ->assertJsonPath('data.stories.0.outcome', null);
+            ->assertJsonCount(1, 'data.stories')
+            ->assertJsonPath('stories.0.slug', '01-done');
     }
 
     public function test_closing_leaves_work_packages_as_they_are(): void

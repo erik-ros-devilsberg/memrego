@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -27,11 +26,6 @@ class Sprint extends Model
 
     /** @use HasFactory<SprintFactory> */
     use HasFactory;
-
-    /** A story's outcome when its sprint closed (the `sprint_story.outcome` pivot). */
-    public const OUTCOME_ACCEPTED = 'accepted';
-
-    public const OUTCOME_RETURNED = 'returned';
 
     protected function casts(): array
     {
@@ -50,12 +44,15 @@ class Sprint extends Model
         return $this->belongsTo(Project::class);
     }
 
-    /** @return BelongsToMany<UserStory, $this> */
-    public function stories(): BelongsToMany
+    /**
+     * The stories in the sprint: a story is in one sprint at most
+     * (`user_stories.sprint_id`).
+     *
+     * @return HasMany<UserStory, $this>
+     */
+    public function stories(): HasMany
     {
-        // Pivot is `sprint_story` (not Eloquent's default `sprint_user_story`).
-        // `outcome` (accepted | returned) is the close record, null while open.
-        return $this->belongsToMany(UserStory::class, 'sprint_story')->withPivot('outcome')->withTimestamps();
+        return $this->hasMany(UserStory::class);
     }
 
     /**
@@ -96,7 +93,7 @@ class Sprint extends Model
         return [
             'shapedBy:id,name',
             'closedBy:id,name',
-            'stories' => fn ($q) => $q->select('user_stories.id')->orderBy('user_stories.slug'),
+            'stories' => fn ($q) => $q->select('user_stories.id', 'user_stories.sprint_id')->orderBy('user_stories.slug'),
         ];
     }
 

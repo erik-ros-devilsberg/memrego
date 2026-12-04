@@ -8,10 +8,9 @@
 // Rows come in one way, `apply`, and leave one way, `remove`: from the load,
 // from every write's response, and from the sprint a notification names
 // (`take`). An older version of a row never overwrites a newer one. A row names
-// its stories by id (with their close outcome); the stories themselves are the
-// stories store's. A sprint response also carries the stories it holds or
-// moved and their requests, complete; they go to the stories and requests
-// stores through their own `apply`.
+// its stories by id; the stories themselves are the stories store's. A sprint
+// response also carries the stories it holds or moved and their requests,
+// complete; they go to the stories and requests stores through their own `apply`.
 //
 // It also holds the sprint pages' state: the dialog open on the page and the
 // last failed action. A dialog's draft (what is
@@ -179,8 +178,10 @@ export const useSprintsStore = defineStore('sprints', {
             return this.write((base) => apiPatch(under(base)`/${sprintSlug}/approve`));
         },
 
-        cancel(sprintSlug) {
-            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/cancel`));
+        // Cancelling empties the sprint: each story goes back to the backlog or
+        // is archived, as `stories` says (story slug to `backlog` or `archive`).
+        cancel(sprintSlug, stories = {}) {
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/cancel`, { stories }));
         },
 
         // Closing takes no decisions: accepted stories stay done, the others go back.

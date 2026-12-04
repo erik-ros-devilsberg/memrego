@@ -14,10 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The product owner signs off (closes) a started sprint. No choices: a story
- * already accepted is recorded as `accepted`, every other story goes back to
- * the backlog and is recorded as `returned`, and work packages stay as they
- * are. The closed sprint keeps its story links as history. Human only: the
- * policy refuses a token, and the agent API has no route to it.
+ * already accepted stays in it, every other story leaves it for the backlog,
+ * and work packages stay as they are. Human only: the policy refuses a token,
+ * and the agent API has no route to it.
  */
 final class CloseSprint
 {
@@ -38,16 +37,10 @@ final class CloseSprint
 
             $returned = [];
             foreach ($sprint->stories as $story) {
-                $accepted = $story->status === UserStoryStatus::DONE;
-
-                if (! $accepted) {
-                    $story->update(['status' => UserStoryStatus::BACKLOG]);
+                if ($story->status !== UserStoryStatus::DONE) {
+                    $story->update(['status' => UserStoryStatus::BACKLOG, 'sprint_id' => null]);
                     $returned[] = $story;
                 }
-
-                $sprint->stories()->updateExistingPivot($story->id, [
-                    'outcome' => $accepted ? Sprint::OUTCOME_ACCEPTED : Sprint::OUTCOME_RETURNED,
-                ]);
             }
 
             $requests = Submission::followStories(array_map(fn (UserStory $story) => $story->id, $returned));

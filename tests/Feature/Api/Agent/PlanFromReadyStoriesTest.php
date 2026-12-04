@@ -159,7 +159,7 @@ class PlanFromReadyStoriesTest extends TestCase
     {
         $sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => SprintStatus::IN_PROGRESS]);
         $running = $this->story(UserStoryStatus::IN_SPRINT, 'running');
-        $sprint->stories()->attach($running);
+        $sprint->stories()->save($running);
         $this->story(UserStoryStatus::READY, 'ready-one');
 
         $this->asAgent()->patchJson($this->url("/sprints/{$sprint->slug}"), ['stories' => ['running', 'ready-one']])

@@ -10,9 +10,9 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * The sprint row: one shape on every human surface that returns a sprint
  * (index, show, every write), so the SPA's store replaces a row with any
  * response. Built from the attributes only, so no loaded relation leaks in
- * (`closed_by` stays the id). Its stories are named by id with their close
- * outcome; the stories themselves come from the stories store (show and the
- * writes answer them next to the row).
+ * (`closed_by` stays the id). Its stories are named by id; the stories
+ * themselves come from the stories store (show and the writes answer them next
+ * to the row).
  *
  * Hydrate with {@see Sprint::scopeWithRow()} / loadRow(); the names, counts
  * and stories default to null, zero and [] when they are not loaded.
@@ -37,7 +37,7 @@ class SprintResource extends JsonResource
             'work_packages_done_count' => (int) ($sprint->work_packages_done_count ?? 0),
             'work_packages_in_progress_count' => (int) ($sprint->work_packages_in_progress_count ?? 0),
             'stories' => $sprint->relationLoaded('stories')
-                ? $sprint->stories->map(fn ($story) => ['id' => $story->id, 'outcome' => $story->pivot->outcome])->values()->all()
+                ? $sprint->stories->map(fn ($story) => ['id' => $story->id])->values()->all()
                 : [],
             'can' => [
                 'update' => (bool) $user?->can('update', $sprint),

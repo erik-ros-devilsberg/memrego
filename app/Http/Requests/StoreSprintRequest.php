@@ -40,6 +40,8 @@ class StoreSprintRequest extends FormRequest
                 Rule::in(SprintStatus::assignable()),
                 Rule::notIn(SprintStatus::started()),
             ],
+            // Confirms taking stories out of the proposed sprint they are in.
+            'move' => ['sometimes', 'boolean'],
             'stories' => ['nullable', 'array', 'max:100'],
             // Story slugs: each must be a story of this project.
             'stories.*' => ['string', 'max:255', Rule::exists('user_stories', 'slug')->where('project_id', $project->id)],

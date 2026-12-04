@@ -21,7 +21,7 @@ class StoryLinkTest extends TestCase
     {
         $sprint = $this->sprint($project);
         $story = UserStory::factory()->create(['project_id' => $project->id, 'slug' => $slug, 'title' => 'Login']);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
         return [$sprint, $story];
     }
@@ -78,7 +78,7 @@ class StoryLinkTest extends TestCase
         $project = Project::factory()->create();
         [$sprint, $story] = $this->sprintWithStory($project);
         $other = UserStory::factory()->create(['project_id' => $project->id, 'slug' => '02-signup']);
-        $sprint->stories()->attach($other->id);
+        $sprint->stories()->save($other);
         $workPackage = $this->workPackage($sprint, ['user_story_id' => $story->id]);
         $developer = $this->member('developer', $project);
         $url = route('api.projects.sprints.work-packages.update', $this->params($project, $sprint, $workPackage));

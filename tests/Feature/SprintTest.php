@@ -35,7 +35,7 @@ class SprintTest extends TestCase
             'closed_by' => $closer->id,
         ]);
         $story = UserStory::factory()->create(['project_id' => $project->id]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
         $this->assertTrue($sprint->project->is($project));
         $this->assertTrue($sprint->shapedBy->is($shaper));

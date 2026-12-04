@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 /**
- * A done story goes back to the backlog, its requests following. A done story
+ * A done story goes back to the backlog, out of its sprint, its requests
+ * following. A done story
  * never regresses silently: the write must say `reopen` (MoveStory checks it).
  */
 final class ReopenStory
@@ -26,7 +27,10 @@ final class ReopenStory
             ]);
         }
 
-        $story->update(['status' => UserStoryStatus::BACKLOG]);
-        ProjectChanged::send($story->project, $story, $alongWith, Submission::followStories([$story->id]));
+        // Back in the backlog, the story leaves the sprint it was accepted in.
+        $left = $story->sprint;
+        $story->update(['status' => UserStoryStatus::BACKLOG, 'sprint_id' => null]);
+        $left?->touch();
+        ProjectChanged::send($story->project, $story, $alongWith, array_filter([$left]), Submission::followStories([$story->id]));
     }
 }

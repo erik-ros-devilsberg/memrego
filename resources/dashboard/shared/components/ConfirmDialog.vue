@@ -15,6 +15,8 @@ defineProps({
     confirmLabel: { type: String, default: 'Confirm' },
     // Label on the dismissing button.
     cancelLabel: { type: String, default: 'Cancel' },
+    // While the slot still needs an answer, the confirming button waits.
+    confirmDisabled: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['confirm', 'cancel']);
@@ -54,6 +56,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
                     ref="confirmButton"
                     type="button"
                     class="btn btn--danger"
+                    :disabled="confirmDisabled"
                     @click="emit('confirm')"
                 >{{ confirmLabel }}</button>
             </div>

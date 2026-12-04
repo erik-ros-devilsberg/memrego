@@ -51,15 +51,27 @@ class RelationshipsTest extends TestCase
         $this->assertTrue($sprint->project->is($project));
     }
 
-    public function test_sprint_stories_use_the_custom_sprint_story_pivot(): void
+    public function test_a_story_has_one_sprint_and_a_sprint_many_stories(): void
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
         $story = UserStory::factory()->create(['project_id' => $project->id]);
 
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
 
         $this->assertTrue($sprint->stories->contains($story));
+        $this->assertTrue($story->fresh()->sprint->is($sprint));
+        $this->assertNull(UserStory::factory()->create(['project_id' => $project->id])->sprint);
+    }
+
+    public function test_deleting_a_sprint_leaves_its_stories_without_one(): void
+    {
+        $sprint = Sprint::factory()->create();
+        $story = UserStory::factory()->create(['project_id' => $sprint->project_id, 'sprint_id' => $sprint->id]);
+
+        $sprint->delete();
+
+        $this->assertNull($story->fresh()->sprint_id);
     }
 
     public function test_sprint_shaped_by_and_approved_by_resolve_the_right_users(): void

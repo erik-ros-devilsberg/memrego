@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Actions\Stories\GuardSprintMove;
 use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
@@ -18,17 +19,36 @@ use Illuminate\Database\Eloquent\Collection;
 trait SyncsSprintStories
 {
     /**
-     * Link the sprint to the given story slugs, scoped to the project so a slug
-     * from another project can't be attached. Null leaves the links untouched.
-     * The stories follow as the plan endpoint moves a single one: one added to a
-     * proposed sprint is shaping, to a started one in the sprint, and one taken
-     * out of either goes back to the backlog. Done and archived stories keep
-     * their status. A story's sprint is part of the story, so every story added
-     * or removed is saved (touched) and returned, for the caller to tell and
-     * answer.
+     * Refuse, before anything is written, adding a story that is in another
+     * sprint: always while that sprint runs, and out of a proposed one unless
+     * the request confirms the move ($move). See GuardSprintMove.
      *
      * @param  array<int, string>|null  $slugs
-     * @return Collection<int, UserStory>
+     */
+    protected function refuseMoves(Project $project, ?Sprint $sprint, ?array $slugs, bool $move): void
+    {
+        if ($slugs === null) {
+            return;
+        }
+
+        $stories = $project->stories()->whereIn('slug', $slugs)->whereNotNull('sprint_id')
+            ->with('sprint:id,name,status')->orderBy('slug')->get();
+        (new GuardSprintMove)->handle($stories, $sprint, $move, 'stories');
+    }
+
+    /**
+     * Put the stories with the given slugs in the sprint, scoped to the project
+     * so a slug from another project can't be added. Null leaves them
+     * untouched; call refuseMoves() first. The stories follow as the plan
+     * endpoint moves a single one: one added to a proposed sprint is shaping, to
+     * a started one in the sprint, and one taken out of either goes back to the
+     * backlog. Done and archived stories keep their status. A story's sprint is
+     * part of the story, so every story added or removed is saved, once, and
+     * returned, for the caller to tell and answer, followed by the sprints the
+     * added stories left (touched: their stories changed).
+     *
+     * @param  array<int, string>|null  $slugs
+     * @return Collection<int, UserStory|Sprint>
      */
     protected function syncStories(Sprint $sprint, Project $project, ?array $slugs): Collection
     {
@@ -36,9 +56,13 @@ trait SyncsSprintStories
             return new Collection;
         }
 
-        $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id');
-        $changes = $sprint->stories()->sync($ids);
-
+        $ids = $project->stories()->whereIn('slug', $slugs)->pluck('id')->all();
+        $current = $sprint->stories()->pluck('id')->all();
+        $left = UserStory::whereKey(array_diff($ids, $current))->whereNotNull('sprint_id')->distinct()->pluck('sprint_id')->all();
+        $changes = [
+            'attached' => array_values(array_diff($ids, $current)),
+            'detached' => array_values(array_diff($current, $ids)),
+        ];
         // Its stories are part of the sprint: changing them changes the sprint.
         if ($changes['attached'] !== [] || $changes['detached'] !== []) {
             $sprint->touch();
@@ -49,15 +73,21 @@ trait SyncsSprintStories
             $sprint->status->isStarted() => UserStoryStatus::IN_SPRINT,
             default => null,
         };
-        if ($into !== null) {
-            $this->moveOpenStories($changes['attached'], $into);
-            $this->moveOpenStories($changes['detached'], UserStoryStatus::BACKLOG);
-        }
 
-        return UserStory::whereKey([...$changes['attached'], ...$changes['detached']])
+        // One save per story: its sprint, and its status where the sprint moves it.
+        /** @var Collection<int, UserStory|Sprint> $changed */
+        $changed = UserStory::whereKey([...$changes['attached'], ...$changes['detached']])
             ->orderBy('slug')
             ->get()
-            ->each(fn (UserStory $story) => $story->touch());
+            ->each(function (UserStory $story) use ($sprint, $changes, $into) {
+                $added = in_array($story->id, $changes['attached'], true);
+                $status = $into === null || in_array($story->status, [UserStoryStatus::DONE, UserStoryStatus::ARCHIVED], true)
+                    ? []
+                    : ['status' => $added ? $into : UserStoryStatus::BACKLOG];
+                $story->update(['sprint_id' => $added ? $sprint->id : null] + $status);
+            });
+
+        return $changed->concat(Sprint::whereKey($left)->orderBy('id')->get()->each(fn (Sprint $former) => $former->touch()));
     }
 
     /**

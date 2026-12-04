@@ -164,14 +164,14 @@ describe('stories store: writes apply their response', () => {
         const store = await loaded();
         const sprints = useSprintsStore();
         sprints.project = 'p';
-        sprints.apply({ id: 7, slug: 'before', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-01T10:00:00.000000Z' });
+        sprints.apply({ id: 7, slug: 'before', stories: [{ id: 1 }], updated_at: '2026-10-01T10:00:00.000000Z' });
         mockApi({
             write: () => ({
                 data: story({ status: 'in_sprint', updated_at: '2026-10-02T10:00:00.000000Z' }),
                 requests: [],
                 sprints: [
                     { id: 7, slug: 'before', stories: [], updated_at: '2026-10-02T10:00:00.000000Z' },
-                    { id: 8, slug: 'now', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-02T10:00:00.000000Z' },
+                    { id: 8, slug: 'now', stories: [{ id: 1 }], updated_at: '2026-10-02T10:00:00.000000Z' },
                 ],
             }),
         });
@@ -179,7 +179,7 @@ describe('stories store: writes apply their response', () => {
         await store.plan('1-login', 'now');
 
         expect(sprints.findBySlug('before').stories).toEqual([]);
-        expect(sprints.findBySlug('now').stories).toEqual([{ id: 1, outcome: null }]);
+        expect(sprints.findBySlug('now').stories).toEqual([{ id: 1 }]);
     });
 
     it('hands the work packages a rename changed to the work packages store', async () => {

@@ -9,7 +9,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * Putting a story into a sprint (`sprint`: an open sprint's slug on the same
- * project) or back in the backlog (`sprint`: null).
+ * project) or back in the backlog (`sprint`: null). `move` confirms taking it
+ * out of the proposed sprint it is in.
  */
 class PlanUserStoryRequest extends FormRequest
 {
@@ -37,6 +38,8 @@ class PlanUserStoryRequest extends FormRequest
                     ->where('project_id', $project->id)
                     ->whereIn('status', SprintStatus::open()),
             ],
+            // Confirms taking the story out of the proposed sprint it is in.
+            'move' => ['sometimes', 'boolean'],
         ];
     }
 }

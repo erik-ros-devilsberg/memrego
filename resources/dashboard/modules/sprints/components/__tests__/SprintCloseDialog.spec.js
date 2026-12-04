@@ -5,7 +5,7 @@ import SprintCloseDialog from '../SprintCloseDialog.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 
-const sprint = { name: 'Calm dashboard', stories: [{ id: 1, outcome: null }, { id: 2, outcome: null }, { id: 3, outcome: null }] };
+const sprint = { name: 'Calm dashboard', stories: [{ id: 1 }, { id: 2 }, { id: 3 }] };
 const stories = [
     { id: 1, slug: 'ready', title: 'Ready story', status: 'in_sprint', acceptance_criteria: ['A form'] },
     { id: 2, slug: 'open', title: 'Unfinished story', status: 'in_sprint' },

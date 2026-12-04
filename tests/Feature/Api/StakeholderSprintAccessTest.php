@@ -28,7 +28,7 @@ class StakeholderSprintAccessTest extends TestCase
         $this->project = Project::factory()->create();
         $this->sprint = Sprint::factory()->create(['project_id' => $this->project->id, 'status' => 'in_progress']);
         $this->story = UserStory::factory()->create(['project_id' => $this->project->id, 'status' => 'in_sprint']);
-        $this->sprint->stories()->attach($this->story->id);
+        $this->sprint->stories()->save($this->story);
         WorkPackage::factory()->create(['sprint_id' => $this->sprint->id, 'user_story_id' => $this->story->id]);
     }
 

@@ -199,8 +199,9 @@ export const useStoriesStore = defineStore('stories', {
         },
 
         // Into an open sprint (slug), or back to the backlog (null).
-        plan(storySlug, sprintSlug) {
-            return this.write((base) => apiPut(under(base)`/${storySlug}/sprint`, { sprint: sprintSlug }));
+        // `move` confirms taking it out of the proposed sprint it is in (sprints/moves.js).
+        plan(storySlug, sprintSlug, move = false) {
+            return this.write((base) => apiPut(under(base)`/${storySlug}/sprint`, { sprint: sprintSlug, ...(move ? { move: true } : {}) }));
         },
     },
 });

@@ -70,7 +70,7 @@ function mockApi({ projectStatus = 200, projectOverrides = {}, sprints = [] } = 
         }
         if (url.endsWith('/sprints/s1')) {
             return json({
-                data: { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', stories: [{ id: 1, outcome: null }], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
+                data: { id: 1, slug: 's1', name: 'Sprint one', status: 'in_progress', stories: [{ id: 1 }], updated_at: '2026-10-02T10:00:00.000000Z', can: {} },
                 stories: [{ id: 1, slug: '01-first', title: 'First', status: 'in_sprint', updated_at: '2026-10-02T10:00:00.000000Z', can: {} }],
                 requests: [{ id: 6, title: 'A request', status: 'promoted', user_story_id: 1, updated_at: '2026-10-02T10:00:00.000000Z' }],
             });

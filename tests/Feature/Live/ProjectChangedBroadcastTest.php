@@ -414,7 +414,7 @@ class ProjectChangedBroadcastTest extends TestCase
             'comment' => fn () => $this->postJson("{$base}/stories/{$other->slug}/comments", ['body' => 'Hi']),
             'sprint stories' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}", ['stories' => [$other->slug, $story->slug]]),
             'approve' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}/approve"),
-            'cancel' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}/cancel"),
+            'cancel' => fn () => $this->patchJson("{$base}/sprints/{$sprint->slug}/cancel", ['stories' => [$other->slug => 'backlog', $story->slug => 'archive']]),
         ];
 
         foreach ($writes as $what => $write) {

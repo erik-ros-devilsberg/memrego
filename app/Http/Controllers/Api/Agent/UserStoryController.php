@@ -37,10 +37,9 @@ class UserStoryController extends Controller
     {
         // The sprint and the requests come as one-line references: the agent reads
         // a story often, so the response must not grow with the item bodies. The
-        // sprint is the one the dashboard row shows (open over closed, latest
-        // first), hidden from a stakeholder as on the human surface.
+        // sprint is hidden from a stakeholder as on the human surface.
         $sprint = $this->actor($request)->can('viewSprints', [Sprint::class, $project])
-            ? $story->load(['sprints' => fn ($q) => $q->select('sprints.id', 'sprints.slug', 'sprints.status')])->shownSprint()
+            ? $story->sprint
             : null;
 
         return (new StoryDetailResource($story, $sprint))->response();

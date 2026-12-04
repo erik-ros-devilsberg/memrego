@@ -48,7 +48,7 @@ class AgentShapeTest extends TestCase
         $this->project->users()->attach($owner->id, ['role' => 'product-owner']);
         $this->story = UserStory::factory()->for($this->project)->create(['status' => 'ready']);
         $this->sprint = Sprint::factory()->for($this->project)->create(['status' => SprintStatus::IN_PROGRESS]);
-        $this->sprint->stories()->attach($this->story->id);
+        $this->sprint->stories()->save($this->story);
         $this->workPackage = WorkPackage::factory()->create(['sprint_id' => $this->sprint->id, 'user_story_id' => $this->story->id, 'assignee_id' => $owner->id]);
         $token = AgentToken::mint($owner, 'agent', [$this->project])->plainTextToken;
         $this->withHeader('Authorization', "Bearer {$token}");
@@ -73,7 +73,7 @@ class AgentShapeTest extends TestCase
 
     public function test_sprints(): void
     {
-        $storyRow = [...self::STORY, 'pivot'];
+        $storyRow = self::STORY;
         $this->assertKeys([...self::SPRINT, 'stories_count'], $this->getJson("{$this->base}/sprints")->json('data.0'), 'index');
 
         $show = $this->getJson("{$this->base}/sprints/{$this->sprint->slug}")->json('data');

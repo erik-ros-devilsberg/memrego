@@ -211,6 +211,15 @@ class SprintsTest(CommandCase):
         self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli",
                             body={"slug": "hub-client", "status": "in_progress"})
 
+    def test_move_confirms_taking_stories_out_of_a_proposed_sprint(self):
+        opener = self.call("sprints", "create", "--slug", "next", "--name", "Next", "--start", "2026-12-07",
+                           "--end", "2026-12-11", "--story", "41-more", "--move")
+        self.assertTrue(opener.last_json()["move"])
+        opener = self.call("sprints", "update", "hub-cli", "--story", "41-more", "--move")
+        self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli", body={"stories": ["41-more"], "move": True})
+        opener = self.call("sprints", "update", "hub-cli", "--story", "41-more")
+        self.assertNotIn("move", opener.last_json())
+
     def test_update_one_date(self):
         opener = self.call("sprints", "update", "hub-cli", "--end", "2026-10-09")
         self.assert_request(opener, "PATCH", PROJECT + "/sprints/hub-cli", body={"end_date": "2026-10-09"})

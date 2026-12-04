@@ -65,11 +65,10 @@ class UserStoryPageTest extends TestCase
         $this->show($story)->assertOk()->assertJsonPath('data.created_by_name', $this->owner->name);
     }
 
-    public function test_show_carries_the_open_sprint_over_a_closed_one(): void
+    public function test_show_carries_its_sprint(): void
     {
         $story = $this->story();
-        $this->sprint(SprintStatus::DONE, ['slug' => 'old'])->stories()->attach($story);
-        $this->sprint(SprintStatus::IN_PROGRESS, ['slug' => 'now', 'name' => 'Now'])->stories()->attach($story);
+        $this->sprint(SprintStatus::IN_PROGRESS, ['slug' => 'now', 'name' => 'Now'])->stories()->save($story);
 
         $this->show($story)
             ->assertOk()
@@ -121,27 +120,26 @@ class UserStoryPageTest extends TestCase
             ->assertJsonPath('data.status', UserStoryStatus::IN_SPRINT);
     }
 
-    public function test_moving_leaves_the_other_open_sprint_but_keeps_closed_history(): void
+    public function test_moving_takes_the_story_out_of_its_sprint(): void
     {
         $story = $this->story(['status' => UserStoryStatus::SHAPING]);
         $from = $this->sprint(SprintStatus::PROPOSED);
-        $closed = $this->sprint(SprintStatus::DONE);
-        $from->stories()->attach($story);
-        $closed->stories()->attach($story);
+        $from->stories()->save($story);
         $to = $this->sprint(SprintStatus::IN_PROGRESS);
 
-        $this->putSprint($story, $to->slug)->assertOk();
+        $this->actingAs($this->owner)
+            ->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $to->slug, 'move' => true])
+            ->assertOk();
 
         $this->assertFalse($from->stories()->whereKey($story->id)->exists());
-        $this->assertTrue($closed->stories()->whereKey($story->id)->exists());
-        $this->assertTrue($to->stories()->whereKey($story->id)->exists());
+        $this->assertSame($to->id, $story->fresh()->sprint_id);
     }
 
     public function test_back_to_the_backlog_leaves_open_sprints(): void
     {
         $story = $this->story(['status' => UserStoryStatus::IN_SPRINT]);
         $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
-        $sprint->stories()->attach($story);
+        $sprint->stories()->save($story);
 
         $this->putSprint($story, null)
             ->assertOk()

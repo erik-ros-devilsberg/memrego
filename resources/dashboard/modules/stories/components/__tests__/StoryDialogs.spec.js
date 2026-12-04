@@ -244,4 +244,37 @@ describe('StorySprintPicker', () => {
         expect(wrapper.text()).toContain('The selected sprint is invalid.');
         expect(useStoriesStore().dialog).toBe('sprint');
     });
+
+    // The API refuses a move out of a proposed sprint until it is confirmed.
+    const refusesUnconfirmed = (method, url, body) => (body?.move
+        ? later({ status: 'shaping', sprint: { slug: body.sprint } })
+        : { status: 422, body: { errors: { move: ['Story 01-first is in the proposed sprint "Proposed one"; moving it takes it out of that sprint.'] } } });
+
+    it('warns before moving the story out of its proposed sprint, and Continue moves it', async () => {
+        const { wrapper, writes } = await mountPicker({ story: story({ sprint: { slug: 'proposed-one' }, status: 'shaping' }) }, refusesUnconfirmed);
+
+        await wrapper.findAll('[data-sprint]')[1].trigger('click');
+        await flushPromises();
+        const warning = wrapper.find('[role="alertdialog"]');
+        expect(warning.text()).toContain('in the proposed sprint "Proposed one"');
+
+        await button(warning, 'Continue').trigger('click');
+        await flushPromises();
+
+        expect(writes.at(-1).body).toEqual({ sprint: 'running-one', move: true });
+        expect(useStoriesStore().find(1).sprint.slug).toBe('running-one');
+        expect(useStoriesStore().dialog).toBeNull();
+    });
+
+    it('changes nothing when the move warning is cancelled', async () => {
+        const { wrapper, writes } = await mountPicker({ story: story({ sprint: { slug: 'proposed-one' }, status: 'shaping' }) }, refusesUnconfirmed);
+
+        await wrapper.findAll('[data-sprint]')[1].trigger('click');
+        await flushPromises();
+        await button(wrapper.find('[role="alertdialog"]'), 'Cancel').trigger('click');
+
+        expect(writes).toHaveLength(1);
+        expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false);
+        expect(useStoriesStore().dialog).toBe('sprint');
+    });
 });

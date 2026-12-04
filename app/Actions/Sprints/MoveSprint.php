@@ -34,7 +34,7 @@ final class MoveSprint
 
         match (true) {
             $to === null, $to === $from => ProjectChanged::send($sprint->project, $sprint, $alongWith),
-            $to === SprintStatus::CANCELLED => $this->cancel->handle($sprint, $alongWith),
+            $to === SprintStatus::CANCELLED => $this->cancel->handle($sprint, null, $alongWith),
             $to === SprintStatus::REVIEW => $this->toReview->handle($sprint, $alongWith),
             $to === SprintStatus::IN_PROGRESS => $this->back->handle($sprint, $alongWith),
             $to === SprintStatus::PROPOSED => $this->uncancel->handle($sprint, $alongWith),

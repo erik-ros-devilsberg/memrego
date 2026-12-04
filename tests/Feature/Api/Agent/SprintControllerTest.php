@@ -178,7 +178,7 @@ class SprintControllerTest extends TestCase
         ]);
     }
 
-    public function test_update_changes_status_and_cascades_to_stories(): void
+    public function test_cancelling_a_sprint_that_still_has_stories_is_refused(): void
     {
         $project = Project::factory()->create();
         $story = UserStory::factory()->create([
@@ -186,21 +186,21 @@ class SprintControllerTest extends TestCase
             'status' => UserStoryStatus::IN_SPRINT,
         ]);
         $sprint = Sprint::factory()->create(['project_id' => $project->id]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $token = $this->agentToken($project, 'write');
 
-        // Cancelling the sprint sends its stories back to the backlog — the same
-        // cascade the human surface has.
+        // The agent sends each story back to the backlog or archives it first.
         $this->asAgent($token)
             ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$sprint->slug}", [
                 'status' => SprintStatus::CANCELLED,
             ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.status', SprintStatus::CANCELLED);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
 
         $this->assertDatabaseHas('user_stories', [
             'id' => $story->id,
-            'status' => UserStoryStatus::BACKLOG,
+            'sprint_id' => $sprint->id,
+            'status' => UserStoryStatus::IN_SPRINT,
         ]);
     }
 
@@ -230,7 +230,7 @@ class SprintControllerTest extends TestCase
             'project_id' => $project->id,
             'status' => SprintStatus::IN_PROGRESS,
         ]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $token = $this->agentToken($project, 'write', 'developer', humanSendsToReview: false);
 
         $this->asAgent($token)
@@ -305,7 +305,7 @@ class SprintControllerTest extends TestCase
             'project_id' => $project->id,
             'status' => SprintStatus::REVIEW,
         ]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $token = $this->agentToken($project, 'write');
 
         // Even a product owner's agent cannot mark a sprint done.
@@ -349,7 +349,7 @@ class SprintControllerTest extends TestCase
             'project_id' => $project->id,
             'status' => SprintStatus::PROPOSED,
         ]);
-        $sprint->stories()->attach($story->id);
+        $sprint->stories()->save($story);
         $token = $this->agentToken($project, 'write');
 
         // Even with full write ability, a token cannot start the sprint (the

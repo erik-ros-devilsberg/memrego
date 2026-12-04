@@ -172,8 +172,7 @@ class UiCheckSeeder extends Seeder
             foreach ($storyIndexes as $i) {
                 $story = $stories[$i];
                 $accepted = $status === 'done' || ($status === 'review' && $i === 5);
-                $sprint->stories()->attach($story->id, ['outcome' => $status === 'done' ? 'accepted' : null]);
-                $story->update(['status' => $accepted ? 'done' : 'in_sprint']);
+                $story->update(['sprint_id' => $sprint->id, 'status' => $accepted ? 'done' : 'in_sprint']);
             }
 
             if (in_array($status, ['in_progress', 'review'], true)) {

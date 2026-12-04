@@ -51,6 +51,7 @@ class SprintController extends Controller
     public function store(StoreSprintRequest $request, Project $project): JsonResponse
     {
         $this->authorize('create', [Sprint::class, $project]);
+        $this->refuseMoves($project, null, $request->input('stories'), $request->boolean('move'));
         $this->refuseStoriesNotReady($project, null, $request->input('stories'));
 
         $sprint = $project->sprints()->create(
@@ -76,6 +77,7 @@ class SprintController extends Controller
         if ($to === SprintStatus::CANCELLED && $sprint->status !== $to) {
             $this->authorize('cancel', $sprint);
         }
+        $this->refuseMoves($project, $sprint, $request->input('stories'), $request->boolean('move'));
         $this->refuseStoriesNotReady($project, $sprint, $request->input('stories'));
 
         DB::transaction(function () use ($request, $project, $sprint, $move, $to) {
@@ -88,7 +90,8 @@ class SprintController extends Controller
 
     /**
      * Agents plan only from stories a product owner marked ready. Stories already
-     * in the sprint have moved on from ready and are left alone. All or nothing:
+     * in a proposed sprint, this one or another (a confirmed move, refuseMoves()
+     * runs first), have moved on from ready and are left alone. All or nothing:
      * this runs before anything is written.
      *
      * @param  array<int, string>|null  $slugs
@@ -102,6 +105,7 @@ class SprintController extends Controller
         $notReady = $project->stories()
             ->whereIn('slug', array_diff($slugs, $sprint?->stories()->pluck('slug')->all() ?? []))
             ->where('status', '!=', UserStoryStatus::READY)
+            ->whereDoesntHave('sprint', fn ($q) => $q->where('status', SprintStatus::PROPOSED))
             ->orderBy('slug')
             ->pluck('slug');
 

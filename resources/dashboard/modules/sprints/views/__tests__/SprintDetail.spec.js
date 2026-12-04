@@ -40,7 +40,7 @@ function sprint(overrides = {}) {
         status: 'proposed',
         definition_of_done: ['Tests pass', 'Docs updated'],
         stories: [
-            { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint', outcome: null },
+            { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint' },
         ],
         can: OWNER,
         ...overrides,
@@ -49,12 +49,12 @@ function sprint(overrides = {}) {
 
 const ok = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
 
-// The sprint response: the row names its stories by id with their outcome, and
-// the stories come beside it, complete (the Definition of Done is the project's).
+// The sprint response: the row names its stories by id, and the stories come
+// beside it, complete (the Definition of Done is the project's).
 function response({ stories = [], definition_of_done: dod, ...row }) {
     return {
-        data: { ...row, stories: stories.map(({ id, outcome }) => ({ id, outcome: outcome ?? null })) },
-        stories: stories.map(({ outcome, ...story }) => story),
+        data: { ...row, stories: stories.map(({ id }) => ({ id })) },
+        stories,
         requests: [],
     };
 }
@@ -80,7 +80,7 @@ function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClos
         }
         if (method === 'GET') return reply(show);
         if (method === 'PATCH' && url.endsWith('/approve')) return onApprove(url);
-        if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url);
+        if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url, JSON.parse(opts.body));
         if (method === 'PATCH' && url.endsWith('/close')) return onClose(url, opts.body);
         if (method === 'PATCH') return onPatch(url, opts.body ? JSON.parse(opts.body) : {});
         throw new Error(`unexpected ${method} ${url}`);
@@ -298,10 +298,11 @@ describe('SprintDetail.vue', () => {
 
             await button(wrapper, 'Cancel sprint').trigger('click');
             expect(onCancel).not.toHaveBeenCalled();
+            await wrapper.find('[role="alertdialog"] input[value="archive"]').setValue();
             await button(wrapper.find('[role="alertdialog"]'), 'Yes, cancel it').trigger('click');
             await flushPromises();
 
-            expect(onCancel).toHaveBeenCalled();
+            expect(onCancel).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/cancel', { stories: { '03-login': 'archive' } });
         });
 
         it('sends a sprint ready for review back to running', async () => {
@@ -429,7 +430,7 @@ describe('SprintDetail.vue', () => {
             const wrapper = await mountPage(sprint({
                 status: 'review',
                 definition_of_done: [],
-                stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint', outcome: null }],
+                stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint' }],
             }), {
                 workPackages: [{ id: 3, title: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
             });
@@ -450,16 +451,14 @@ describe('SprintDetail.vue', () => {
                 status: 'done',
                 closed_by_name: 'Olive Owner',
                 closed_at: '2026-10-07T10:00:00Z',
-                stories: [
-                    { id: 9, slug: '03-login', title: 'Login flow', status: 'backlog', outcome: 'returned' },
-                    { id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: 'accepted' },
-                ],
+                // The story sent back has left the sprint.
+                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             })));
             const wrapper = await mountPage(sprint({
                 status: 'review',
                 stories: [
-                    { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint', outcome: null },
-                    { id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null },
+                    { id: 9, slug: '03-login', title: 'Login flow', status: 'in_sprint' },
+                    { id: 8, slug: '02-signup', title: 'Signup', status: 'done' },
                 ],
             }), { onClose });
 
@@ -484,7 +483,7 @@ describe('SprintDetail.vue', () => {
             const onClose = vi.fn(async () => reply(sprint({ status: 'done' })));
             const wrapper = await mountPage(sprint({
                 status: 'review',
-                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
+                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }), { onClose });
 
             await button(wrapper, 'Sign off').trigger('click');
@@ -500,7 +499,7 @@ describe('SprintDetail.vue', () => {
             const onClose = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
             const wrapper = await mountPage(sprint({
                 status: 'review',
-                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
+                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }), { onClose });
 
             await button(wrapper, 'Sign off').trigger('click');
@@ -524,40 +523,26 @@ describe('SprintDetail.vue', () => {
     });
 
     describe('done sprint', () => {
-        it('shows its increment and the close record', async () => {
+        it('shows its increment, the stories it kept, and the close record', async () => {
             const wrapper = await mountPage(sprint({
                 status: 'done',
                 closed_by_name: 'Olive Owner',
                 closed_at: '2026-10-07T10:00:00Z',
-                stories: [
-                    { id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: 'accepted' },
-                    { id: 9, slug: '03-login', title: 'Login flow', status: 'backlog', outcome: 'returned' },
-                ],
+                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }));
 
             const increment = wrapper.find('[aria-label="Increment"]');
             expect(increment.text()).toContain('Signed off by Olive Owner');
             expect(increment.find('[aria-label="Delivered"]').text()).toContain('Signup');
-            expect(increment.find('[aria-label="Delivered"]').text()).not.toContain('Login flow');
-            expect(increment.find('[aria-label="Back to the backlog"]').text()).toContain('Login flow');
+            expect(increment.find('[aria-label="Back to the backlog"]').exists()).toBe(false);
             // Each story shows its slug under its title, as everywhere.
             expect(increment.find('[aria-label="Delivered"] .row__slug').text()).toBe('02-signup');
-            expect(increment.find('[aria-label="Back to the backlog"] .row__slug').text()).toBe('03-login');
         });
 
         it('names a deleted signer as Deleted user', async () => {
             const wrapper = await mountPage(sprint({ status: 'done', closed_by_name: null, closed_at: '2026-10-07T10:00:00Z', stories: [] }));
 
             expect(wrapper.find('[aria-label="Increment"]').text()).toContain('Signed off by Deleted user');
-        });
-
-        it('falls back to story status for a sprint closed before outcomes were recorded', async () => {
-            const wrapper = await mountPage(sprint({
-                status: 'done',
-                stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done', outcome: null }],
-            }));
-
-            expect(wrapper.find('[aria-label="Delivered"]').text()).toContain('Signup');
         });
 
         it('has no increment while running', async () => {

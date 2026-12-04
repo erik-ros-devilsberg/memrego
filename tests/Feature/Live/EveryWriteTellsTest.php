@@ -106,7 +106,7 @@ class EveryWriteTellsTest extends TestCase
     private function sprint(SprintStatus $status, UserStory ...$stories): Sprint
     {
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
-        $sprint->stories()->attach(array_map(fn (UserStory $story) => $story->id, $stories));
+        $sprint->stories()->saveMany($stories);
 
         return $sprint;
     }
@@ -183,16 +183,15 @@ class EveryWriteTellsTest extends TestCase
         $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $open, $done);
 
         $this->assertSame([['sprint', $sprint->id], ['story', $open->id], ['story', $done->id], ['request', $request->id]], $this->tells(
-            fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel"),
+            fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel", ['stories' => [$open->slug => 'backlog', $done->slug => 'archive']]),
         ));
     }
 
-    public function test_cancelling_through_an_edit_tells_the_same(): void
+    public function test_cancelling_an_empty_sprint_through_an_edit_tells_the_sprint(): void
     {
-        $story = $this->story(UserStoryStatus::IN_SPRINT);
-        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $story);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
 
-        $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->tells(
+        $this->assertSame([['sprint', $sprint->id]], $this->tells(
             fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}", ['status' => 'cancelled']),
         ));
     }
@@ -266,10 +265,31 @@ class EveryWriteTellsTest extends TestCase
         $joined = $this->sprint(SprintStatus::IN_PROGRESS);
 
         $this->assertSame([['story', $story->id], ['sprint', $left->id], ['sprint', $joined->id]], $this->tells(
-            fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $joined->slug]),
+            fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => $joined->slug, 'move' => true]),
         ));
         $this->assertSame([['story', $story->id], ['sprint', $joined->id]], $this->tells(
             fn () => $this->asOwner()->putJson(route('api.projects.stories.sprint', [$this->project, $story]), ['sprint' => null]),
+        ));
+    }
+
+    public function test_moving_a_story_between_sprints_tells_the_sprint_it_left(): void
+    {
+        $story = $this->story(UserStoryStatus::SHAPING);
+        $left = $this->sprint(SprintStatus::PROPOSED, $story);
+        $joined = $this->sprint(SprintStatus::PROPOSED);
+
+        $this->assertSame([['sprint', $joined->id], ['story', $story->id], ['sprint', $left->id]], $this->tells(
+            fn () => $this->asAgent()->patchJson("/api/agent/v1/projects/{$this->project->slug}/sprints/{$joined->slug}", ['stories' => [$story->slug], 'move' => true]),
+        ));
+    }
+
+    public function test_a_story_back_in_the_backlog_tells_the_sprint_it_left(): void
+    {
+        $story = $this->story(UserStoryStatus::IN_SPRINT);
+        $left = $this->sprint(SprintStatus::IN_PROGRESS, $story);
+
+        $this->assertSame([['story', $story->id], ['sprint', $left->id]], $this->tells(
+            fn () => $this->asOwner()->patchJson(route('projects.stories.update', [$this->project, $story]), ['status' => 'backlog']),
         ));
     }
 

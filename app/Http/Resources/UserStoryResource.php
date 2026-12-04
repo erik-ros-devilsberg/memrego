@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\UserStory;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Arr;
 
 /**
  * The story row: one shape on every surface that returns a story (index, show,
@@ -29,9 +30,11 @@ class UserStoryResource extends JsonResource
     {
         $user = $request->user();
 
-        $sprint = $this->resource->shownSprint();
+        $sprint = $this->resource->relationLoaded('sprint') ? $this->resource->sprint : null;
 
-        return $this->resource->attributesToArray() + [
+        // `sprint_id` stays out: the row names its sprint below, and only for a
+        // viewer who sees sprints.
+        return Arr::except($this->resource->attributesToArray(), ['sprint_id']) + [
             'created_by_name' => $this->resource->relationLoaded('creator') ? $this->creator?->name : null,
             'sprint' => $sprint?->only(['slug', 'name', 'status']),
             'comment_count' => (int) ($this->comment_count ?? 0),

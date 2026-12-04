@@ -67,7 +67,10 @@ final class MoveStory
      */
     private function move(UserStory $story, UserStoryStatus $to, iterable $alongWith): void
     {
-        $story->update(['status' => $to]);
-        ProjectChanged::send($story->project, $story, $alongWith, Submission::followStories([$story->id]));
+        // Back in the backlog, the story is in no sprint; that sprint changes too.
+        $left = $to === UserStoryStatus::BACKLOG ? $story->sprint : null;
+        $story->update(['status' => $to] + ($left === null ? [] : ['sprint_id' => null]));
+        $left?->touch();
+        ProjectChanged::send($story->project, $story, $alongWith, array_filter([$left]), Submission::followStories([$story->id]));
     }
 }

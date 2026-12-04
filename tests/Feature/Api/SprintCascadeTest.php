@@ -50,7 +50,7 @@ class SprintCascadeTest extends TestCase
     {
         $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
         $story = UserStory::factory()->for($this->project)->create(['status' => $storyStatus]);
-        $sprint->stories()->attach($story);
+        $sprint->stories()->save($story);
         $request = Submission::factory()->for($this->project)->create([
             'user_story_id' => $story->id,
             'status' => $storyStatus === UserStoryStatus::DONE ? SubmissionStatus::DONE : SubmissionStatus::PROMOTED,
@@ -88,7 +88,7 @@ class SprintCascadeTest extends TestCase
         [$sprint, $story] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::IN_SPRINT);
         Event::fake([ProjectChanged::class]);
 
-        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel")->assertOk();
+        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel", ['stories' => [$story->slug => 'backlog']])->assertOk();
 
         $this->assertSame(UserStoryStatus::BACKLOG, $story->fresh()->status);
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->told());
@@ -99,7 +99,7 @@ class SprintCascadeTest extends TestCase
         [$sprint, $story, $request] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::DONE);
         Event::fake([ProjectChanged::class]);
 
-        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel")->assertOk();
+        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/cancel", ['stories' => [$story->slug => 'backlog']])->assertOk();
 
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id], ['request', $request->id]], $this->told());

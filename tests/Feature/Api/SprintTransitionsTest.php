@@ -131,7 +131,7 @@ class SprintTransitionsTest extends TestCase
     {
         $sprint = $this->sprint(SprintStatus::DONE);
         $accepted = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::DONE]);
-        $sprint->stories()->attach($accepted);
+        $sprint->stories()->save($accepted);
 
         $this->actingAs($this->member('product-owner'))->patchJson($this->url($sprint, 'cancel'))
             ->assertUnprocessable()->assertJsonValidationErrors('status');
@@ -201,7 +201,7 @@ class SprintTransitionsTest extends TestCase
         $sprint = $this->sprint(SprintStatus::PROPOSED);
         $story = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::SHAPING]);
         $accepted = UserStory::factory()->for($this->project)->create(['status' => UserStoryStatus::DONE]);
-        $sprint->stories()->attach([$story->id, $accepted->id]);
+        $sprint->stories()->saveMany([$story, $accepted]);
 
         $this->actingAs($this->member('product-owner'))->patchJson($this->url($sprint), ['stories' => []])->assertOk();
 

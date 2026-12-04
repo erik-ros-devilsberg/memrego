@@ -5,7 +5,9 @@ sprint to `in_progress` or `review`, and refuses `--status done`. An agent that
 finished a sprint sets `--status review`, unless its token has `human_sends_to_review`
 on (see `whoami`): then a human does, and the API refuses the agent's move into or out
 of review. A sprint has no criteria of its own: `sprints show` returns the project's
-Definition of Done instead."""
+Definition of Done instead. A story is in one sprint at most: `--move` confirms taking
+stories out of the proposed sprint they are in. `--status cancelled` is refused while
+the sprint still has stories: send each back to the backlog or archive it first."""
 
 from . import add_action, add_resource, body_from
 
@@ -13,7 +15,10 @@ FIELDS = {"name": "name", "goal": "goal", "start": "start_date", "end": "end_dat
 
 
 def body(args, slug_dest):
-    return body_from(args, dict({slug_dest: "slug"}, **FIELDS))
+    sent = body_from(args, dict({slug_dest: "slug"}, **FIELDS))
+    if args.move:
+        sent["move"] = True
+    return sent
 
 
 def list_(client, args):
@@ -44,6 +49,9 @@ def add_fields(parser):
     parser.add_argument("--status", help="review when finished (unless whoami says human_sends_to_review), in_progress to go back to work; approving starts a sprint and closing ends it (both human-only)")
     parser.add_argument("--story", dest="stories", action="append", metavar="SLUG",
                         help="a story in this sprint; repeat for more (replaces the list)")
+    parser.add_argument("--move", action="store_true",
+                        help="take the stories out of the proposed sprint they are in (refused without it); "
+                             "a story in a running sprint never moves")
 
 
 def register(resources, common):
