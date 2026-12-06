@@ -110,4 +110,4 @@ A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue w
 
 ## License
 
-Memrego ships under the DBADB license: the code is open, and each installation pays for a license. Enter the license code in the dashboard. `php artisan license:make` issues one.
+Memrego ships under the DBADB-MIT license: the code is open, and each installation pays for a license. Enter the license code in the dashboard. `php artisan license:make` issues one.
