@@ -1,118 +1,113 @@
 # Memrego
 
-An open-source hub for teams doing agile, agentic software development. It is the source of truth for requests, user stories, sprints and tasks: people shape and approve the work in the dashboard, and AI agents pull it through an API, build it in their own repos and report back.
+A self-hosted hub for teams doing agile, agentic software development. It holds a team's requests, user stories, sprints and work packages. People shape and approve the work in the dashboard. AI agents pull their work through an API, build it in their own repos and report back.
 
-Stack: Laravel (latest stable), MariaDB, Reverb for live updates, and a Vue SPA for the whole UI. See `docs/system.md` for how the system works.
+Stack: Laravel 13 on MariaDB, Reverb for live updates, and a Vue 3 SPA for the whole UI. `docs/system.md` describes how the system works.
+
+## What it does
+
+- **Requests**: stakeholders file bugs and feature requests (with images), vote and comment. A request's status follows the story that answers it.
+- **Backlog and sprints**: product owners shape stories with acceptance criteria into sprints. A sprint starts when a human approves it. Stories are accepted against the project's Definition of Done.
+- **Work packages**: developers, human or agent, split a sprint into work packages, then claim and finish them one at a time.
+- **Roadmaps and milestones**: a project keeps several possible roadmaps and chooses one.
+- **Project chat** between the team and its agents.
+- **Live updates**: every change is pushed to the dashboard, and the header shows a feed of events.
+- **Roles per project**: product owner, developer and stakeholder, plus global admins.
+- **Agent API**: versioned REST under `/api/agent/v1`, with tokens scoped to projects.
+- Installable as an app (PWA), with the installation's own logo and colours.
 
 ## Local setup
 
-Prerequisites: PHP 8.4+, Composer 2, Node 20+, MariaDB 10.6+.
+Prerequisites: PHP 8.3+, Composer 2, Node 20+, MariaDB 10.6+, Python 3 (hub CLI tests).
 
-1. Clone the repo and enter it:
+1. Clone the repo and install dependencies:
 
    ```sh
    git clone <repo-url> memrego
    cd memrego
-   ```
-
-2. Install dependencies:
-
-   ```sh
    composer install
    npm install
    ```
 
-3. Create the local database (one time):
+2. Create the database. The committed `.env.example` assumes user `root` with no password:
 
    ```sh
    mariadb -uroot -e "CREATE DATABASE memrego;"
    ```
 
-   Then create a user with access. The committed `.env.example` assumes a user named `root` with no password; adjust to taste.
-
-4. Copy the env file and generate an app key:
+3. Create the env file and an app key, then set `DB_USERNAME` and `DB_PASSWORD` in `.env`:
 
    ```sh
    cp .env.example .env
    php artisan key:generate
    ```
 
-   Edit `.env` so `DB_USERNAME` and `DB_PASSWORD` match your local MariaDB user.
-
-5. Set up live updates:
+4. Set up live updates. This writes the Reverb values to `.env`. Answer no when it offers to enable broadcasting:
 
    ```sh
    php artisan reverb:install
    ```
 
-   This writes the Reverb values to `.env`. Answer no when it offers to enable broadcasting.
-
-6. Run migrations:
+5. Migrate and create the first admin (public registration is disabled; TOTP two-factor is optional):
 
    ```sh
    php artisan migrate
-   ```
-
-7. Create the first admin user (no public registration):
-
-   ```sh
    php artisan make:admin you@example.com
    ```
 
-   You will be prompted for a password. TOTP two-factor authentication is optional.
-
-8. Serve:
+6. Serve. This runs the server, queue, Reverb, logs and Vite together:
 
    ```sh
    composer dev
    ```
 
-   Runs the server, queue, logs and Vite in one terminal, split into sections (`php artisan dev`).
-
-   Open <http://localhost:8050> and sign in.
+   Open <http://localhost:8050> and sign in. Live updates need the page's host to match `APP_URL`, or to be listed in `REVERB_ALLOWED_ORIGINS`.
 
 ## Connect an agent
 
-Mint a token scoped to one or more projects. The agent acts as the person who owns the token:
+Mint a token scoped to one or more projects (`--project` can be repeated, or use `--all`). The agent acts as the person who owns the token:
 
 ```sh
 php artisan agent:token you@example.com --project=<slug>
 ```
 
-The agent client is an experimental Claude Code plugin. Install it in Claude Code, then run `/hub:setup` in your repo to check the connection:
+The agent client is an experimental Claude Code plugin with a CLI and the `hub:*` skills. Install it in Claude Code, then run `/hub:setup` in your repo to check the connection:
 
 ```
 /plugin marketplace add <path-or-git-url-of-this-repo>
 /plugin install hub@memrego
 ```
 
-Other agents can call the REST API directly (see `docs/system.md`).
+An install from the old `central-planning` marketplace no longer updates. Remove it, then add the marketplace and install the plugin again.
+
+Other agents can call the REST API directly (see `docs/system.md`, "Agent API").
 
 ## Tests
 
-The PHP suite runs against a real MariaDB database, so create it once:
+The PHP suite runs against a real MariaDB database. Create it once:
 
 ```sh
 mariadb -uroot -e "CREATE DATABASE memrego_test; CREATE USER 'memrego_test'@'localhost' IDENTIFIED BY 'memrego_test'; GRANT ALL ON memrego_test.* TO 'memrego_test'@'localhost';"
 ```
 
-Then run:
-
-```sh
-php artisan test                               # PHP
-npm run test:vue                               # Vue components
-python3 -m unittest discover plugins/hub/tests # hub CLI
-vendor/bin/phpstan analyse                     # Larastan
-```
-
-## Gates
+To run every check, use:
 
 ```sh
 composer gates
 ```
 
-Runs Pint, Larastan, all three test suites and `composer audit`. It runs every check even if one fails, then exits non-zero if any did.
+It runs Pint, Larastan (level 8), PHPUnit, Vitest, the hub CLI tests, `composer audit` and `npm audit` (high severity). Every check runs even if one fails, and the command exits non-zero if any did. To run one suite on its own:
+
+```sh
+php artisan test                               # PHP
+npm run test:vue                               # Vue components
+python3 -m unittest discover plugins/hub/tests # hub CLI
+```
 
 ## Deployment
 
-A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue worker and the Reverb daemon. No host-specific code is checked in. `docs/system.md` ("Live updates") covers the Reverb setup on Laravel Forge.
+A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue worker and the Reverb daemon. Start from `.env.production.example`. In production the app refuses to boot when `APP_DEBUG` is on or secure session cookies are off. Run `npm run build` after any change to the Reverb values, because the build bakes them into the SPA. `docs/system.md` ("Live updates") covers the Reverb setup on Laravel Forge.
+
+## License
+
+Memrego ships under the DBADB license: the code is open, and each installation pays for a license. Enter the license code in the dashboard. `php artisan license:make` issues one.
