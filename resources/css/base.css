@@ -23,6 +23,16 @@
   --oak-brown: #6b4f3a;                  /* pale-oak's deep shade: the go colour */
   --sea-green: #058C42;                  /* functional: outcomes only */
 
+  /* --- Memrego 2027 palette (the 2027 theme; rosy-copper is shared) --- */
+  --ultrasonic-blue: #5603ad;
+  --lavender-purple: #8367c7;
+  --honeydew: #edfdf5;
+  --light-green: #69f19a;
+  /* Its only variants, each where a palette colour fails contrast (AA). */
+  --lavender-tint: #b9a7e6;              /* go as text on the dark (ultrasonic-blue is 1.7 there) */
+  --rosy-copper-deep: #c0433d;           /* danger fill under white text, danger text on light */
+  --light-green-deep: #1a7f45;           /* success as text on light (light-green is 1.4 there) */
+
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --article-max: 720px;
@@ -51,7 +61,10 @@
   --primary-ink: var(--primary);         /* go as text or a bar: the plain button's label, an own vote, progress */
   --flash: var(--pale-oak);              /* the event log's flash behind ink */
   --neutral: #eceae7;                    /* plain / cancel / decline button fill: light grey */
+  --accent: var(--primary);              /* the open fold-out item's stripe */
+  --highlight: var(--pale-oak);          /* a row changed by someone else, the drop outline */
   --danger: var(--rosy-copper);          /* danger: the orange-red, no longer the go colour */
+  --danger-ink: var(--danger);           /* danger as text or an outline: an error, the bug badge */
   --success: var(--sea-green);           /* outcomes only: "Saved.", a met criterion */
   --warning: #f59e0b;
 
@@ -86,6 +99,66 @@
   --neutral: #2f2a26;
   --primary-ink: var(--pale-oak);        /* oak-brown text would vanish on the dark */
   --flash: color-mix(in srgb, var(--pale-oak) 35%, var(--pitch-black)); /* pale oak behind light ink would not read */
+
+  --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* The Memrego 2027 theme: the person's choice, saved on their account; the
+   SPA sets `data-theme` on the root element. It maps the 2027 palette onto the
+   same semantic tokens, so no component changes. Go is ultrasonic blue, the
+   accent lavender purple, the page honeydew. It never paints with the original
+   brand, so an installation's brand colours leave it alone (rosy-copper aside,
+   which both palettes share). */
+:root[data-theme="2027"] {
+  --page: var(--honeydew);
+  --surface: rgba(86, 3, 173, 0.05);
+  --surface-hover: #f1ecfa;              /* a whisper of lavender */
+  --surface-solid: #ffffff;
+  --surface-input: #ffffff;
+  --overlay: rgba(23, 18, 43, 0.45);
+
+  --ink: #17122b;                        /* violet black */
+  --muted: rgba(23, 18, 43, 0.64);
+
+  --border: #d9d4e4;
+  --primary: var(--ultrasonic-blue);
+  --primary-ink: var(--ultrasonic-blue);
+  --neutral: #ebe6f5;
+  --flash: color-mix(in srgb, var(--lavender-purple) 25%, #ffffff);
+  --accent: var(--lavender-purple);
+  --highlight: var(--lavender-purple);
+  --danger: var(--rosy-copper-deep);
+  --danger-ink: var(--rosy-copper-deep);
+  --success: var(--light-green-deep);
+}
+
+/* The 2027 theme in the dark: a deep violet page and honeydew ink. It sets
+   every colour token, so neither the light 2027 block nor the original dark
+   block shows through. */
+:root[data-theme="2027"][data-colour-mode="dark"] {
+  color-scheme: dark;
+
+  --page: #120a1f;
+  --surface: rgba(255, 255, 255, 0.05);
+  --surface-hover: #241838;
+  --surface-solid: #191026;
+  --surface-input: #191026;
+  --overlay: rgba(0, 0, 0, 0.6);
+
+  --ink: var(--honeydew);
+  --muted: rgba(237, 253, 245, 0.66);
+
+  --border: #352a4d;
+  --primary: var(--ultrasonic-blue);
+  --primary-ink: var(--lavender-tint);
+  --neutral: #2c2242;
+  --flash: color-mix(in srgb, var(--lavender-purple) 35%, #120a1f);
+  --accent: var(--lavender-purple);
+  --highlight: var(--lavender-purple);
+  --danger: var(--rosy-copper-deep);
+  --danger-ink: var(--rosy-copper);      /* the deep shade would not read on the dark */
+  --success: var(--light-green);
 
   --shadow-modal: 0 10px 40px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.4);

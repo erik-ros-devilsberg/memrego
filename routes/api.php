@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\SubmissionCommentController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubmissionVoteController;
+use App\Http\Controllers\Api\ThemeController;
 use App\Http\Controllers\Api\UpcomingMilestoneController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserStoryController;
@@ -57,6 +58,8 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     Route::get('/whoami', WhoamiController::class)->name('api.whoami');
     // The signed-in person's colour mode (light or dark), on their account.
     Route::put('/colour-mode', [ColourModeController::class, 'update'])->name('api.colour-mode.update');
+    // The signed-in person's theme (original or 2027), on their account.
+    Route::put('/theme', [ThemeController::class, 'update'])->name('api.theme.update');
     // The installation's brand: anyone signed in reads it, an admin sets it. Human-only.
     Route::get('/installation', [InstallationController::class, 'show'])->name('api.installation.show');
     Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');

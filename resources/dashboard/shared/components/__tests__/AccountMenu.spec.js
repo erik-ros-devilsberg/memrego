@@ -227,4 +227,68 @@ describe('AccountMenu.vue', () => {
         expect(useAuthStore().user.colour_mode).toBe('dark');
         expect(wrapper.get('[data-colour-mode-toggle]').attributes('aria-checked')).toBe('true');
     });
+
+    it('offers a choice between the original and Memrego 2027, saved on the account', async () => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        global.fetch = vi.fn(async (url, opts = {}) => (url.includes('/sanctum/csrf-cookie')
+            ? { ok: true, status: 204, json: async () => null }
+            : { ok: true, status: 200, json: async () => ({ ...user, theme: JSON.parse(opts.body).theme }) }));
+        const wrapper = mountMenu({}, { ...user, theme: 'original' });
+        await toggle(wrapper).trigger('click');
+
+        const items = wrapper.findAll('[data-theme-choice]');
+        expect(items.map((item) => item.text())).toEqual(['Original', 'Memrego 2027']);
+        expect(items.map((item) => item.attributes('role'))).toEqual(['menuitemradio', 'menuitemradio']);
+        expect(items.map((item) => item.attributes('aria-checked'))).toEqual(['true', 'false']);
+
+        await items[1].trigger('click');
+        await flushPromises();
+
+        const put = global.fetch.mock.calls.find(([, opts]) => opts?.method === 'PUT');
+        expect(put[0]).toBe('/api/theme');
+        expect(JSON.parse(put[1].body)).toEqual({ theme: '2027' });
+        expect(useAuthStore().user.theme).toBe('2027');
+        expect(wrapper.findAll('[data-theme-choice]').map((item) => item.attributes('aria-checked'))).toEqual(['false', 'true']);
+    });
+
+    it('draws dark mode as a toggle and the themes as a radio group', async () => {
+        const wrapper = mountMenu({}, { ...user, theme: 'original' });
+        await toggle(wrapper).trigger('click');
+
+        expect(wrapper.get('[data-colour-mode-toggle]').classes()).toContain('menu__item--toggle');
+        const group = wrapper.get('[role="group"]');
+        expect(group.classes()).toContain('menu__group');
+        const label = wrapper.get(`#${group.attributes('aria-labelledby')}`);
+        expect(label.text()).toBe('Theme');
+        expect(label.classes()).toContain('menu__label');
+        const items = group.findAll('[data-theme-choice]');
+        expect(items).toHaveLength(2);
+        items.forEach((item) => expect(item.classes()).toContain('menu__item--radio'));
+    });
+
+    it('leaves the theme alone when the current one is picked again', async () => {
+        global.fetch = vi.fn();
+        const wrapper = mountMenu({}, { ...user, theme: '2027' });
+        await toggle(wrapper).trigger('click');
+
+        await wrapper.findAll('[data-theme-choice]')[1].trigger('click');
+        await flushPromises();
+
+        expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('says so when the theme could not be switched', async () => {
+        document.cookie = 'XSRF-TOKEN=test-token';
+        global.fetch = vi.fn(async (url) => (url.includes('/sanctum/csrf-cookie')
+            ? { ok: true, status: 204, json: async () => null }
+            : { ok: false, status: 500, json: async () => ({ message: 'Server Error' }) }));
+        const wrapper = mountMenu({}, { ...user, theme: 'original' });
+        await toggle(wrapper).trigger('click');
+
+        await wrapper.findAll('[data-theme-choice]')[1].trigger('click');
+        await flushPromises();
+
+        expect(panel(wrapper).find('[role="alert"]').text()).toBe('Could not switch the theme. Please try again.');
+        expect(useAuthStore().user.theme).toBe('original');
+    });
 });

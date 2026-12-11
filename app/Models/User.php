@@ -16,6 +16,7 @@ use Laravel\Sanctum\TransientToken;
 
 /**
  * @property string $colour_mode `light` or `dark`, saved on the account.
+ * @property string $theme `original` or `2027`, saved on the account.
  * @property-read object{role: string, project_id: int} $pivot Present when read through a project's `users()`.
  */
 #[Fillable(['name', 'email', 'password', 'is_admin'])]
@@ -36,6 +37,7 @@ class User extends Authenticatable
     /** @var array<string, mixed> */
     protected $attributes = [
         'colour_mode' => 'light',
+        'theme' => 'original',
     ];
 
     /**

@@ -99,6 +99,7 @@ class AuthorisationMatrixTest extends TestCase
             $path === 'installation' => ['palette' => []],
             $path === 'installation/license' => ['code' => 'not-a-code'],
             $path === 'colour-mode' => ['colour_mode' => 'dark'],
+            $path === 'theme' => ['theme' => '2027'],
             str_ends_with($path, '/chat') => ['body' => 'Hello'],
             str_ends_with($path, '/comments') => ['body' => 'A comment'],
             str_contains($path, '/comments/') => ['body' => 'Edited'],

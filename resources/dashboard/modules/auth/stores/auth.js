@@ -59,6 +59,11 @@ export const useAuthStore = defineStore('auth', {
             this.user = await apiPut('/api/colour-mode', { colour_mode: mode });
         },
 
+        // The original or Memrego 2027, saved on the account; the answer is the whoami shape.
+        async setTheme(theme) {
+            this.user = await apiPut('/api/theme', { theme });
+        },
+
         async signOut() {
             try {
                 await apiPost('/logout');

@@ -44,7 +44,7 @@ a.stat--tile:hover { background: var(--surface-hover); }
 
 /* The one number that asks for action. */
 .stat--attention { border-top-color: var(--danger); }
-.stat--attention .stat__value { color: var(--danger); }
+.stat--attention .stat__value { color: var(--danger-ink); }
 
 /* Progress bar: a --surface track with an ink fill, then the claimed part
    (work in progress) beside it. Set each part's width inline as a

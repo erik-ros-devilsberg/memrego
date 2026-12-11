@@ -39,6 +39,8 @@ class WhoamiResource extends JsonResource
             'two_factor' => $this->two_factor_confirmed_at !== null,
             // Light or dark, saved on the account so every device shows it.
             'colour_mode' => $this->colour_mode,
+            // The original or Memrego 2027, independent of the colour mode.
+            'theme' => $this->theme,
             'auth' => $isToken ? 'token' : 'session',
             'abilities' => $isToken ? ($token->abilities ?? []) : [],
             'projects' => $isToken

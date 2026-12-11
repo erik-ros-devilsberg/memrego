@@ -23,8 +23,9 @@ relevant section rather than appending history. The agent keeps it current as it
   getting the page, since an icon answered with HTML shows no icon): the Vite asset tags (Laravel's `Vite`
   helper, so dev HMR and the built manifest both work), the favicon, the PWA tags (see "Install as an
   app"), an empty `#app`, **no user data** but the installation's brand (see "The installation") and the
-  signed-in person's colour mode on `<html data-colour-mode>` (with a matching `theme-color`; `light` for a
-  visitor), so a dark page never flashes light while the SPA loads, and `Cache-Control: no-store` so the browser never shows a stored copy
+  signed-in person's colour mode and theme on `<html data-colour-mode data-theme>` (with a matching
+  `theme-color`, the theme's page colour in that mode; `light` and `original` for a visitor), so a page never
+  flashes the wrong look while the SPA loads, and `Cache-Control: no-store` so the browser never shows a stored copy
   (back/forward, a restored tab). `/login`, `/two-factor-challenge`, `/forgot-password` and
   `/reset-password/{token}` are named routes on it, because Laravel's redirects and the reset email
   resolve those names. Old `/dashboard/...` links redirect to `/...` (leading slashes and backslashes stripped, so never off-host).
@@ -857,9 +858,11 @@ allowed gets 422 before 403.
   every active project), past due and undated too: dated earliest first, then undated, by position:
   `{id, title, target_date, overdue, roadmap:{id,name}, project:{slug,name}}` (`overdue`: dated before
   today). A reached milestone leaves it. Session-only.
-- `GET /api/whoami` — identity + `auth:session` marker and `colour_mode`; the agent whoami adds
-  `human_sends_to_review`. `PUT /api/colour-mode` (`{colour_mode: light|dark}`, session-only) saves the
-  person's colour mode on their account (`users.colour_mode`, default `light`) and answers the whoami shape.
+- `GET /api/whoami` — identity + `auth:session` marker, `colour_mode` and `theme`; the agent whoami adds
+  `human_sends_to_review`. `PUT /api/colour-mode` (`{colour_mode: light|dark}`) and `PUT /api/theme`
+  (`{theme: original|2027}`), both session-only, save the person's setting on their account
+  (`users.colour_mode`, default `light`; `users.theme`, default `original`; independent of each other) and
+  answer the whoami shape.
 - `GET /api/users` — every account by name for admins (`UserPolicy::viewAny`, 403 otherwise):
   `{id, name, email, is_admin, projects_count, created_at, can:{delete}}`, never a secret; `can.delete` is
   false on the last admin. `DELETE /api/users/{user}` (204) deletes an account (see "Deleting a user").
@@ -1354,9 +1357,11 @@ bell's list steps back a page when its page empties.
   closes the chat.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
-  "Set up two-factor" while 2FA is off, **Dark mode** (a `menuitemcheckbox`; the auth store's
+  "Set up two-factor" while 2FA is off, **Dark mode** (a `menuitemcheckbox` drawn as a toggle; the auth store's
   `setColourMode`, saved on the account; `App.vue` puts the user's `colour_mode` on the root element, light
-  when signed out), "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
+  when signed out), the theme as a radio group (`role="group"` under a "Theme" label) of two `menuitemradio` items, **Original** and **Memrego 2027**
+  (the auth store's `setTheme`; picking the current one sends nothing; `App.vue` puts `theme` on the root
+  element, `original` when signed out), "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
   on `/login`) and "Delete my account" (behind `ConfirmDialog`, with a password field in its default slot;
   the auth store's `deleteAccount(password)`, then the same reload; a wrong password keeps the dialog open
   with the error, any other refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside
@@ -1743,7 +1748,9 @@ the import manifest plus the app shell; the marketing `devilsberg/` copy is dele
 self-contained.
 
 - **`base.css` is the only place raw values live**: brand palette + a semantic token layer (`--surface*`,
-  `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--primary-ink` (go as text), `--neutral`, `--danger/success/warning`,
+  `--overlay`, `--ink`, `--muted`, `--border`, `--primary`, `--primary-ink` (go as text), `--neutral`, `--accent`
+  (the open fold-out stripe), `--highlight` (a changed row, the drop outline), `--danger`, `--danger-ink`
+  (danger as text or an outline), `--success/warning`,
   `--radius*`, `--shadow-*`, and `--font`) plus the one `@font-face`, reset, typography, the link style
   (links take the surrounding ink, never underlined) and `.visually-hidden`. **One typeface: Inter**
   (self-hosted variable woff2 in `public/fonts`, OFL licence beside it); headings differ by size and
@@ -1751,8 +1758,12 @@ self-contained.
   `:root[data-colour-mode="dark"]`: it switches only the semantic tokens (surfaces, ink, lines, shadows,
   `--primary-ink` to pale oak, `--flash` to a dark tint, `color-scheme: dark`), never the brand colours, and
   the page is the brand's pitch black, so an installation's brand still shows. No partial paints with a raw
-  colour or `--oak-brown` itself (a test holds it): go as text or a bar is `--primary-ink`, the event log's
-  flash `--flash`. The pale-oak tint of a changed row and the drop outline read on both.
+  colour or a palette colour itself (tests hold it): go as text or a bar is `--primary-ink`, the event log's
+  flash `--flash`, the changed row and drop outline `--highlight`. **Themes** are blocks there too:
+  `:root[data-theme="2027"]` and `:root[data-theme="2027"][data-colour-mode="dark"]` map the 2027 palette onto
+  the same semantic tokens, each setting every colour token so neither the light 2027 block nor the original
+  dark block shows through (`ThemeCssTest`). The original theme has no block of its own: it is `:root` and the
+  dark block.
 - **The generic set** — every style the UI uses comes from these primitive files:
   - `layout.css`: `.page-bar(__title, __end, __fill)` (a toolbar whose controls share one 2.1rem height;
     `__end` pushes a control to the far end, `__fill` takes the room left; `--title` a detail page's title
@@ -1793,8 +1804,11 @@ self-contained.
     padding on a phone).
   - `modals.css`: `.modal(__…)`, `.modal__list`, `.modal--drop` (files dragged over it), `.modal--image` /
     `.modal__stage` / `.modal__image` / `.modal__caption` (the lightbox), `.tabs` / `.tabs__tab(--active)` (`--header`: the
-    project menu, its own row on a phone), `.menu` / `.menu__item(--add)` (a dropdown panel under its
-    button: the project switcher, the account menu).
+    project menu, its own row on a phone), `.menu` / `.menu__item(--add, --toggle, --radio)` / `.menu__group` / `.menu__label` (a dropdown panel
+    under its button: the project switcher, the account menu; `--toggle` draws a menuitemcheckbox as a switch,
+    `--radio` a menuitemradio as a ring with a dot, smaller, closer and muted but the checked one, both from
+    `aria-checked`; `.menu__group` keeps a `role="group"` of radios between hairlines, named by its
+    `.menu__label` through `aria-labelledby`).
   - `forms.css`: `.field(__label/__input/__select/__error)`, `.field__choices/__choice` (a one-line radio
     group), `.form__actions`, `.form__saved`, `.form--readable`, `.inline-form` (an input with its buttons
     on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a value shown once, with its copy
@@ -1823,7 +1837,8 @@ self-contained.
   variant; never a class per component, and never a rule that patches a primitive from outside
   (`.my-view .row__title`). A layout fix goes into the primitive. A genuinely new primitive is agreed
   with the product owner first and documented here.
-- Theme is light and neutral. Palette: pitch-black, pale-oak, oak-brown (pale-oak's deep shade),
+- **Two themes, chosen per person** (light and dark each); the original is the default.
+- The original theme is light and neutral. Palette: pitch-black, pale-oak, oak-brown (pale-oak's deep shade),
   rosy-copper, plus sea-green as
   a functional outcome colour. Text is pitch-black (`--ink`); the page is near-white and panels
   (`.card`) a faint grey; rows, modals **and inputs** are white, so an input on a panel reads as an
@@ -1836,6 +1851,16 @@ self-contained.
   buttons carry white text (`--ink-inverse`). `paused` keeps a functional amber. The logo is the
   Memrego mark (a rosy-copper arrow on a white circle): the header uses
   `/logo/memrego-logo-256x256.webp`, the login card the 756px one; the favicon is cropped to the circle.
+- **Memrego 2027** (built to the mockup the product owner approved on story 134): ultrasonic-blue
+  `#5603ad`, lavender-purple `#8367c7`, rosy-copper (shared with the original), honeydew `#edfdf5`,
+  light-green `#69f19a`. Go is an ultrasonic-blue fill (and text on light); the accent (open-item stripe,
+  changed row, drop outline, flash tint) is lavender-purple, never text (4.2–4.4 on light); the light page is
+  honeydew with violet-black ink `#17122b`; the dark page is deep violet `#120a1f` with honeydew ink.
+  Neutrals lean violet. **Variants only where contrast fails (AA), one per need:** lavender-tint `#b9a7e6`
+  (go as text on the dark), rosy-copper-deep `#c0433d` (the danger fill under white text, danger text on
+  light; the dark's danger text is rosy-copper), light-green-deep `#1a7f45` (success text on light; the dark
+  uses light-green). Add no others. The 2027 blocks never paint with the original brand, so an
+  installation's brand colours leave the theme alone, rosy-copper aside. The logo is the same mark.
 
 ## Testing conventions
 
@@ -1852,7 +1877,10 @@ self-contained.
   full path, `/snap/bin/chromium`, to get its profile under `~/snap/chromium/common/`, or it does not start), drives it over the DevTools protocol with Node's built-in
   WebSocket, signs in through the SPA's form, and saves a full-page PNG of every main screen (lists,
   open items, the sprint page, settings tabs, the new-request modal, the menus, 2FA setup) at 390px and
-  1280px into `SHOTS_DIR` (default `storage/shots`, gitignored). Each screen also runs
+  1280px into `SHOTS_DIR` (default `storage/shots`, gitignored). `SHOTS_LOOKS` (default `original-light`;
+  any of `original-light,original-dark,2027-light,2027-dark`) sets the UI-check account's theme and mode
+  through the API per look, shoots every signed-in screen in each (a look other than original-light
+  prefixes its file names), and leaves the account on original-light. Each screen also runs
   `scripts/shots/overflow.js`: the page scrolling sideways, or a button, pill, field, title or image
   sticking out of its card, modal, row, menu or the viewport (not inside a sideways scroller on purpose).
   Findings go to `findings.json` and the console; any finding exits 1.

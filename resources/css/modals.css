@@ -58,7 +58,7 @@
 .modal__caption { margin: 0.75rem 0 0; text-align: center; }
 
 /* Files dragged over a dialog that takes them (a request's images). */
-.modal--drop { outline: 2px dashed var(--pale-oak); outline-offset: -0.5rem; }
+.modal--drop { outline: 2px dashed var(--highlight); outline-offset: -0.5rem; }
 
 /* Close (X) in the top-right corner of every modal; the heading is indented so
    it never sits under the button. */
@@ -192,6 +192,67 @@
 }
 /* The current choice reads a touch heavier. */
 .menu__item[aria-current="true"] { font-weight: 600; }
+/* A setting that is on or off (menuitemcheckbox): a switch at the end of the
+   line, its knob to the right and the track the go colour when on. */
+.menu__item--toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.menu__item--toggle::after {
+  content: '';
+  flex: none;
+  width: 2rem;
+  height: 1.15rem;
+  border-radius: var(--radius-pill);
+  background: radial-gradient(circle at 0.575rem 50%, var(--surface-solid) 0.4rem, transparent 0.42rem) var(--muted);
+}
+.menu__item--toggle[aria-checked="true"]::after {
+  background: radial-gradient(circle at calc(100% - 0.575rem) 50%, var(--ink-inverse) 0.4rem, transparent 0.42rem) var(--primary);
+}
+/* One of a set (menuitemradio, inside a .menu__group): smaller, lighter and
+   closer together than a plain item, a ring before the label, filled with a
+   dot for the current one, which reads in full ink. */
+.menu__item--radio {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.menu__item--radio[aria-checked="true"] { color: var(--ink); }
+.menu__item--radio::before {
+  content: '';
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.menu__item--radio[aria-checked="true"]::before {
+  border-color: var(--primary-ink);
+  background: radial-gradient(circle, var(--primary-ink) 0 0.19rem, transparent 0.21rem);
+}
+/* A group's name above its choices, like a field label. */
+.menu__label {
+  padding: 0.2rem 0.6rem 0.1rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+/* A set of choices kept together between hairlines (role="group"). */
+.menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0.2rem 0;
+  padding: 0.2rem 0;
+  border-block: 1px solid var(--border);
+}
 /* An action set apart from the choices by a hairline. */
 .menu__item--add {
   margin-top: 0.3rem;

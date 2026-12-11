@@ -113,4 +113,23 @@ describe('App shell', () => {
         await flushPromises();
         expect(document.documentElement.dataset.colourMode).toBe('light');
     });
+
+    it('shows the signed-in person\'s theme, and the original once signed out', async () => {
+        global.fetch = mockProjects();
+        const auth = useAuthStore();
+        auth.user = { id: 1, name: 'A', theme: '2027' };
+        mount(App, { global: mountGlobal });
+        await flushPromises();
+        expect(document.documentElement.dataset.theme).toBe('2027');
+
+        auth.user = { ...auth.user, theme: 'original' };
+        await flushPromises();
+        expect(document.documentElement.dataset.theme).toBe('original');
+
+        auth.user = { ...auth.user, theme: '2027' };
+        await flushPromises();
+        auth.user = null;
+        await flushPromises();
+        expect(document.documentElement.dataset.theme).toBe('original');
+    });
 });

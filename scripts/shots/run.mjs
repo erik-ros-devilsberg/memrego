@@ -6,7 +6,8 @@
 //
 // Settings (environment first, then .env): SHOTS_CHROMIUM (the browser),
 // SHOTS_BASE_URL (default APP_URL), UI_CHECK_EMAIL, UI_CHECK_PASSWORD,
-// SHOTS_DIR (default storage/shots, gitignored).
+// SHOTS_DIR (default storage/shots, gitignored), SHOTS_LOOKS (theme-mode pairs,
+// comma-separated, default original-light; e.g. 2027-light,2027-dark).
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -15,6 +16,7 @@ import { findOverflow } from './overflow.js';
 
 const WIDTHS = { phone: [390, 844], desktop: [1280, 900] };
 const PROJECT = 'ui-check-demo';
+const LOOKS = ['original-light', 'original-dark', '2027-light', '2027-dark'];
 
 function settings() {
     const file = existsSync('.env') ? readFileSync('.env', 'utf8') : '';
@@ -32,6 +34,7 @@ function settings() {
         email: get('UI_CHECK_EMAIL', 'ui-check@memrego.local'),
         password: get('UI_CHECK_PASSWORD'),
         dir: get('SHOTS_DIR', 'storage/shots'),
+        looks: get('SHOTS_LOOKS', 'original-light').split(',').map((l) => l.trim()).filter(Boolean),
     };
 }
 
@@ -87,6 +90,8 @@ function connect(wsUrl) {
 async function main() {
     const cfg = settings();
     if (!cfg.password) throw new Error('Set UI_CHECK_PASSWORD (and run UiCheckSeeder) first.');
+    const unknown = cfg.looks.filter((l) => !LOOKS.includes(l));
+    if (unknown.length || !cfg.looks.length) throw new Error(`SHOTS_LOOKS takes ${LOOKS.join(', ')}; got ${cfg.looks.join(', ') || 'nothing'}.`);
     mkdirSync(cfg.dir, { recursive: true });
 
     const { browser, wsUrl } = await launch(cfg);
@@ -127,13 +132,15 @@ async function run(cfg, cdp) {
     const size = (w, h) => page('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
 
     const findings = [];
-    const shoot = async (screen, name, [w, h]) => {
+    // The original light look keeps the plain file names; another look prefixes its own.
+    const shoot = async (screen, name, [w, h], look = 'original-light') => {
         const problems = await evaluate(`(${findOverflow.toString()})(document, window, ${w})`);
-        problems.forEach((p) => findings.push({ screen, width: w, ...p }));
+        problems.forEach((p) => findings.push({ screen, look, width: w, ...p }));
         const { contentSize } = await page('Page.getLayoutMetrics');
         await size(w, Math.max(h, Math.ceil(contentSize.height)));
         const { data } = await page('Page.captureScreenshot', { format: 'png' });
-        writeFileSync(join(cfg.dir, `${screen}-${name}.png`), Buffer.from(data, 'base64'));
+        const prefix = look === 'original-light' ? '' : `${look}-`;
+        writeFileSync(join(cfg.dir, `${prefix}${screen}-${name}.png`), Buffer.from(data, 'base64'));
         await size(w, h);
     };
 
@@ -166,6 +173,17 @@ async function run(cfg, cdp) {
     const story = stories.find((s) => s.status === 'in_sprint') ?? stories[0] ?? { slug: 'none' };
     const requests = (await api(`/api/${base.slice(1)}/submissions`)).data ?? [];
     const newRequest = requests.find((r) => r.status === 'new' && !r.user_story);
+    // The UI-check account's own settings, through the SPA's API (CSRF as the SPA sends it).
+    const put = (path, body) => evaluate(`(async () => {
+        const token = decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.split('=')[1] ?? '');
+        const r = await fetch(${JSON.stringify(path)}, { method: 'PUT', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': token }, body: ${JSON.stringify(JSON.stringify(body))} });
+        if (!r.ok) throw new Error('PUT ${path}: ' + r.status);
+    })()`);
+    const wear = async (look) => {
+        const [theme, mode] = look.split('-');
+        await put('/api/theme', { theme });
+        await put('/api/colour-mode', { colour_mode: mode });
+    };
     const click = (selector) => `document.querySelector(${JSON.stringify(selector)})?.click()`;
 
     const screens = [
@@ -195,24 +213,32 @@ async function run(cfg, cdp) {
         ['two-factor-setup', '/two-factor/setup'],
     ];
 
-    for (const [name, dims] of Object.entries(WIDTHS)) {
-        await size(...dims);
-        for (const [screen, path, action] of screens) {
-            await goto(path);
-            if (action) {
-                await evaluate(action);
-                await sleep(700);
+    try {
+        for (const look of cfg.looks) {
+            await wear(look);
+            for (const [name, dims] of Object.entries(WIDTHS)) {
+                await size(...dims);
+                for (const [screen, path, action] of screens) {
+                    await goto(path);
+                    if (action) {
+                        await evaluate(action);
+                        await sleep(700);
+                    }
+                    await shoot(screen, name, dims, look);
+                }
             }
-            await shoot(screen, name, dims);
         }
+    } finally {
+        // Leave the account as the seeder made it.
+        await wear('original-light');
     }
 
     writeFileSync(join(cfg.dir, 'findings.json'), JSON.stringify(findings, null, 2));
 
-    console.log(`${(screens.length + 1) * 2} screenshots in ${cfg.dir}`);
+    console.log(`${(screens.length * cfg.looks.length + 1) * 2} screenshots in ${cfg.dir}`);
     if (findings.length) {
         console.log(`\n${findings.length} overflow problem(s):`);
-        findings.forEach((f) => console.log(`  ${f.screen} @${f.width}px  ${f.element}${f.container ? ` in ${f.container}` : ''}: ${f.problem}`));
+        findings.forEach((f) => console.log(`  ${f.screen} (${f.look}) @${f.width}px  ${f.element}${f.container ? ` in ${f.container}` : ''}: ${f.problem}`));
         process.exitCode = 1;
     } else {
         console.log('No overflow.');

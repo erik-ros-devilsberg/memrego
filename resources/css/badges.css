@@ -20,8 +20,8 @@
 
 /* Alarm: something past due keeps the danger colour in the outline. */
 .badge--alarm {
-  color: var(--danger);
-  border-color: var(--danger);
+  color: var(--danger-ink);
+  border-color: var(--danger-ink);
 }
 
 /* Fixed — one width for a column of pills (a sprint's story statuses), so
@@ -44,5 +44,5 @@
 }
 
 .badge--feature { color: var(--ink); border-color: var(--ink); }
-.badge--bug { color: var(--danger); border-color: var(--danger); }
+.badge--bug { color: var(--danger-ink); border-color: var(--danger-ink); }
 

@@ -38,6 +38,12 @@ watch(() => auth.user?.id, (id) => {
 watch(() => auth.user?.colour_mode ?? 'light', (mode) => {
     document.documentElement.dataset.colourMode = mode;
 }, { immediate: true });
+
+// The signed-in person's theme (base.css maps the 2027 palette on it); the
+// original for nobody. The shell already opens in it, so it never flashes.
+watch(() => auth.user?.theme ?? 'original', (theme) => {
+    document.documentElement.dataset.theme = theme;
+}, { immediate: true });
 </script>
 
 <template>

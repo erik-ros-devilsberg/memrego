@@ -61,14 +61,29 @@ class SpaShellTest extends TestCase
 
         $this->actingAs($dark)->get('/')
             ->assertOk()
-            ->assertSee('<html lang="en" data-colour-mode="dark">', false)
+            ->assertSee('<html lang="en" data-colour-mode="dark" data-theme="original">', false)
             ->assertSee('<meta name="theme-color" content="#14110f">', false);
-        $this->actingAs(User::factory()->create())->get('/')->assertOk()->assertSee('<html lang="en" data-colour-mode="light">', false);
+        $this->actingAs(User::factory()->create())->get('/')->assertOk()->assertSee('<html lang="en" data-colour-mode="light" data-theme="original">', false);
     }
 
-    public function test_a_signed_out_visitor_gets_light(): void
+    public function test_a_signed_out_visitor_gets_the_original_in_light(): void
     {
-        $this->get('/login')->assertOk()->assertSee('<html lang="en" data-colour-mode="light">', false);
+        $this->get('/login')->assertOk()->assertSee('<html lang="en" data-colour-mode="light" data-theme="original">', false);
+    }
+
+    public function test_the_shell_opens_in_the_signed_in_persons_theme_without_a_flash(): void
+    {
+        $light = User::factory()->create(['theme' => '2027']);
+        $dark = User::factory()->create(['theme' => '2027', 'colour_mode' => 'dark']);
+
+        $this->actingAs($light)->get('/')
+            ->assertOk()
+            ->assertSee('<html lang="en" data-colour-mode="light" data-theme="2027">', false)
+            ->assertSee('<meta name="theme-color" content="#edfdf5">', false);
+        $this->actingAs($dark)->get('/')
+            ->assertOk()
+            ->assertSee('<html lang="en" data-colour-mode="dark" data-theme="2027">', false)
+            ->assertSee('<meta name="theme-color" content="#120a1f">', false);
     }
 
     public function test_old_dashboard_links_move_to_the_root(): void

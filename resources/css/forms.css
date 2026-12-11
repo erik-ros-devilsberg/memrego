@@ -71,7 +71,7 @@
 }
 
 .field__error {
-  color: var(--danger);
+  color: var(--danger-ink);
   font-size: 0.8rem;
 }
 

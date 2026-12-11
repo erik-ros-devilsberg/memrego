@@ -157,4 +157,5 @@ return [
     'PUT api/projects/{project}/submissions/{submission}/project' => ['session' => 'ok ok 403 ok 404', 'token' => '403 403 403 403 403'],
     'PUT api/projects/{project}/submissions/{submission}/story' => ['session' => 'ok ok 403 403 404', 'token' => '403 403 403 403 403'],
     'PUT api/projects/{project}/submissions/{submission}/vote' => ['session' => 'ok ok ok ok 404', 'token' => '403 403 403 403 403'],
+    'PUT api/theme' => ['session' => 'ok ok ok ok ok', 'token' => '403 403 403 403 403'],
 ];

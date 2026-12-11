@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, useId, useTemplateRef } from 'vue';
 import { leave } from '../../modules/auth/leave.js';
 import ConfirmDialog from './ConfirmDialog.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
@@ -18,6 +18,9 @@ const props = defineProps({
 const auth = useAuthStore();
 const user = computed(() => auth.user);
 const dark = computed(() => user.value?.colour_mode === 'dark');
+const themes = [{ value: 'original', label: 'Original' }, { value: '2027', label: 'Memrego 2027' }];
+const theme = computed(() => user.value?.theme ?? 'original');
+const themeLabel = useId();
 
 // The menu's own state: whether it is open, whether deleting the account
 // awaits confirmation, and why the last delete was refused.
@@ -66,6 +69,19 @@ async function switchColourMode() {
         await auth.setColourMode(dark.value ? 'light' : 'dark');
     } catch {
         state.error = 'Could not switch the colours. Please try again.';
+    }
+}
+
+// The original or Memrego 2027, saved on the account so every device follows.
+async function chooseTheme(value) {
+    if (value === theme.value) {
+        return;
+    }
+    state.error = null;
+    try {
+        await auth.setTheme(value);
+    } catch {
+        state.error = 'Could not switch the theme. Please try again.';
     }
 }
 
@@ -157,11 +173,24 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 v-if="user"
                 type="button"
                 role="menuitemcheckbox"
-                class="menu__item"
+                class="menu__item menu__item--toggle"
                 :aria-checked="dark ? 'true' : 'false'"
                 data-colour-mode-toggle
                 @click="switchColourMode"
             >Dark mode</button>
+            <div v-if="user" role="group" :aria-labelledby="themeLabel" class="menu__group">
+                <div :id="themeLabel" class="menu__label">Theme</div>
+                <button
+                    v-for="choice in themes"
+                    :key="choice.value"
+                    type="button"
+                    role="menuitemradio"
+                    class="menu__item menu__item--radio"
+                    :aria-checked="theme === choice.value ? 'true' : 'false'"
+                    data-theme-choice
+                    @click="chooseTheme(choice.value)"
+                >{{ choice.label }}</button>
+            </div>
             <router-link
                 v-if="user"
                 to="/password"

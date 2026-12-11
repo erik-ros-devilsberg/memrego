@@ -94,8 +94,8 @@
    shade darker (no badge, no flash). Deeper than the row hover, so the two
    never look alike. */
 .row--changed {
-  background: color-mix(in srgb, var(--pale-oak) 40%, var(--surface-solid));
-  border-color: var(--pale-oak);
+  background: color-mix(in srgb, var(--highlight) 40%, var(--surface-solid));
+  border-color: var(--highlight);
 }
 
 /* A row rendered as a <button> (pick lists) looks like any row. */
@@ -116,7 +116,7 @@ button.row {
 .fold--open > .row {
   border-color: var(--border);
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  box-shadow: inset 3px 0 0 var(--primary);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .fold__body {
@@ -128,7 +128,7 @@ button.row {
   border-top: none;
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
   background: var(--surface-solid);
-  box-shadow: inset 3px 0 0 var(--primary);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* The body's content (SubmissionDetail, StorySummary, SprintPanel) keeps the

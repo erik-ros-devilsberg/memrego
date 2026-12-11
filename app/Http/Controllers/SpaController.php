@@ -11,8 +11,8 @@ use Illuminate\Http\Response;
 /**
  * The one entry for every UI route: an HTML page that loads the SPA, and
  * nothing else. No Blade and no user data; the SPA asks the API who is signed
- * in. The one exception is the signed-in person's colour mode, on `<html>`, so
- * a dark page never flashes light while the SPA loads (a setting, not content).
+ * in. The one exception is the signed-in person's colour mode and theme, on `<html>`, so
+ * a page never flashes the wrong look while the SPA loads (settings, not content).
  * It does carry the installation's brand, which is not personal and must
  * show before anyone signs in: the set colours as a style block (no flash of
  * the default look) and the brand as JSON for the SPA (`#installation`). The asset tags come from Laravel's Vite helper so the dev server (HMR)
@@ -21,6 +21,12 @@ use Illuminate\Http\Response;
  */
 class SpaController extends Controller
 {
+    /** The browser chrome's colour: each theme's page colour, light and dark. */
+    private const THEME_COLOURS = [
+        'original' => ['light' => '#fbfbfa', 'dark' => '#14110f'],
+        '2027' => ['light' => '#edfdf5', 'dark' => '#120a1f'],
+    ];
+
     public function __invoke(Vite $vite): Response
     {
         // Restore a remembered sign-in: asking the web guard for its user logs
@@ -28,14 +34,15 @@ class SpaController extends Controller
         // expired, so the SPA's first API call finds a session again.
         $user = auth()->guard('web')->user();
         $mode = $user instanceof User && $user->colour_mode === 'dark' ? 'dark' : 'light';
-        $themeColour = $mode === 'dark' ? '#14110f' : '#fbfbfa';
+        $theme = $user instanceof User && $user->theme === '2027' ? '2027' : 'original';
+        $themeColour = self::THEME_COLOURS[$theme][$mode];
 
         $assets = $vite(['resources/css/app.css', 'resources/dashboard/app.js'])->toHtml();
         $brand = $this->brand(Installation::current());
 
         $html = <<<HTML
             <!DOCTYPE html>
-            <html lang="en" data-colour-mode="{$mode}">
+            <html lang="en" data-colour-mode="{$mode}" data-theme="{$theme}">
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
