@@ -1849,8 +1849,10 @@ self-contained.
   thin oak-brown stripe. Row hover is a whisper of oak (`--surface-hover`). `--success`
   (sea-green) is kept for outcomes only ("Saved."), never for a button. `--muted` is 0.64 ink. Filled
   buttons carry white text (`--ink-inverse`). `paused` keeps a functional amber. The logo is the
-  Memrego mark (a rosy-copper arrow on a white circle): the header uses
-  `/logo/memrego-logo-256x256.webp`, the login card the 756px one; the favicon is cropped to the circle.
+  Memrego mark (three rosy-copper leaves meeting in a point, pointing up and to the right, on
+  transparent): the header uses `/logo/memrego-logo-256x256.webp`, the login card the 756px one; the
+  favicon and apple-touch-icon are the website's (`memrego-website/public`), the touch icon flattened on
+  white.
 - **Memrego 2027** (built to the mockup the product owner approved on story 134): ultrasonic-blue
   `#5603ad`, lavender-purple `#8367c7`, rosy-copper (shared with the original), honeydew `#edfdf5`,
   light-green `#69f19a`. Go is an ultrasonic-blue fill (and text on light); the accent (open-item stripe,
