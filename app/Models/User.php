@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -17,7 +18,7 @@ use Laravel\Sanctum\TransientToken;
 /**
  * @property string $colour_mode `light` or `dark`, saved on the account.
  * @property string $theme `original` or `2027`, saved on the account.
- * @property-read object{role: string, project_id: int} $pivot Present when read through a project's `users()`.
+ * @property-read Pivot&object{role: string, project_id: int} $pivot Present when read through a project's `users()`.
  */
 #[Fillable(['name', 'email', 'password', 'is_admin'])]
 #[Hidden(['password', 'remember_token', 'two_factor_recovery_codes', 'two_factor_secret'])]

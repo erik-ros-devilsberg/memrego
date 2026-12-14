@@ -30,6 +30,12 @@ export function shortDate(value) {
     return value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
 }
 
+// Today as a plain `Y-m-d` date in the viewer's own timezone (a date input's value).
+export function today(now = new Date()) {
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 // A plain `Y-m-d` date at local midnight, so it never shifts a day by timezone.
 function localDay(value) {
     return new Date(`${value}T00:00:00`);

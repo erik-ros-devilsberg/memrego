@@ -30,7 +30,7 @@ export const useSprintsStore = defineStore('sprints', {
     state: () => ({
         project: null, // the slug the rows belong to
         byId: {},
-        dialog: null, // 'new' | 'header' | 'goal' | 'risks' | 'cancel' | 'close' | null
+        dialog: null, // 'new' | 'header' | 'goal' | 'risks' | 'unapprove' | 'cancel' | 'close' | null
         failure: null, // what the last action on a sprint page could not do
         loading: false,
         error: false,
@@ -176,6 +176,12 @@ export const useSprintsStore = defineStore('sprints', {
         // The product owner approves the plan, which starts the sprint.
         approve(sprintSlug) {
             return this.write((base) => apiPatch(under(base)`/${sprintSlug}/approve`));
+        },
+
+        // Taking back an approval made by mistake: the sprint is proposed again
+        // and its stories go back to shaping.
+        unapprove(sprintSlug) {
+            return this.write((base) => apiPatch(under(base)`/${sprintSlug}/unapprove`));
         },
 
         // Cancelling empties the sprint: each story goes back to the backlog or

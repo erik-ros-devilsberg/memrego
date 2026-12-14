@@ -116,13 +116,14 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     });
 
     // Sprints nested under a project. Only the actions the story asks for
-    // (no destroy) plus the dedicated approve/cancel transitions.
+    // (no destroy) plus the dedicated approve, unapprove, cancel and close transitions.
     Route::scopeBindings()->group(function () {
         Route::get('/projects/{project:slug}/sprints', [SprintController::class, 'index']);
         Route::post('/projects/{project:slug}/sprints', [SprintController::class, 'store']);
         Route::get('/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'show']);
         Route::match(['put', 'patch'], '/projects/{project:slug}/sprints/{sprint:slug}', [SprintController::class, 'update']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/approve', [SprintController::class, 'approve']);
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/unapprove', [SprintController::class, 'unapprove']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/close', [SprintController::class, 'close']);
 

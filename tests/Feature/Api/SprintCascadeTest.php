@@ -11,6 +11,8 @@ use App\Models\SubmissionStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Models\WorkPackage;
+use App\Models\WorkPackageStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -81,6 +83,57 @@ class SprintCascadeTest extends TestCase
         $this->assertSame(UserStoryStatus::IN_SPRINT, $story->fresh()->status);
         $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->told());
         $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+    }
+
+    public function test_taking_back_an_approval_proposes_the_sprint_again_and_tells_it_in_one_notification(): void
+    {
+        [$sprint, $story, $request] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::IN_SPRINT);
+        $sprint->update(['approved_by' => $this->owner->id, 'approved_at' => now()]);
+        $workPackage = WorkPackage::factory()->create([
+            'sprint_id' => $sprint->id,
+            'assignee_id' => $this->developer->id,
+            'status' => WorkPackageStatus::IN_PROGRESS,
+        ]);
+        Event::fake([ProjectChanged::class]);
+
+        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/unapprove")
+            ->assertOk()
+            ->assertJsonPath('data.status', SprintStatus::PROPOSED->value)
+            ->assertJsonPath('stories.0.status', UserStoryStatus::SHAPING);
+
+        $sprint->refresh();
+        $this->assertSame(SprintStatus::PROPOSED, $sprint->status);
+        $this->assertNull($sprint->approved_by);
+        $this->assertNull($sprint->approved_at);
+        $this->assertSame(UserStoryStatus::SHAPING, $story->fresh()->status);
+        $this->assertSame($sprint->id, $story->fresh()->sprint_id);
+        $this->assertSame(WorkPackageStatus::IN_PROGRESS, $workPackage->fresh()->status);
+        $this->assertSame(SubmissionStatus::PROMOTED, $request->fresh()->status);
+        $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->told());
+    }
+
+    public function test_an_approval_is_not_taken_back_once_a_story_is_accepted(): void
+    {
+        [$sprint, $story] = $this->sprintWith(SprintStatus::IN_PROGRESS, UserStoryStatus::DONE);
+
+        $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/unapprove")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('status');
+
+        $this->assertSame(SprintStatus::IN_PROGRESS, $sprint->fresh()->status);
+        $this->assertSame(UserStoryStatus::DONE, $story->fresh()->status);
+    }
+
+    public function test_only_a_running_sprint_has_its_approval_taken_back(): void
+    {
+        foreach ([SprintStatus::PROPOSED, SprintStatus::REVIEW, SprintStatus::DONE, SprintStatus::CANCELLED] as $status) {
+            $sprint = Sprint::factory()->for($this->project)->create(['status' => $status]);
+
+            $this->actingAs($this->owner)->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/unapprove")
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('status');
+            $this->assertSame($status, $sprint->fresh()->status);
+        }
     }
 
     public function test_cancelling_sends_the_stories_back_and_tells_it_in_one_notification(): void

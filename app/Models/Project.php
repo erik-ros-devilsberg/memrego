@@ -11,10 +11,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 
 /**
  * @property list<string> $definition_of_done
- * @property-read object{role: string} $pivot Present when read through a user's `projects()`.
+ * @property-read Pivot&object{role: string} $pivot Present when read through a user's `projects()`.
  */
 #[Fillable(['slug', 'name', 'description', 'status', 'goals', 'priorities', 'definition_of_done', 'module_tags'])]
 class Project extends Model

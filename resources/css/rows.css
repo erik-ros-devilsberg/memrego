@@ -247,11 +247,9 @@ button.row__title:hover { text-decoration: underline; }
   color: var(--muted);
 }
 
-.row__status {
-  font-size: 0.85rem;
-  color: var(--muted);
-  text-transform: capitalize;
-}
+/* The status as a word leading the meta line, for where the row's pill drops
+   (a phone, mobile.css). Hidden while the pill shows. */
+.row__status { display: none; }
 
 .row__body {
   margin: 0;

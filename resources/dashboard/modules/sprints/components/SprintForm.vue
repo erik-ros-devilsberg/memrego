@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
+import { today } from '../../../shared/dates.js';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { slugify } from '../../../shared/text.js';
@@ -26,9 +27,9 @@ const storiesStore = useStoriesStore();
 const offered = computed(() => storiesStore.items.filter((s) => ['backlog', 'shaping', 'ready'].includes(s.status)));
 
 // The dialog's draft: what is typed, how the last save went, and the warning
-// of a move waiting for confirmation.
+// of a move waiting for confirmation. Both dates start on today.
 const state = reactive({
-    form: { name: '', goal: '', start_date: '', end_date: '', stories: [] },
+    form: { name: '', goal: '', start_date: today(), end_date: today(), stories: [] },
     busy: false,
     error: null,
     move: null,

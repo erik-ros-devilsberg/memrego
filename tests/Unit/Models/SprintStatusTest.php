@@ -57,7 +57,7 @@ class SprintStatusTest extends TestCase
 
         $this->assertSame([
             'proposed' => ['in_progress', 'cancelled'],
-            'in_progress' => ['review', 'done', 'cancelled'],
+            'in_progress' => ['proposed', 'review', 'done', 'cancelled'],
             'review' => ['in_progress', 'done', 'cancelled'],
             'done' => [],
             'cancelled' => ['proposed'],

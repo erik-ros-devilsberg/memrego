@@ -115,7 +115,9 @@ describe('StoryList.vue', () => {
         expect(row.text()).toContain('In sprint');
         // The slug leads the meta line under the title, as on a sprint card.
         expect(row.find('.row__meta .row__slug').text()).toBe('01-first');
-        expect(row.find('.row__meta').text()).toMatch(/^01-first · /);
+        expect(row.find('.row__meta').text()).toMatch(/01-first · /);
+        // The status leads the meta line too: on a phone the pill drops and this word shows (mobile.css).
+        expect(row.find('.row__meta .row__status:first-child').text()).toBe('In sprint');
         expect(row.text()).not.toContain('▲');
         expect(row.text()).toContain('1 comment');
         expect(row.text()).toContain('3 requests');

@@ -14,4 +14,19 @@
   /* A row's pill breaks the row on a phone: it drops (a split row's votes stay). */
   .row__head > .badge,
   .row--split > .row__end > .badge { display: none; }
+
+  /* In its place the status leads the meta line: the pill's small capitals in
+     ink, without its border, so it reads as a label and keeps to the line. */
+  .row__status {
+    display: inline;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .row__status::after {
+    content: " · ";
+    color: var(--muted);
+    letter-spacing: normal;
+  }
 }

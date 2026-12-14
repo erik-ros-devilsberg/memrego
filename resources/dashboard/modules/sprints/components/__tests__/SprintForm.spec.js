@@ -44,6 +44,17 @@ describe('SprintForm.vue', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
+    it('starts both dates on today, the viewer\'s local day', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 14, 23, 30));
+        mockApi(() => null);
+        const wrapper = await mountForm();
+        vi.useRealTimers();
+
+        expect(wrapper.find('input[name="start_date"]').element.value).toBe('2026-12-14');
+        expect(wrapper.find('input[name="end_date"]').element.value).toBe('2026-12-14');
+    });
+
     it('offers the backlog stories to plan into the new sprint', async () => {
         mockApi(() => null);
         const wrapper = await mountForm();

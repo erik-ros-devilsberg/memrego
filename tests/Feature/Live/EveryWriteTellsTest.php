@@ -175,10 +175,24 @@ class EveryWriteTellsTest extends TestCase
         ));
     }
 
+    public function test_taking_back_an_approval_tells_the_sprint_then_its_stories(): void
+    {
+        $story = $this->story(UserStoryStatus::IN_SPRINT);
+        $this->request($story);
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $story);
+
+        $this->assertSame([['sprint', $sprint->id], ['story', $story->id]], $this->tells(
+            fn () => $this->asOwner()->patchJson("/api/projects/{$this->project->slug}/sprints/{$sprint->slug}/unapprove"),
+        ));
+    }
+
     public function test_cancelling_tells_the_sprint_its_stories_and_the_requests_that_followed(): void
     {
+        // Cancelling tells the stories by slug, so the slugs fix their order.
         $open = $this->story(UserStoryStatus::IN_SPRINT);
+        $open->update(['slug' => '01-open']);
         $done = $this->story(UserStoryStatus::DONE);
+        $done->update(['slug' => '02-done']);
         $request = $this->request($done);
         $sprint = $this->sprint(SprintStatus::IN_PROGRESS, $open, $done);
 

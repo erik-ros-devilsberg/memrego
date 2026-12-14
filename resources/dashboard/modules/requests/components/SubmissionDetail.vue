@@ -92,24 +92,24 @@ const markDone = () => setStatus((id) => submissionsStore.markDone(id));
         <!-- The same three groups in every state, so no button moves: the story
              (or Add to story) and the status for a triager, then Edit and Move. -->
         <div v-if="canTriage || canEdit || canMove" class="action-group">
-            <template v-if="canTriage">
-                <div class="segmented">
-                    <button
-                        type="button"
-                        class="btn btn--label"
-                        :title="storyLabel"
-                        @click="submissionsStore.show('story')"
-                    >{{ storyLabel }}</button>
-                </div>
-                <div class="segmented">
-                    <IconButton icon="reopen" label="Back to new" :disabled="submission.status === 'new'" @click="reopen" />
-                    <IconButton icon="remove" label="Decline" :disabled="submission.status === 'declined'" @click="submissionsStore.show('decline')" />
-                    <IconButton icon="done" label="Done" :disabled="done" @click="markDone" />
-                </div>
-            </template>
+            <!-- The story, then Edit and Move, then the status last: the status
+                 right after the story read as "ready for implementation". -->
+            <div v-if="canTriage" class="segmented">
+                <button
+                    type="button"
+                    class="btn btn--label"
+                    :title="storyLabel"
+                    @click="submissionsStore.show('story')"
+                >{{ storyLabel }}</button>
+            </div>
             <div v-if="canEdit || canMove" class="segmented">
                 <IconButton v-if="canEdit" icon="edit" label="Edit request" @click="submissionsStore.show('edit')" />
                 <IconButton v-if="canMove" icon="next" label="Move to another project" @click="submissionsStore.show('move')" />
+            </div>
+            <div v-if="canTriage" class="segmented">
+                <IconButton icon="reopen" label="Back to new" :disabled="submission.status === 'new'" @click="reopen" />
+                <IconButton icon="remove" label="Decline" :disabled="submission.status === 'declined'" @click="submissionsStore.show('decline')" />
+                <IconButton icon="done" label="Done" :disabled="done" @click="markDone" />
             </div>
         </div>
         <p v-if="!submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>

@@ -11,6 +11,7 @@ import { useStoriesStore } from '../../stories/stores/stories.js';
 import { isReady } from '../../stories/storyStatus.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { sessionRef } from '../../../shared/session.js';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCancelDialog from '../components/SprintCancelDialog.vue';
@@ -110,6 +111,8 @@ const actions = computed(() => ({
     approve: status.value === 'proposed' && can.value.approve,
     signOff: started.value && can.value.close,
     sendBack: status.value === 'review' && can.value.update,
+    // For an approval made by mistake, until a story is accepted (the API refuses then too).
+    unapprove: status.value === 'in_progress' && can.value.approve && !stories.value.some((s) => s.status === 'done'),
     cancel: ['proposed', 'in_progress'].includes(status.value) && can.value.cancel,
 }));
 
@@ -167,6 +170,11 @@ async function act(verb, call) {
 function approve() {
     sprintsStore.show(null);
     return act('approve', () => sprintsStore.approve(props.sprintSlug));
+}
+
+function unapprove() {
+    sprintsStore.show(null);
+    return act('take back', () => sprintsStore.unapprove(props.sprintSlug));
 }
 
 function sendBack() {
@@ -311,6 +319,7 @@ async function signOff() {
                         @click="startSignOff"
                     >Sign off</button>
                     <button v-if="actions.sendBack" type="button" class="btn" :disabled="state.busy" @click="sendBack">Send back</button>
+                    <button v-if="actions.unapprove" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('unapprove')">Take back approval</button>
                     <button v-if="actions.cancel" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('cancel')">Cancel sprint</button>
                     <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
                 </div>
@@ -392,6 +401,15 @@ async function signOff() {
                 />
             </div>
 
+
+            <ConfirmDialog
+                v-if="sprintsStore.dialog === 'unapprove'"
+                title="Take back approval"
+                message="The sprint goes back to proposed and its stories to shaping. Work packages keep their status."
+                confirm-label="Take back"
+                @confirm="unapprove"
+                @cancel="sprintsStore.show(null)"
+            />
 
             <SprintCancelDialog
                 v-if="sprintsStore.dialog === 'cancel'"

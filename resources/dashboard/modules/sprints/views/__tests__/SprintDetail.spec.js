@@ -68,7 +68,7 @@ function selectProject() {
 }
 
 // Answer the sprint, sprint index and work-package GETs; route the PATCH variants through handlers.
-function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClose } = {}) {
+function mockApi({ show, workPackages = [], onPatch, onApprove, onUnapprove, onCancel, onClose } = {}) {
     return vi.fn(async (url, opts = {}) => {
         const method = opts.method ?? 'GET';
         if (method === 'GET' && url.endsWith('/sprints')) return ok([]);
@@ -80,6 +80,7 @@ function mockApi({ show, workPackages = [], onPatch, onApprove, onCancel, onClos
         }
         if (method === 'GET') return reply(show);
         if (method === 'PATCH' && url.endsWith('/approve')) return onApprove(url);
+        if (method === 'PATCH' && url.endsWith('/unapprove')) return onUnapprove(url);
         if (method === 'PATCH' && url.endsWith('/cancel')) return onCancel(url, JSON.parse(opts.body));
         if (method === 'PATCH' && url.endsWith('/close')) return onClose(url, opts.body);
         if (method === 'PATCH') return onPatch(url, opts.body ? JSON.parse(opts.body) : {});
@@ -270,7 +271,7 @@ describe('SprintDetail.vue', () => {
 
         it('offers each action only in its phase', async () => {
             expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Cancel sprint']);
+            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Take back approval', 'Cancel sprint']);
             expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back']);
             expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual([]);
         });
@@ -290,6 +291,26 @@ describe('SprintDetail.vue', () => {
 
             expect(onApprove).toHaveBeenCalled();
             expect(wrapper.get('[data-sprint-when]').text()).toMatch(/· Running$/);
+        });
+
+        it('takes back an approval only after confirmation, proposing the sprint again', async () => {
+            const onUnapprove = vi.fn(async () => reply(sprint({ status: 'proposed' })));
+            const wrapper = await mountPage(sprint({ status: 'in_progress' }), { onUnapprove });
+
+            await button(wrapper, 'Take back approval').trigger('click');
+            expect(onUnapprove).not.toHaveBeenCalled();
+            await button(wrapper.find('[role="alertdialog"]'), 'Take back').trigger('click');
+            await flushPromises();
+
+            expect(onUnapprove).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/unapprove');
+            expect(labels(wrapper)).toEqual(['Approve plan', 'Cancel sprint']);
+        });
+
+        it('offers no take back once a story is accepted, nor to a developer', async () => {
+            const accepted = sprint({ status: 'in_progress', stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'done' }] });
+
+            expect(labels(await mountPage(accepted))).not.toContain('Take back approval');
+            expect(labels(await mountPage(sprint({ status: 'in_progress', can: DEVELOPER })))).not.toContain('Take back approval');
         });
 
         it('cancels only after confirmation', async () => {

@@ -98,10 +98,11 @@ describe('SubmissionDetail.vue', () => {
         expect(readOnly.find('[aria-label="Edit request"]').exists()).toBe(false);
     });
 
-    // The same three groups in every state: the story, the status, Edit and Move.
+    // The same three groups in every state: the story, Edit and Move, then the status last
+    // (the status right after the story read as "ready for implementation").
     const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
     const labels = (group) => group.findAll('button').map((b) => b.attributes('aria-label') ?? b.text());
-    const disabled = (wrapper) => groups(wrapper).at(1).findAll('button')
+    const disabled = (wrapper) => groups(wrapper).at(-1).findAll('button')
         .filter((b) => b.attributes('disabled') !== undefined).map((b) => b.attributes('aria-label'));
 
     it('offers a triager Add to story and Decline on a new request', async () => {
@@ -114,13 +115,13 @@ describe('SubmissionDetail.vue', () => {
         expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
     });
 
-    it('puts Add to story, the status and Edit in the same three groups as a request with a story', () => {
+    it('puts Add to story, Edit and the status in the same three groups as a request with a story', () => {
         const wrapper = mountDetail({ can: { update: true, triage: true, move: true } });
 
         expect(groups(wrapper).map(labels)).toEqual([
             ['Add to story'],
-            ['Back to new', 'Decline', 'Done'],
             ['Edit request', 'Move to another project'],
+            ['Back to new', 'Decline', 'Done'],
         ]);
     });
 
@@ -129,7 +130,7 @@ describe('SubmissionDetail.vue', () => {
         expect(disabled(mountDetail({ status: 'declined' }))).toEqual(['Decline']);
         expect(disabled(mountDetail({ status: 'done' }))).toEqual(['Done']);
         for (const status of ['declined', 'done']) {
-            expect(labels(groups(mountDetail({ status })).at(1))).toEqual(['Back to new', 'Decline', 'Done']);
+            expect(labels(groups(mountDetail({ status })).at(-1))).toEqual(['Back to new', 'Decline', 'Done']);
         }
     });
 
@@ -161,11 +162,11 @@ describe('SubmissionDetail.vue', () => {
             expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
         });
 
-        it('puts the story, the status and Edit in three groups', () => {
+        it('puts the story, Edit and the status in three groups', () => {
             expect(groups(promoted()).map(labels)).toEqual([
                 ['Story: Render Markdown in the Dashboard'],
-                ['Back to new', 'Decline', 'Done'],
                 ['Edit request'],
+                ['Back to new', 'Decline', 'Done'],
             ]);
         });
 

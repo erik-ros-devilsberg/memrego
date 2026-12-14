@@ -1,9 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { timeAgo, shortDate, dayDate, dateRange, daysLeft } from '../dates.js';
+import { timeAgo, shortDate, dayDate, dateRange, daysLeft, today } from '../dates.js';
 
 const now = new Date('2026-10-07T12:00:00Z');
 
 describe('dates', () => {
+    it('gives today as a local Y-m-d date, padded', () => {
+        expect(today(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05');
+    });
+
     it.each([
         ['2026-10-07T09:00:00Z', 'today'],
         ['2026-10-06T09:00:00Z', '1 day ago'],

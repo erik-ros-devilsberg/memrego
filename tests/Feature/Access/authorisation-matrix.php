@@ -91,6 +91,7 @@ return [
     'PATCH api/projects/{project}/roadmaps/{roadmap}' => ['session' => 'ok ok ok 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/roadmaps/{roadmap}/comments/{comment}' => ['session' => '403 403 ok 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/sprints/{sprint}/approve' => ['session' => '422 422 403 403 404', 'token' => '403 403 403 403 403'],
+    'PATCH api/projects/{project}/sprints/{sprint}/unapprove' => ['session' => 'ok ok 403 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/sprints/{sprint}/cancel' => ['session' => 'ok ok 403 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/sprints/{sprint}/close' => ['session' => 'ok ok 403 403 404', 'token' => '403 403 403 403 403'],
     'PATCH api/projects/{project}/sprints/{sprint}/work-packages/{workPackage}' => ['session' => 'ok ok ok 403 404', 'token' => '403 403 403 403 403'],

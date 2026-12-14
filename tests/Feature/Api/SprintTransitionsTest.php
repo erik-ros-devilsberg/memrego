@@ -73,6 +73,18 @@ class SprintTransitionsTest extends TestCase
         $this->assertSame(SprintStatus::IN_PROGRESS, $sprint->fresh()->status);
     }
 
+    public function test_only_a_product_owner_in_the_dashboard_takes_back_an_approval(): void
+    {
+        $sprint = $this->sprint(SprintStatus::IN_PROGRESS);
+
+        $this->actingAs($this->member('developer'))->patchJson($this->url($sprint, 'unapprove'))->assertForbidden();
+        $this->actingAs($this->member('stakeholder'))->patchJson($this->url($sprint, 'unapprove'))->assertForbidden();
+        $this->asAgent('product-owner')->patchJson($this->url($sprint, 'unapprove'))->assertForbidden();
+        $this->asAgent('product-owner')->patchJson($this->agentUrl($sprint), ['status' => 'proposed'])->assertUnprocessable();
+
+        $this->assertSame(SprintStatus::IN_PROGRESS, $sprint->fresh()->status);
+    }
+
     public function test_a_developer_may_still_edit_a_sprint(): void
     {
         $sprint = $this->sprint(SprintStatus::IN_PROGRESS);

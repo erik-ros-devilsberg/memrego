@@ -40,7 +40,8 @@ enum SprintStatus: string
     {
         return match ($this) {
             self::PROPOSED => [self::IN_PROGRESS, self::CANCELLED],
-            self::IN_PROGRESS => [self::REVIEW, self::DONE, self::CANCELLED],
+            // Proposed again only by taking back the approval (UnapproveSprint).
+            self::IN_PROGRESS => [self::PROPOSED, self::REVIEW, self::DONE, self::CANCELLED],
             self::REVIEW => [self::IN_PROGRESS, self::DONE, self::CANCELLED],
             self::DONE => [],
             // Uncancelling: proposed again, to be approved again.

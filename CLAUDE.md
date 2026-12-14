@@ -10,24 +10,14 @@ report back. Everything is behind auth.
 **How the system works now** — auth, roles, data model, API, dashboard, the hub plugin — is in
 `docs/system.md`. Read the relevant section before changing an area.
 
-## How we work: through the hub (experimental)
+## How we work: through the hub
 
-This project is developed through the hub itself, to learn how that feels before other projects rely
-on it. When something in the flow is awkward or broken, it becomes a request.
+This project is developed through the hub itself.
 
-**We follow Scrum (the Scrum Guide) as closely as we can, with pragmatism**: the software is only as
-good as our dogfooding of it, but this is a team of one. Deviate when there is an opportunity; trust
-the developer. When the human takes a shortcut, name what Scrum prescribes in one line, then do it;
-never make it a gate. Where the shortcut exposes something the software should support, it becomes a
-request.
-
-1. **Requests and stories live in the hub**, not in files. Use the `hub:*` skills (`hub:requests`,
-   `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. **New work is always a
-   request**, never a story. A story is made only from existing requests, when shaping (one story may
-   bundle several), and every request it answers is attached to it.
+1. **Requests and stories live in the hub** Use the `hub:*` skills (`hub:requests`,
+   `hub:backlog`, `hub:work`, `hub:setup`). "Requests" means hub submissions. 
 2. **Shape** stories the product owner marked ready into a hub sprint (`proposed`) with work packages,
-   then **stop**: the human
-   approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
+   then **stop**: the human approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
    the project's Definition of Done applies to every story.
 3. **Execute** work package by work package, tests first (red, then green), keeping the work packages

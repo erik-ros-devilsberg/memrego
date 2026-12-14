@@ -37,6 +37,26 @@ describe('AcceptanceChecklist.vue', () => {
         expect(ticks()).toEqual({ criteria: [false, true], definition_of_done: [true] });
     });
 
+    it('ticks every box of both lists at once, and each can still be unticked', async () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
+        const tickAll = () => wrapper.findAll('button').find((b) => b.text() === 'Tick all');
+
+        await tickAll().trigger('click');
+        expect(wrapper.findAll('input[type="checkbox"]').map((b) => b.element.checked)).toEqual([true, true, true]);
+        expect(last(wrapper)).toBe(true);
+        expect(tickAll().attributes('disabled')).toBeDefined();
+
+        await wrapper.findAll('input[type="checkbox"]')[0].setValue(false);
+        expect(last(wrapper)).toBe(false);
+        expect(tickAll().attributes('disabled')).toBeUndefined();
+    });
+
+    it('offers no Tick all for a single box', () => {
+        const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: ['Tests pass'] } });
+
+        expect(wrapper.find('button').exists()).toBe(false);
+    });
+
     it('shows one list alone when the other is empty', () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: ['Tests pass'] } });
 

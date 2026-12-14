@@ -6,6 +6,7 @@ use App\Actions\Sprints\ApproveSprint;
 use App\Actions\Sprints\CancelSprint;
 use App\Actions\Sprints\CloseSprint;
 use App\Actions\Sprints\MoveSprint;
+use App\Actions\Sprints\UnapproveSprint;
 use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Concerns\SyncsSprintStories;
@@ -14,6 +15,7 @@ use App\Http\Requests\ApproveSprintRequest;
 use App\Http\Requests\CancelSprintRequest;
 use App\Http\Requests\CloseSprintRequest;
 use App\Http\Requests\StoreSprintRequest;
+use App\Http\Requests\UnapproveSprintRequest;
 use App\Http\Requests\UpdateSprintRequest;
 use App\Http\Resources\SprintResource;
 use App\Models\Project;
@@ -101,6 +103,14 @@ class SprintController extends Controller
     public function approve(ApproveSprintRequest $request, Project $project, Sprint $sprint, ApproveSprint $approve): JsonResponse
     {
         $approve->handle($sprint->setRelation('project', $project), $this->actor($request));
+
+        return $this->respondWith($request, $project, $sprint);
+    }
+
+    /** A sprint approved by mistake is proposed again; the stories it moved back are answered too. */
+    public function unapprove(UnapproveSprintRequest $request, Project $project, Sprint $sprint, UnapproveSprint $unapprove): JsonResponse
+    {
+        $unapprove->handle($sprint->setRelation('project', $project));
 
         return $this->respondWith($request, $project, $sprint);
     }

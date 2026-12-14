@@ -157,7 +157,7 @@ function opened(story) {
                         <span class="row__title">{{ story.title }}</span>
                         <span class="badge">{{ storyPill(story.status) }}</span>
                     </span>
-                    <span class="row__meta"><span class="row__slug">{{ story.slug }}</span>{{ meta(story).slice(story.slug.length) }}</span>
+                    <span class="row__meta"><span class="row__status">{{ storyPill(story.status) }}</span><span class="row__slug">{{ story.slug }}</span>{{ meta(story).slice(story.slug.length) }}</span>
                 </router-link>
             </li>
         </ul>

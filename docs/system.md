@@ -421,10 +421,10 @@ editable. A sprint has **no criteria** (the project's Definition of Done replace
 its data were dropped) and no tasks (see Work packages); legacy `acceptance_criteria` and `tasks` on
 sprint writes are ignored.
 `SprintStatus` (`proposed|in_progress|review|done|cancelled`) maps `proposed → in_progress|cancelled`,
-`in_progress → review|done|cancelled`, `review → in_progress|done|cancelled`, and nothing out of `done` or
+`in_progress → proposed|review|done|cancelled`, `review → in_progress|done|cancelled`, and nothing out of `done` or
 `cancelled`, and `cancelled → proposed` (uncancelling: approve it again to start it).
 **Every move is an action** in `app/Actions/Sprints`, called by both surfaces: `ApproveSprint`,
-`CloseSprint`, `CancelSprint`, `UncancelSprint` (a write to `proposed`), `SendSprintToReview`,
+`CloseSprint`, `CancelSprint`, `UncancelSprint` (a write to `proposed`), `UnapproveSprint`, `SendSprintToReview`,
 `SendSprintBack` (review → running). Each owns its
 guard (a 422 on `status`), its transaction, its cascade and its one `ProjectChanged`; controllers keep
 authorisation and input. A plain write's `status` goes through `MoveSprint`, which hands it to the move's
@@ -433,6 +433,10 @@ refused move writes nothing, and passes the stories it changed for the one notif
 **Approving starts the sprint**: there is no `approved` status (Scrum has no gap between planning and the
 sprint). `approve` takes only a `proposed` sprint (approving again would reset accepted stories), moves it
 to `in_progress`, records `approved_by/at` and moves its stories to `in_sprint` (`Sprint::moveStoriesTo`).
+**Taking back an approval** (`unapprove`, for a misclick; the `approve` ability, so product owner and never a
+token) takes only a running sprint with no accepted story (422 on `status`): it goes back to `proposed`,
+`approved_by/at` are cleared and its stories go to `shaping`. Work packages keep their status, so one may
+stay `in_progress` in a proposed sprint. A plain write to `proposed` stays uncancelling only.
 No plain create/update may start a sprint: a create can't set a started status (`StoreSprintRequest`), and
 an update reaches `in_progress` only from review. `close` (Sign off, from running or review) is the only
 way to `done` (`assignable()` excludes it) and records `closed_by/at`. `review` is how an agent (or a
@@ -757,8 +761,8 @@ allowed gets 422 before 403.
   (see "Dashboard"). There is no done-at stamp on a request: "done this week" reads a done request's
   `updated_at`.
 - `/api/projects/{project:slug}/sprints` — explicit routes (no destroy) under `scopeBindings()`, plus
-  dedicated `approve` and `close` (product owner; `SprintPolicy` refuses tokens on both) and `cancel`
-  (product owner). `store` stamps `shaped_by`, accepts a `stories` slug array.
+  dedicated `approve`, `unapprove` (the approve ability) and `close` (product owner; `SprintPolicy` refuses
+  tokens on them) and `cancel` (product owner). `store` stamps `shaped_by`, accepts a `stories` slug array.
   **The sprint row** (`SprintResource`) is one shape on index, show and every write: the attributes
   (`closed_by` is the id), `shaped_by_name`, `closed_by_name`, `stories_count`, `work_packages_count`,
   `work_packages_done_count`, `stories:[{id}]` (by slug; the stories themselves are not copied)
@@ -1238,8 +1242,8 @@ writers; `take` for a sprint notification. A row names its stories by id; the sp
 page reads them from the stories store.
 - Every sprint response is `{data: row, stories, requests}`: `write()` applies the row and hands the stories
   and requests to their stores, so approving, cancelling, closing or changing the stories shows them all
-  current in the writer's tab. Writes: `create`, `update` (also a plain status move), `approve`, `cancel`,
-  `close`; `fetchOne(slug)` for a sprint (or its stories) not held yet. Calls take the sprint slug only.
+  current in the writer's tab. Writes: `create`, `update` (also a plain status move), `approve`, `unapprove`,
+  `cancel`, `close`; `fetchOne(slug)` for a sprint (or its stories) not held yet. Calls take the sprint slug only.
 - Getters: `items` (by slug), `find(id)`, `findBySlug(slug)`. `SprintList` and `StorySprintPicker` read
   `items`; the sprint page `findBySlug`; none of them loads the list.
 - The sprint pages' state: the open dialog (`dialog`: `new` (plan a sprint),
@@ -1521,7 +1525,7 @@ bell's list steps back a page when its page empties.
   sent on to that story's page. The list reads the project's full `items` from the stories store (loaded once) and filters,
   searches (title, slug, description) and pages by 10 in the browser, ordered by slug, so changing them
   never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, comments and requests on the meta
-  line (zeros left out), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
+  line (zeros left out); on a phone the pill drops and the status leads the meta line instead (`.row__status`, small capitals in ink, `mobile.css`), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
   (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria in the `ListEditor`; a new
   story starts in the backlog); a created story opens its page.
@@ -1583,7 +1587,8 @@ bell's list steps back a page when its page empties.
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to
   every tab; both work on the project's sprints in the store, so switching and searching never call the
   server. The shown tab is the one picked, else Running when something runs. A "+"
-  (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates, optional
+  (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates starting on
+  today in the viewer's timezone (`dates.js` `today`), optional
   backlog, shaping and ready stories as checkboxes, each with its status pill; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
   name, then a grey meta line led by the slug (`.row__slug`, as the sprint page's line under its title), dates and a short count (stories, or "2 of 7 done" work packages once started) with the status
@@ -1600,7 +1605,7 @@ bell's list steps back a page when its page empties.
   statuses read as gates — proposed, **running**, **ready for review**, done, cancelled — and
   the status pill is the one place the stage shows. Approve plan moves a proposed
   sprint straight to running. The verbs are
-  Approve plan, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
+  Approve plan, Take back approval, Sign off (close), Send back, Cancel sprint and Accept (a story); nothing says "Close".
 - **Sprint page** — `SprintDetail` (`modules/sprints/views/`), built around what a sprint is, in the
   backlog's 48rem column (`.list-page`). It shows at once from the sprints store; only the show payload
   carries the stories and the Definition of Done, so it is fetched once when the store
@@ -1615,7 +1620,8 @@ bell's list steps back a page when its page empties.
   **Definition of Done is not on the sprint page**: it is the project's, edited in Settings and checked in
   the Accept dialog.
   - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
-    (started, `can.close`, primary only in review); Send back (review, `can.update`);
+    (started, `can.close`, primary only in review); Send back (review, `can.update`); Take back approval
+    (running, `can.approve`, no story done; behind a `ConfirmDialog`, the store's `unapprove` dialog);
     Cancel sprint (proposed/running, `can.cancel`, through `SprintCancelDialog`: a `ConfirmDialog`
     listing each story with Back to the backlog | Archive radios, nothing preselected; "Yes, cancel it"
     waits (`confirmDisabled`) until every story has a choice). A stakeholder sees
@@ -1658,7 +1664,8 @@ bell's list steps back a page when its page empties.
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the Accept flow of the sprint backlog and the story page: a plain Accept that opens
     `AcceptStoryDialog` around `AcceptanceChecklist` (the story's acceptance criteria, then the
-    Definition of Done, as checkboxes; `v-model:complete` true once all are ticked, at once when both
+    Definition of Done, as checkboxes, with **Tick all** at the end of the last list when there is more than one box
+    (disabled once all are ticked; each box can still be unticked); `v-model:complete` true once all are ticked, at once when both
     lists are empty, so the dialog is then a plain confirmation; `v-model:ticks` carries which boxes are
     ticked, sent with the accept for the server to record). The accepted story shows Done in place.
   - **Sign off** closes the sprint (no body). When a story would go back to the backlog it first opens
@@ -1726,9 +1733,10 @@ bell's list steps back a page when its page empties.
     the body, and the decline reason on a declined request, then a centred `.action-group` with the same
     three groups in every state, so no button moves. For a triager (`can.triage`): a label button
     (`.btn--label`) that opens `StoryPicker`, "Story: <title>" (swap or remove the story) or "Add to story";
-    then the status by hand, always Back to new (`reopen`), Decline (`remove`; opens `DeclineDialog`:
-    optional reason, the requester sees it) and Done (`done`, the store's `markDone`), the one the request
-    has disabled; a story stays attached. Last Edit (`edit`, `can.update`, not on a done request) and Move.
+    then Edit (`edit`, `can.update`, not on a done request) and Move; last the status by hand, always Back
+    to new (`reopen`), Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) and
+    Done (`done`, the store's `markDone`), the one the request has disabled; a story stays attached. The
+    status is last on purpose: right after the story, Done read as "ready for implementation".
     Someone who cannot triage gets only Edit and Move, and sees "Covered by <story>", or "Shipped with
     <story>" on a done request, and no triage actions. The request's `CommentThread` closes the detail, for every viewer.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
