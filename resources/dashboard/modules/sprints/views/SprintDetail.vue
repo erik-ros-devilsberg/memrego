@@ -319,7 +319,7 @@ async function signOff() {
                         @click="startSignOff"
                     >Sign off</button>
                     <button v-if="actions.sendBack" type="button" class="btn" :disabled="state.busy" @click="sendBack">Send back</button>
-                    <button v-if="actions.unapprove" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('unapprove')">Take back approval</button>
+                    <button v-if="actions.unapprove" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('unapprove')">Withdraw approval</button>
                     <button v-if="actions.cancel" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('cancel')">Cancel sprint</button>
                     <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
                 </div>
@@ -404,9 +404,9 @@ async function signOff() {
 
             <ConfirmDialog
                 v-if="sprintsStore.dialog === 'unapprove'"
-                title="Take back approval"
+                title="Withdraw approval"
                 message="The sprint goes back to proposed and its stories to shaping. Work packages keep their status."
-                confirm-label="Take back"
+                confirm-label="withdraw"
                 @confirm="unapprove"
                 @cancel="sprintsStore.show(null)"
             />

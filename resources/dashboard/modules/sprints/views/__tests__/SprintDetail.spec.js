@@ -271,7 +271,7 @@ describe('SprintDetail.vue', () => {
 
         it('offers each action only in its phase', async () => {
             expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Take back approval', 'Cancel sprint']);
+            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Withdraw approval', 'Cancel sprint']);
             expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back']);
             expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual([]);
         });
@@ -297,9 +297,9 @@ describe('SprintDetail.vue', () => {
             const onUnapprove = vi.fn(async () => reply(sprint({ status: 'proposed' })));
             const wrapper = await mountPage(sprint({ status: 'in_progress' }), { onUnapprove });
 
-            await button(wrapper, 'Take back approval').trigger('click');
+            await button(wrapper, 'Withdraw approval').trigger('click');
             expect(onUnapprove).not.toHaveBeenCalled();
-            await button(wrapper.find('[role="alertdialog"]'), 'Take back').trigger('click');
+            await button(wrapper.find('[role="alertdialog"]'), 'Withdraw').trigger('click');
             await flushPromises();
 
             expect(onUnapprove).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/unapprove');
