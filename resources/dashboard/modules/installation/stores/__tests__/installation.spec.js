@@ -98,7 +98,7 @@ describe('installation store', () => {
         expect(store.logoUrl).toBeNull();
     });
 
-    it('starts from the license the shell carries, unlicensed when it says so', () => {
+    it('starts from the licence the shell carries, unlicensed when it says so', () => {
         shell({ palette: {}, logo: null, license: { active: false, expires_on: '2026-11-01' } });
         setActivePinia(createPinia());
 
@@ -115,7 +115,7 @@ describe('installation store', () => {
         const store = useInstallationStore();
         expect(store.imageMaxMb).toBe(5);
 
-        answer({ palette: {}, logo: null, license: null, uploads: { image_max_mb: 8 }, can: {} });
+        answer({ palette: {}, logo: null, licence: null, uploads: { image_max_mb: 8 }, can: {} });
         await store.load();
         expect(store.imageMaxMb).toBe(8);
     });
@@ -124,21 +124,22 @@ describe('installation store', () => {
         expect(useInstallationStore().unlicensed).toBe(false);
     });
 
-    it('enters a code, pays and removes a license, taking each answer', async () => {
+    it('gets the installation code, enters and removes a licence, taking each answer', async () => {
         const store = useInstallationStore();
         const licensed = { palette: {}, logo: null, license: { active: true, expires_on: '2027-11-07' }, can: {} };
 
         answer(licensed);
-        await store.enterLicense('DBADB-20271107-0123456789ABCDEF');
+        await store.enterLicense('BCCQU', '2026-12-16');
         expect(lastCall()[0]).toBe('/api/installation/license');
         expect(lastCall()[1].method).toBe('PUT');
-        expect(JSON.parse(lastCall()[1].body)).toEqual({ code: 'DBADB-20271107-0123456789ABCDEF' });
+        expect(JSON.parse(lastCall()[1].body)).toEqual({ code: 'BCCQU', date: '2026-12-16' });
         expect(store.unlicensed).toBe(false);
 
-        answer(licensed, 201);
-        await store.payLicense();
-        expect(lastCall()[0]).toBe('/api/installation/license/payment');
+        answer({ ...licensed, code: 'KRTBNW' });
+        await store.loadCode();
+        expect(lastCall()[0]).toBe('/api/installation/code');
         expect(lastCall()[1].method).toBe('POST');
+        expect(store.code).toBe('KRTBNW');
 
         answer({ ...licensed, license: { active: false, expires_on: null } });
         await store.removeLicense();

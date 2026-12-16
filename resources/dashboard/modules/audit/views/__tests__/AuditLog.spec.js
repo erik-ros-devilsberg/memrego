@@ -11,7 +11,7 @@ const EVENTS = [
     { id: 1, action: 'token.minted', actor: ADA, actor_kind: 'session', subject_type: 'personal_access_token', subject_id: 9, subject_name: null, project: HUB, details: { name: 'laptop' }, created_at: at },
     { id: 2, action: 'member.role_changed', actor: ADA, actor_kind: 'session', subject_type: 'user', subject_id: 5, subject_name: 'Bob', project: HUB, details: { from: 'developer', to: 'stakeholder' }, created_at: at },
     { id: 3, action: 'user.deleted', actor: null, actor_id: 4, actor_kind: 'session', subject_type: 'user', subject_id: 7, subject_name: null, project: null, details: { tokens_revoked: 2 }, created_at: at },
-    { id: 4, action: 'license.paid', actor: null, actor_kind: 'console', subject_type: 'installation', subject_id: 1, subject_name: null, project: null, details: { expires_on: '2027-11-23' }, created_at: at },
+    { id: 4, action: 'license.entered', actor: null, actor_kind: 'console', subject_type: 'installation', subject_id: 1, subject_name: null, project: null, details: { expires_on: '2027-11-23' }, created_at: at },
     { id: 5, action: 'token.revoked', actor: ADA, actor_kind: 'token', token_id: 12, subject_type: 'personal_access_token', subject_id: 9, subject_name: null, project: HUB, details: { name: 'laptop' }, created_at: at },
 ].map((event, i) => ({ ...event, created_at: `2026-11-23T10:0${9 - i}:00Z` }));
 
@@ -42,7 +42,7 @@ describe('AuditLog.vue', () => {
         expect(text[1]).toContain('Changed Bob from developer to stakeholder');
         expect(text[2]).toContain('Deleted user #7 (2 tokens revoked)');
         expect(text[2]).toContain('Deleted user');
-        expect(text[3]).toContain('License paid, through 2027-11-23');
+        expect(text[3]).toContain('Licence entered, through 2027-11-23');
         expect(text[3]).toContain('Console');
         expect(text[4]).toContain('via token #12');
     });

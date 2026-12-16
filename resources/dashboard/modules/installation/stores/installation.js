@@ -1,7 +1,8 @@
 // The installation store: the brand an admin sets once for the whole
 // installation (the palette colours that differ from the default, and the
-// logo), and its DBADB license (whether it is active and through when; null
-// until known). It starts from what the SPA shell carries (`#installation`), so the
+// logo), and its DBADB licence (whether it is active and through when; null
+// until known), and the installation code a licence is bought for (null until
+// asked for). It starts from what the SPA shell carries (`#installation`), so the
 // sign-in page has the logo before anyone signs in; the Installation page loads
 // it again for `can`. It also carries the largest image one may upload
 // (`uploads.image_max_mb`, the server's `limits.image_max_mb`), so a form
@@ -47,6 +48,7 @@ export const useInstallationStore = defineStore('installation', {
             palette: shell.palette ?? {},
             logo: shell.logo ?? null,
             license: shell.license ?? null,
+            code: null,
             imageMaxMb: shell.uploads?.image_max_mb ?? 3,
             can: {},
             loaded: false,
@@ -56,7 +58,7 @@ export const useInstallationStore = defineStore('installation', {
 
     getters: {
         logoUrl: (state) => state.logo?.url ?? null,
-        // Only a known answer counts: no reminder while the license is unknown.
+        // Only a known answer counts: no reminder while the licence is unknown.
         unlicensed: (state) => state.license?.active === false,
     },
 
@@ -65,6 +67,7 @@ export const useInstallationStore = defineStore('installation', {
             this.palette = row.palette ?? {};
             this.logo = row.logo ?? null;
             this.license = row.license ?? null;
+            this.code = row.code ?? null;
             this.imageMaxMb = row.uploads?.image_max_mb ?? this.imageMaxMb;
             this.can = row.can ?? {};
             applyPalette(this.palette);
@@ -97,14 +100,14 @@ export const useInstallationStore = defineStore('installation', {
             return this.apply((await apiDelete('/api/installation/logo')).data);
         },
 
-        // A code for those who paid another way or got a waiver. Throws on a refusal.
-        async enterLicense(code) {
-            return this.apply((await apiPut('/api/installation/license', { code })).data);
+        // The installation code; the server makes it the first time. Throws on a failure.
+        async loadCode() {
+            return this.apply((await apiPost('/api/installation/code')).data);
         },
 
-        // The payment is mocked on the server: it always licenses for a year.
-        async payLicense() {
-            return this.apply((await apiPost('/api/installation/license/payment')).data);
+        // The licence code and date from the website. Throws on a refusal.
+        async enterLicense(code, date) {
+            return this.apply((await apiPut('/api/installation/license', { code, date })).data);
         },
 
         async removeLicense() {

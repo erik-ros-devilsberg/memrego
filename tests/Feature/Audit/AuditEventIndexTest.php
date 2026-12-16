@@ -75,13 +75,13 @@ class AuditEventIndexTest extends TestCase
         Audit::record($this->as($admin), 'member.added', $bob);
         Audit::record($this->as($admin), 'user.deleted', $gone);
         $gone->delete();
-        Audit::record(null, 'license.paid', Installation::current());
+        Audit::record(null, 'license.entered', Installation::current());
 
         $rows = collect($this->actingAs($admin)->getJson(route('api.audit-events.index'))->assertOk()->json('data'))->keyBy('action');
 
         $this->assertSame('Bob', $rows['member.added']['subject_name']);
         $this->assertNull($rows['user.deleted']['subject_name']);
-        $this->assertNull($rows['license.paid']['subject_name']);
+        $this->assertNull($rows['license.entered']['subject_name']);
     }
 
     public function test_it_shows_the_latest_500(): void

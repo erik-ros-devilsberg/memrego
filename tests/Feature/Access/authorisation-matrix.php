@@ -115,7 +115,7 @@ return [
     'POST api/agent/v1/projects/{project}/submissions/{submission}/done' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
     'POST api/agent/v1/projects/{project}/submissions/{submission}/images' => ['session' => '403 403 403 403 403', 'token' => '422 422 422 422 404'],
     'POST api/agent/v1/projects/{project}/submissions/{submission}/reopen' => ['session' => '403 403 403 403 403', 'token' => 'ok ok 403 403 404'],
-    'POST api/installation/license/payment' => ['session' => 'ok ok ok ok ok', 'token' => '403 403 403 403 403'],
+    'POST api/installation/code' => ['session' => 'ok ok ok ok ok', 'token' => '403 403 403 403 403'],
     'POST api/installation/logo' => ['session' => '422 422 422 422 422', 'token' => '403 403 403 403 403'],
     'POST api/projects' => ['session' => 'ok 403 403 403 403', 'token' => '403 403 403 403 403'],
     'POST api/projects/{project}/chat' => ['session' => 'ok ok ok ok 404', 'token' => '403 403 403 403 403'],

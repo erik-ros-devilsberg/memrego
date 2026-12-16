@@ -55,6 +55,8 @@ Prerequisites: PHP 8.3+, Composer 2, Node 20+, MariaDB 10.6+, Python 3 (hub CLI 
    php artisan make:admin you@example.com
    ```
 
+   It asks you to accept the [licence](https://memrego.eu/licence/). In a script, read it first and add `--accept-licence`.
+
 6. Serve. This runs the server, queue, Reverb, logs and Vite together:
 
    ```sh
@@ -114,6 +116,6 @@ python3 -m unittest discover plugins/hub/tests # hub CLI
 
 A standard PHP-FPM app with `public/index.php` as its entrypoint, plus a queue worker and the Reverb daemon. Start from `.env.production.example`. In production the app refuses to boot when `APP_DEBUG` is on or secure session cookies are off. Run `npm run build` after any change to the Reverb values, because the build bakes them into the SPA. `docs/system.md` ("Live updates") covers the Reverb setup on Laravel Forge.
 
-## License
+## Licence
 
-Memrego ships under the DBADB-MIT license: the code is open, and each installation pays for a license. Enter the license code in the dashboard. `php artisan license:make` issues one.
+Memrego ships under the DBADB-MIT licence: the code is open, and each installation pays for a licence. Buy it from the bar at the top of the dashboard; on a system without internet, enter the licence code and date there.

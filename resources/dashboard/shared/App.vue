@@ -14,7 +14,7 @@ import { useLiveEventsStore } from '../modules/live/stores/liveEvents.js';
 // the user signs out, and to the projects store, which takes the changes about
 // projects whatever project is open (the project layout takes the rest). The
 // connection's state goes to the event log too, so it can say it is offline.
-// Above every page, the license reminder while the installation has none.
+// Above every page, the licence reminder while the installation has none.
 const auth = useAuthStore();
 const projectsStore = useProjectsStore();
 const liveEvents = useLiveEventsStore();

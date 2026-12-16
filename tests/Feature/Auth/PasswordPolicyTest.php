@@ -55,7 +55,7 @@ class PasswordPolicyTest extends TestCase
     {
         Password::defaults(fn () => Password::min(12));
 
-        $this->artisan('make:admin', ['email' => 'erik@devilsberg.com', '--password' => 'ten-chars!'])->assertFailed();
+        $this->artisan('make:admin', ['email' => 'erik@devilsberg.com', '--password' => 'ten-chars!', '--accept-licence' => true])->assertFailed();
         $this->assertDatabaseMissing('users', ['email' => 'erik@devilsberg.com']);
     }
 }

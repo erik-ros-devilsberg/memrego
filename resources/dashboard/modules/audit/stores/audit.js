@@ -1,5 +1,5 @@
 // The audit store: the latest security events (tokens, members, users, the
-// license), for the admin's audit log page, each held once, by id. Read only:
+// licence), for the admin's audit log page, each held once, by id. Read only:
 // rows come in one way, `apply` (the load). Events are not pushed: the page
 // loads them when it opens.
 import { defineStore } from 'pinia';

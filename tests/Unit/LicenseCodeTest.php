@@ -3,36 +3,58 @@
 namespace Tests\Unit;
 
 use App\Support\LicenseCode;
-use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Tests\SignsLicenses;
 
 /**
- * A license code carries its expiry date and a hash over that date. It helps
- * people be honest; it is not protection.
+ * A licence code is the website's signature over the installation code and the
+ * licence date: it holds for both together or not at all.
  */
 class LicenseCodeTest extends TestCase
 {
-    public function test_a_code_reads_back_its_expiry_date(): void
-    {
-        $code = LicenseCode::make(CarbonImmutable::parse('2027-11-07'));
+    use SignsLicenses;
 
-        $this->assertMatchesRegularExpression('/^DBADB-20271107-[0-9A-F]{16}$/', $code);
-        $this->assertSame('2027-11-07', LicenseCode::expiry($code)?->toDateString());
+    /** The worked example in docs/system.md; the website is tested against it too. */
+    private const EXAMPLE = 'BCCQUG7POFKPWLKTNP7P3B3PRLV57TN377C6LBPCKVEB4XT5CVNM3U6JPTXBQMXL55W64UNLDJSRY4GVPEBNGKPOYADFBSDFJDKUAAA';
+
+    private function valid(string $code, string $installation = 'KRTBNW', string $date = '2026-12-16', string $key = self::TEST_PUBLIC_KEY): bool
+    {
+        return LicenseCode::valid($code, $installation, $date, $key);
     }
 
-    public function test_a_code_is_read_in_any_case_and_with_spaces_around_it(): void
+    public function test_the_worked_example_is_valid(): void
     {
-        $code = LicenseCode::make(CarbonImmutable::parse('2027-11-07'));
-
-        $this->assertSame('2027-11-07', LicenseCode::expiry('  '.strtolower($code)."\n")?->toDateString());
+        $this->assertSame(self::EXAMPLE, $this->signLicense('KRTBNW', '2026-12-16'));
+        $this->assertTrue($this->valid(self::EXAMPLE));
     }
 
-    public function test_a_changed_date_no_longer_matches_its_hash(): void
+    public function test_a_code_typed_in_groups_and_in_lower_case_is_valid(): void
     {
-        $code = LicenseCode::make(CarbonImmutable::parse('2027-11-07'));
+        $typed = strtolower(chunk_split(self::EXAMPLE, 5, ' '));
 
-        $this->assertNull(LicenseCode::expiry(str_replace('20271107', '20991107', $code)));
+        $this->assertTrue($this->valid($typed));
+        $this->assertTrue($this->valid(chunk_split(self::EXAMPLE, 5, '-')));
+        $this->assertSame(self::EXAMPLE, LicenseCode::normalise($typed));
+    }
+
+    public function test_it_holds_only_for_its_own_installation_and_date(): void
+    {
+        $this->assertFalse($this->valid(self::EXAMPLE, installation: 'KRTBNX'));
+        $this->assertFalse($this->valid(self::EXAMPLE, date: '2026-12-17'));
+    }
+
+    public function test_it_holds_only_for_the_key_that_signed_it(): void
+    {
+        $other = base64_encode(sodium_crypto_sign_publickey(sodium_crypto_sign_keypair()));
+
+        $this->assertFalse($this->valid(self::EXAMPLE, key: $other));
+    }
+
+    public function test_without_a_usable_public_key_nothing_is_valid(): void
+    {
+        $this->assertFalse($this->valid(self::EXAMPLE, key: ''));
+        $this->assertFalse($this->valid(self::EXAMPLE, key: 'not a key'));
     }
 
     /**
@@ -42,23 +64,17 @@ class LicenseCodeTest extends TestCase
     {
         return [
             'empty' => [''],
-            'no hash' => ['DBADB-20271107'],
-            'made-up hash' => ['DBADB-20271107-0123456789ABCDEF'],
-            'no such date' => ['DBADB-20270231-0123456789ABCDEF'],
-            'other prefix' => ['MIT-20271107-0123456789ABCDEF'],
+            'one character changed' => ['C'.substr(self::EXAMPLE, 1)],
+            'cut short' => [substr(self::EXAMPLE, 0, -1)],
+            'too long' => [self::EXAMPLE.'A'],
+            'not base32' => [str_repeat('1', 103)],
+            'the old format' => ['DBADB-20271107-0123456789ABCDEF'],
         ];
     }
 
     #[DataProvider('notCodes')]
     public function test_anything_else_is_not_a_code(string $code): void
     {
-        $this->assertNull(LicenseCode::expiry($code));
-    }
-
-    public function test_an_impossible_date_with_its_own_hash_is_still_not_a_code(): void
-    {
-        $hash = substr(LicenseCode::make(CarbonImmutable::parse('2027-11-07')), -16);
-
-        $this->assertNull(LicenseCode::expiry('DBADB-20270231-'.$hash));
+        $this->assertFalse($this->valid($code));
     }
 }

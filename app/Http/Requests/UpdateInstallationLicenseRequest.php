@@ -2,14 +2,15 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Installation;
 use App\Support\LicenseCode;
-use Closure;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 /**
- * A DBADB license code, for someone who paid offline or got a waiver. It must
- * be a code (LicenseCode) and not yet expired; it is stored as the canonical
- * upper-case code.
+ * A DBADB licence from the Memrego website: its code and its date. The code
+ * must be signed for this installation and that date, and not have expired.
  */
 class UpdateInstallationLicenseRequest extends FormRequest
 {
@@ -24,19 +25,46 @@ class UpdateInstallationLicenseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'code' => ['required', 'string', 'max:64', function (string $attribute, mixed $value, Closure $fail) {
-                $expires = LicenseCode::expiry((string) $value);
-                if ($expires === null) {
-                    $fail('This is not a license code.');
-                } elseif ($expires->endOfDay()->isPast()) {
-                    $fail("This code expired on {$expires->toDateString()}.");
-                }
-            }],
+            // Longer than a code, as it may be typed in groups.
+            'code' => ['required', 'string', 'max:255'],
+            'date' => ['required', 'date_format:Y-m-d'],
         ];
+    }
+
+    public function after(): callable
+    {
+        return function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+            $refusal = $this->refusal(Installation::current()->installation_code);
+            if ($refusal !== null) {
+                $validator->errors()->add('code', $refusal);
+            }
+        };
     }
 
     public function code(): string
     {
-        return strtoupper(trim((string) $this->validated('code')));
+        return LicenseCode::normalise((string) $this->input('code'));
+    }
+
+    public function licenseDate(): CarbonImmutable
+    {
+        return CarbonImmutable::parse((string) $this->input('date'));
+    }
+
+    private function refusal(?string $installationCode): ?string
+    {
+        if ($installationCode === null) {
+            return 'This installation has no installation code yet, so this licence was not bought for it.';
+        }
+        $date = $this->licenseDate();
+        if (! LicenseCode::valid($this->code(), $installationCode, $date->toDateString(), (string) config('licence.public_key'))) {
+            return "This licence code is not valid for installation {$installationCode} and this licence date.";
+        }
+        $expires = Installation::licenseLastDay($date);
+
+        return $expires->endOfDay()->isPast() ? "This licence expired on {$expires->toDateString()}." : null;
     }
 }

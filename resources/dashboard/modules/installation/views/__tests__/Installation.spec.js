@@ -131,32 +131,32 @@ describe('Installation.vue', () => {
     it('says whether the installation is licensed and through when', async () => {
         mockApi({ palette: {}, logo: null, license: { active: true, expires_on: '2027-11-07' }, can: { update: false } });
         const wrapper = await mountPage();
-        const license = wrapper.get('[aria-label="License"]');
+        const license = wrapper.get('[aria-label="Licence"]');
 
         expect(license.text()).toContain('Licensed through 2027-11-07');
-        expect(button(license, 'Remove license')).toBeUndefined();
+        expect(button(license, 'Remove licence')).toBeUndefined();
     });
 
-    it('says when a license expired, or that there is none', async () => {
+    it('says when a licence expired, or that there is none', async () => {
         mockApi({ palette: {}, logo: null, license: { active: false, expires_on: '2026-11-01' }, can: {} });
-        expect((await mountPage()).get('[aria-label="License"]').text()).toContain('Expired on 2026-11-01');
+        expect((await mountPage()).get('[aria-label="Licence"]').text()).toContain('Expired on 2026-11-01');
 
         mockApi({ palette: {}, logo: null, license: { active: false, expires_on: null }, can: {} });
-        expect((await mountPage()).get('[aria-label="License"]').text()).toContain('No license');
+        expect((await mountPage()).get('[aria-label="Licence"]').text()).toContain('No licence');
     });
 
-    it('lets an admin remove the license only after confirming', async () => {
+    it('lets an admin remove the licence only after confirming', async () => {
         const writes = mockApi({ palette: {}, logo: null, license: { active: true, expires_on: '2027-11-07' }, can: { update: true } },
             () => ({ status: 200, data: { palette: {}, logo: null, license: { active: false, expires_on: null }, can: { update: true } } }));
         const wrapper = await mountPage();
 
-        await button(wrapper, 'Remove license').trigger('click');
+        await button(wrapper, 'Remove licence').trigger('click');
         expect(writes).toHaveLength(0);
         await button(wrapper.find('[role="alertdialog"]'), 'Remove').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'DELETE', url: '/api/installation/license', body: undefined }]);
-        expect(wrapper.get('[aria-label="License"]').text()).toContain('No license');
+        expect(wrapper.get('[aria-label="Licence"]').text()).toContain('No licence');
     });
 
     it('reads only for someone who may not change it', async () => {

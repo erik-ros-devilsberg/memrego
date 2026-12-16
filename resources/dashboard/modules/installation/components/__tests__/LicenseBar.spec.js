@@ -17,7 +17,7 @@ function mockApi(respond) {
     });
     return writes;
 }
-const answers = (license, status = 200) => () => ({ status, body: { data: { palette: {}, logo: null, license, can: {} } } });
+const answers = (license, status = 200) => () => ({ status, body: { data: { palette: {}, logo: null, license, code: 'KRTBNW', can: {} } } });
 
 function mountBar(license, user = { id: 1, name: 'Erik', is_admin: false }) {
     useAuthStore().user = user;
@@ -31,26 +31,26 @@ describe('LicenseBar.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
-    it('reminds a signed-in user when the installation has no license', () => {
+    it('reminds a signed-in user when the installation has no licence', () => {
         const wrapper = mountBar(UNLICENSED);
 
-        expect(wrapper.get('.notice-bar').text()).toContain('has no Memrego license');
+        expect(wrapper.get('.notice-bar').text()).toContain('has no Memrego licence');
         expect(wrapper.get('.notice-bar').text()).toContain('10 euro a year');
-        expect(button(wrapper, 'Get a license')).toBeDefined();
+        expect(button(wrapper, 'Get a licence')).toBeDefined();
     });
 
-    it('says when an expired license ran out', () => {
+    it('says when an expired licence ran out', () => {
         const wrapper = mountBar({ active: false, expires_on: '2026-11-01' });
 
         expect(wrapper.get('.notice-bar').text()).toContain('expired on 2026-11-01');
     });
 
-    it('stays away with an active license, or when no one is signed in', () => {
+    it('stays away with an active licence, or when no one is signed in', () => {
         expect(mountBar(LICENSED).find('.notice-bar').exists()).toBe(false);
         expect(mountBar(UNLICENSED, null).find('.notice-bar').exists()).toBe(false);
     });
 
-    it('comes back when the license runs out', async () => {
+    it('comes back when the licence runs out', async () => {
         const wrapper = mountBar(LICENSED);
 
         useInstallationStore().license = { active: false, expires_on: '2027-11-07' };
@@ -59,44 +59,51 @@ describe('LicenseBar.vue', () => {
         expect(wrapper.find('.notice-bar').exists()).toBe(true);
     });
 
-    it('pays (a test payment) and goes away', async () => {
-        const writes = mockApi(answers(LICENSED, 201));
+    it('shows the installation code and links to the purchase page with it and the way back', async () => {
+        const writes = mockApi(answers(UNLICENSED));
         const wrapper = mountBar(UNLICENSED);
 
-        await button(wrapper, 'Get a license').trigger('click');
-        expect(wrapper.get('[role="dialog"]').text()).toContain('nothing is charged');
-        await button(wrapper, 'Pay 10 euro').trigger('click');
+        await button(wrapper, 'Get a licence').trigger('click');
+        expect(wrapper.find('a.btn--primary').exists()).toBe(false);
         await flushPromises();
 
-        expect(writes).toEqual([{ method: 'POST', url: '/api/installation/license/payment', body: null }]);
+        expect(writes).toEqual([{ method: 'POST', url: '/api/installation/code', body: null }]);
+        expect(wrapper.get('[role="dialog"]').text()).toContain('KRTBNW');
+        const link = wrapper.get('a.btn--primary');
+        const url = new URL(link.attributes('href'));
+        expect(url.origin + url.pathname).toBe('https://memrego.eu/buy-licence');
+        expect(url.searchParams.get('code')).toBe('KRTBNW');
+        expect(url.searchParams.get('callback')).toBe(`${window.location.origin}/licence`);
+        expect(link.attributes('target')).toBe('_blank');
+        expect(wrapper.find('form').exists()).toBe(false);
+    });
+
+    it('says so when the installation code could not be loaded', async () => {
+        mockApi(() => ({ status: 500, body: {} }));
+        const wrapper = mountBar(UNLICENSED);
+
+        await button(wrapper, 'Get a licence').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toContain('Could not load the installation code');
+        expect(wrapper.find('a.btn--primary').exists()).toBe(false);
+    });
+
+    it('takes a licence code and date under "I have a code", and goes away', async () => {
+        mockApi(answers(UNLICENSED));
+        const wrapper = mountBar(UNLICENSED);
+        await button(wrapper, 'Get a licence').trigger('click');
+        await flushPromises();
+
+        await button(wrapper, 'I have a code').trigger('click');
+        const writes = mockApi(answers(LICENSED));
+        await wrapper.get('input[name="code"]').setValue('BCCQU');
+        await wrapper.get('input[name="date"]').setValue('2026-12-10');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(writes).toEqual([{ method: 'PUT', url: '/api/installation/license', body: { code: 'BCCQU', date: '2026-12-10' } }]);
         expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
         expect(wrapper.find('.notice-bar').exists()).toBe(false);
-    });
-
-    it('takes a code, for those who paid another way or got a waiver', async () => {
-        const writes = mockApi(answers(LICENSED));
-        const wrapper = mountBar(UNLICENSED);
-
-        await button(wrapper, 'Get a license').trigger('click');
-        expect(wrapper.get('[role="dialog"]').text()).toContain('waiver');
-        await wrapper.get('input[name="code"]').setValue('DBADB-20271107-0123456789ABCDEF');
-        await wrapper.get('form').trigger('submit');
-        await flushPromises();
-
-        expect(writes).toEqual([{ method: 'PUT', url: '/api/installation/license', body: { code: 'DBADB-20271107-0123456789ABCDEF' } }]);
-        expect(wrapper.find('.notice-bar').exists()).toBe(false);
-    });
-
-    it('keeps the dialog open and says why a code was refused', async () => {
-        mockApi(() => ({ status: 422, body: { message: 'Invalid.', errors: { code: ['This is not a license code.'] } } }));
-        const wrapper = mountBar(UNLICENSED);
-
-        await button(wrapper, 'Get a license').trigger('click');
-        await wrapper.get('input[name="code"]').setValue('nonsense');
-        await wrapper.get('form').trigger('submit');
-        await flushPromises();
-
-        expect(wrapper.get('[role="alert"]').text()).toBe('This is not a license code.');
-        expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
     });
 });

@@ -98,7 +98,7 @@ class AuthorisationMatrixTest extends TestCase
         return match (true) {
             $method === 'POST' && $path === 'projects' => ['slug' => 'new-one', 'name' => 'New one'],
             $path === 'installation' => ['palette' => []],
-            $path === 'installation/license' => ['code' => 'not-a-code'],
+            $path === 'installation/license' => ['code' => 'not-a-code', 'date' => '2026-12-16'],
             $path === 'colour-mode' => ['colour_mode' => 'dark'],
             $path === 'theme' => ['theme' => '2027'],
             str_ends_with($path, '/chat') => ['body' => 'Hello'],

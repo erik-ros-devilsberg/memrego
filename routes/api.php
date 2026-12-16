@@ -66,9 +66,9 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     Route::patch('/installation', [InstallationController::class, 'update'])->name('api.installation.update');
     Route::post('/installation/logo', [InstallationController::class, 'storeLogo'])->middleware('throttle:uploads')->name('api.installation.logo.store');
     Route::delete('/installation/logo', [InstallationController::class, 'destroyLogo'])->name('api.installation.logo.destroy');
-    // The DBADB license: anyone signed in enters a code or pays (mocked); an admin removes it.
+    // The DBADB licence: anyone signed in gets the installation code to buy one with and enters the licence; an admin removes it.
+    Route::post('/installation/code', [InstallationController::class, 'storeCode'])->name('api.installation.code.store');
     Route::put('/installation/license', [InstallationController::class, 'updateLicense'])->name('api.installation.license.update');
-    Route::post('/installation/license/payment', [InstallationController::class, 'payLicense'])->name('api.installation.license.payment');
     Route::delete('/installation/license', [InstallationController::class, 'destroyLicense'])->name('api.installation.license.destroy');
     // Accounts: the admin's list; deleting one (an admin any, a user their own). Human-only.
     Route::get('/users', [UserController::class, 'index'])->name('api.users.index');

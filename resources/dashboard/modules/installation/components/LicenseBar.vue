@@ -1,79 +1,62 @@
 <script setup>
 import { computed, reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import CodeBlock from '../../../shared/components/CodeBlock.vue';
 import { useAuthStore } from '../../auth/stores/auth.js';
+import { buyUrl } from '../license.js';
 import { useInstallationStore } from '../stores/installation.js';
+import LicenseForm from './LicenseForm.vue';
 
 // The DBADB reminder: a quiet strip above every signed-in page while the
-// installation has no active license. Get a license opens a dialog to pay
-// 10 euro a year (a test payment for now) or to enter a code, for those who
-// paid another way or got a waiver. Anyone signed in may do either; the strip
-// goes once the answer says the license is active.
+// installation has no active licence. Get a licence opens a dialog with the
+// installation code and the way to the website's purchase page, or the form
+// for someone who already has a licence code (a system without internet).
+// Anyone signed in may do either; the strip goes once the answer says the
+// licence is active.
 const auth = useAuthStore();
 const installation = useInstallationStore();
 
 const shown = computed(() => Boolean(auth.user) && installation.unlicensed);
 const message = computed(() => (installation.license?.expires_on
-    ? `This installation's Memrego license expired on ${installation.license.expires_on}. It is 10 euro a year.`
-    : 'This installation has no Memrego license. It is 10 euro a year.'));
+    ? `This installation's Memrego licence expired on ${installation.license.expires_on}. It is 10 euro a year.`
+    : 'This installation has no Memrego licence. It is 10 euro a year.'));
 
-// The bar's own state: the open dialog, the code being typed, the write in
-// flight and why the last one failed.
-const state = reactive({ open: false, code: '', busy: false, error: null });
+// The bar's own state: the open dialog, whether its form is open, and whether
+// the installation code failed to load.
+const state = reactive({ open: false, entering: false, failed: false });
 
-function open() {
-    state.code = '';
-    state.error = null;
-    state.open = true;
-}
-
-async function write(call, fallback) {
-    state.busy = true;
-    state.error = null;
+async function open() {
+    Object.assign(state, { open: true, entering: false, failed: false });
     try {
-        await call();
-        state.open = false;
-    } catch (e) {
-        state.error = e instanceof ApiError && e.body?.errors?.code ? e.body.errors.code[0] : fallback;
-    } finally {
-        state.busy = false;
+        await installation.loadCode();
+    } catch {
+        state.failed = true;
     }
 }
-
-const pay = () => write(() => installation.payLicense(), 'The payment did not go through. Please try again.');
-const enter = () => write(() => installation.enterLicense(state.code), 'Could not use this code. Please try again.');
 </script>
 
 <template>
     <div v-if="shown" class="notice-bar" role="note">
         <span>{{ message }}</span>
-        <button type="button" class="btn" @click="open">Get a license</button>
+        <button type="button" class="btn" @click="open">Get a licence</button>
     </div>
 
     <div v-if="state.open" class="modal-overlay" @click.self="state.open = false">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Get a license">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="Get a licence">
             <button type="button" class="modal__close" aria-label="Close" @click="state.open = false">&times;</button>
-            <h3 class="modal__heading">Get a license</h3>
+            <h3 class="modal__heading">Get a licence</h3>
             <div class="stack">
-                <p class="prose">
-                    Memrego is open source under the DBADB license: use it freely, and pay 10 euro a year
-                    for it. One license covers this installation.
-                </p>
-                <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
-                <div class="action-group">
-                    <button type="button" class="btn btn--primary" :disabled="state.busy" @click="pay">Pay 10 euro</button>
-                </div>
-                <p class="row__meta">This is a test payment: nothing is charged.</p>
-                <form class="form" @submit.prevent="enter">
-                    <label class="field">
-                        <span class="field__label">License code</span>
-                        <input v-model="state.code" class="field__input" name="code" maxlength="64" required autocomplete="off">
-                    </label>
-                    <p class="row__meta">Paid another way, or got a waiver? Enter the code you received.</p>
-                    <div class="form__actions">
-                        <button type="submit" class="btn" :disabled="state.busy">Use code</button>
+                <p class="prose">Memrego is open source under the DBADB licence: 10 euro a year for this installation. You buy the licence on the Memrego website, for this installation code:</p>
+                <p v-if="state.failed" class="field__error" role="alert">Could not load the installation code. Please try again.</p>
+                <template v-else-if="installation.code">
+                    <CodeBlock :code="installation.code" label="Installation code" />
+                    <div class="action-group">
+                        <a class="btn btn--primary" :href="buyUrl(installation.code)" target="_blank" rel="noopener">Buy a licence</a>
+                        <button v-if="!state.entering" type="button" class="btn" @click="state.entering = true">I have a code</button>
                     </div>
-                </form>
+                    <p class="row__meta">No internet here? Open memrego.eu/buy-licence on another device and type the installation code.</p>
+                    <LicenseForm v-if="state.entering" @licensed="state.open = false" />
+                </template>
+                <p v-else class="row__meta">Loading the installation code…</p>
             </div>
         </div>
     </div>

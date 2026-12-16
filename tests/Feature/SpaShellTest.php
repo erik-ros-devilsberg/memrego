@@ -4,16 +4,16 @@ namespace Tests\Feature;
 
 use App\Models\Installation;
 use App\Models\User;
-use App\Support\LicenseCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\SignsLicenses;
 use Tests\TestCase;
 
 // Every UI route serves the same SPA shell; the SPA's guard and the API decide
 // who sees what, so the shell carries no user data and needs no session.
 class SpaShellTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SignsLicenses;
 
     protected function setUp(): void
     {
@@ -28,6 +28,7 @@ class SpaShellTest extends TestCase
             'sign in' => ['/login'],
             'two-factor challenge' => ['/two-factor-challenge'],
             'projects' => ['/projects'],
+            'back from buying a licence' => ['/licence?licence_code=BCCQU&licence_date=2026-12-16'],
             'a deep project page' => ['/projects/devilsberg-os/stories/12-some-story'],
         ];
     }
@@ -178,12 +179,16 @@ class SpaShellTest extends TestCase
 
     public function test_the_shell_says_whether_the_installation_is_licensed_and_through_when(): void
     {
-        Installation::create(['license_code' => LicenseCode::make(today()->toImmutable()->addMonth())]);
+        config(['licence.public_key' => self::TEST_PUBLIC_KEY]);
+        $date = today()->toDateString();
+        $code = $this->signLicense('KRTBNW', $date);
+        Installation::create(['installation_code' => 'KRTBNW', 'license_code' => $code, 'license_date' => $date]);
 
         $this->get('/login')
             ->assertOk()
-            ->assertSee('"license":{"active":true,"expires_on":"'.today()->addMonth()->toDateString().'"}', false)
-            ->assertDontSee('DBADB-', false);
+            ->assertSee('"license":{"active":true,"expires_on":"'.today()->addYear()->toDateString().'"}', false)
+            ->assertDontSee($code, false)
+            ->assertDontSee('KRTBNW', false);
     }
 
     #[DataProvider('uiRoutes')]

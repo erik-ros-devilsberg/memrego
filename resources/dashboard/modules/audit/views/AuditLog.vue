@@ -21,9 +21,8 @@ const SUMMARIES = {
     'member.role_changed': (e) => `Changed ${member(e)} from ${e.details.from} to ${e.details.to}`,
     'member.removed': (e) => `Removed ${member(e)} (was ${e.details.role})`,
     'user.deleted': (e) => `Deleted user #${e.subject_id} (${tokens(e.details.tokens_revoked ?? 0)} revoked)`,
-    'license.entered': (e) => `License entered, through ${e.details.expires_on}`,
-    'license.paid': (e) => `License paid, through ${e.details.expires_on}`,
-    'license.removed': () => 'License removed',
+    'license.entered': (e) => `Licence entered, through ${e.details.expires_on}`,
+    'license.removed': () => 'Licence removed',
 };
 const summary = (event) => (SUMMARIES[event.action] ?? (() => event.action))(event);
 

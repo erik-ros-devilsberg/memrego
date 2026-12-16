@@ -7,19 +7,19 @@ use App\Models\Installation;
 use App\Models\Project;
 use App\Models\User;
 use App\Support\AgentToken;
-use App\Support\LicenseCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Tests\SignsLicenses;
 use Tests\TestCase;
 
 /**
  * Each security action records one audit event, with the actor, the subject
  * and the project: tokens minted and revoked, members added, re-roled and
- * removed, users deleted, and the license entered, paid and removed.
+ * removed, users deleted, and the licence entered and removed.
  */
 class AuditedActionsTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SignsLicenses;
 
     private Project $project;
 
@@ -133,24 +133,22 @@ class AuditedActionsTest extends TestCase
         $this->assertStringNotContainsString($developer->email, json_encode($event->details));
     }
 
-    public function test_the_license_entered_paid_and_removed(): void
+    public function test_the_license_entered_and_removed(): void
     {
-        $code = LicenseCode::make(today()->toImmutable()->addMonth());
+        config(['licence.public_key' => self::TEST_PUBLIC_KEY]);
+        Installation::create(['installation_code' => 'KRTBNW']);
+        $date = today()->toDateString();
+        $code = $this->signLicense('KRTBNW', $date);
         $installation = fn () => Installation::current()->id;
 
-        $this->actingAs($this->owner)->putJson(route('api.installation.license.update'), ['code' => $code])->assertOk();
+        $this->actingAs($this->owner)->putJson(route('api.installation.license.update'), ['code' => $code, 'date' => $date])->assertOk();
         $this->assertRecorded('license.entered', 'installation', $installation(), $this->owner->id, [
-            'expires_on' => today()->addMonth()->toDateString(),
-        ]);
-
-        $this->actingAs($this->owner)->postJson(route('api.installation.license.payment'))->assertCreated();
-        $this->assertRecorded('license.paid', 'installation', $installation(), $this->owner->id, [
-            'expires_on' => today()->addMonth()->addYear()->toDateString(),
+            'expires_on' => today()->addYear()->toDateString(),
         ]);
 
         $this->actingAs($this->owner)->deleteJson(route('api.installation.license.destroy'))->assertOk();
         $this->assertRecorded('license.removed', 'installation', $installation(), $this->owner->id);
 
-        $this->assertStringNotContainsString('DBADB-', AuditEvent::pluck('details')->toJson());
+        $this->assertStringNotContainsString($code, AuditEvent::pluck('details')->toJson());
     }
 }

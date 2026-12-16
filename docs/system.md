@@ -70,7 +70,8 @@ Built on **`laravel/fortify`** (no Inertia/Livewire/Jetstream). Email + password
   auth screen is an SPA route in `modules/auth`. JSON answers: login `{two_factor: bool}` (true =
   challenge next, nobody signed in yet), challenge and logout 204, failures 422 on the field, throttled
   429 (5/min per email+IP, and per pending login for the challenge).
-- `php artisan make:admin {email} {--password=} {--name=}` creates an admin; nothing accepts a sign-up.
+- `php artisan make:admin {email} {--password=} {--name=} {--accept-licence}` creates an admin; nothing accepts a
+  sign-up. It first asks to accept the DBADB licence (see "The DBADB licence").
 - `users` carries the Fortify 2FA columns plus an `is_admin` boolean (the global super-user flag).
 - **One person is one user, whatever the case of their address.** Every write path stores the email
   lowercased, explicitly where it writes (member invite, `make:admin`, the Fortify create and profile
@@ -234,7 +235,7 @@ Security actions leave a trace in **`audit_events`** (`App\Models\AuditEvent`): 
   - `member.added` (user; `role`, `new_account`), `member.role_changed` (`from`, `to`),
     `member.removed` (`role`) in `ProjectMemberController`.
   - `user.deleted` (user; `tokens_revoked`) in `UserController::destroy`, inside its transaction.
-  - `license.entered`, `license.paid`, `license.removed` (installation; `expires_on`, never the code).
+  - `license.entered`, `license.removed` (installation; `expires_on`, never the code).
 
 ## Data model and the policy pattern
 
@@ -336,7 +337,7 @@ discovered): `rename` (the owner alone, no admin either) and `revoke`, the whole
 admin). A token off its last project stays with its owner. No custom Sanctum model: the `description` column
 is written via `forceFill` on the new token.
 
-**The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, license_code?)`, **one row**
+**The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, installation_code?, license_code?, license_date?, license_accepted_at?, license_version?, license_accepted_by?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
 writes). It holds the **brand** an admin sets: `palette` is only the brand colours that differ from the
 default, by token name (`Installation::PALETTE`: `pitch-black`, `pale-oak`, `rosy-copper`, `oak-brown`;
@@ -350,17 +351,34 @@ CSS late in development) and `<script type="application/json" id="installation">
 CSS as they are. The brand belongs to no project, so a change is **not pushed**: other tabs see it on their
 next page load. A new logo replaces the old file (deleted by the controller after the save).
 
-**The DBADB license** — Memrego asks 10 euro a year per installation; one license, no tiers. The check
-helps people be honest and is **not protection** (accepted): a code can be forged and the code changed.
-A code (`App\Support\LicenseCode`) is `DBADB-YYYYMMDD-<16 hex>`, valid **through** that date; the hex is
-an HMAC-SHA256 over the date with a key in the source. Read in any case and trimmed, stored upper case in
-`installations.license_code`, never sent to the SPA. `Installation::licenseExpiresOn()` re-reads the code
-(a code that no longer verifies counts as none); `licensed()` is true through the expiry day. **Anyone
-signed in licenses the installation** (`InstallationPolicy::license`), by a code or by paying; only an
-admin removes a license. **Payment is mocked**: it always succeeds and makes a code a year on, from the
-last day of an active license or else from today. `php artisan license:make {expires?}` (YYYY-MM-DD, a
-year from today by default) prints a code for someone who paid offline or got a waiver. Like the brand,
-a license change is not pushed: other tabs see it on their next page load.
+**The DBADB licence** — Memrego asks 10 euro a year per installation; one licence, no tiers. It is bought on
+the Memrego website, which signs it; the app only checks it, so nothing in this repo can make one. Taking
+the check out of the code stays possible: a breach of the licence, and an accepted risk. A licence is for one
+installation: `installations.installation_code`, six random capital consonants (`BCDFGHJKLMNPQRSTVWXZ`, no Y),
+made the first time someone asks for it (`Installation::withCode()`, row-locked so two people get the same
+one) and never changed. The licence itself is `license_code` with `license_date`; the code is never sent to the
+SPA. `Installation::licenseExpiresOn()` checks the code each time (one that no longer verifies counts as
+none) and is a year after the licence date; `licensed()` is true through that day. **Anyone signed in licences the
+installation** (`InstallationPolicy::license`); only an admin removes a licence. Like the brand, a licence
+change is not pushed: other tabs see it on their next page load.
+
+**Accepting the licence** — every installation needs `make:admin` for its first user, so that command shows the
+licence's address and version (`config/licence.php`) and wants a typed yes, or `--accept-licence` for a
+scripted install; a run that cannot ask fails and names the flag. The admin and the acceptance
+(`license_accepted_at`, `license_version`, `license_accepted_by`: the admin's email, kept as text) are saved
+together. A version accepted once is not asked again; raising `version` asks at the next `make:admin`.
+
+**The licence code** (`App\Support\LicenseCode`) — made by the Memrego website and checked here, offline. The
+website signs this exact text with its Ed25519 private key, the date as YYYY-MM-DD:
+`memrego-license:v1:<installation code>:<licence date>`. The code is the 64-byte signature in base32
+(RFC 4648 alphabet, upper case, no padding): 103 characters, checked in any case and with spaces or dashes
+between groups. The app has only the public key (`config/licence.php`, base64; `LICENCE_PUBLIC_KEY` overrides
+it for testing). **The default is empty until release: fill in the real key there**, as without one every code is
+refused. Worked example, with a test key no real installation accepts (`Tests\SignsLicenses`):
+  - Private key seed (32 bytes, base64): `QcmjJagpXAWrS2+Dt/qY1o7p9hmTZJh9EPNq7lXRGi0=`
+  - Public key (base64): `Te00nq0bmWpTELLaXZ9XCtAOE+t9iYdnRJEseYTzpVg=`
+  - Signed text: `memrego-license:v1:KRTBNW:2026-12-16`
+  - Licence code: `BCCQUG7POFKPWLKTNP7P3B3PRLV57TN377C6LBPCKVEB4XT5CVNM3U6JPTXBQMXL55W64UNLDJSRY4GVPEBNGKPOYADFBSDFJDKUAAA`
 
 **Deleting a user** (`UserController::destroy`, `UserPolicy`) — an admin deletes any account, a user their
 own, nobody else; the last admin cannot be deleted (422 on `user`). **Your own account needs your current
@@ -890,16 +908,17 @@ allowed gets 422 before 403.
   token_id, subject_type, subject_id, subject_name, project:{id,slug,name}|null, details, created_at}`.
   `actor` is null once that user is gone; `subject_name` is the user's name for a user subject that still
   exists, else null. Nothing writes or deletes events. No agent route.
-- `GET /api/installation` — the brand, `{palette, logo, can:{update}}`, for anyone signed in. `PATCH` (admin)
+- `GET /api/installation` — the brand, `{palette, logo, code, licence, can:{update}}`, for anyone signed in. `PATCH` (admin)
   `{palette}` replaces the whole palette (`{}` resets; unknown colours and non-hex values 422). `POST
   /api/installation/logo` (admin, multipart `logo`: JPEG, PNG or WebP up to `limits.image_max_mb`; 201) stores a new logo,
   `DELETE` (admin) removes it; both answer the brand. **`GET /api/installation/logo` is public** (outside
   the session group: the sign-in page shows it), 404 without a logo, `Cache-Control: public, immutable`;
   its URL is versioned by the file (`?v=`), so a new logo is a new URL. No agent route.
-- `PUT /api/installation/license` `{code}` (anyone signed in) stores a license code: 422 on `code` for
-  "This is not a license code." or "This code expired on <date>.". `POST /api/installation/license/payment`
-  (anyone signed in; mocked, 201) licenses for a year. `DELETE /api/installation/license` (admin). All
-  answer the installation, `license:{active, expires_on}` included. No agent route.
+- `POST /api/installation/code` (anyone signed in) answers the installation with its installation code, made
+  the first time; `code` in `GET /api/installation` is null until then, and the shell never carries it. `PUT
+  /api/installation/license` `{code, date}` (anyone signed in) stores a licence: 422 on `code` when it is not signed
+  for this installation and date, or has expired. `DELETE /api/installation/license` (admin). All answer the
+  installation, `license:{active, expires_on}` included. No agent route.
 
 **Agent API** (`auth:sanctum` + `authvia:token`, under `/api/agent/v1/*`; **versioned**: the unversioned
 `/api/agent/*` paths are gone, no alias, and the hub CLI talks to `v1`): full CRUD for stories,
@@ -1440,14 +1459,23 @@ bell's list steps back a page when its page empties.
   palette is empty), so the admin's tab changes at once. The page: the logo (Upload logo; Remove logo
   behind `ConfirmDialog`) and the four colours as rows, named for what they paint (Text, Highlight, Danger button, Primary button; the stored token names stay), each Default or Set with a native colour picker
   (a default shows the page's computed colour) and Reset; Reset all and Save send the whole palette.
-  Below them, the license: "Licensed through", "Expired on" or "No license", and for an admin Remove
-  license behind `ConfirmDialog`. Without `can.update` it reads only.
-- **License bar (`LicenseBar.vue`, `modules/installation`, in `App.vue` above `<main>`)** — while someone
+  Below them, the licence: "Licensed through", "Expired on" or "No licence", and for an admin Remove
+  licence behind `ConfirmDialog`. Without `can.update` it reads only.
+- **Licence bar (`LicenseBar.vue`, `modules/installation`, in `App.vue` above `<main>`)** — while someone
   is signed in and the store's `unlicensed` (`license.active === false`; no reminder while unknown), a
-  `.notice-bar` says the installation has no license, or when it expired, and that it is 10 euro a year.
-  Get a license opens a dialog: Pay 10 euro (a test payment, nothing charged) or a code ("Paid another
-  way, or got a waiver?"); a refused code keeps the dialog open with the server's message. The answer
-  updates the store, so the bar goes at once.
+  `.notice-bar` says the installation has no licence, or when it expired, and that it is 10 euro a year.
+  Get a licence opens a dialog: the installation code (asked for then, so the server makes it the first
+  time), **Buy a licence** (a new tab at `https://memrego.eu/buy-licence?code=<installation code>&callback=<this
+  hub>/licence`, `license.js`) and **I have a code**, which opens `LicenseForm.vue` (licence code and licence
+  date, today by default; a refusal shows the server's message). The answer updates the store, so the bar
+  goes at once.
+- **Licence return (`/licence`, `LicenseReturn.vue`, `modules/installation`)** — the callback address of the
+  purchase page: the website sends the buyer's browser to
+  `<callback>?licence_code=<103 characters>&licence_date=<YYYY-MM-DD>`. It is the browser that returns, not a
+  call from the website's server, so it works for a hub on a private network. Opening the address changes
+  nothing by itself: once signed in (the guard brings a signed-out buyer back here after signing in) the page
+  submits `LicenseForm` with what it was given, the same `PUT` as typing it. It then says through when the
+  installation is licensed, or shows why it was refused in the filled-in form.
 - **Users (`/users`, `modules/users`)** — the admin's page, reached from the account menu: the users
   store (an options store, loaded each time the page opens; accounts are not pushed) as rows in a
   `.list-page` card, each with email, project count and "Admin", and Delete behind `ConfirmDialog` where

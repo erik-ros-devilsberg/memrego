@@ -10,7 +10,6 @@ use App\Http\Resources\InstallationResource;
 use App\Models\Installation;
 use App\Support\Audit;
 use App\Support\ImageTooLarge;
-use App\Support\LicenseCode;
 use App\Support\WebpEncoder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,9 +19,9 @@ use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The installation's brand and license: anyone signed in reads them, an admin
- * sets the palette and the logo; anyone signed in licenses it, an admin removes
- * the license. It belongs to no project, so no project notification
+ * The installation's brand and licence: anyone signed in reads them, an admin
+ * sets the palette and the logo; anyone signed in licences it, an admin removes
+ * the licence. It belongs to no project, so no project notification
  * is sent: the brand applies on the next page load (the admin's own tab
  * applies it at once).
  */
@@ -90,32 +89,25 @@ class InstallationController extends Controller
         return $this->respond($request, $installation, 200);
     }
 
+    /**
+     * The code to buy a licence for, made the first time someone asks.
+     */
+    public function storeCode(Request $request): JsonResponse
+    {
+        $this->authorize('license', Installation::current());
+
+        return $this->respond($request, Installation::withCode(), 200);
+    }
+
     public function updateLicense(UpdateInstallationLicenseRequest $request): JsonResponse
     {
         $installation = Installation::current();
         $this->authorize('license', $installation);
 
-        $installation->fill(['license_code' => $request->code()])->save();
+        $installation->fill(['license_code' => $request->code(), 'license_date' => $request->licenseDate()])->save();
         $this->auditLicense($request, 'license.entered', $installation);
 
         return $this->respond($request, $installation, 200);
-    }
-
-    /**
-     * The payment is mocked: paying always succeeds and licenses the
-     * installation for a year, from the last day of an active license or else
-     * from today.
-     */
-    public function payLicense(Request $request): JsonResponse
-    {
-        $installation = Installation::current();
-        $this->authorize('license', $installation);
-
-        $from = $installation->licensed() ? $installation->licenseExpiresOn() : null;
-        $installation->fill(['license_code' => LicenseCode::make(($from ?? today()->toImmutable())->addYear())])->save();
-        $this->auditLicense($request, 'license.paid', $installation);
-
-        return $this->respond($request, $installation, 201);
     }
 
     public function destroyLicense(Request $request): JsonResponse
@@ -124,7 +116,7 @@ class InstallationController extends Controller
         $this->authorize('update', $installation);
 
         if ($installation->exists) {
-            $installation->fill(['license_code' => null])->save();
+            $installation->fill(['license_code' => null, 'license_date' => null])->save();
             $this->auditLicense($request, 'license.removed', $installation);
         }
 
@@ -151,7 +143,7 @@ class InstallationController extends Controller
         return (new InstallationResource($installation, $this->actor($request)))->response()->setStatusCode($status);
     }
 
-    /** A license change, with the date it now runs through; never the code. */
+    /** A licence change, with the date it now runs through; never the code. */
     private function auditLicense(Request $request, string $action, Installation $installation): void
     {
         Audit::record($request, $action, $installation, [

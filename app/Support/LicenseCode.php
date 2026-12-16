@@ -2,43 +2,64 @@
 
 namespace App\Support;
 
-use Carbon\CarbonImmutable;
-
 /**
- * A DBADB license code: `DBADB-YYYYMMDD-<hash>`, valid through that date. The
- * hash is an HMAC over the date with a key in the source, so the check helps
- * people be honest and is not protection: anyone may read the key, and that is
- * accepted.
+ * A DBADB licence code: the Memrego website's Ed25519 signature over the
+ * installation code and the licence date, in base32. The app has only the
+ * public key, so it can check a code and not make one, offline. The format and
+ * a worked example are in docs/system.md; the website signs by it.
  */
 final class LicenseCode
 {
-    private const KEY = 'memrego-dbadb-dont-be-a-d-bag';
+    private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
-    public static function make(CarbonImmutable $expires): string
+    /** The base32 length of a 64-byte signature, without padding. */
+    private const LENGTH = 103;
+
+    /**
+     * The text the website signs; the date is YYYY-MM-DD.
+     */
+    public static function signedText(string $installationCode, string $date): string
     {
-        $date = $expires->format('Ymd');
-
-        return "DBADB-{$date}-".self::hash($date);
+        return "memrego-license:v1:{$installationCode}:{$date}";
     }
 
     /**
-     * The date a code is valid through, or null when it is not a code.
+     * The code as it is stored: typed in any case, in groups with spaces or
+     * dashes, it is the same code.
      */
-    public static function expiry(string $code): ?CarbonImmutable
+    public static function normalise(string $code): string
     {
-        if (! preg_match('/^DBADB-(\d{4})(\d{2})(\d{2})-([0-9A-F]{16})$/', strtoupper(trim($code)), $m)) {
-            return null;
-        }
-        [, $year, $month, $day, $hash] = $m;
-        if (! checkdate((int) $month, (int) $day, (int) $year) || ! hash_equals(self::hash($year.$month.$day), $hash)) {
-            return null;
-        }
-
-        return CarbonImmutable::create((int) $year, (int) $month, (int) $day);
+        return strtoupper((string) preg_replace('/[\s-]+/', '', $code));
     }
 
-    private static function hash(string $date): string
+    public static function valid(string $code, string $installationCode, string $date, string $publicKey): bool
     {
-        return strtoupper(substr(hash_hmac('sha256', $date, self::KEY), 0, 16));
+        $signature = self::signature(self::normalise($code));
+        $key = base64_decode($publicKey, true);
+        if ($signature === null || $key === false || strlen($key) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES) {
+            return false;
+        }
+
+        return sodium_crypto_sign_verify_detached($signature, self::signedText($installationCode, $date), $key);
+    }
+
+    /**
+     * @return non-empty-string|null the 64 bytes, or null when it is not base32 of that length
+     */
+    private static function signature(string $code): ?string
+    {
+        if (strlen($code) !== self::LENGTH || strspn($code, self::ALPHABET) !== self::LENGTH) {
+            return null;
+        }
+        $bits = '';
+        foreach (str_split($code) as $character) {
+            $bits .= sprintf('%05b', strpos(self::ALPHABET, $character));
+        }
+        $bytes = '';
+        foreach (str_split(substr($bits, 0, SODIUM_CRYPTO_SIGN_BYTES * 8), 8) as $byte) {
+            $bytes .= chr((int) bindec($byte));
+        }
+
+        return $bytes;
     }
 }

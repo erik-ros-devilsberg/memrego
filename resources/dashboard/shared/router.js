@@ -16,6 +16,7 @@ import SprintDetail from '../modules/sprints/views/SprintDetail.vue';
 import Account from '../modules/tokens/views/Account.vue';
 import Users from '../modules/users/views/Users.vue';
 import Installation from '../modules/installation/views/Installation.vue';
+import LicenseReturn from '../modules/installation/views/LicenseReturn.vue';
 import AuditLog from '../modules/audit/views/AuditLog.vue';
 
 // Exported so tests can build a memory-history router from the same table.
@@ -31,6 +32,8 @@ export const routes = [
     { path: '/users', name: 'users', component: Users },
     // The installation's brand, for admins (the account menu leads there).
     { path: '/installation', name: 'installation', component: Installation },
+    // Where the Memrego website sends the browser back to after buying a licence.
+    { path: '/licence', name: 'licence', component: LicenseReturn },
     // The audit trail of security actions, for admins (the account menu leads there).
     { path: '/audit', name: 'audit', component: AuditLog },
     // The project layout (header + menu). Every page of a project is a child,
