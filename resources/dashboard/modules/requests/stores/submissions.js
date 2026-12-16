@@ -26,7 +26,7 @@ export const useSubmissionsStore = defineStore('submissions', {
         project: null, // the slug the rows belong to
         byId: {},
         openId: null, // the request open on the requests page (from its URL)
-        dialog: null, // 'new' | 'edit' | 'story' | 'decline' | 'move' | 'delete' | null
+        dialog: null, // 'new' | 'edit' | 'story' | 'move' | 'delete' | null
         viewing: null, // the index of the open request's image in the lightbox
         selecting: false, // bulk delete: rows are checkboxes
         chosen: [], // the ids picked for bulk delete

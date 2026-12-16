@@ -228,6 +228,12 @@ class SprintsTest(CommandCase):
         opener = self.call("sprints", "delete", "hub-cli", opener=FakeOpener((204, None)))
         self.assert_request(opener, "DELETE", PROJECT + "/sprints/hub-cli")
 
+    def test_comments_are_listed_and_added(self):
+        opener = self.call("sprints", "comments", "hub-cli")
+        self.assert_request(opener, "GET", PROJECT + "/sprints/hub-cli/comments")
+        opener = self.call("sprints", "comment", "hub-cli", "--body", "All done")
+        self.assert_request(opener, "POST", PROJECT + "/sprints/hub-cli/comments", body={"body": "All done"})
+
 
 class WorkPackagesTest(CommandCase):
     def test_list_project_wide(self):

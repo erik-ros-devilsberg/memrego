@@ -269,3 +269,111 @@ describe('SubmissionForm.vue', () => {
         });
     });
 });
+
+// The status is decided in the form, by whoever may triage: new, declined
+// (with a reason) or done. Promoted follows the attached story.
+describe('SubmissionForm.vue status', () => {
+    const request = (overrides = {}) => ({ id: 42, type: 'feature', title: 'Dark mode', body: null, status: 'new', decline_reason: null, user_story: null, can: { update: true, triage: true }, ...overrides });
+    const BASE = '/api/projects/kopplr-werkt/submissions/42';
+    let writes;
+
+    // Answers the text's PATCH, and the status writes with `status(url)`.
+    function mockWrites(row, status = () => ({ ok: true, status: 200, json: async () => ({ data: row }) })) {
+        writes = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/')) return { ok: true, status: 204, json: async () => null };
+            if (opts.method === 'PATCH') return { ok: true, status: 200, json: async () => ({ data: row }) };
+            writes.push({ method: opts.method, url, body: opts.body ? JSON.parse(opts.body) : null });
+            return status(url);
+        });
+    }
+
+    async function open(row, status) {
+        mockWrites(row, status);
+        const wrapper = mount(SubmissionForm, mountOpts({ submission: row }));
+        return {
+            wrapper,
+            select: () => wrapper.find('select[name="status"]'),
+            save: async () => { await wrapper.find('form').trigger('submit'); await flushPromises(); },
+        };
+    }
+
+    beforeEach(() => {
+        useSubmissionsStore().$patch({ project: 'kopplr-werkt' });
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('offers new, declined and done, the one it has chosen', async () => {
+        const { select } = await open(request({ status: 'done' }));
+
+        expect(select().findAll('option').map((o) => o.element.value)).toEqual(['new', 'declined', 'done']);
+        expect(select().element.value).toBe('done');
+    });
+
+    it.each([['done', 'new', 'reopen'], ['new', 'done', 'done']])('sets a %s request to %s', async (from, to, endpoint) => {
+        const { wrapper, select, save } = await open(request({ status: from }));
+
+        await select().setValue(to);
+        await save();
+
+        expect(writes).toEqual([{ method: 'POST', url: `${BASE}/${endpoint}`, body: null }]);
+        expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('asks for an optional reason only when declining, and sends it', async () => {
+        const { wrapper, select, save } = await open(request());
+        expect(wrapper.find('textarea[name="reason"]').exists()).toBe(false);
+
+        await select().setValue('declined');
+        await wrapper.get('textarea[name="reason"]').setValue(' Out of scope ');
+        await save();
+
+        expect(writes).toEqual([{ method: 'POST', url: `${BASE}/decline`, body: { reason: 'Out of scope' } }]);
+    });
+
+    it('corrects the reason of a declined request', async () => {
+        const { wrapper, save } = await open(request({ status: 'declined', decline_reason: 'Later' }));
+
+        expect(wrapper.get('textarea[name="reason"]').element.value).toBe('Later');
+        await wrapper.get('textarea[name="reason"]').setValue('Never');
+        await save();
+
+        expect(writes).toEqual([{ method: 'POST', url: `${BASE}/decline`, body: { reason: 'Never' } }]);
+    });
+
+    it('leaves the status alone when it was not touched, whatever happened to it meanwhile', async () => {
+        const row = request({ updated_at: '2026-10-01T10:00:00Z' });
+        const { save } = await open(row);
+
+        useSubmissionsStore().apply({ ...row, status: 'done', updated_at: '2026-10-02T10:00:00Z' });
+        await save();
+
+        expect(writes).toEqual([]);
+    });
+
+    it('shows promoted as the status it has, with its story, but not as a choice', async () => {
+        const { wrapper, select } = await open(request({ status: 'promoted', user_story: { slug: '12-dark-mode', title: 'Dark mode', status: 'backlog' } }));
+
+        expect(select().element.value).toBe('promoted');
+        expect(select().get('option[value="promoted"]').attributes('disabled')).toBeDefined();
+        expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/12-dark-mode"]').exists()).toBe(true);
+    });
+
+    it('stays open and says so when the status could not be saved', async () => {
+        const { wrapper, select, save } = await open(request(), () => ({ ok: false, status: 500, json: async () => ({}) }));
+
+        await select().setValue('done');
+        await save();
+
+        expect(wrapper.find('.field__error').exists()).toBe(true);
+        expect(wrapper.emitted('close')).toBeUndefined();
+    });
+
+    it('offers no status to a submitter who may not decide, nor on a new request', async () => {
+        const { select } = await open(request({ can: { update: true, triage: false } }));
+        expect(select().exists()).toBe(false);
+
+        expect(mount(SubmissionForm, mountOpts()).find('select[name="status"]').exists()).toBe(false);
+    });
+});

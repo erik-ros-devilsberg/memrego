@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Agent\MilestoneController as AgentMilestoneControll
 use App\Http\Controllers\Api\Agent\ModuleTagController as AgentModuleTagController;
 use App\Http\Controllers\Api\Agent\RepositoryController as AgentRepositoryController;
 use App\Http\Controllers\Api\Agent\RoadmapController as AgentRoadmapController;
+use App\Http\Controllers\Api\Agent\SprintCommentController as AgentSprintCommentController;
 use App\Http\Controllers\Api\Agent\SprintController as AgentSprintController;
 use App\Http\Controllers\Api\Agent\StoryCommentController as AgentStoryCommentController;
 use App\Http\Controllers\Api\Agent\SubmissionController as AgentSubmissionController;
@@ -24,6 +25,7 @@ use App\Http\Controllers\Api\ProjectTokenController;
 use App\Http\Controllers\Api\RepositoryController;
 use App\Http\Controllers\Api\RoadmapCommentController;
 use App\Http\Controllers\Api\RoadmapController;
+use App\Http\Controllers\Api\SprintCommentController;
 use App\Http\Controllers\Api\SprintController;
 use App\Http\Controllers\Api\StoryCommentController;
 use App\Http\Controllers\Api\SubmissionCommentController;
@@ -128,6 +130,12 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/cancel', [SprintController::class, 'cancel']);
         Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/close', [SprintController::class, 'close']);
 
+        // Comments on a sprint as a whole; {comment} is scoped to its comments().
+        Route::get('/projects/{project:slug}/sprints/{sprint:slug}/comments', [SprintCommentController::class, 'index'])->name('api.projects.sprints.comments.index');
+        Route::post('/projects/{project:slug}/sprints/{sprint:slug}/comments', [SprintCommentController::class, 'store'])->name('api.projects.sprints.comments.store');
+        Route::patch('/projects/{project:slug}/sprints/{sprint:slug}/comments/{comment}', [SprintCommentController::class, 'update'])->name('api.projects.sprints.comments.update');
+        Route::delete('/projects/{project:slug}/sprints/{sprint:slug}/comments/{comment}', [SprintCommentController::class, 'destroy'])->name('api.projects.sprints.comments.destroy');
+
         // Work packages within a sprint; {workPackage} binds by id scoped to the sprint's
         // workPackages(), so a work package from another sprint or project is a 404.
         // `assignee` sets, changes or clears who holds the work package.
@@ -212,6 +220,8 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     Route::get('/projects/{project:slug}/chat', [ChatController::class, 'index'])->name('api.projects.chat.index');
     Route::get('/projects/{project:slug}/chat/unread', [ChatController::class, 'unread'])->name('api.projects.chat.unread');
     Route::post('/projects/{project:slug}/chat', [ChatController::class, 'store'])->name('api.projects.chat.store');
+    // Clearing it up to a message is for product owners and admins.
+    Route::delete('/projects/{project:slug}/chat', [ChatController::class, 'destroy'])->name('api.projects.chat.destroy');
 
     // The signed-in person's own agent tokens, whatever projects they are on;
     // an admin may revoke anyone's.
@@ -281,6 +291,8 @@ Route::prefix('agent/v1')->middleware(['auth:sanctum', 'authvia:token', 'throttl
         Route::get('sprints/{sprint:slug}', [AgentSprintController::class, 'show']);
         Route::match(['put', 'patch'], 'sprints/{sprint:slug}', [AgentSprintController::class, 'update']);
         Route::delete('sprints/{sprint:slug}', [AgentSprintController::class, 'destroy']);
+        Route::get('sprints/{sprint:slug}/comments', [AgentSprintCommentController::class, 'index']);
+        Route::post('sprints/{sprint:slug}/comments', [AgentSprintCommentController::class, 'store']);
 
         // Work packages: the project-wide list (`?assignee=me`, `?status=open,in_progress`)
         // is how an agent finds its human's work; the sprint-scoped routes claim,

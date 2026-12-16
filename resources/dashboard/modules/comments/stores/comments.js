@@ -1,6 +1,6 @@
 // The comments store: the comments of the thread open on its page, newest
 // first, as the API lists them. A thread is a story's (the story page), a
-// request's (the request detail), a roadmap's or a milestone's (the Roadmaps
+// sprint's (the sprint page), a request's (the request detail), a roadmap's or a milestone's (the Roadmaps
 // page), or a work package's (its dialog); opening another replaces them. A write returns the thread's owner too
 // (its comment count moved; a milestone's comes inside its roadmap row), which
 // goes to its own store through that store's `apply`, so no
@@ -11,6 +11,7 @@ import { apiGet, apiPost, apiPatch, apiDelete, apiPath, under } from '../../../s
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
+import { useSprintsStore } from '../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 
 // The load in flight, so concurrent callers share one request.
@@ -23,6 +24,7 @@ const inProject = (path) => (project, key) => `${apiPath`/api/projects/${project
 const THREADS = {
     story: { url: inProject('stories'), owner: useStoriesStore, field: 'story' },
     request: { url: inProject('submissions'), owner: useSubmissionsStore, field: 'request' },
+    sprint: { url: inProject('sprints'), owner: useSprintsStore, field: 'sprint' },
     roadmap: { url: inProject('roadmaps'), owner: useRoadmapsStore, field: 'roadmap' },
     milestone: {
         url: inProject('milestones'),
@@ -45,7 +47,7 @@ export const useCommentsStore = defineStore('comments', {
     state: () => ({
         project: null,
         type: null, // one of THREADS
-        key: null, // the story's slug, "<sprint>/<id>" for a work package, else the owner's id
+        key: null, // the story's or sprint's slug, "<sprint>/<id>" for a work package, else the owner's id
         version: null, // the owner's updated_at a write of this tab returned
         byId: {},
         loading: false,

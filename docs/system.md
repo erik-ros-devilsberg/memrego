@@ -649,8 +649,9 @@ own request. Both controllers share `UpdateSubmissionRequest`, `AttachSubmission
 **Votes and comments** — each level has its own audience. **Requests** are the stakeholders' voice:
 they vote and comment there. **Story comments** are the thread between the product owner, the
 developers and their agents. **Work package comments** (above) are the developers'. Votes are on
-requests only. Agents read and add story comments and read request comments (Agent API below); every
-other write is on the session surface. Both story comment controllers share `ManagesStoryComments`
+requests only. **Sprint comments** are the same thread about the sprint as a whole, for whoever sees
+sprints (no stakeholder). Agents read and add story and sprint comments and read request comments (Agent API below); every
+other write is on the session surface. Both story comment controllers share `ManagesStoryComments`, both sprint ones `ManagesSprintComments`
 (read, add); edit and delete are human-only.
 - `submission_votes(submission_id, user_id, value)`. `value` is a signed `±1` (`SubmissionVote::UP/DOWN`), and
   a unique `(request, user)` index makes a re-vote replace rather than duplicate. Votes cascade on request and
@@ -661,11 +662,13 @@ other write is on the session surface. Both story comment controllers share `Man
   body, edited_at?)`, the same rules: body plain text, max 2000 characters; comments cascade with their owner; a
   deleted author nulls `user_id` and the comment stays ("Deleted user"). "Edited" means `edited_at` is set, which
   the update stamps; it is deliberately not inferred from `updated_at`, which has only second precision.
-- **Every comment names its agent, as chat does.** All five comment tables (story, request, work package,
+- **Every comment names its agent, as chat does.** All six comment tables (story, request, sprint, work package,
   roadmap, milestone) carry `token_id?` and `agent_name?`: `Controller::authorship()` fills them from the
   writing token (null from a session), and every comment resource returns `agent` next to `author`. Revoking
   the token nulls `token_id` and keeps `agent_name`.
-- `StoryCommentPolicy` and `SubmissionCommentPolicy`: **update is author-only, with no admin bypass**
+- `sprint_comments(sprint_id, ...)` has the same shape and rules; a sprint row carries `comment_count`, and the
+  thread stays open once the sprint is closed.
+- `StoryCommentPolicy`, `SubmissionCommentPolicy` and `SprintCommentPolicy`: **update is author-only, with no admin bypass**
   (moderators remove comments, they never rewrite them). **Delete** is allowed for the author, the project's
   product-owner, or an admin. Reading and adding follow the owner's visibility (any member).
 - **A vote or a comment is a change to its owner.** Casting or withdrawing a vote and adding, editing or
@@ -686,7 +689,10 @@ token is revoked, so **revoking a token keeps its messages**. Read state is a ma
 person or an agent token): everything up to `last_read_id` is read, and a mark moves only to the last
 message fetched, so one posted meanwhile stays unread. A person's own messages are never new to them; their
 agents' are. A new agent token without a mark starts at its creation, not the whole history. The migration
-carried the old per-token chats over, read by every member and every token. Both controllers share
+carried the old per-token chats over, read by every member and every token. **Clearing**
+(`ProjectPolicy::clearChat`: product owner or admin, no agent route) removes every message up to and including one,
+for everyone; the page picks the last message of a day by the viewer's calendar, so exactly the number it showed
+goes. Read marks stay, so unread counts hold. Both controllers share
 `ManagesChat`.
 
 **Roadmaps** — a project's scenarios for its future. `roadmaps(project_id, name, description?, chosen,
@@ -779,6 +785,7 @@ allowed gets 422 before 403.
   have not voted is a no-op.
 - `…/submissions/{submission}/comments`: as the story comments below, answering `request: row` where those
   answer `story: row`; `{comment}` is scoped to the request.
+- `…/sprints/{sprint:slug}/comments`: as the story comments below, answering `sprint: row`; 403 for a stakeholder.
 - `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
   `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
   `POST` and `PATCH` return `{data: CommentResource, story: row}` (`author{id,name}|null`,
@@ -931,7 +938,7 @@ on its own and after a write; `tests/Feature/Api/Agent/AgentShapeTest` pins them
 ones (same requests, same trait); the one extra power is hard delete (product owner). **No approve, close or story-accept route**
 (all human-only) and no vote route. Comments, lean `{id, body, author, created_at, edited}` and newest
 first: agents read a request's (`GET …/submissions/{submission}/comments`; no write) and read and add a
-story's (`GET`/`POST …/stories/{story}/comments`, written as the token's human, touching the story and
+story's and a sprint's (`GET`/`POST …/stories/{story}/comments` and `…/sprints/{sprint}/comments`, written as the token's human, touching the story and
 telling the project). Every agent request read and the agent story read carry `comment_count`; agent sprint writes share
 the human requests, so starting a sprint and `done` are rejected 422.
 - **Agent reads embed references, never bodies; lists embed nothing.** An agent reads a sprint or a
@@ -955,7 +962,7 @@ the human requests, so starting a sprint and `done` are rejected 422.
   the agent's token name with its owner as `author`). An agent's read tells nobody: read state is per reader.
   People (any member; `project.visible` 404s the rest, an archived project refuses a post): `GET
   /api/projects/{p}/chat` (the whole chat, oldest first; it becomes read by the viewer), `GET …/chat/unread`
-  (`{unread}`, the header's pill) and `POST …/chat`. A message is `{id, sender, author:{id,name}|null, agent,
+  (`{unread}`, the header's pill), `POST …/chat` and `DELETE …/chat` (`{through: message id}`, answers `{deleted}`). A message is `{id, sender, author:{id,name}|null, agent,
   body, created_at}` (`agent`: the token name when an agent wrote it), body at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/v1/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
@@ -1162,7 +1169,7 @@ scaling stays off (one Reverb process).
 `test-find.js` are the only files at the root:
 
 - **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, project form and
-  switcher), `requests` (incl. votes), `stories`, `comments` (the one comment thread: of a story, a request,
+  switcher), `requests` (incl. votes), `stories`, `comments` (the one comment thread: of a story, a request, a sprint,
   a roadmap, a milestone or a work package), `roadmaps`, `sprints` (incl. work packages and the accept
   flow), `settings` (members, tokens, Definition of Done). Each holds its `views/`, `components/` and
   `stores/` as needed plus its own helpers (`storyStatus.js`, `sprintStatus.js`, `submissionStatus.js`);
@@ -1252,7 +1259,7 @@ reworked: the structure keeps writes in actions, there is no `ref`/`reactive` ch
   `forStory`, `StoryList` counts it.
 - It also holds **the requests page's state**: the open request (`openId`, set from `?request=` by
   `ProjectRequests`; `open(id)` also closes the last one's dialog and image), the open dialog (`dialog`:
-  `new`, `edit`, `story`, `decline`, `delete`; `show()`), the lightbox image (`viewing`; `view()`), the
+  `new`, `edit`, `story`, `move`, `delete`; `show()`), the lightbox image (`viewing`; `view()`), the
   bulk-delete selection (`selecting`, `chosen`; `startSelecting`, `choose`, `deleteChosen`) and the last
   failed action (`failure`; `fail()`). A dialog's draft (what is typed, busy, field errors) stays in the
   dialog as one `reactive` `state`, so closing it discards the draft. The lightbox is controlled: it shows
@@ -1282,9 +1289,9 @@ no longer selected is dropped.
   `fail()`). A dialog closes with `show(null)` once its write is applied; its draft stays in the
   dialog as one `reactive` `state`.
 - **The comments store (`modules/comments/stores/comments.js`)** holds the open thread's comments
-  (`project`, `type` `story|request|roadmap|milestone|work_package`, `key` the slug or id, `byId`; newest first by id);
+  (`project`, `type` `story|request|sprint|roadmap|milestone|work_package`, `key` the slug or id, `byId`; newest first by id);
   opening another thread replaces them, so **one thread is open at a time**. `add`/`edit`/`remove` apply the
-  comment and hand the returned owner (`story`, `request`, `roadmap` or `work_package`, with its new `comment_count`) to its
+  comment and hand the returned owner (`story`, `request`, `sprint`, `roadmap` or `work_package`, with its new `comment_count`) to its
   store, so no count is kept by hand. The owner version a write returned is kept (`version`; a milestone's is
   read from the roadmap row); `CommentThread` reloads the comments (`load(…, { reload: true })`) when
   its `version` prop (the owner row's `updated_at`) moves to another version: someone else added, edited or
@@ -1409,7 +1416,8 @@ bell's list steps back a page when its page empties.
 - **Chat page (`ChatPage.vue`, `/projects/:slug/chat`, no menu item)** — the project's one timeline, each
   message headed by its sender ("You", a person's name, or "<agent> for <person>"; "A former member" once
   the account is gone) and time, with an input and Send at the bottom. There is no agent picker. Leaving
-  closes the chat.
+  closes the chat. With `can.clear_chat` and something to clear, a delete icon opens a `ConfirmDialog` with a date, which
+  says how many messages go before it removes them.
 - **`AccountMenu.vue`** — a round icon button (`aria-label="Account"`, `aria-expanded`) opening the
   switcher's panel anchored right: the user's name and email, "<Role> on this project" inside a project,
   "Set up two-factor" while 2FA is off, **Dark mode** (a `menuitemcheckbox` drawn as a toggle; the auth store's
@@ -1643,10 +1651,10 @@ bell's list steps back a page when its page empties.
   row carries no checkbox), a 422 under its field, read-only without `can.update`; **Comments n** on a
   saved one, for every viewer); remove (`ConfirmDialog`) and "Add milestone" for `can.update`. The
   dashboard does not reorder milestones; the order endpoint stays for agents.
-- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone|work_package`,
+- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|sprint|roadmap|milestone|work_package`,
   `owner` slug or id (a work package: `<sprint slug>/<id>`), `version` the owner row's `updated_at`, `canComment` where
   the project's own `can.comment` is not the rule), backed by the comments store. On the story
-  page's Comments tab, at the end of the request detail, and on the Comments tab of a roadmap, a milestone and a work package. Comments read oldest first (the store keeps the
+  page's Comments tab, at the end of the request detail, and on the Comments tab of a sprint, a roadmap, a milestone and a work package. Comments read oldest first (the store keeps the
   API's newest-first order) with who wrote it (`writtenBy`, `shared/text.js`: the person, or "<agent> for
   <person>", as in chat) and short date, edit and delete as icon buttons gated on each
   comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at the bottom.
@@ -1679,9 +1687,10 @@ bell's list steps back a page when its page empties.
   lacks it (a list row), and until then the backlog tab says it is loading. Top down: a breadcrumb (Sprints / name); the title bar
   (`.page-bar--title`: only the name and its pen at the far end); a quiet line with the date range and
   the stage ("5 Oct – 9 Oct · Running"; no pill, stepper, day count, countdown or time bar); then a tab bar
-  (`.page-bar--tabs`, `data-sprint-bar`): **Sprint backlog | Details** on the left (the page opens on
+  (`.page-bar--tabs`, `data-sprint-bar`): **Sprint backlog | Details | Comments n** on the left (the page opens on
   the sprint backlog; the chosen tab is remembered for the session, on every sprint) and the actions on the right, "Saved." beside them. The
-  tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered: the
+  tabs are `v-show` panels, but Comments is `v-if`: one thread is open at a time, and a work package opened
+  from the backlog shows its own. **Sprint backlog**: for a done sprint the **Increment** card (Delivered: the
   stories it kept, the accepted ones; and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
   one grey card holding the goal and the risks as white boxes (`.card--paper`), each with its own pen.
   Every pen opens `SprintForm` in place on only its part (`header` is the name and the dates). The
@@ -1731,7 +1740,7 @@ bell's list steps back a page when its page empties.
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the Accept flow of the sprint backlog and the story page: a plain Accept that opens
     `AcceptStoryDialog` around `AcceptanceChecklist` (the story's acceptance criteria, then the
-    Definition of Done, as checkboxes, with **Tick all** at the end of the last list when there is more than one box
+    Definition of Done, as checkboxes, with **Tick all** under both lists, as it ticks both, when there is more than one box
     (disabled once all are ticked; each box can still be unticked); `v-model:complete` true once all are ticked, at once when both
     lists are empty, so the dialog is then a plain confirmation; `v-model:ticks` carries which boxes are
     ticked, sent with the accept for the server to record). The accepted story shows Done in place.
@@ -1747,7 +1756,7 @@ bell's list steps back a page when its page empties.
     story accepted it closes at once, a refusal showing by the actions. A closed sprint leads to the
     sprints overview (`router.push`); on the Sprints page the panel just updates in place. The story form and edit dialog never offer `done` (`storyStatus.js` `ASSIGNABLE`).
 - **Requests** — `ProjectRequests` (the page), `SubmissionList`, `SubmissionDetail`, `SubmissionForm`,
-  `StoryPicker`, `DeclineDialog` and `ImageLightbox`, all on the requests store (above).
+  `StoryPicker`, `MoveDialog` and `ImageLightbox`, all on the requests store (above).
   - **Numbers people use.** Every item is named the same way: its identifier in grey mono (`.row__slug`)
     first on the meta line under the title, never in or before the title. A request's identifier is
     `#id` (`requestNumber`, the number the hub CLI and agent API use; global, so not consecutive within
@@ -1798,12 +1807,12 @@ bell's list steps back a page when its page empties.
     inside it (`object-fit: contain`), so nothing moves.
   - **Detail** (the fold body). "filed by <name> · <date>",
     the body, and the decline reason on a declined request, then a centred `.action-group` with the same
-    three groups in every state, so no button moves. For a triager (`can.triage`): a label button
+    two groups in every state, so no button moves. For a triager (`can.triage`): a label button
     (`.btn--label`) that opens `StoryPicker`, "Story: <title>" (swap or remove the story) or "Add to story";
-    then Edit (`edit`, `can.update`, not on a done request) and Move; last the status by hand, always Back
-    to new (`reopen`), Decline (`remove`; opens `DeclineDialog`: optional reason, the requester sees it) and
-    Done (`done`, the store's `markDone`), the one the request has disabled; a story stays attached. The
-    status is last on purpose: right after the story, Done read as "ready for implementation".
+    then Edit (`edit`, `can.update`; on a done request only for a triager) and Move. **The status is set in the
+    form**, for `can.triage`: a select of new, declined (with the optional reason, which the requester sees) and
+    done, with Promoted shown but not selectable while the request has it, as that follows the story. Only a
+    status changed there is sent, after the text, to the triage endpoints; a story stays attached.
     Someone who cannot triage gets only Edit and Move, and sees "Covered by <story>", or "Shipped with
     <story>" on a done request, and no triage actions. The request's `CommentThread` closes the detail, for every viewer.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,

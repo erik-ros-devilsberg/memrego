@@ -1,16 +1,20 @@
 <script setup>
-import { onMounted, onUnmounted, reactive } from 'vue';
+import { computed, onMounted, onUnmounted, reactive } from 'vue';
 import { refusalText } from '../../../shared/refusal.js';
-import { shortDate } from '../../../shared/dates.js';
+import { dayDate, shortDate, today } from '../../../shared/dates.js';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
+import IconButton from '../../../shared/components/IconButton.vue';
 import { writtenBy } from '../../../shared/text.js';
 import { useChatStore } from '../stores/chat.js';
 import { useAuthStore } from '../../auth/stores/auth.js';
+import { useProjectsStore } from '../../projects/stores/projects.js';
 
 // The project's one chat, reached from the header's chat icon: every member and
 // every agent on the project writes here. Agents report their progress each
 // turn and read what came in on their next. Questions about the work belong in
-// the comments of the story or work package, not here.
-defineProps({
+// the comments of the story or work package, not here. A product owner or admin
+// clears it up to a day, for everyone.
+const props = defineProps({
     slug: { type: String, required: true },
 });
 
@@ -21,7 +25,43 @@ const state = reactive({
     draft: '',
     sending: false,
     error: null,
+    clearing: false, // the clear dialog is open
+    until: '', // the day picked in it
+    busy: false,
+    clearError: null,
 });
+
+const canClear = computed(() => useProjectsStore().find(props.slug)?.can?.clear_chat === true && chatStore.timeline.length > 0);
+
+// What goes: the messages up to and including the picked day, by the viewer's
+// own calendar. The last of them is what the server clears through, so exactly
+// the number shown here goes, whatever comes in meanwhile.
+const going = computed(() => (state.until
+    ? chatStore.timeline.filter((message) => today(new Date(message.created_at)) <= state.until)
+    : []));
+const consequence = computed(() => {
+    if (!state.until) return 'Pick the last day to clear. Its messages go too.';
+    const count = going.value.length;
+    if (!count) return `There are no messages up to ${dayDate(state.until)}.`;
+    return `${count} message${count === 1 ? '' : 's'} up to and including ${dayDate(state.until)} will be removed for everyone, agents included. This cannot be undone.`;
+});
+
+function startClear() {
+    Object.assign(state, { clearing: true, until: '', clearError: null });
+}
+
+async function clear() {
+    state.busy = true;
+    state.clearError = null;
+    try {
+        await chatStore.clear(going.value.at(-1).id);
+        state.clearing = false;
+    } catch {
+        state.clearError = 'Could not clear the chat. Please try again.';
+    } finally {
+        state.busy = false;
+    }
+}
 
 onMounted(() => chatStore.open());
 onUnmounted(() => chatStore.close());
@@ -58,6 +98,7 @@ async function send() {
     <div class="list-page">
         <div class="page-bar">
             <h2 class="page-bar__title">Chat</h2>
+            <IconButton v-if="canClear" class="page-bar__end" icon="delete" label="Clear the chat up to a date" data-action="clear-chat" @click="startClear" />
         </div>
 
         <section class="card stack">
@@ -84,5 +125,21 @@ async function send() {
             </form>
             <p v-if="state.error" class="field__error">{{ state.error }}</p>
         </section>
+
+        <ConfirmDialog
+            v-if="state.clearing"
+            title="Clear the chat"
+            :message="consequence"
+            confirm-label="Remove messages"
+            :confirm-disabled="!going.length || state.busy"
+            @confirm="clear"
+            @cancel="state.clearing = false"
+        >
+            <label class="field">
+                <span class="field__label">Up to and including</span>
+                <input v-model="state.until" class="field__input" type="date" name="until" :max="today()" />
+            </label>
+            <p v-if="state.clearError" class="field__error" role="alert">{{ state.clearError }}</p>
+        </ConfirmDialog>
     </div>
 </template>

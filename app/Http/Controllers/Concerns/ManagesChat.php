@@ -10,6 +10,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -87,6 +88,22 @@ trait ManagesChat
             'agent_name' => $token->name,
             'sender' => ChatMessage::AGENT,
         ]);
+    }
+
+    /**
+     * Remove the project's messages up to and including one, for every reader,
+     * and tell the members. Read marks stay: a mark is the last message read,
+     * so what is left counts as before. Returns how many went.
+     */
+    protected function clearThrough(Project $project, int $through): int
+    {
+        $messages = ChatMessage::query()->where('project_id', $project->id)->where('id', '<=', $through)->get();
+        DB::transaction(fn () => $messages->each(fn (ChatMessage $message) => $message->delete()));
+        if ($messages->isNotEmpty()) {
+            ChatChanged::send($project);
+        }
+
+        return $messages->count();
     }
 
     /**

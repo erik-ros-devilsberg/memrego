@@ -12,6 +12,7 @@ import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { sessionRef } from '../../../shared/session.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
+import CommentThread from '../../comments/components/CommentThread.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCancelDialog from '../components/SprintCancelDialog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
@@ -95,12 +96,13 @@ const dates = computed(() => dateRange(sprint.value?.start_date, sprint.value?.e
 // The quiet line under the title: the timebox, then the stage.
 const when = computed(() => [dates.value, pill.value].filter(Boolean).join(' · '));
 
-// Two tabs: the sprint backlog, where the sprint is worked and the page opens,
-// then its details (goal and risks).
-const TABS = [
+// The sprint backlog, where the sprint is worked and the page opens, then its
+// details (goal and risks) and the comments, with their number.
+const tabs = computed(() => [
     { key: 'backlog', label: 'Sprint backlog' },
     { key: 'details', label: 'Details' },
-];
+    { key: 'comments', label: 'Comments', count: sprint.value?.comment_count ?? 0 },
+]);
 // The chosen tab is remembered for the session, on every sprint.
 const tab = sessionRef('sprint-tab', 'backlog');
 // The actions, by phase and by what the viewer may do. One primary per phase:
@@ -235,7 +237,7 @@ async function signOff() {
 
             <!-- The tabs on the left, the sprint's actions on the right. -->
             <div class="page-bar page-bar--tabs list-page" data-sprint-bar>
-                <TabStrip v-model="tab" :tabs="TABS" label="Sprint" />
+                <TabStrip v-model="tab" :tabs="tabs" label="Sprint" />
                 <div class="action-group" data-actions>
                     <button v-if="actions.approve" type="button" class="btn btn--primary" :disabled="state.busy" data-action="approve-plan" @click="approve">Approve plan</button>
                     <button
@@ -284,6 +286,19 @@ async function signOff() {
                     <p v-else class="row__meta">None noted.</p>
                 </section>
             </section>
+
+            <!-- v-if, unlike the other tabs: one thread is open at a time, and a work
+                 package opened from the backlog shows its own. -->
+            <CommentThread
+                v-if="tab === 'comments'"
+                class="list-page"
+                role="tabpanel"
+                aria-label="Comments"
+                :slug="slug"
+                type="sprint"
+                :owner="sprintSlug"
+                :version="sprint.updated_at"
+            />
 
             <!-- The sprint backlog, the tab the page opens on; a done sprint's
                  increment leads it. -->

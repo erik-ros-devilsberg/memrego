@@ -5,6 +5,7 @@ import CommentThread from '../CommentThread.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 import { useCommentsStore } from '../../stores/comments.js';
 import { useProjectsStore } from '../../../projects/stores/projects.js';
+import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 import { ApiError } from '../../../../shared/api.js';
 import { action, actionNames } from '../../../../test-find.js';
@@ -379,5 +380,32 @@ describe('CommentThread.vue on a work package', () => {
         await flushPromises();
 
         expect(wrapper.find('textarea[name="body"]').exists()).toBe(false);
+    });
+});
+
+describe('CommentThread.vue on a sprint', () => {
+    it('adds to the sprint, whose row takes the new count', async () => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+        useSprintsStore().project = 'kw';
+        const calls = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/')) return { ok: true, status: 204, json: async () => null };
+            calls.push([opts.method ?? 'GET', url]);
+            return { ok: true, status: 200, json: async () => (opts.method === 'POST'
+                ? { data: comment({ id: 5, body: 'Hi' }), sprint: { id: 40, slug: 'w40', comment_count: 1, updated_at: '2026-10-25T12:00:00Z' } }
+                : { data: [] }) };
+        });
+        const wrapper = mount(CommentThread, { props: { slug: 'kw', type: 'sprint', owner: 'w40', canComment: true } });
+        await flushPromises();
+
+        await wrapper.get('textarea[name="body"]').setValue('Hi');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        const url = '/api/projects/kw/sprints/w40/comments';
+        expect(calls).toEqual([['GET', url], ['POST', url]]);
+        expect(useSprintsStore().find(40).comment_count).toBe(1);
+        vi.restoreAllMocks();
     });
 });

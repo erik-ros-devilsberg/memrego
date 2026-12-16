@@ -41,6 +41,8 @@ describe('AcceptanceChecklist.vue', () => {
     it('ticks every box of both lists at once, and each can still be unticked', async () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
         const tickAll = () => action(wrapper, 'tick-all');
+        // It covers both lists, so it stands in neither.
+        expect(wrapper.find('fieldset [data-action="tick-all"]').exists()).toBe(false);
 
         await tickAll().trigger('click');
         expect(wrapper.findAll('input[type="checkbox"]').map((b) => b.element.checked)).toEqual([true, true, true]);

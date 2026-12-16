@@ -82,6 +82,14 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints list
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints show request-triage
 ```
 
+Sprint comments are the team's thread about the sprint as a whole (stakeholders see no sprints, so no
+comments on them). Read them before working on a sprint (`comment_count` on `sprints show` tells whether
+there are any); a remark about one story goes on that story. A comment is written as the token's human:
+```
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints comments request-triage
+python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" sprints comment request-triage --body "All work packages are done; the migration still has to run."
+```
+
 Create a sprint from ready stories: a story that is not ready is refused (422, naming it), and nothing is
 created. Stories already in the sprint are left alone on update. `--story` attaches a story by slug and repeats.
 

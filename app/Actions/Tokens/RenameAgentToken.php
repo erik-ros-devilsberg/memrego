@@ -10,6 +10,8 @@ use App\Models\MilestoneComment;
 use App\Models\Project;
 use App\Models\Roadmap;
 use App\Models\RoadmapComment;
+use App\Models\Sprint;
+use App\Models\SprintComment;
 use App\Models\StoryComment;
 use App\Models\Submission;
 use App\Models\SubmissionComment;
@@ -42,6 +44,7 @@ final class RenameAgentToken
         $owners = collect([
             ...$this->rename(StoryComment::class, UserStory::query(), 'user_story_id', $token, $name),
             ...$this->rename(SubmissionComment::class, Submission::query(), 'submission_id', $token, $name),
+            ...$this->rename(SprintComment::class, Sprint::query(), 'sprint_id', $token, $name),
             ...$this->rename(WorkPackageComment::class, WorkPackage::query()->with('sprint'), 'work_package_id', $token, $name),
             ...$this->rename(RoadmapComment::class, Roadmap::query(), 'roadmap_id', $token, $name),
             ...$this->rename(MilestoneComment::class, Milestone::query()->with('roadmap'), 'milestone_id', $token, $name),

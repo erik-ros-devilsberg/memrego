@@ -8,7 +8,7 @@
 // Opening the chat reads it (the server moves the viewer's read mark), so the
 // count drops to 0.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPath, under } from '../../../shared/api.js';
+import { apiDelete, apiGet, apiPost, apiPath, under } from '../../../shared/api.js';
 
 export const useChatStore = defineStore('chat', {
     state: () => ({
@@ -66,6 +66,14 @@ export const useChatStore = defineStore('chat', {
             const payload = await apiPost(this.base, { body });
             if (this.isOpen) this.byId[payload.data.id] = payload.data;
             return payload.data;
+        },
+
+        // Remove every message up to and including this one, for everyone.
+        async clear(through) {
+            const project = this.project;
+            await apiDelete(this.base, { through });
+            if (project !== this.project) return;
+            this.byId = Object.fromEntries(Object.entries(this.byId).filter(([id]) => Number(id) > through));
         },
 
         // A pushed chat change, or `{ resync: true }` after a dropped connection.

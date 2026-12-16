@@ -351,7 +351,7 @@ describe('submissions store: the requests page', () => {
     it('opening another request closes the last one\'s dialog, image and failure', () => {
         const store = useSubmissionsStore();
         store.open(1);
-        store.show('decline');
+        store.show('edit');
         store.view(2);
         store.fail('Nope');
 

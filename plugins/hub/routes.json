@@ -29,6 +29,8 @@
     {"method": "GET", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}", "example": ["sprints", "show", "hub-cli"]},
     {"method": "PATCH", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}", "example": ["sprints", "update", "hub-cli", "--status", "review"]},
     {"method": "DELETE", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}", "example": ["sprints", "delete", "hub-cli"]},
+    {"method": "GET", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}/comments", "example": ["sprints", "comments", "hub-cli"]},
+    {"method": "POST", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}/comments", "example": ["sprints", "comment", "hub-cli", "--body", "All work packages are done"]},
 
     {"method": "GET", "uri": "api/agent/v1/projects/{project}/work-packages", "example": ["work-packages", "list", "--mine", "--status", "open,in_progress"]},
     {"method": "GET", "uri": "api/agent/v1/projects/{project}/sprints/{sprint}/work-packages", "example": ["work-packages", "list", "--sprint", "hub-cli"]},

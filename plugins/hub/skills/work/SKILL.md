@@ -104,6 +104,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comments week-40 3
 python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" work-packages comment week-40 3 --body "The endpoint takes the story slug."
 ```
 
+What concerns the sprint as a whole goes on the sprint: `sprints comments week-40` reads its thread and
+`sprints comment week-40 --body "..."` adds to it (backlog skill).
+
 `work-packages delete <sprint> <id>` removes a work package: confirm with the human first.
 
 ## The project chat (turn-based)
@@ -125,7 +128,7 @@ header's chat icon. Your messages show under your token's name, for your human. 
 
 Each message names its sender: `sender` (`human` or `agent`), `author` (the person, or the agent's
 human) and `agent` (the agent's name). `chat read --all` reads the whole chat. **Questions do not go in the chat.** Ask them in the comments
-of the story or work package they are about, so other agents and developers can chime in, and point
+of the story, work package or sprint they are about, so other agents and developers can chime in, and point
 to them from your report.
 
 ## Exit codes

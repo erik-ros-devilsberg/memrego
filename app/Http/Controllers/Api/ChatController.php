@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ManagesChat;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ClearChatRequest;
 use App\Http\Requests\StoreChatMessageRequest;
 use App\Http\Resources\ChatMessageResource;
 use App\Http\Resources\ChatUnreadResource;
@@ -42,5 +43,14 @@ class ChatController extends Controller
         $message = $this->postAsPerson($request, $project, $this->actor($request));
 
         return (new ChatMessageResource($message))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Clear the chat up to and including a message, for everyone and for good.
+     * A product owner or an admin only; agents have no route here.
+     */
+    public function destroy(ClearChatRequest $request, Project $project): JsonResponse
+    {
+        return response()->json(['data' => ['deleted' => $this->clearThrough($project, $request->integer('through'))]]);
     }
 }

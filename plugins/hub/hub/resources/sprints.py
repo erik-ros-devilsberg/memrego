@@ -54,6 +54,14 @@ def add_fields(parser):
                              "a story in a running sprint never moves")
 
 
+def comments(client, args):
+    return client.request("GET", client.project_path("sprints", args.slug, "comments"))
+
+
+def comment(client, args):
+    return client.request("POST", client.project_path("sprints", args.slug, "comments"), body={"body": args.body})
+
+
 def register(resources, common):
     actions = add_resource(resources, "sprints", "the project's sprints")
 
@@ -75,3 +83,10 @@ def register(resources, common):
 
     parser = add_action(actions, common, "delete", "delete a sprint", delete)
     parser.add_argument("slug")
+
+    parser = add_action(actions, common, "comments", "read a sprint's comments, newest first", comments)
+    parser.add_argument("slug")
+
+    parser = add_action(actions, common, "comment", "add a comment to a sprint", comment)
+    parser.add_argument("slug")
+    parser.add_argument("--body", required=True)

@@ -9,13 +9,13 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
 // A comment thread: on the story page's Comments tab (the tab shows the count),
-// in the request detail, and on the Comments tab of a roadmap, a milestone and a
-// work package. The comments oldest first, then the add box. Each comment's `can`
+// in the request detail, and on the Comments tab of a sprint, a roadmap, a
+// milestone and a work package. The comments oldest first, then the add box. Each comment's `can`
 // block decides whether this viewer gets the inline Edit and Delete controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
     slug: { type: String, required: true },
-    // Whose thread: 'story' (by slug), 'request', 'roadmap' or 'milestone' (by id),
+    // Whose thread: 'story' or 'sprint' (by slug), 'request', 'roadmap' or 'milestone' (by id),
     // or 'work_package' (by "<sprint slug>/<id>").
     type: { type: String, required: true },
     owner: { type: [String, Number], required: true },

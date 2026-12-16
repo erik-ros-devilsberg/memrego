@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { setActivePinia, createPinia } from 'pinia';
 import ChatPage from '../ChatPage.vue';
 import { useChatStore } from '../../stores/chat.js';
 import { useAuthStore } from '../../../auth/stores/auth.js';
+import { useProjectsStore } from '../../../projects/stores/projects.js';
+import { action } from '../../../../test-find.js';
 
 const ok = (data, status = 200) => ({ ok: true, status, json: async () => data });
 const message = (overrides = {}) => ({ id: 1, sender: 'human', author: { id: 1, name: 'Me' }, agent: null, body: 'Hi', created_at: '2026-11-27T10:00:00.000000Z', ...overrides });
@@ -77,5 +79,66 @@ describe('ChatPage.vue', () => {
         await flushPromises();
 
         expect(wrapper.get('.field__error').text()).toBe('The body is too long.');
+    });
+});
+
+describe('ChatPage.vue clearing', () => {
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+    });
+    afterEach(() => { document.body.innerHTML = ''; });
+
+    // Local times, so the days are the viewer's whatever the timezone.
+    const at = (day, hour) => new Date(2026, 11, day, hour).toISOString();
+    const MESSAGES = [
+        message({ id: 1, body: 'One', created_at: at(1, 9) }),
+        message({ id: 2, body: 'Two', created_at: at(2, 0) }),
+        message({ id: 3, body: 'Late on the second', created_at: at(2, 23) }),
+        message({ id: 4, body: 'Next day', created_at: at(3, 0) }),
+    ];
+
+    function allow(can = true) {
+        const projects = useProjectsStore();
+        projects.apply({ id: 1, slug: 'p', name: 'P', can: { clear_chat: can } });
+    }
+
+    it('removes everything up to and including the picked day, after saying how many go', async () => {
+        allow();
+        const { wrapper, calls } = await mountPage({ messages: MESSAGES });
+
+        await action(wrapper, 'clear-chat').trigger('click');
+        const dialog = wrapper.get('[role="alertdialog"]');
+        expect(action(dialog, 'confirm').attributes('disabled')).toBeDefined();
+        await dialog.get('input[name="until"]').setValue('2026-12-02');
+        expect(dialog.get('.modal__message').text()).toMatch(/^3 /);
+        expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+
+        await action(dialog, 'confirm').trigger('click');
+        await flushPromises();
+
+        expect(calls.filter((c) => c.method === 'DELETE')).toEqual([{ url: '/api/projects/p/chat', method: 'DELETE', body: { through: 3 } }]);
+        expect(wrapper.findAll('[data-chat-message]')).toHaveLength(1);
+        expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false);
+    });
+
+    it('has nothing to confirm for a day before the first message', async () => {
+        allow();
+        const { wrapper } = await mountPage({ messages: MESSAGES });
+
+        await action(wrapper, 'clear-chat').trigger('click');
+        await wrapper.get('input[name="until"]').setValue('2026-11-30');
+
+        expect(action(wrapper.get('[role="alertdialog"]'), 'confirm').attributes('disabled')).toBeDefined();
+    });
+
+    it('is offered only to who may, and only when there is something to clear', async () => {
+        allow(false);
+        const { wrapper } = await mountPage({ messages: MESSAGES });
+        expect(action(wrapper, 'clear-chat').exists()).toBe(false);
+
+        allow();
+        const empty = await mountPage();
+        expect(action(empty.wrapper, 'clear-chat').exists()).toBe(false);
     });
 });

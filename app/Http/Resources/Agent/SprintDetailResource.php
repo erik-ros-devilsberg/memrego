@@ -33,6 +33,7 @@ class SprintDetailResource extends SprintResource
                     'story' => $workPackage->story?->slug,
                     'repository' => $workPackage->repository?->name,
                 ])->values()->all(),
+            'comment_count' => $this->resource->comments()->count(),
             'definition_of_done' => $this->resource->project->definition_of_done ?? [],
         ];
     }

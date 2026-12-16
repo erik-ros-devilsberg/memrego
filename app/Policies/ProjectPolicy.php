@@ -76,6 +76,15 @@ class ProjectPolicy
         return $user->roleOn($project) !== null;
     }
 
+    /**
+     * Clearing the project's chat for everyone, for good: the product owner's
+     * call; admins bypass.
+     */
+    public function clearChat(User $user, Project $project): bool
+    {
+        return $user->roleOn($project) === ProjectRole::PRODUCT_OWNER;
+    }
+
     // --- Membership management (project authorisation tab) ---
 
     /**

@@ -77,7 +77,7 @@ class AgentShapeTest extends TestCase
         $this->assertKeys([...self::SPRINT, 'stories_count'], $this->getJson("{$this->base}/sprints")->json('data.0'), 'index');
 
         $show = $this->getJson("{$this->base}/sprints/{$this->sprint->slug}")->json('data');
-        $this->assertKeys([...self::SPRINT, 'stories', 'work_packages', 'definition_of_done'], $show, 'show');
+        $this->assertKeys([...self::SPRINT, 'stories', 'work_packages', 'comment_count', 'definition_of_done'], $show, 'show');
         $this->assertKeys($storyRow, $show['stories'][0], 'show story');
         $this->assertKeys(['id', 'title', 'status', 'assignee_id', 'story', 'repository'], $show['work_packages'][0], 'show work package');
 

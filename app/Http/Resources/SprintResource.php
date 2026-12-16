@@ -33,6 +33,7 @@ class SprintResource extends JsonResource
             'shaped_by_name' => $sprint->relationLoaded('shapedBy') ? $sprint->shapedBy?->name : null,
             'closed_by_name' => $sprint->relationLoaded('closedBy') ? $sprint->closedBy?->name : null,
             'stories_count' => (int) ($sprint->stories_count ?? 0),
+            'comment_count' => (int) ($sprint->comment_count ?? 0),
             'work_packages_count' => (int) ($sprint->work_packages_count ?? 0),
             'work_packages_done_count' => (int) ($sprint->work_packages_done_count ?? 0),
             'work_packages_in_progress_count' => (int) ($sprint->work_packages_in_progress_count ?? 0),

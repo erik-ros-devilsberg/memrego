@@ -22,10 +22,8 @@ function submission(overrides = {}) {
     };
 }
 
-// The picker and the decline dialog have their own specs; here they only need
-// to show up when asked for.
+// The picker has its own spec; here it only needs to show up when asked for.
 const StoryPickerStub = { name: 'StoryPicker', props: ['slug', 'submission'], emits: ['close'], template: '<div class="picker-stub" />' };
-const DeclineDialogStub = { name: 'DeclineDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="decline-stub" />' };
 const MoveDialogStub = { name: 'MoveDialog', props: ['slug', 'submission'], emits: ['close'], template: '<div class="move-stub" />' };
 const CommentThreadStub = { name: 'CommentThread', props: ['slug', 'type', 'owner', 'version'], template: '<div class="thread-stub" />' };
 
@@ -36,7 +34,6 @@ function mountDetail(overrides = {}) {
             stubs: {
                 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
                 StoryPicker: StoryPickerStub,
-                DeclineDialog: DeclineDialogStub,
                 MoveDialog: MoveDialogStub,
                 CommentThread: CommentThreadStub,
             },
@@ -96,107 +93,41 @@ describe('SubmissionDetail.vue', () => {
         expect(readOnly.find('[data-action="edit-request"]').exists()).toBe(false);
     });
 
-    // The same three groups in every state: the story, Edit and Move, then the status last
-    // (the status right after the story read as "ready for implementation").
+    // The same two groups in every state: the story, then Edit and Move. The
+    // status is decided in the form behind Edit.
     const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
-    const disabled = (wrapper) => groups(wrapper).at(-1).findAll('button')
-        .filter((b) => b.attributes('disabled') !== undefined).map((b) => b.attributes('data-action'));
 
-    it('offers a triager Add to story and Decline on a new request', async () => {
+    it('opens the story picker for a triager', async () => {
         const wrapper = mountDetail();
-
-        await action(wrapper, 'decline').trigger('click');
-        expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
 
         await action(wrapper, 'story').trigger('click');
         expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
     });
 
-    it('puts Add to story, Edit and the status in the same three groups as a request with a story', () => {
-        const wrapper = mountDetail({ can: { update: true, triage: true, move: true } });
+    it.each(['new', 'promoted', 'declined'])('offers a triager the story, Edit and Move on a %s request', (status) => {
+        const wrapper = mountDetail({ status, can: { update: true, triage: true, move: true } });
 
-        expect(groups(wrapper).map(actionNames)).toEqual([
-            ['story'],
-            ['edit-request', 'move-to-another-project'],
-            ['back-to-new', 'decline', 'done'],
-        ]);
+        expect(groups(wrapper).map(actionNames)).toEqual([['story'], ['edit-request', 'move-to-another-project']]);
     });
 
-    it('keeps every status button in place, disabling the one the request has', () => {
-        expect(disabled(mountDetail())).toEqual(['back-to-new']);
-        expect(disabled(mountDetail({ status: 'declined' }))).toEqual(['decline']);
-        expect(disabled(mountDetail({ status: 'done' }))).toEqual(['done']);
-        for (const status of ['declined', 'done']) {
-            expect(actionNames(groups(mountDetail({ status })).at(-1))).toEqual(['back-to-new', 'decline', 'done']);
-        }
+    it('lets a triager edit a done request, so its status can change back, but not its submitter', () => {
+        const actions = (can) => actionNames(mountDetail({ status: 'done', can }));
+
+        expect(actions({ update: true, triage: true, move: true })).toEqual(['story', 'edit-request']);
+        expect(actions({ update: true, triage: false, move: true })).toEqual([]);
     });
 
-    it('marks a request without a story done by hand', async () => {
-        const wrapper = mountDetail();
+    it('names the attached story on its button', async () => {
+        const wrapper = mountDetail({ status: 'promoted', user_story_id: 12, user_story: { slug: '12-markdown', title: 'Render Markdown in the Dashboard', status: 'backlog' } });
+        const button = action(wrapper, 'story');
 
-        await action(wrapper, 'done').trigger('click');
-        await flushPromises();
-
-        const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
-        expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/done');
+        expect(button.attributes('title')).toContain('Render Markdown in the Dashboard');
+        await button.trigger('click');
+        expect(useSubmissionsStore().dialog).toBe('story');
     });
 
-    describe('a promoted request, for a triager (mockup B)', () => {
-        const promoted = (overrides = {}) => mountDetail({
-            status: 'promoted',
-            user_story_id: 12,
-            user_story: { slug: '12-markdown', title: 'Render Markdown in the Dashboard', status: 'backlog' },
-            ...overrides,
-        });
-        it('shows the story on its own button, which opens the story picker', async () => {
-            const wrapper = promoted();
-            const storyButton = action(wrapper, 'story');
-
-            expect(storyButton.attributes('title')).toContain('Render Markdown in the Dashboard');
-            await storyButton.trigger('click');
-
-            expect(useSubmissionsStore().dialog).toBe('story');
-            expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
-        });
-
-        it('puts the story, Edit and the status in three groups', () => {
-            expect(groups(promoted()).map(actionNames)).toEqual([
-                ['story'],
-                ['edit-request'],
-                ['back-to-new', 'decline', 'done'],
-            ]);
-        });
-
-        it('sets the status by hand, the story staying attached', async () => {
-            const wrapper = promoted();
-
-            await action(wrapper, 'back-to-new').trigger('click');
-            await action(wrapper, 'done').trigger('click');
-            await flushPromises();
-            const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
-            expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/reopen');
-            expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/done');
-
-            await action(wrapper, 'decline').trigger('click');
-            expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
-        });
-
-        it('disables only the status it has', () => {
-            expect(disabled(promoted())).toEqual([]);
-            expect(disabled(promoted({ status: 'declined' }))).toEqual(['decline']);
-            expect(disabled(promoted({ status: 'done' }))).toEqual(['done']);
-        });
-    });
-
-    it('shows a declined request with its reason and lets a triager send it back to new', async () => {
-        const wrapper = mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' });
-
-        expect(wrapper.text()).toContain('Out of scope for now');
-        await action(wrapper, 'back-to-new').trigger('click');
-        await flushPromises();
-
-        const reopen = global.fetch.mock.calls.find(([url, opts]) => opts?.method === 'POST' && url.endsWith('/reopen'));
-        expect(reopen[0]).toBe('/api/projects/kopplr-werkt/submissions/24/reopen');
+    it('shows a declined request with its reason', () => {
+        expect(mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' }).text()).toContain('Out of scope for now');
     });
 
     it('shows someone who cannot triage a done request as shipped with its story, and no actions', () => {
@@ -220,7 +151,6 @@ describe('SubmissionDetail.vue', () => {
         });
 
         expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/12-markdown"]').exists()).toBe(true);
-        expect(action(wrapper, 'decline').exists()).toBe(false);
         expect(action(wrapper, 'story').exists()).toBe(false);
     });
 

@@ -24,23 +24,23 @@ const state = reactive({ complete: !checking.value, ticks: { criteria: [], defin
 
 <template>
     <PopUp :title="`Accept ${story.title}`" @close="emit('cancel')">
-        <template v-if="checking">
-            <p class="modal__message">Check the story against its acceptance criteria and the Definition of Done.</p>
-            <AcceptanceChecklist v-model:complete="state.complete" v-model:ticks="state.ticks" :criteria="criteria" :items="items" />
-        </template>
-        <p v-else class="modal__message">Accept {{ story.title }} as done?</p>
-
-        <p v-if="error" class="field__error" role="alert">{{ error }}</p>
-
-        <div class="form__actions">
-            <button type="button" class="btn" data-action="not-yet" @click="emit('cancel')">Not yet</button>
-            <button
-                type="button"
-                class="btn btn--primary"
-                :disabled="!state.complete || busy"
-                @click="emit('confirm', state.ticks)"
-                data-action="accept"
-            >Accept</button>
+        <p class="modal__message">
+            <template v-if="checking">Check the story against its acceptance criteria and the Definition of Done.</template>
+            <template v-else>Accept {{ story.title }} as done?</template>
+        </p>
+        <div class="stack">
+            <AcceptanceChecklist v-if="checking" v-model:complete="state.complete" v-model:ticks="state.ticks" :criteria="criteria" :items="items" />
+            <p v-if="error" class="field__error" role="alert">{{ error }}</p>
+            <div class="form__actions">
+                <button type="button" class="btn" data-action="not-yet" @click="emit('cancel')">Not yet</button>
+                <button
+                    type="button"
+                    class="btn btn--primary"
+                    :disabled="!state.complete || busy"
+                    data-action="accept"
+                    @click="emit('confirm', state.ticks)"
+                >Accept</button>
+            </div>
         </div>
     </PopUp>
 </template>

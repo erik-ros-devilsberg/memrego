@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\Roadmap;
 use App\Models\RoadmapComment;
 use App\Models\Sprint;
+use App\Models\SprintComment;
 use App\Models\StoryComment;
 use App\Models\Submission;
 use App\Models\SubmissionComment;
@@ -53,6 +54,7 @@ trait GuardsArchivedProjects
             $argument instanceof Milestone => $argument->roadmap->project,
             $argument instanceof WorkPackage => $argument->sprint->project,
             $argument instanceof StoryComment => $argument->userStory->project,
+            $argument instanceof SprintComment => $argument->sprint->project,
             $argument instanceof SubmissionComment => $argument->submission->project,
             $argument instanceof RoadmapComment => $argument->roadmap->project,
             $argument instanceof MilestoneComment => $argument->milestone->roadmap->project,

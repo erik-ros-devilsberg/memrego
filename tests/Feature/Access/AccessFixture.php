@@ -78,6 +78,7 @@ trait AccessFixture
             'image' => $image->id,
             'stories/comment' => $story->comments()->create($comment)->id,
             'submissions/comment' => $submission->comments()->create($comment)->id,
+            'sprints/comment' => $sprint->comments()->create($comment)->id,
             'roadmaps/comment' => $roadmap->comments()->create($comment)->id,
             'milestones/comment' => $milestone->comments()->create($comment)->id,
             'work-packages/comment' => $workPackage->comments()->create($comment)->id,

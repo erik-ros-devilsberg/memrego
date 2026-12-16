@@ -35,6 +35,8 @@ const state = reactive({
         type: props.submission?.type ?? 'feature',
         title: props.submission?.title ?? '',
         body: props.submission?.body ?? '',
+        status: props.submission?.status ?? 'new',
+        reason: props.submission?.decline_reason ?? '',
     },
     pending: [], // { key, file, preview }
     imageErrors: [],
@@ -48,6 +50,21 @@ let nextKey = 0;
 
 const current = computed(() => (state.id === null ? null : submissionsStore.find(state.id)));
 const editing = computed(() => state.id !== null);
+// Whoever decides on requests sets the status here too. Promoted is shown when
+// the request is, but never chosen: it follows the attached story.
+const canTriage = computed(() => editing.value && props.submission?.can?.triage === true);
+const STATUSES = [{ value: 'new', label: 'New' }, { value: 'declined', label: 'Declined' }, { value: 'done', label: 'Done' }];
+
+// Only a status changed here is sent, so one set by someone else meanwhile stays.
+const start = { status: state.fields.status, reason: state.fields.reason };
+function saveStatus() {
+    const { status } = state.fields;
+    const reason = state.fields.reason.trim();
+    if (status === start.status && (status !== 'declined' || reason === start.reason)) return null;
+    if (status === 'declined') return submissionsStore.decline(state.id, reason);
+    return status === 'done' ? submissionsStore.markDone(state.id) : submissionsStore.reopen(state.id);
+}
+
 const savedImages = computed(() => current.value?.images ?? []);
 
 function addFiles(files) {
@@ -124,6 +141,7 @@ async function submit() {
             ? await submissionsStore.update(state.id, sent)
             : await submissionsStore.create(sent);
         state.id = saved.id;
+        if (canTriage.value) await saveStatus();
         if (!(await uploadPending())) return;
         emit('saved', current.value);
         emit('close');
@@ -168,6 +186,21 @@ async function submit() {
                 <textarea class="field__input" name="body" v-model="state.fields.body" rows="6"></textarea>
                 <span v-if="state.errors.body" class="field__error">{{ state.errors.body[0] }}</span>
             </label>
+
+            <template v-if="canTriage">
+                <label class="field">
+                    <span class="field__label">Status</span>
+                    <select v-model="state.fields.status" class="field__select" name="status">
+                        <option v-if="start.status === 'promoted'" value="promoted" disabled>Promoted (follows its story)</option>
+                        <option v-for="option in STATUSES" :key="option.value" :value="option.value">{{ option.label }}</option>
+                    </select>
+                </label>
+                <label v-if="state.fields.status === 'declined'" class="field">
+                    <span class="field__label">Reason (optional, the requester sees it)</span>
+                    <textarea v-model="state.fields.reason" class="field__input" name="reason" rows="3" maxlength="1000"></textarea>
+                    <span v-if="state.errors.reason" class="field__error" role="alert">{{ state.errors.reason[0] }}</span>
+                </label>
+            </template>
 
             <div class="field">
                 <span class="field__label">Images (optional)</span>

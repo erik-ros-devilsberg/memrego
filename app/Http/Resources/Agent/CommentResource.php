@@ -2,15 +2,16 @@
 
 namespace App\Http\Resources\Agent;
 
+use App\Models\SprintComment;
 use App\Models\StoryComment;
 use App\Models\SubmissionComment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A story's or a request's comment as an agent reads it: no `can` block.
+ * A story's, a request's or a sprint's comment as an agent reads it: no `can` block.
  *
- * @mixin StoryComment|SubmissionComment
+ * @mixin StoryComment|SubmissionComment|SprintComment
  */
 class CommentResource extends JsonResource
 {

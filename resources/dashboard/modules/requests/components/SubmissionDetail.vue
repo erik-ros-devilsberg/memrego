@@ -3,7 +3,6 @@ import { computed } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
-import DeclineDialog from './DeclineDialog.vue';
 import ImageLightbox from './ImageLightbox.vue';
 import MoveDialog from './MoveDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
@@ -13,12 +12,11 @@ import SubmissionForm from './SubmissionForm.vue';
 
 // The open request, folded out under its row in the requests list (which
 // carries the title and pill): read it and decide on it without a modal in
-// between. A triager (product owner or admin) sees the same three groups in
-// every state, so no button moves: the story's button (Add to story without
-// one) opens the story picker; the status group is always Back to new, Decline,
-// Done, the one it has disabled (a story stays attached); Edit and Move stand
-// apart. Someone who cannot triage sees where the request ended up instead,
-// and only Edit and Move. The submitter or a product owner moves
+// between. A triager (product owner or admin) sees the same two groups in every
+// state, so no button moves: the story's button (Add to story without one)
+// opens the story picker; Edit and Move stand apart. The status is decided in
+// the form behind Edit. Someone who cannot triage sees where the request ended
+// up instead, and only Edit and Move. The submitter or a product owner moves
 // a request filed in the wrong project (no story attached) to one of theirs. Its images show as thumbnails under
 // the body; one opens large in the lightbox. Which dialog is open, and which
 // image, is the store's (`dialog`, `viewing`). The row above it carries the votes.
@@ -32,7 +30,8 @@ const submissionsStore = useSubmissionsStore();
 
 const done = computed(() => props.submission.status === 'done');
 const canTriage = computed(() => props.submission.can?.triage === true);
-const canEdit = computed(() => props.submission.can?.update === true && !done.value);
+// A done request is settled for its submitter; a triager may still change its status, in the form.
+const canEdit = computed(() => props.submission.can?.update === true && (!done.value || canTriage.value));
 // The server offers Move only while no story is attached (the story's project owns it).
 const canMove = computed(() => props.submission.can?.move === true && !done.value);
 const storyLabel = computed(() => (props.submission.user_story ? `Story: ${props.submission.user_story.title}` : 'Add to story'));
@@ -41,18 +40,6 @@ const facts = computed(() => [
     `filed by ${props.submission.filed_by?.name ?? DELETED_USER}`,
     shortDate(props.submission.created_at),
 ].filter(Boolean).join(' · '));
-
-async function setStatus(write) {
-    submissionsStore.show(null);
-    try {
-        await write(props.submission.id);
-    } catch {
-        submissionsStore.fail('Could not save the change.');
-    }
-}
-
-const reopen = () => setStatus((id) => submissionsStore.reopen(id));
-const markDone = () => setStatus((id) => submissionsStore.markDone(id));
 </script>
 
 <template>
@@ -89,11 +76,9 @@ const markDone = () => setStatus((id) => submissionsStore.markDone(id));
             <router-link :to="`/projects/${slug}/stories/${submission.user_story.slug}`"><strong>{{ submission.user_story.title }}</strong></router-link>
         </p>
 
-        <!-- The same three groups in every state, so no button moves: the story
-             (or Add to story) and the status for a triager, then Edit and Move. -->
+        <!-- The same two groups in every state, so no button moves: the story (or
+             Add to story) for a triager, then Edit and Move. -->
         <div v-if="canTriage || canEdit || canMove" class="action-group">
-            <!-- The story, then Edit and Move, then the status last: the status
-                 right after the story read as "ready for implementation". -->
             <div v-if="canTriage" class="segmented">
                 <button
                     type="button"
@@ -106,11 +91,6 @@ const markDone = () => setStatus((id) => submissionsStore.markDone(id));
             <div v-if="canEdit || canMove" class="segmented">
                 <IconButton v-if="canEdit" icon="edit" label="Edit request" data-action="edit-request" @click="submissionsStore.show('edit')" />
                 <IconButton v-if="canMove" icon="next" label="Move to another project" data-action="move-to-another-project" @click="submissionsStore.show('move')" />
-            </div>
-            <div v-if="canTriage" class="segmented">
-                <IconButton icon="reopen" label="Back to new" :disabled="submission.status === 'new'" data-action="back-to-new" @click="reopen" />
-                <IconButton icon="remove" label="Decline" :disabled="submission.status === 'declined'" data-action="decline" @click="submissionsStore.show('decline')" />
-                <IconButton icon="done" label="Done" :disabled="done" data-action="done" @click="markDone" />
             </div>
         </div>
         <p v-if="!submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>
@@ -126,7 +106,6 @@ const markDone = () => setStatus((id) => submissionsStore.markDone(id));
             @view="submissionsStore.view($event)"
             @close="submissionsStore.view(null)"
         />
-        <DeclineDialog v-if="submissionsStore.dialog === 'decline'" :submission="submission" @close="submissionsStore.show(null)" />
         <MoveDialog v-if="submissionsStore.dialog === 'move'" :slug="slug" :submission="submission" @close="submissionsStore.show(null)" />
     </section>
 </template>

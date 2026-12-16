@@ -101,7 +101,7 @@ class AuthorisationMatrixTest extends TestCase
             $path === 'installation/license' => ['code' => 'not-a-code', 'date' => '2026-12-16'],
             $path === 'colour-mode' => ['colour_mode' => 'dark'],
             $path === 'theme' => ['theme' => '2027'],
-            str_ends_with($path, '/chat') => ['body' => 'Hello'],
+            str_ends_with($path, '/chat') => ['body' => 'Hello', 'through' => 1],
             str_ends_with($path, '/comments') => ['body' => 'A comment'],
             str_contains($path, '/comments/') => ['body' => 'Edited'],
             $method === 'POST' && str_ends_with($path, '/members') => ['email' => 'new@example.com', 'role' => 'stakeholder'],
@@ -196,7 +196,7 @@ class AuthorisationMatrixTest extends TestCase
             $request = $surface === 'session'
                 ? $this->actingAs($this->people[$role])
                 : $this->withHeader('Authorization', 'Bearer '.$this->tokens[$role]);
-            $status = $request->json($method, $url, in_array($method, ['GET', 'DELETE'], true) ? [] : $this->body($method, $uri))->getStatusCode();
+            $status = $request->json($method, $url, $method === 'GET' ? [] : $this->body($method, $uri))->getStatusCode();
         } finally {
             DB::rollBack();
         }

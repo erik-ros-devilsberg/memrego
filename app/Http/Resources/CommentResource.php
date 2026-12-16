@@ -4,17 +4,18 @@ namespace App\Http\Resources;
 
 use App\Models\MilestoneComment;
 use App\Models\RoadmapComment;
+use App\Models\SprintComment;
 use App\Models\StoryComment;
 use App\Models\SubmissionComment;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * The read shape of a comment on a story, a request, a roadmap or a milestone.
+ * The read shape of a comment on a story, a request, a sprint, a roadmap or a milestone.
  * `author` is null once the author's account is gone. The `can` block tells the SPA which inline controls (edit, delete) to
  * offer this viewer, straight from the policy.
  *
- * @mixin StoryComment|SubmissionComment|RoadmapComment|MilestoneComment
+ * @mixin StoryComment|SubmissionComment|SprintComment|RoadmapComment|MilestoneComment
  */
 class CommentResource extends JsonResource
 {

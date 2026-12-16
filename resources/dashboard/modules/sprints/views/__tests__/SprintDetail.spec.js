@@ -10,7 +10,7 @@ import { useWorkPackagesStore } from '../../stores/workPackages.js';
 import { stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
-import { action, actionNames } from '../../../../test-find.js';
+import { action, actionNames, tab } from '../../../../test-find.js';
 
 // Closing a sprint moves to the sprints overview; record where it goes.
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -164,7 +164,7 @@ describe('SprintDetail.vue', () => {
         it('opens on the Sprint backlog tab, with Details second', async () => {
             const wrapper = await mountPage(sprint());
 
-            expect(tabs(wrapper).map((t) => t.attributes('data-tab'))).toEqual(['backlog', 'details']);
+            expect(tabs(wrapper).map((t) => t.attributes('data-tab'))).toEqual(['backlog', 'details', 'comments']);
             expect(tabs(wrapper)[0].attributes('aria-selected')).toBe('true');
             expect(wrapper.get('[data-backlog-tab]').isVisible()).toBe(true);
             expect(wrapper.get('[data-sprint-facts]').isVisible()).toBe(false);
@@ -723,5 +723,27 @@ describe('SprintDetail.vue changed mark', () => {
         await flushPromises();
 
         expect(live.isChanged('kopplr-werkt', 'sprint:01-first-sprint')).toBe(false);
+    });
+});
+
+describe('SprintDetail.vue comments', () => {
+    beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('counts the comments on their tab and opens the sprint\'s thread there only', async () => {
+        const wrapper = await mountPage(sprint({ comment_count: 3 }));
+
+        expect(tab(wrapper, 'comments').get('.badge--count').text()).toBe('3');
+        expect(wrapper.findComponent({ name: 'CommentThread' }).exists()).toBe(false);
+
+        await tab(wrapper, 'comments').trigger('click');
+        expect(wrapper.findComponent({ name: 'CommentThread' }).props()).toMatchObject({ slug: 'kopplr-werkt', type: 'sprint', owner: '01-first-sprint' });
+    });
+
+    it('keeps the comments on a closed sprint', async () => {
+        const wrapper = await mountPage(sprint({ status: 'done', comment_count: 1 }));
+
+        await tab(wrapper, 'comments').trigger('click');
+        expect(wrapper.findComponent({ name: 'CommentThread' }).exists()).toBe(true);
     });
 });
