@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Events\ProjectChanged;
+use App\Jobs\Middleware\DropWhenStale;
 use App\Models\Project;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,7 +18,8 @@ use Throwable;
  * travel whole (no SerializesModels), so a deleted item still gates who hears
  * it. `socket` is the saving tab's, which the push skips. A push that fails
  * throws, so the queue tries again (three tries, backing off); the last
- * failure is logged with what it was about.
+ * failure is logged with what it was about. One that waited more than a day is
+ * dropped (DropWhenStale).
  */
 class SendProjectChanged implements ShouldQueue
 {
@@ -32,6 +34,14 @@ class SendProjectChanged implements ShouldQueue
      * @param  array<int, array<string, mixed>>  $changes
      */
     public function __construct(public Project $project, public array $changes, public ?string $socket) {}
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new DropWhenStale];
+    }
 
     public function handle(): void
     {

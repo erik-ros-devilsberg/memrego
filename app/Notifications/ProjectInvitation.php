@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Jobs\Middleware\DropWhenStale;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
@@ -19,12 +20,23 @@ class ProjectInvitation extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /** An email about something deleted since has nothing left to say: no failure. */
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
         public Project $project,
         public string $role,
         public User $inviter,
         public ?string $passwordToken = null,
     ) {}
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new DropWhenStale];
+    }
 
     /**
      * @return list<string>

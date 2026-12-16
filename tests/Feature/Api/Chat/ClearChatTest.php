@@ -40,8 +40,7 @@ class ClearChatTest extends TestCase
         Event::fake([ChatChanged::class]);
 
         $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $last->id])
-            ->assertOk()
-            ->assertJsonPath('data.deleted', 2);
+            ->assertNoContent();
 
         $this->assertSame(['New'], ChatMessage::query()->where('project_id', $this->project->id)->pluck('body')->all());
         Event::assertDispatchedTimes(ChatChanged::class, 1);
@@ -53,7 +52,7 @@ class ClearChatTest extends TestCase
         $this->said($other, $this->owner, 'Elsewhere');
         $last = $this->said($this->project, $this->owner, 'Here');
 
-        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $last->id])->assertOk();
+        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $last->id])->assertNoContent();
 
         $this->assertSame(['Elsewhere'], ChatMessage::query()->pluck('body')->all());
     }
@@ -67,7 +66,7 @@ class ClearChatTest extends TestCase
         $last = $this->said($this->project, $dev, 'Unread, cleared');
         $this->said($this->project, $dev, 'Unread, kept');
 
-        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $last->id])->assertOk();
+        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $last->id])->assertNoContent();
 
         $this->actingAs($reader)->getJson(route('api.projects.chat.unread', $this->project))->assertOk()->assertJsonPath('data.unread', 1);
     }
@@ -82,7 +81,7 @@ class ClearChatTest extends TestCase
         $this->actingAs($this->member('stakeholder', $this->project))->deleteJson($url, ['through' => $last->id])->assertForbidden();
         $this->assertDatabaseCount('chat_messages', 1);
 
-        $this->actingAs(User::factory()->create(['is_admin' => true, 'two_factor_confirmed_at' => now()]))->deleteJson($url, ['through' => $last->id])->assertOk();
+        $this->actingAs(User::factory()->create(['is_admin' => true, 'two_factor_confirmed_at' => now()]))->deleteJson($url, ['through' => $last->id])->assertNoContent();
         $this->assertDatabaseCount('chat_messages', 0);
 
         // An agent has no route of its own, and the dashboard's refuses its token.
@@ -103,7 +102,7 @@ class ClearChatTest extends TestCase
         $message->delete();
         Event::fake([ChatChanged::class]);
 
-        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $message->id])->assertOk()->assertJsonPath('data.deleted', 0);
+        $this->actingAs($this->owner)->deleteJson(route('api.projects.chat.destroy', $this->project), ['through' => $message->id])->assertNoContent();
 
         Event::assertNotDispatched(ChatChanged::class);
     }

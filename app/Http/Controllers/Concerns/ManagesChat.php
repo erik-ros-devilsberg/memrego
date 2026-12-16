@@ -93,17 +93,15 @@ trait ManagesChat
     /**
      * Remove the project's messages up to and including one, for every reader,
      * and tell the members. Read marks stay: a mark is the last message read,
-     * so what is left counts as before. Returns how many went.
+     * so what is left counts as before.
      */
-    protected function clearThrough(Project $project, int $through): int
+    protected function clearThrough(Project $project, int $through): void
     {
         $messages = ChatMessage::query()->where('project_id', $project->id)->where('id', '<=', $through)->get();
         DB::transaction(fn () => $messages->each(fn (ChatMessage $message) => $message->delete()));
         if ($messages->isNotEmpty()) {
             ChatChanged::send($project);
         }
-
-        return $messages->count();
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Jobs\Middleware\DropWhenStale;
 use App\Models\Sprint;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +18,18 @@ class SprintReadyForReview extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    /** An email about something deleted since has nothing left to say: no failure. */
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public Sprint $sprint) {}
+
+    /**
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new DropWhenStale];
+    }
 
     /**
      * @return list<string>

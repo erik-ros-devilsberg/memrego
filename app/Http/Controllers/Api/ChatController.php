@@ -11,6 +11,7 @@ use App\Http\Resources\ChatUnreadResource;
 use App\Models\Project;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * The people's side of the project's one chat: every member reads all of it
@@ -49,8 +50,10 @@ class ChatController extends Controller
      * Clear the chat up to and including a message, for everyone and for good.
      * A product owner or an admin only; agents have no route here.
      */
-    public function destroy(ClearChatRequest $request, Project $project): JsonResponse
+    public function destroy(ClearChatRequest $request, Project $project): Response
     {
-        return response()->json(['data' => ['deleted' => $this->clearThrough($project, $request->integer('through'))]]);
+        $this->clearThrough($project, $request->integer('through'));
+
+        return response()->noContent();
     }
 }

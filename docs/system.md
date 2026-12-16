@@ -962,7 +962,7 @@ the human requests, so starting a sprint and `done` are rejected 422.
   the agent's token name with its owner as `author`). An agent's read tells nobody: read state is per reader.
   People (any member; `project.visible` 404s the rest, an archived project refuses a post): `GET
   /api/projects/{p}/chat` (the whole chat, oldest first; it becomes read by the viewer), `GET …/chat/unread`
-  (`{unread}`, the header's pill), `POST …/chat` and `DELETE …/chat` (`{through: message id}`, answers `{deleted}`). A message is `{id, sender, author:{id,name}|null, agent,
+  (`{unread}`, the header's pill), `POST …/chat` and `DELETE …/chat` (`{through: message id}`, 204). A message is `{id, sender, author:{id,name}|null, agent,
   body, created_at}` (`agent`: the token name when an agent wrote it), body at most 4000 characters.
 - **Agent work packages** mirror the human routes, plus a project-wide `GET
   /api/agent/v1/projects/{p}/work-packages` (`?assignee=me`, `?status=open,in_progress`; ordered by sprint
@@ -998,7 +998,8 @@ it, and a commit script (`bin/commit`). Experimental — this repo uses it to de
     not done unasked).
   - `backlog` — stories (with the status transition table; `done` is the product owner's accept) and
     sprints (dates required; goal and dates fixed once approved; no criteria, the Definition of Done
-    instead), and roadmaps with their milestones (by id; choosing one stays in the dashboard); approving,
+    instead), roadmaps with their milestones (by id; choosing one stays in the dashboard), and how long a sprint
+    takes to build (measured here, raw data in `docs/estimating.md`); approving,
     accepting and closing are human-only. A finished sprint goes to `review` by the
     agent only when `whoami` says `human_sends_to_review: false`; otherwise the agent reports and stops.
   - `work` — the work-package loop, one at a time and updated as the work happens (the sprint's
@@ -1105,6 +1106,13 @@ scaling stays off (one Reverb process).
   `sendRemoved` (one user) and `ChatChanged` still push from the request. Production needs the queue
   worker running (as for the queued emails); tests run the queue `sync`. No observer, hook or middleware sends anything: a write that does not call
   `send` tells nobody (`EveryWriteTellsTest` pins what each endpoint tells).
+- **A notification that waited more than a day is dropped.** Everything queued (`SendProjectChanged`, and the
+  emails `SprintReadyForReview` and `ProjectInvitation`) carries the job middleware `App\Jobs\Middleware\DropWhenStale`:
+  when a worker gets to one queued more than 24 hours ago, it is not sent, not logged and not a failed job; a
+  worker that was down does not send weeks of old news at once. The age counts from when it was queued
+  (`createdAt` in the payload, kept by a retry); younger ones retry as above. Not `retryUntil()`, which replaces
+  `tries` and records each drop as a failure. So an invitation is lost when the worker is down for a day: that
+  person uses Forgot password. A new queued class needs the middleware (`StaleNotificationTest` fails without it).
 - **The project is an item too** (`type: project`, by slug): editing it, its Definition of Done or module
   tags, archiving and creating it tell it. Its members are part of it: adding, re-roling and removing a
   member touch the project and tell it (then any work packages released), so everyone's project row and
@@ -1950,8 +1958,8 @@ self-contained.
 
 ## Testing conventions
 
-- **`composer gates` (`bin/gates.sh`)** runs every check and reports all failures: Pint, Larastan,
-  PHPUnit, Vitest, the hub CLI tests, `composer audit` and `npm audit --audit-level=high`. A known
+- **`composer gates` (`bin/gates.sh`)** stops at the first check that fails: `composer audit`,
+  `npm audit --audit-level=high`, Pint, Larastan, PHPUnit, Vitest and the hub CLI tests. A known
   vulnerable dependency fails the gates; that is how one is noticed (no Dependabot, no CI). Moderate npm
   advisories in dev tooling do not fail it.
 - **Look at UI changes before calling them done: `npm run shots`.** Vitest in jsdom applies no CSS, so

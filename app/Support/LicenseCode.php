@@ -57,7 +57,7 @@ final class LicenseCode
         }
         $bytes = '';
         foreach (str_split(substr($bits, 0, SODIUM_CRYPTO_SIGN_BYTES * 8), 8) as $byte) {
-            $bytes .= chr((int) bindec($byte));
+            $bytes .= chr((int) bindec($byte) & 0xFF);
         }
 
         return $bytes;

@@ -29,8 +29,8 @@ class StoreTokenRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             // A stolen session must not turn into a token that outlives it.
             'password' => ['required', 'string', 'current_password'],
-            'projects' => ['required', 'array', 'list'],
-            'projects.*' => ['required', 'string', 'distinct'],
+            'projects' => ['required', 'array', 'list', 'max:100'],
+            'projects.*' => ['required', 'string', 'max:255', 'distinct'],
         ];
     }
 

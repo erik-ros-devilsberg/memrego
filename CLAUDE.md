@@ -38,15 +38,6 @@ This project is developed through the hub itself.
 relevant topic section in place; when a decision is reversed, rewrite the section and delete the old
 prose. Record only how things work plus non-obvious decisions and gotchas.
 
-## Estimating
-
-- **The agent's build is cheap:** 3–33 min a sprint, median 11.
-- **Work packages are a poor unit:** 1–4 min each, depending on the change. The kind of change says
-  more: a fix or tweak 3–7 min, a new area (table, API, store, page) 15–25 min, a cross-cutting
-  rewrite ~15 min.
-
-Raw data: `docs/estimating.md`.
-
 ## Hard rules
 
 - **Never touch the dev database** with migrations or artisan DB commands — the human runs those.

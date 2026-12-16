@@ -1,6 +1,6 @@
 ---
 name: backlog
-description: Write and shape the backlog in the Memrego hub - create and edit user stories, create sprints, attach stories, move story and sprint status, read and write the project's roadmaps and milestones. Use when the user asks to write a story, shape or plan a sprint, check what is in the backlog, or work on a roadmap.
+description: Write and shape the backlog in the Memrego hub - create and edit user stories, create sprints, attach stories, move story and sprint status, read and write the project's roadmaps and milestones. Use when the user asks to write a story, shape or plan a sprint, estimate how long one takes, check what is in the backlog, or work on a roadmap.
 user-invocable: true
 allowed-tools:
   - Bash
@@ -126,6 +126,23 @@ Cancelling empties the sprint. `sprints update <slug> --status cancelled` is ref
 sprint still has stories: send each back to the backlog or archive it first.
 
 `sprints delete <slug>` deletes the sprint: confirm with the human first.
+
+### How long a sprint takes to build
+
+Use this when you shape a sprint or the human asks how long it takes:
+
+- **An agent's build is short:** 3 to 33 minutes a sprint, median 11.
+- **The kind of change says more than the number of work packages** (1 to 4 minutes each): a fix or a
+  tweak 3 to 7 minutes, a new area (table, API, store, page) 15 to 25, a rewrite that cuts across the
+  code about 15.
+- **Shaping can cost more than building:** read the stories before you plan them. A sprint planned
+  without doing so was cancelled after an hour of rework.
+- Not included: the human's review and acceptance, running migrations, checking pages in a browser.
+
+These are one project's numbers: the Memrego hub itself (Laravel and Vue), measured from approval to
+the end of the build in October and November 2026. Another codebase, a slow test suite or a larger
+sprint may differ a lot: treat them as a starting point, say so when you give an estimate, and go by
+your own project's sprints once there are a few.
 
 ## Definition of Done
 
