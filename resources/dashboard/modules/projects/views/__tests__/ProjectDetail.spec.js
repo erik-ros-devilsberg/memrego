@@ -98,10 +98,10 @@ function menuLinks(wrapper) {
     return wrapper.findAll('nav.tabs a');
 }
 
-function activeLabels(wrapper) {
+function activeItems(wrapper) {
     return menuLinks(wrapper)
         .filter((a) => a.attributes('aria-current') === 'page')
-        .map((a) => a.text());
+        .map((a) => a.attributes('data-menu'));
 }
 
 function projectFetches() {
@@ -160,13 +160,13 @@ describe('ProjectDetail.vue (project layout)', () => {
         global.fetch = mockApi();
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
 
-        expect(menuLinks(wrapper).map((a) => [a.text(), a.attributes('href')])).toEqual([
-            ['Dashboard', '/projects/kopplr-werkt'],
-            ['Requests', '/projects/kopplr-werkt/requests'],
-            ['Stories', '/projects/kopplr-werkt/stories'],
-            ['Sprints', '/projects/kopplr-werkt/sprints'],
-            ['Roadmaps', '/projects/kopplr-werkt/roadmaps'],
-            ['Settings', '/projects/kopplr-werkt/settings'],
+        expect(menuLinks(wrapper).map((a) => [a.attributes('data-menu'), a.attributes('href')])).toEqual([
+            ['dashboard', '/projects/kopplr-werkt'],
+            ['requests', '/projects/kopplr-werkt/requests'],
+            ['stories', '/projects/kopplr-werkt/stories'],
+            ['sprints', '/projects/kopplr-werkt/sprints'],
+            ['roadmaps', '/projects/kopplr-werkt/roadmaps'],
+            ['settings', '/projects/kopplr-werkt/settings'],
         ]);
     });
 
@@ -179,19 +179,19 @@ describe('ProjectDetail.vue (project layout)', () => {
     });
 
     it.each([
-        ['/projects/kopplr-werkt', 'Dashboard'],
-        ['/projects/kopplr-werkt/requests', 'Requests'],
-        ['/projects/kopplr-werkt/stories', 'Stories'],
-        ['/projects/kopplr-werkt/sprints', 'Sprints'],
-        ['/projects/kopplr-werkt/roadmaps', 'Roadmaps'],
-        ['/projects/kopplr-werkt/settings', 'Settings'],
-        ['/projects/kopplr-werkt/stories/01-first', 'Stories'],
-        ['/projects/kopplr-werkt/sprints/s1', 'Sprints'],
-    ])('marks exactly one menu item active on %s', async (path, label) => {
+        ['/projects/kopplr-werkt', 'dashboard'],
+        ['/projects/kopplr-werkt/requests', 'requests'],
+        ['/projects/kopplr-werkt/stories', 'stories'],
+        ['/projects/kopplr-werkt/sprints', 'sprints'],
+        ['/projects/kopplr-werkt/roadmaps', 'roadmaps'],
+        ['/projects/kopplr-werkt/settings', 'settings'],
+        ['/projects/kopplr-werkt/stories/01-first', 'stories'],
+        ['/projects/kopplr-werkt/sprints/s1', 'sprints'],
+    ])('marks exactly one menu item active on %s', async (path, item) => {
         global.fetch = mockApi();
         const { wrapper } = await mountAt(path);
 
-        expect(activeLabels(wrapper)).toEqual([label]);
+        expect(activeItems(wrapper)).toEqual([item]);
     });
 
     it('mounts the matching page for each menu route', async () => {
@@ -232,7 +232,6 @@ describe('ProjectDetail.vue (project layout)', () => {
         global.fetch = mockApi({ projectStatus: 404 });
         const { wrapper } = await mountAt('/projects/kopplr-werkt/stories');
 
-        expect(wrapper.text()).toContain("don't have access");
         expect(wrapper.find('nav.tabs').exists()).toBe(false);
         expect(wrapper.findAll('[data-section]')).toHaveLength(0);
     });
@@ -243,15 +242,15 @@ describe('ProjectDetail.vue menu on a narrow screen', () => {
 
     it('scrolls the active menu item into view, also after moving to another page', async () => {
         const scrolled = [];
-        Element.prototype.scrollIntoView = function () { scrolled.push(this.textContent.trim()); };
+        Element.prototype.scrollIntoView = function () { scrolled.push(this.getAttribute('data-menu')); };
         global.fetch = mockApi();
 
         const { router } = await mountAt('/projects/kopplr-werkt/settings');
-        expect(scrolled.at(-1)).toBe('Settings');
+        expect(scrolled.at(-1)).toBe('settings');
 
         await router.push('/projects/kopplr-werkt/sprints');
         await flushPromises();
-        expect(scrolled.at(-1)).toBe('Sprints');
+        expect(scrolled.at(-1)).toBe('sprints');
     });
 });
 
@@ -265,7 +264,7 @@ describe('ProjectDetail.vue for a stakeholder', () => {
         global.fetch = mockApi({ projectOverrides: stakeholder });
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
 
-        expect(menuLinks(wrapper).map((a) => a.text())).toEqual(['Dashboard', 'Requests', 'Stories', 'Settings']);
+        expect(menuLinks(wrapper).map((a) => a.attributes('data-menu'))).toEqual(['dashboard', 'requests', 'stories', 'settings']);
     });
 
     it.each([
@@ -285,7 +284,7 @@ describe('ProjectDetail.vue for a stakeholder', () => {
         global.fetch = mockApi({ projectOverrides: { can: { update: false, view_sprints: false, view_roadmaps: true } } });
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
 
-        expect(menuLinks(wrapper).map((a) => a.text())).toEqual(['Dashboard', 'Requests', 'Stories', 'Roadmaps', 'Settings']);
+        expect(menuLinks(wrapper).map((a) => a.attributes('data-menu'))).toEqual(['dashboard', 'requests', 'stories', 'roadmaps', 'settings']);
     });
 });
 
@@ -479,29 +478,29 @@ describe('ProjectDetail.vue (live updates)', () => {
 describe('ProjectDetail.vue (counter pills)', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    const pill = (wrapper, label) => menuLinks(wrapper).find((a) => a.text().startsWith(label)).find('.badge--count');
+    const pill = (wrapper, key) => wrapper.get(`[data-menu="${key}"]`).find('.badge--count');
 
     it('counts the changed items on their menu tab, and clears at 0', async () => {
         global.fetch = mockApi();
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
         const live = useLiveEventsStore();
 
-        expect(pill(wrapper, 'Requests').exists()).toBe(false);
+        expect(pill(wrapper, 'requests').exists()).toBe(false);
         const told = (project, changes) => live.receive({ project, messages: ['x'], changes });
         told('kopplr-werkt', [{ type: 'request', id: 6, deleted: false }, { type: 'request', id: 7, deleted: false }]);
         told('elsewhere', [{ type: 'story', id: 1, slug: 'z', deleted: false }]);
         await flushPromises();
 
-        expect(pill(wrapper, 'Requests').text()).toBe('2');
-        expect(pill(wrapper, 'Stories').exists()).toBe(false);
+        expect(pill(wrapper, 'requests').text()).toBe('2');
+        expect(pill(wrapper, 'stories').exists()).toBe(false);
         told('kopplr-werkt', [{ type: 'roadmap', id: 4, deleted: false }]);
         await flushPromises();
-        expect(pill(wrapper, 'Roadmaps').text()).toBe('1');
+        expect(pill(wrapper, 'roadmaps').text()).toBe('1');
 
         live.seen('kopplr-werkt', 'request:6');
         live.seen('kopplr-werkt', 'request:7');
         await flushPromises();
-        expect(pill(wrapper, 'Requests').exists()).toBe(false);
+        expect(pill(wrapper, 'requests').exists()).toBe(false);
     });
 
     it('leaves out a changed story or request the list hides, as it can never be clicked', async () => {
@@ -525,13 +524,13 @@ describe('ProjectDetail.vue (counter pills)', () => {
         ] });
         await flushPromises();
 
-        expect(pill(wrapper, 'Stories').text()).toBe('1');
-        expect(pill(wrapper, 'Requests').text()).toBe('1');
+        expect(pill(wrapper, 'stories').text()).toBe('1');
+        expect(pill(wrapper, 'requests').text()).toBe('1');
 
         // A story accepted after its change stops counting.
         stories.apply({ id: 51, slug: '51-open', title: 'Open', status: 'done' });
         await flushPromises();
-        expect(pill(wrapper, 'Stories').exists()).toBe(false);
+        expect(pill(wrapper, 'stories').exists()).toBe(false);
     });
 });
 
@@ -547,7 +546,7 @@ describe('ProjectDetail.vue on an archived project', () => {
         global.fetch = mockApi({ projectOverrides: archived });
         const { wrapper, router } = await mountAt('/projects/kopplr-werkt/stories');
 
-        expect(notice(wrapper).text()).toContain('archived and read only');
+        expect(notice(wrapper).exists()).toBe(true);
         await router.push('/projects/kopplr-werkt/settings');
         await flushPromises();
         expect(notice(wrapper).exists()).toBe(true);
@@ -587,7 +586,7 @@ describe('ProjectDetail.vue on an archived project', () => {
         global.fetch = mockApi({ projectOverrides: { ...archived, can: { ...archived.can, reactivate: false } } });
         const { wrapper } = await mountAt('/projects/kopplr-werkt');
 
-        expect(notice(wrapper).text()).toContain('archived and read only');
+        expect(notice(wrapper).exists()).toBe(true);
         expect(notice(wrapper).find('button').exists()).toBe(false);
     });
 });

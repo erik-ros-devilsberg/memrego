@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import ModuleTags from '../ModuleTags.vue';
+import { action } from '../../../../test-find.js';
 
 function mockApi(respond) {
     const writes = [];
@@ -14,7 +15,6 @@ function mockApi(respond) {
 }
 
 const project = (overrides = {}) => ({ id: 1, slug: 'kw', name: 'KW', module_tags: ['api'], can: { update: true }, ...overrides });
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 
 describe('ModuleTags.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -24,16 +24,16 @@ describe('ModuleTags.vue', () => {
         const writes = mockApi((body) => ({ ok: true, status: 200, json: async () => ({ data: project({ module_tags: body.items }) }) }));
         const wrapper = mount(ModuleTags, { props: { project: project() } });
 
-        await button(wrapper, 'Add tag').trigger('click');
+        await action(wrapper, 'add-tag').trigger('click');
         await wrapper.findAll('input[name="module-tag"]')[1].setValue(' sprints ');
-        await button(wrapper, 'Add tag').trigger('click');
-        await button(wrapper, 'Add tag').trigger('click');
+        await action(wrapper, 'add-tag').trigger('click');
+        await action(wrapper, 'add-tag').trigger('click');
         await wrapper.findAll('input[name="module-tag"]')[3].setValue('api');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'PUT', url: '/api/projects/kw/module-tags', body: { items: ['api', 'sprints'] } }]);
-        expect(wrapper.text()).toContain('Saved.');
+        expect(wrapper.find('[role="status"]').exists()).toBe(true);
     });
 
     it('reads only for someone who may not edit the project, following the project row', async () => {

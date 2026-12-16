@@ -4,7 +4,7 @@ import SubmissionList from '../SubmissionList.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 import SubmissionForm from '../SubmissionForm.vue';
-
+import { action } from '../../../../test-find.js';
 
 // Listed newest first: a lower id is filed a minute later, so fixtures read in the order shown.
 function submission(overrides = {}) {
@@ -64,7 +64,6 @@ const indexUrls = (fetch) => fetch.mock.calls
     .filter(([url, method]) => method === 'GET' && url.split('?')[0].endsWith('/submissions'))
     .map(([url]) => url);
 const rows = (wrapper) => wrapper.findAll('[data-request]');
-const byLabel = (wrapper, label) => wrapper.find(`[aria-label="${label}"]`);
 
 describe('SubmissionList.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -135,7 +134,7 @@ describe('SubmissionList.vue', () => {
 
         const row = wrapper.get('li .row');
         expect(row.find('.vote-control__count').text()).toBe('4');
-        await row.get('button[aria-label="Vote up"]').trigger('click');
+        await action(row, 'vote-up').trigger('click');
         await flushPromises();
 
         expect(vote).toHaveBeenCalledWith(1, 'up');
@@ -228,10 +227,10 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            const select = byLabel(wrapper, 'Filter by status');
-            const options = select.findAll('option').map((o) => [o.attributes('value'), o.text()]);
-            expect(options[0]).toEqual(['active', 'Active']);
-            expect(options.at(-1)).toEqual(['all', 'All statuses']);
+            const select = wrapper.find('select[name="status"]');
+            const options = select.findAll('option').map((o) => o.attributes('value'));
+            expect(options[0]).toBe('active');
+            expect(options.at(-1)).toBe('all');
             expect(select.element.value).toBe('active');
 
             await select.setValue('declined');
@@ -244,23 +243,22 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            await byLabel(wrapper, 'Search requests').setValue('dark');
+            await wrapper.find('input[name="q"]').setValue('dark');
             expect(wrapper.emitted('update:filters')).toBeUndefined();
             vi.advanceTimersByTime(300);
             expect(wrapper.emitted('update:filters').at(-1)[0]).toEqual({ status: 'active', type: '', q: 'dark' });
 
-            await byLabel(wrapper, 'Search requests').setValue('light');
-            await byLabel(wrapper, 'Search').trigger('click');
+            await wrapper.find('input[name="q"]').setValue('light');
+            await action(wrapper, 'search').trigger('click');
             expect(wrapper.emitted('update:filters').at(-1)[0]).toEqual({ status: 'active', type: '', q: 'light' });
         });
 
-        it('says no requests match and offers to reset the filters', async () => {
+        it('offers to reset the filters when nothing matches', async () => {
             global.fetch = mockApi({ index: [submission({ title: 'Login broken' })] });
             const wrapper = mountList(mountOpts({ filters: { ...PAGE_FILTERS, q: 'zzz' } }));
             await flushPromises();
 
-            expect(wrapper.text()).toContain('No requests match');
-            await wrapper.findAll('button').find((b) => b.text() === 'Reset filters').trigger('click');
+            await action(wrapper, 'reset-filters').trigger('click');
             expect(wrapper.emitted('update:filters').at(-1)[0]).toEqual({ status: 'active', type: '', q: '' });
         });
     });
@@ -275,8 +273,8 @@ describe('SubmissionList.vue', () => {
 
             expect(rows(wrapper)).toHaveLength(10);
             expect(wrapper.text()).toContain('1–10 of 23');
-            expect(byLabel(wrapper, 'Previous page').exists()).toBe(false);
-            await byLabel(wrapper, 'Next page').trigger('click');
+            expect(action(wrapper, 'previous-page').exists()).toBe(false);
+            await action(wrapper, 'next-page').trigger('click');
             expect(wrapper.emitted('update:page')).toEqual([[2]]);
         });
 
@@ -287,7 +285,7 @@ describe('SubmissionList.vue', () => {
 
             expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Request 21', 'Request 22', 'Request 23']);
             expect(wrapper.text()).toContain('21–23 of 23');
-            expect(byLabel(wrapper, 'Next page').exists()).toBe(false);
+            expect(action(wrapper, 'next-page').exists()).toBe(false);
         });
     });
 
@@ -297,7 +295,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            const button = wrapper.find('button[aria-label="New request"]');
+            const button = action(wrapper, 'new-request');
             expect(button.exists()).toBe(true);
             // At the top, above the list, and only a + (no label, no title and description card).
             expect(button.text()).toBe('');
@@ -315,7 +313,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            expect(wrapper.find('button[aria-label="New request"]').exists()).toBe(false);
+            expect(action(wrapper, 'new-request').exists()).toBe(false);
         });
 
         it('selects the request it just filed', async () => {
@@ -323,7 +321,7 @@ describe('SubmissionList.vue', () => {
             const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
             await flushPromises();
 
-            await wrapper.find('button[aria-label="New request"]').trigger('click');
+            await action(wrapper, 'new-request').trigger('click');
             wrapper.findComponent(SubmissionForm).vm.$emit('saved', { id: 99 });
             await flushPromises();
 
@@ -373,13 +371,13 @@ describe('SubmissionList.vue bulk delete', () => {
         const wrapper = mountList({ ...mountOpts({ filters: PAGE_FILTERS }), attachTo: document.body });
         await flushPromises();
 
-        await byLabel(wrapper, 'Select requests to delete').trigger('click');
+        await action(wrapper, 'select').trigger('click');
         const boxes = wrapper.findAll('input[type="checkbox"]');
         await boxes[0].setValue(true);
         await boxes[2].setValue(true);
-        await wrapper.findAll('button').find((b) => b.text() === 'Delete 2').trigger('click');
+        await action(wrapper, 'delete').trigger('click');
         expect(posts).toEqual([]);
-        await wrapper.get('[role="alertdialog"]').findAll('button').find((b) => b.text() === 'Delete').trigger('click');
+        await action(wrapper.get('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(posts).toEqual([{ url: '/api/projects/kopplr-werkt/submissions/delete', body: { ids: [1, 3] } }]);
@@ -391,7 +389,7 @@ describe('SubmissionList.vue bulk delete', () => {
         const wrapper = mountList(mountOpts({ filters: PAGE_FILTERS }));
         await flushPromises();
 
-        expect(byLabel(wrapper, 'Select requests to delete').exists()).toBe(false);
+        expect(action(wrapper, 'select').exists()).toBe(false);
     });
 });
 

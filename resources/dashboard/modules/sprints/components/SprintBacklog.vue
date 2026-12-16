@@ -5,10 +5,13 @@ import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { isReady, storyProgress } from '../../stories/storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import Pager from '../../../shared/components/Pager.vue';
+import { pageOf } from '../../../shared/paging.js';
 import { sessionRef } from '../../../shared/session.js';
 import StoryAccept from './StoryAccept.vue';
 import WorkPackageDialog from './WorkPackageDialog.vue';
 import WorkPackageRow from './WorkPackageRow.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The sprint backlog: each story of the sprint with its progress, folded to
 // its title; opening one (its head) shows the work packages that deliver it
@@ -83,6 +86,11 @@ function toggle(group, event) {
 // their work packages (by key), and the page each group shows (by key, from 1).
 const state = reactive({ details: {}, pages: {} });
 
+// A group without a story has no details to show.
+const tabs = (group) => [
+    ...(group.story ? [{ key: 'details', label: 'Details' }] : []),
+    { key: 'work-packages', label: `Work packages ${group.packages.length}` },
+];
 const showsDetails = (group) => !!state.details[group.key];
 function showTab(group, details) {
     state.details[group.key] = details;
@@ -90,14 +98,7 @@ function showTab(group, details) {
 
 // A group's work packages, a page at a time. A page left empty (its last work
 // package went) falls back to the last page there is.
-const PER_PAGE = 10;
-const lastPage = (group) => Math.max(1, Math.ceil(group.packages.length / PER_PAGE));
-const page = (group) => Math.min(state.pages[group.key] ?? 1, lastPage(group));
-const paged = (group) => group.packages.slice((page(group) - 1) * PER_PAGE, page(group) * PER_PAGE);
-function range(group) {
-    const first = (page(group) - 1) * PER_PAGE + 1;
-    return `${first}–${first + paged(group).length - 1} of ${group.packages.length}`;
-}
+const paging = (group) => pageOf(group.packages, state.pages[group.key]);
 function turn(group, to) {
     state.pages[group.key] = to;
 }
@@ -114,7 +115,7 @@ function startAdd(story) {
             <h2 class="section-title">
                 Sprint backlog<template v-if="totals.total"> · {{ totals.done }} of {{ totals.total }} work packages done</template>
             </h2>
-            <IconButton v-if="canCreate" icon="add" label="Add a work package" @click="startAdd(null)" />
+            <IconButton v-if="canCreate" icon="add" label="Add a work package" data-action="add-a-work-package" @click="startAdd(null)" />
         </div>
         <p v-if="load === 'loading'" class="row__meta">Loading work packages…</p>
         <p v-else-if="load === 'failed'" class="field__error">Could not load work packages.</p>
@@ -152,23 +153,7 @@ function startAdd(story) {
             <div v-show="isOpen(group)" class="fold__body">
                 <!-- Two tabs: the story's details, then its work packages (selected at
                      first, where the sprint is worked). -->
-                <nav class="tabs" role="tablist" :aria-label="`${group.title}: work packages or details`">
-                    <button
-                        v-if="group.story"
-                        type="button"
-                        role="tab"
-                        :class="['tabs__tab', { 'tabs__tab--active': showsDetails(group) }]"
-                        :aria-selected="showsDetails(group) ? 'true' : 'false'"
-                        @click="showTab(group, true)"
-                    >Details</button>
-                    <button
-                        type="button"
-                        role="tab"
-                        :class="['tabs__tab', { 'tabs__tab--active': !showsDetails(group) }]"
-                        :aria-selected="showsDetails(group) ? 'false' : 'true'"
-                        @click="showTab(group, false)"
-                    >Work packages {{ group.packages.length }}</button>
-                </nav>
+                <TabStrip :model-value="showsDetails(group) ? 'details' : 'work-packages'" :tabs="tabs(group)" :label="`${group.title}: work packages or details`" @update:model-value="showTab(group, $event === 'details')" />
 
                 <!-- Description and criteria, read-only: the story is edited on its own page. -->
                 <div v-if="group.story && showsDetails(group)" class="stack stack--tight" role="tabpanel">
@@ -191,7 +176,7 @@ function startAdd(story) {
                 <div v-else role="tabpanel">
                     <ul v-if="group.packages.length || canCreate" class="rows rows--plain">
                         <WorkPackageRow
-                            v-for="wp in paged(group)"
+                            v-for="wp in paging(group).rows"
                             :key="wp.id"
                             @click="live.seen(slug, `wp:${wp.id}`)"
                             :sprint-slug="sprintSlug"
@@ -207,13 +192,7 @@ function startAdd(story) {
                         </li>
                     </ul>
                     <p v-else class="row__meta">No work packages yet.</p>
-                    <div v-if="lastPage(group) > 1" class="list-foot">
-                        <span class="row__meta">{{ range(group) }}</span>
-                        <div class="page-bar">
-                            <IconButton v-if="page(group) > 1" icon="previous" label="Previous page" @click="turn(group, page(group) - 1)" />
-                            <IconButton v-if="page(group) < lastPage(group)" icon="next" label="Next page" @click="turn(group, page(group) + 1)" />
-                        </div>
-                    </div>
+                    <Pager v-if="paging(group).lastPage > 1" :paging="paging(group)" @turn="turn(group, $event)" />
                 </div>
             </div>
         </article>

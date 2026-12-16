@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import StoryPicker from '../StoryPicker.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { action } from '../../../../test-find.js';
 
 const stories = [
     { id: 12, slug: 'dark-mode', title: 'Dark mode', status: 'backlog' },
@@ -50,7 +51,6 @@ function mountPicker(overrides = {}) {
     return mount(StoryPicker, { props: { slug: 'kopplr-werkt', submission: submission(overrides) } });
 }
 
-const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text().includes(text));
 const writes = () => global.fetch.mock.calls
     .filter(([url, opts]) => opts?.method && opts.method !== 'GET' && !url.includes('csrf'))
     .map(([url, opts]) => ({ method: opts.method, url, body: opts.body ? JSON.parse(opts.body) : null }));
@@ -60,7 +60,6 @@ const many = (count) => Array.from({ length: count }, (_, i) => ({
     id: 100 + i, slug: `story-${String(i + 1).padStart(2, '0')}`, title: `Story ${String(i + 1).padStart(2, '0')}`, status: 'backlog',
 }));
 const titles = (wrapper) => wrapper.findAll('.modal__list .row__title').map((t) => t.text()).filter((t) => t.startsWith('Story '));
-const pageButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}"]`);
 const storyFetches = () => global.fetch.mock.calls.filter(([url, opts]) => (opts?.method ?? 'GET') === 'GET' && url.endsWith('/stories'));
 
 describe('StoryPicker.vue', () => {
@@ -89,7 +88,7 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
-        await button(wrapper, 'Dark mode').trigger('click');
+        await wrapper.get('[data-story="dark-mode"]').trigger('click');
         await flushPromises();
 
         expect(writes()).toEqual([{ method: 'PUT', url: '/api/projects/kopplr-werkt/submissions/24/story', body: { user_story_id: 12 } }]);
@@ -100,17 +99,14 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
-        // A "new" button carries only its label.
-        expect(button(wrapper, 'Create a new story').text()).toBe('Create a new story');
-
-        await button(wrapper, 'Create a new story').trigger('click');
+        await action(wrapper, 'create').trigger('click');
         expect(wrapper.find('input[name="title"]').element.value).toBe('Render markdown');
         expect(wrapper.find('textarea[name="description"]').element.value).toContain('Fields show raw text.');
         expect(wrapper.find('textarea[name="description"]').element.value).toContain('request #24');
 
-        await button(wrapper, 'Add item').trigger('click');
+        await action(wrapper, 'add-item').trigger('click');
         await wrapper.find('input[name="criterion"]').setValue('Markdown renders');
-        await button(wrapper, 'Create and add').trigger('click');
+        await wrapper.find('form').trigger('submit');
         await flushPromises();
 
         const [create, attach] = writes();
@@ -124,11 +120,11 @@ describe('StoryPicker.vue', () => {
     it('offers Remove from story only when a story is attached', async () => {
         const unattached = mountPicker();
         await flushPromises();
-        expect(button(unattached, 'Remove from story')).toBeUndefined();
+        expect(action(unattached, 'remove-from-story').exists()).toBe(false);
 
         const attached = mountPicker({ user_story_id: 12, user_story: { slug: 'dark-mode', title: 'Dark mode', status: 'backlog' } });
         await flushPromises();
-        await button(attached, 'Remove from story').trigger('click');
+        await action(attached, 'remove-from-story').trigger('click');
         await flushPromises();
 
         expect(writes().at(-1)).toEqual({ method: 'DELETE', url: '/api/projects/kopplr-werkt/submissions/24/story', body: null });
@@ -140,8 +136,8 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
-        await button(wrapper, 'Create a new story').trigger('click');
-        await button(wrapper, 'Create and add').trigger('click');
+        await action(wrapper, 'create').trigger('click');
+        await wrapper.find('form').trigger('submit');
         await flushPromises();
 
         expect(wrapper.text()).toContain('The slug has already been taken.');
@@ -152,7 +148,7 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
-        await button(wrapper, 'Cancel').trigger('click');
+        await action(wrapper, 'cancel').trigger('click');
 
         expect(writes()).toEqual([]);
         expect(wrapper.emitted('close')).toHaveLength(1);
@@ -165,18 +161,18 @@ describe('StoryPicker.vue', () => {
 
         expect(titles(wrapper)).toHaveLength(10);
         expect(titles(wrapper)[0]).toBe('Story 01');
-        expect(wrapper.text()).toContain('Page 1 of 3');
-        expect(pageButton(wrapper, 'Previous page').exists()).toBe(false);
+        expect(wrapper.text()).toMatch(/Story 10.*\D1\D+3\D*$/s);
+        expect(action(wrapper, 'previous-page').exists()).toBe(false);
 
-        await pageButton(wrapper, 'Next page').trigger('click');
-        await pageButton(wrapper, 'Next page').trigger('click');
+        await action(wrapper, 'next-page').trigger('click');
+        await action(wrapper, 'next-page').trigger('click');
         expect(titles(wrapper)).toEqual(['Story 21', 'Story 22', 'Story 23']);
         // The slug leads each story's meta line, under the title.
         expect(wrapper.findAll('.modal__list .row__meta').map((n) => n.text())).toEqual(['story-21 · backlog', 'story-22 · backlog', 'story-23 · backlog']);
-        expect(wrapper.text()).toContain('Page 3 of 3');
-        expect(pageButton(wrapper, 'Next page').exists()).toBe(false);
+        expect(wrapper.text()).toMatch(/\D3\D+3\D*$/);
+        expect(action(wrapper, 'next-page').exists()).toBe(false);
 
-        await pageButton(wrapper, 'Previous page').trigger('click');
+        await action(wrapper, 'previous-page').trigger('click');
         expect(titles(wrapper)[0]).toBe('Story 11');
         expect(storyFetches()).toHaveLength(1);
     });
@@ -185,23 +181,21 @@ describe('StoryPicker.vue', () => {
         const wrapper = mountPicker();
         await flushPromises();
 
-        expect(wrapper.text()).not.toContain('Page 1');
-        expect(pageButton(wrapper, 'Next page').exists()).toBe(false);
-        expect(pageButton(wrapper, 'Previous page').exists()).toBe(false);
+        expect(action(wrapper, 'next-page').exists()).toBe(false);
+        expect(action(wrapper, 'previous-page').exists()).toBe(false);
     });
 
     it('searches across every story and goes back to page 1', async () => {
         global.fetch = mockApi({ list: many(23) });
         const wrapper = mountPicker();
         await flushPromises();
-        await pageButton(wrapper, 'Next page').trigger('click');
-        await pageButton(wrapper, 'Next page').trigger('click');
+        await action(wrapper, 'next-page').trigger('click');
+        await action(wrapper, 'next-page').trigger('click');
 
         await wrapper.find('input[type="search"]').setValue('Story 0');
 
         expect(titles(wrapper)).toHaveLength(9);
         expect(titles(wrapper)[0]).toBe('Story 01');
-        expect(wrapper.text()).not.toContain('Page');
     });
 
     it('keeps Create a new story and Remove from story on every page', async () => {
@@ -210,9 +204,9 @@ describe('StoryPicker.vue', () => {
         await flushPromises();
 
         for (let page = 1; page <= 3; page += 1) {
-            expect(button(wrapper, 'Create a new story')).toBeDefined();
-            expect(button(wrapper, 'Remove from story')).toBeDefined();
-            if (page < 3) await pageButton(wrapper, 'Next page').trigger('click');
+            expect(action(wrapper, 'create').exists()).toBe(true);
+            expect(action(wrapper, 'remove-from-story').exists()).toBe(true);
+            if (page < 3) await action(wrapper, 'next-page').trigger('click');
         }
     });
 });

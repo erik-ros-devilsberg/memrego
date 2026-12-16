@@ -48,7 +48,7 @@ async function save() {
 
             <div class="form__actions">
                 <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
-                <button type="submit" class="btn btn--primary" :disabled="state.saving">Save</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.saving" data-action="save">Save</button>
             </div>
         </form>
 

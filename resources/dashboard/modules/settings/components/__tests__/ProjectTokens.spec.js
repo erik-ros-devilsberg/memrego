@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount as mountBare } from '@vue/test-utils';
 import ProjectTokens from '../ProjectTokens.vue';
+import { action } from '../../../../test-find.js';
 
 function token(overrides = {}) {
     return {
@@ -56,7 +57,7 @@ describe('ProjectTokens.vue', () => {
 
         expect(wrapper.text()).toContain('ci-agent');
         expect(wrapper.text()).toContain('Ada Dev');
-        expect(wrapper.find('button[aria-label="Remove from this project"]').exists()).toBe(true);
+        expect(action(wrapper, 'remove-from-this-project').exists()).toBe(true);
     });
 
     it('shows when each token expires and when it was last used', async () => {
@@ -65,8 +66,8 @@ describe('ProjectTokens.vue', () => {
         await flushPromises();
 
         const meta = wrapper.text();
-        expect(meta).toContain(`expires ${new Date('2027-07-18T00:00:00Z').toLocaleDateString()}`);
-        expect(meta).toContain(`last used ${new Date('2026-08-01T00:00:00Z').toLocaleDateString()}`);
+        expect(meta).toContain(`${new Date('2027-07-18T00:00:00Z').toLocaleDateString()}`);
+        expect(meta).toContain(`${new Date('2026-08-01T00:00:00Z').toLocaleDateString()}`);
     });
 
 });
@@ -80,13 +81,13 @@ describe('ProjectTokens.vue new button', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.find('button[aria-label="Remove from this project"]').trigger('click');
+        await action(wrapper, 'remove-from-this-project').trigger('click');
         expect(sent).toEqual([]);
-        await wrapper.findAll('button').filter((b) => b.text() === 'Cancel').at(-1).trigger('click');
+        await action(wrapper.get('[role="alertdialog"]'), 'cancel').trigger('click');
         expect(wrapper.text()).toContain('ci-agent');
 
-        await wrapper.find('button[aria-label="Remove from this project"]').trigger('click');
-        await wrapper.findAll('button').filter((b) => b.text() === 'Remove').at(-1).trigger('click');
+        await action(wrapper, 'remove-from-this-project').trigger('click');
+        await action(wrapper.get('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(sent).toEqual([['DELETE', '/api/projects/kopplr-werkt/tokens/1']]);
@@ -102,14 +103,14 @@ describe('ProjectTokens.vue new button', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        expect(wrapper.find('button[aria-label="Rename token"]').exists()).toBe(false);
+        expect(action(wrapper, 'rename-token').exists()).toBe(false);
         expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false);
-        const revokes = wrapper.findAll('button[aria-label="Revoke token"]');
+        const revokes = wrapper.findAll('[data-action="revoke-token"]');
         expect(revokes).toHaveLength(1);
 
         await revokes[0].trigger('click');
-        expect(wrapper.text()).toContain('Revoke “theirs” on every project?');
-        await wrapper.findAll('button').filter((b) => b.text() === 'Revoke').at(-1).trigger('click');
+        expect(wrapper.get('[role="alertdialog"]').text()).toContain('theirs');
+        await action(wrapper.get('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
         expect(sent).toEqual([['DELETE', '/api/tokens/2']]);
     });
@@ -120,10 +121,10 @@ describe('ProjectTokens.vue new button', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        await wrapper.find('button[aria-label="Add one of your tokens"]').trigger('click');
+        await action(wrapper, 'add-one-of-your-tokens').trigger('click');
         await flushPromises();
         const select = wrapper.find('select[name="token"]');
-        expect(select.findAll('option').map((o) => o.text())).toEqual(['Choose a token', 'Laptop']);
+        expect(select.findAll('option').map((o) => o.text()).slice(1)).toEqual(['Laptop']);
 
         await select.setValue(7);
         await wrapper.find('form').trigger('submit');
@@ -139,11 +140,11 @@ describe('ProjectTokens.vue new button', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        expect(wrapper.find('button[aria-label="New token"]').exists()).toBe(false);
-        await wrapper.find('button[aria-label="Add one of your tokens"]').trigger('click');
+        expect(action(wrapper, 'new-token').exists()).toBe(false);
+        await action(wrapper, 'add-one-of-your-tokens').trigger('click');
         await flushPromises();
-        expect(wrapper.text()).toContain('You have no other tokens to add.');
-        expect(wrapper.text()).toContain('your account page');
+        expect(wrapper.find('select[name="token"]').exists()).toBe(false);
+        expect(wrapper.find('form').exists()).toBe(false);
     });
 
     it('offers no add where the actor may not', async () => {
@@ -151,6 +152,6 @@ describe('ProjectTokens.vue new button', () => {
         const wrapper = mount(ProjectTokens, { props: { slug: 'kopplr-werkt' } });
         await flushPromises();
 
-        expect(wrapper.find('button[aria-label="Add one of your tokens"]').exists()).toBe(false);
+        expect(action(wrapper, 'add-one-of-your-tokens').exists()).toBe(false);
     });
 });

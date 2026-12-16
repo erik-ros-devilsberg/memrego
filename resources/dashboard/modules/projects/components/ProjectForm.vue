@@ -1,6 +1,6 @@
 <script setup>
 import { computed, reactive, watch } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useProjectsStore } from '../stores/projects.js';
 import IconButton from '../../../shared/components/IconButton.vue';
 
@@ -105,11 +105,7 @@ async function submit() {
             emit('saved', updated);
         }
     } catch (e) {
-        if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
-            state.formError = Object.values(e.body.errors)[0]?.[0] ?? 'Could not save.';
-        } else {
-            state.formError = 'Could not save the project. Please try again.';
-        }
+        state.formError = refusalText(e, 'Could not save the project. Please try again.');
     } finally {
         state.submitting = false;
     }
@@ -145,13 +141,13 @@ async function submit() {
             <template v-else-if="state.editingSlug">
                 <input class="field__input" name="slug" v-model="form.slug" required>
                 <div class="form__actions">
-                    <button type="button" class="btn" @click="cancelSlug">Cancel</button>
+                    <button type="button" class="btn" data-action="cancel" @click="cancelSlug">Cancel</button>
                 </div>
             </template>
 
             <div v-else class="field__readout">
                 <span name="slug-value">{{ form.slug }}</span>
-                <IconButton icon="edit" label="Edit slug" @click="editSlug" />
+                <IconButton icon="edit" label="Edit slug" data-action="edit-slug" @click="editSlug" />
             </div>
         </div>
 
@@ -173,6 +169,7 @@ async function submit() {
                     class="btn"
                     :class="{ 'btn--primary': form.status === s }"
                     :aria-pressed="form.status === s"
+                    :data-action="`status-${s}`"
                     @click="form.status = s"
                 >{{ s }}</button>
             </div>
@@ -188,13 +185,12 @@ async function submit() {
             <textarea class="field__input" name="priorities" v-model="form.priorities" rows="4"></textarea>
         </label>
 
-
         <div class="form__actions">
             <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
             <!-- Only the create modal has something to cancel out of; the
                  Settings page is a place, not a dialog. -->
-            <button v-if="isCreate" type="button" class="btn" @click="emit('cancel')">Cancel</button>
-            <button type="submit" class="btn btn--primary" :disabled="state.submitting">
+            <button v-if="isCreate" type="button" class="btn" data-action="cancel" @click="emit('cancel')">Cancel</button>
+            <button type="submit" class="btn btn--primary" :disabled="state.submitting" data-action="save">
                 {{ isCreate ? 'Create' : 'Save' }}
             </button>
         </div>

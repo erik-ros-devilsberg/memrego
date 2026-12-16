@@ -6,6 +6,7 @@ import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
+import { action } from '../../../../test-find.js';
 
 // The dashboard is getters over the stores the project layout loads: nothing
 // here fetches. The project row says what the viewer decides (`can.update`:
@@ -93,7 +94,7 @@ async function mountDashboard() {
     return wrapper;
 }
 
-const tile = (wrapper, label) => wrapper.findAll('[data-stat]').find((t) => t.text().includes(label));
+const tile = (wrapper, key) => wrapper.get(`[data-stat="${key}"]`);
 
 describe('ProjectDashboard', () => {
     beforeEach(() => { global.fetch = vi.fn(); });
@@ -117,14 +118,14 @@ describe('ProjectDashboard', () => {
             '/projects/memrego/stories?status=backlog',
             '/projects/memrego/sprints',
         ]);
-        expect(tile(wrapper, 'Requests to decide').text()).toContain('2');
-        expect(tile(wrapper, 'Requests to decide').text()).toContain('1 bug · 1 feature');
-        expect(tile(wrapper, 'Requests to decide').text()).toContain('oldest');
-        expect(tile(wrapper, 'Requests in progress').text()).toContain('1');
-        expect(tile(wrapper, 'Requests in progress').text()).toContain('3 done this week');
-        expect(tile(wrapper, 'Backlog').text()).toContain('3');
-        expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('2');
-        expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('1 to approve · 1 in review');
+        expect(tile(wrapper, 'decide').text()).toContain('2');
+        expect(tile(wrapper, 'decide').text()).toContain('1 bug · 1 feature');
+        expect(tile(wrapper, 'decide').text()).toContain('oldest');
+        expect(tile(wrapper, 'in-progress').text()).toContain('1');
+        expect(tile(wrapper, 'in-progress').text()).toContain('3 done this week');
+        expect(tile(wrapper, 'backlog').text()).toContain('3');
+        expect(tile(wrapper, 'waiting').text()).toContain('2');
+        expect(tile(wrapper, 'waiting').text()).toContain('1 to approve · 1 in review');
     });
 
     it('follows a change to a request, a story or a sprint without a fetch', async () => {
@@ -136,10 +137,10 @@ describe('ProjectDashboard', () => {
         useSprintsStore().apply({ id: 5, slug: 'another', name: 'Another', status: 'proposed', start_date: '2026-10-12', stories: [], updated_at: STAMP });
         await flushPromises();
 
-        expect(tile(wrapper, 'Requests to decide').text()).toContain('3');
-        expect(tile(wrapper, 'Requests to decide').text()).toContain('2 bugs · 1 feature');
-        expect(tile(wrapper, 'Backlog').text()).toContain('4');
-        expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('2 to approve · 1 in review');
+        expect(tile(wrapper, 'decide').text()).toContain('3');
+        expect(tile(wrapper, 'decide').text()).toContain('2 bugs · 1 feature');
+        expect(tile(wrapper, 'backlog').text()).toContain('4');
+        expect(tile(wrapper, 'waiting').text()).toContain('2 to approve · 1 in review');
         expect(global.fetch).not.toHaveBeenCalled();
     });
 
@@ -147,9 +148,9 @@ describe('ProjectDashboard', () => {
         holdAll();
         const wrapper = await mountDashboard();
 
-        expect(tile(wrapper, 'Requests to decide').attributes('data-attention')).toBe('true');
-        expect(tile(wrapper, 'Sprints waiting for you').attributes('data-attention')).toBe('true');
-        expect(tile(wrapper, 'Backlog').attributes('data-attention')).toBe('false');
+        expect(tile(wrapper, 'decide').attributes('data-attention')).toBe('true');
+        expect(tile(wrapper, 'waiting').attributes('data-attention')).toBe('true');
+        expect(tile(wrapper, 'backlog').attributes('data-attention')).toBe('false');
     });
 
     it('does not mark what the viewer cannot decide, or what is zero', async () => {
@@ -159,15 +160,15 @@ describe('ProjectDashboard', () => {
         sprints.remove(2);
         const wrapper = await mountDashboard();
 
-        expect(tile(wrapper, 'Requests to decide').attributes('data-attention')).toBe('false');
-        expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('0');
-        expect(tile(wrapper, 'Sprints waiting for you').attributes('data-attention')).toBe('false');
+        expect(tile(wrapper, 'decide').attributes('data-attention')).toBe('false');
+        expect(tile(wrapper, 'waiting').text()).toContain('0');
+        expect(tile(wrapper, 'waiting').attributes('data-attention')).toBe('false');
     });
 
     it('shows the running sprint with its progress, from its work packages', async () => {
         holdAll();
         const wrapper = await mountDashboard();
-        const panel = wrapper.get('[aria-label="Running sprint"]');
+        const panel = wrapper.get('[data-panel="running-sprint"]');
 
         expect(panel.text()).toContain('Members and Quick Fixes');
         expect(panel.get('.panel-head .row__slug').text()).toBe('members');
@@ -181,17 +182,16 @@ describe('ProjectDashboard', () => {
         const [work] = panel.findAll('.progress--thin');
         expect(work.get('.progress__fill').attributes('style')).toContain('width: 57%');
         expect(work.get('.progress__fill--claimed').attributes('style')).toContain('width: 14%');
-        const open = panel.findAllComponents(RouterLinkStub).find((l) => l.text() === 'Open sprint');
+        const open = panel.getComponent('[data-action="open-sprint"]');
         expect(open.props('to')).toBe('/projects/memrego/sprints/members');
     });
 
     it('lists the stories as rows that open the story and say where it stands', async () => {
         holdAll();
         const wrapper = await mountDashboard();
-        const panel = wrapper.get('[aria-label="Running sprint"]');
+        const panel = wrapper.get('[data-panel="running-sprint"]');
         const rows = panel.findAll('[data-sprint-stories] li');
 
-        expect(panel.text()).toContain('Stories in this sprint');
         // Ready first, accepted last; the rest by title.
         expect(rows.map((r) => r.find('.row__clamp').text())).toEqual([
             'Sign In Twice', 'Adding a Member Sticks', 'Empty One', 'Request Modal Layout',
@@ -213,7 +213,7 @@ describe('ProjectDashboard', () => {
         useWorkPackagesStore().apply({ id: 2, sprint_id: 4, position: 2, title: 'W2', user_story_id: 21, status: 'done', updated_at: '2026-10-02T10:00:00.000000Z' });
         await flushPromises();
 
-        const panel = wrapper.get('[aria-label="Running sprint"]');
+        const panel = wrapper.get('[data-panel="running-sprint"]');
         expect(panel.text()).toContain('5 / 7');
         expect(panel.text()).toContain('0 in progress · 2 open');
         expect(panel.findAll('[data-sprint-stories] .row__meta')[1].text()).toBe('2 of 4 work packages done');
@@ -225,16 +225,16 @@ describe('ProjectDashboard', () => {
         useSprintsStore().remove(2);
         const wrapper = await mountDashboard();
 
-        expect(wrapper.find('[aria-label="Running sprint"]').exists()).toBe(false);
+        expect(wrapper.find('[data-panel="running-sprint"]').exists()).toBe(false);
         expect(wrapper.findAll('[data-stat]')).toHaveLength(4);
-        expect(tile(wrapper, 'Sprints waiting for you').text()).toContain('1 to approve · 0 in review');
+        expect(tile(wrapper, 'waiting').text()).toContain('1 to approve · 0 in review');
     });
 
     it('shows a sprint in review as the running one when none is in progress', async () => {
         holdAll({ running: false });
         const wrapper = await mountDashboard();
 
-        expect(wrapper.get('[aria-label="Running sprint"]').text()).toContain('Reviewed');
+        expect(wrapper.get('[data-panel="running-sprint"]').text()).toContain('Reviewed');
     });
 
     it('waits for the lists, and offers a retry when one could not load', async () => {
@@ -244,14 +244,14 @@ describe('ProjectDashboard', () => {
         const stories = useStoriesStore();
         stories.$patch({ project: 'memrego', loaded: false, error: false, loading: true });
         const wrapper = await mountDashboard();
-        expect(wrapper.text()).toContain('Loading');
+        expect(wrapper.findAll('[data-stat]')).toHaveLength(0);
+        expect(action(wrapper, 'retry').exists()).toBe(false);
 
         stories.$patch({ loading: false, error: true });
         await flushPromises();
-        expect(wrapper.text()).toContain('Could not load');
 
         global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ data: [], meta: {} }) }));
-        await wrapper.get('button').trigger('click');
+        await action(wrapper, 'retry').trigger('click');
         await flushPromises();
         expect(global.fetch).toHaveBeenCalledWith('/api/projects/memrego/stories', expect.anything());
         expect(wrapper.findAll('[data-stat]')).toHaveLength(4);
@@ -271,10 +271,8 @@ describe('ProjectDashboard for a stakeholder', () => {
         holdStories();
         const wrapper = await mountDashboard();
 
-        expect(wrapper.findAll('[data-stat]').map((t) => t.find('.stat__label').text())).toEqual([
-            'Requests to decide', 'Requests in progress', 'Backlog',
-        ]);
-        expect(wrapper.find('[aria-label="Running sprint"]').exists()).toBe(false);
+        expect(wrapper.findAll('[data-stat]').map((t) => t.attributes('data-stat'))).toEqual(['decide', 'in-progress', 'backlog']);
+        expect(wrapper.find('[data-panel="running-sprint"]').exists()).toBe(false);
         expect(global.fetch).not.toHaveBeenCalled();
     });
 });

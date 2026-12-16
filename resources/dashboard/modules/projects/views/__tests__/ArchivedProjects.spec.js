@@ -3,6 +3,7 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import ArchivedProjects from '../ArchivedProjects.vue';
 import { useProjectsStore } from '../../stores/projects.js';
+import { action } from '../../../../test-find.js';
 
 const OLD = { id: 2, slug: 'old', name: 'Old', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: false, reactivate: true } };
 const KEPT = { id: 3, slug: 'kept', name: 'Kept', status: 'archived', updated_at: '2026-10-01T00:00:00Z', can: { update: false, reactivate: false } };
@@ -17,7 +18,6 @@ function mountPage() {
 }
 
 const rows = (wrapper) => wrapper.findAll('[data-archived-project]');
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 
 describe('ArchivedProjects.vue', () => {
     beforeEach(() => {
@@ -42,19 +42,19 @@ describe('ArchivedProjects.vue', () => {
         });
         const wrapper = mountPage();
 
-        expect(button(rows(wrapper)[0], 'Reactivate')).toBeUndefined();
-        await button(rows(wrapper)[1], 'Reactivate').trigger('click');
+        expect(action(rows(wrapper)[0], 'reactivate').exists()).toBe(false);
+        await action(rows(wrapper)[1], 'reactivate').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'PATCH', url: '/api/projects/old', body: { status: 'active' } }]);
         expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Kept']);
     });
 
-    it('says so when nothing is archived', () => {
+    it('lists nothing when nothing is archived', () => {
         const store = useProjectsStore();
         store.loaded = true;
         const wrapper = mount(ArchivedProjects, { global: { stubs: { AppHeader: true, RouterLink: RouterLinkStub } } });
 
-        expect(wrapper.text()).toContain('No archived projects');
+        expect(rows(wrapper)).toHaveLength(0);
     });
 });

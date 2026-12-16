@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import Users from '../Users.vue';
 import { useAuthStore } from '../../../auth/stores/auth.js';
+import { action } from '../../../../test-find.js';
 
 const { leave } = vi.hoisted(() => ({ leave: vi.fn() }));
 vi.mock('../../../auth/leave.js', () => ({ leave }));
@@ -30,7 +31,6 @@ async function mountPage() {
 }
 
 const rows = (wrapper) => wrapper.findAll('[data-user]');
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 
 describe('Users.vue', () => {
     beforeEach(() => {
@@ -45,7 +45,7 @@ describe('Users.vue', () => {
         const wrapper = await mountPage();
 
         expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Ada', 'Bob']);
-        expect(rows(wrapper)[0].text()).toContain('Admin');
+        expect(rows(wrapper).map((r) => r.find('[data-admin]').exists())).toEqual([true, false]);
         expect(rows(wrapper)[1].text()).toContain('bob@example.com');
         expect(rows(wrapper)[1].text()).toContain('3 projects');
     });
@@ -54,20 +54,20 @@ describe('Users.vue', () => {
         mockApi([ADA, BOB]);
         const wrapper = await mountPage();
 
-        expect(button(rows(wrapper)[0], 'Delete')).toBeUndefined();
-        expect(button(rows(wrapper)[1], 'Delete')).toBeDefined();
+        expect(action(rows(wrapper)[0], 'delete').exists()).toBe(false);
+        expect(action(rows(wrapper)[1], 'delete').exists()).toBe(true);
     });
 
     it('deletes behind a confirmation, and the user leaves the list', async () => {
         const writes = mockApi([ADA, BOB]);
         const wrapper = await mountPage();
 
-        await button(rows(wrapper)[1], 'Delete').trigger('click');
+        await action(rows(wrapper)[1], 'delete').trigger('click');
         expect(writes).toEqual([]);
         const dialog = wrapper.get('[role="alertdialog"]');
         expect(dialog.text()).toContain('Bob');
 
-        await button(dialog, 'Delete').trigger('click');
+        await action(dialog, 'confirm').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'DELETE', url: '/api/users/2' }]);
@@ -79,8 +79,8 @@ describe('Users.vue', () => {
         mockApi([{ ...ADA, can: { delete: true } }, BOB]);
         const wrapper = await mountPage();
 
-        await button(rows(wrapper)[0], 'Delete').trigger('click');
-        await button(wrapper.get('[role="alertdialog"]'), 'Delete').trigger('click');
+        await action(rows(wrapper)[0], 'delete').trigger('click');
+        await action(wrapper.get('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(leave).toHaveBeenCalledWith('/login');
@@ -90,8 +90,8 @@ describe('Users.vue', () => {
         mockApi([ADA, BOB], () => ({ ok: false, status: 422, body: { errors: { user: ['The last admin cannot be deleted.'] } } }));
         const wrapper = await mountPage();
 
-        await button(rows(wrapper)[1], 'Delete').trigger('click');
-        await button(wrapper.get('[role="alertdialog"]'), 'Delete').trigger('click');
+        await action(rows(wrapper)[1], 'delete').trigger('click');
+        await action(wrapper.get('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(rows(wrapper)).toHaveLength(2);
@@ -102,6 +102,6 @@ describe('Users.vue', () => {
         global.fetch = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
         const wrapper = await mountPage();
 
-        expect(wrapper.text()).toContain('Could not load users.');
+        expect(wrapper.find('.field__error').exists()).toBe(true);
     });
 });

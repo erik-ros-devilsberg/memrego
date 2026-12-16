@@ -3,10 +3,11 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import SubmissionVote from '../SubmissionVote.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
+import { action } from '../../../../test-find.js';
 
 const submission = (overrides = {}) => ({ id: 24, status: 'new', up_votes: 0, down_votes: 0, my_vote: null, can: { vote: true }, ...overrides });
 const mountVote = (overrides) => mount(SubmissionVote, { props: { submission: submission(overrides) } });
-const upButton = (wrapper) => wrapper.get('button[aria-label="Vote up"]');
+const upButton = (wrapper) => action(wrapper, 'vote-up');
 
 describe('SubmissionVote.vue', () => {
     beforeEach(() => { setActivePinia(createPinia()); });

@@ -30,7 +30,7 @@ onMounted(() => {
     </AppHeader>
 
     <div class="list-page">
-        <section class="card stack" aria-label="Licence">
+        <section class="card stack" aria-label="Licence" data-panel="licence">
             <h2 class="section-title">Licence</h2>
             <template v-if="state.licensed">
                 <p class="prose" role="status">Thank you. This installation is licensed through {{ installation.license.expires_on }}.</p>

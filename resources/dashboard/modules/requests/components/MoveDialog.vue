@@ -2,6 +2,7 @@
 import { computed, reactive } from 'vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import { useProjectsStore } from '../../projects/stores/projects.js';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // Move a request filed in the wrong project to the right one: the target is
 // one of the viewer's other active projects (the API refuses the rest). The
@@ -36,25 +37,21 @@ async function move() {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('close')">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Move request">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
-            <h3 class="modal__heading">Move request</h3>
-            <p v-if="targets.length" class="modal__message">
-                It leaves this project and arrives in the one you pick, as it is. Move it back the same way.
-            </p>
-            <p v-else class="modal__message">You are a member of no other project to move it to.</p>
-            <label v-if="targets.length" class="field">
-                <span class="field__label">Project</span>
-                <select v-model="state.target" class="field__select" name="project">
-                    <option v-for="project in targets" :key="project.id" :value="project.slug">{{ project.name }}</option>
-                </select>
-            </label>
-            <p v-if="state.failed" class="field__error" role="alert">Could not move the request. Please try again.</p>
-            <div class="form__actions">
-                <button type="button" class="btn" @click="emit('close')">Cancel</button>
-                <button v-if="targets.length" type="button" class="btn btn--primary" :disabled="state.busy" @click="move">Move</button>
-            </div>
+    <PopUp title="Move request" @close="emit('close')">
+        <p v-if="targets.length" class="modal__message">
+            It leaves this project and arrives in the one you pick, as it is. Move it back the same way.
+        </p>
+        <p v-else class="modal__message">You are a member of no other project to move it to.</p>
+        <label v-if="targets.length" class="field">
+            <span class="field__label">Project</span>
+            <select v-model="state.target" class="field__select" name="project">
+                <option v-for="project in targets" :key="project.id" :value="project.slug">{{ project.name }}</option>
+            </select>
+        </label>
+        <p v-if="state.failed" class="field__error" role="alert">Could not move the request. Please try again.</p>
+        <div class="form__actions">
+            <button type="button" class="btn" data-action="cancel" @click="emit('close')">Cancel</button>
+            <button v-if="targets.length" type="button" class="btn btn--primary" :disabled="state.busy" data-action="move" @click="move">Move</button>
         </div>
-    </div>
+    </PopUp>
 </template>

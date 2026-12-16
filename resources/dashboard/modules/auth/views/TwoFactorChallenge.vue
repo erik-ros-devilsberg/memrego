@@ -1,7 +1,7 @@
 <script setup>
 import { reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useAuthStore } from '../stores/auth.js';
 import AuthCard from '../components/AuthCard.vue';
 
@@ -29,9 +29,7 @@ async function submit() {
         await auth.challenge({ [field]: state.answer.trim() });
         router.push(route.query.redirect || '/');
     } catch (e) {
-        state.error = e instanceof ApiError && e.status === 422
-            ? (e.body?.errors?.[field]?.[0] ?? e.body?.message ?? 'That code did not work.')
-            : 'Could not verify the code. Please try again.';
+        state.error = refusalText(e, 'Could not verify the code. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -52,11 +50,11 @@ async function submit() {
             </label>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="state.busy">Verify</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.busy" data-action="verify">Verify</button>
             </div>
             <!-- Its own line, not joined to Verify: they are different actions. -->
             <div>
-                <button type="button" class="btn" @click="toggle">{{ state.recovery ? 'Use the authenticator code' : 'Use a recovery code' }}</button>
+                <button type="button" class="btn" data-action="switch-code" @click="toggle">{{ state.recovery ? 'Use the authenticator code' : 'Use a recovery code' }}</button>
             </div>
         </form>
     </AuthCard>

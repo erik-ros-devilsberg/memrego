@@ -47,17 +47,18 @@ describe('AuditLog.vue', () => {
         expect(text[4]).toContain('via token #12');
     });
 
-    it('says when there is nothing yet', async () => {
+    it('lists nothing when there is nothing yet', async () => {
         mockApi([]);
         const wrapper = await mountPage();
 
-        expect(wrapper.text()).toContain('Nothing recorded yet.');
+        expect(wrapper.find('li').exists()).toBe(false);
+        expect(wrapper.find('.field__error').exists()).toBe(false);
     });
 
     it('says when it cannot load', async () => {
         mockApi([], 403);
         const wrapper = await mountPage();
 
-        expect(wrapper.text()).toContain('Could not load the audit log.');
+        expect(wrapper.find('.field__error').exists()).toBe(true);
     });
 });

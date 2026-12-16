@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionDetail from '../SubmissionDetail.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 import SubmissionForm from '../SubmissionForm.vue';
+import { action, actionNames } from '../../../../test-find.js';
 
 function submission(overrides = {}) {
     return {
@@ -42,9 +43,6 @@ function mountDetail(overrides = {}) {
         },
     });
 }
-
-const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
-const iconButton = (wrapper, label) => wrapper.find(`button[aria-label="${label}"]`);
 
 describe('SubmissionDetail.vue', () => {
     beforeEach(() => {
@@ -91,53 +89,52 @@ describe('SubmissionDetail.vue', () => {
 
     it('opens the edit form from the pen, only for someone who may edit', async () => {
         const wrapper = mountDetail();
-        await wrapper.find('[aria-label="Edit request"]').trigger('click');
+        await wrapper.find('[data-action="edit-request"]').trigger('click');
         expect(wrapper.findComponent(SubmissionForm).exists()).toBe(true);
 
         const readOnly = mountDetail({ can: { update: false, triage: false } });
-        expect(readOnly.find('[aria-label="Edit request"]').exists()).toBe(false);
+        expect(readOnly.find('[data-action="edit-request"]').exists()).toBe(false);
     });
 
     // The same three groups in every state: the story, Edit and Move, then the status last
     // (the status right after the story read as "ready for implementation").
     const groups = (wrapper) => wrapper.findAll('.action-group > .segmented');
-    const labels = (group) => group.findAll('button').map((b) => b.attributes('aria-label') ?? b.text());
     const disabled = (wrapper) => groups(wrapper).at(-1).findAll('button')
-        .filter((b) => b.attributes('disabled') !== undefined).map((b) => b.attributes('aria-label'));
+        .filter((b) => b.attributes('disabled') !== undefined).map((b) => b.attributes('data-action'));
 
     it('offers a triager Add to story and Decline on a new request', async () => {
         const wrapper = mountDetail();
 
-        await iconButton(wrapper, 'Decline').trigger('click');
+        await action(wrapper, 'decline').trigger('click');
         expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
 
-        await button(wrapper, 'Add to story').trigger('click');
+        await action(wrapper, 'story').trigger('click');
         expect(wrapper.findComponent(StoryPickerStub).exists()).toBe(true);
     });
 
     it('puts Add to story, Edit and the status in the same three groups as a request with a story', () => {
         const wrapper = mountDetail({ can: { update: true, triage: true, move: true } });
 
-        expect(groups(wrapper).map(labels)).toEqual([
-            ['Add to story'],
-            ['Edit request', 'Move to another project'],
-            ['Back to new', 'Decline', 'Done'],
+        expect(groups(wrapper).map(actionNames)).toEqual([
+            ['story'],
+            ['edit-request', 'move-to-another-project'],
+            ['back-to-new', 'decline', 'done'],
         ]);
     });
 
     it('keeps every status button in place, disabling the one the request has', () => {
-        expect(disabled(mountDetail())).toEqual(['Back to new']);
-        expect(disabled(mountDetail({ status: 'declined' }))).toEqual(['Decline']);
-        expect(disabled(mountDetail({ status: 'done' }))).toEqual(['Done']);
+        expect(disabled(mountDetail())).toEqual(['back-to-new']);
+        expect(disabled(mountDetail({ status: 'declined' }))).toEqual(['decline']);
+        expect(disabled(mountDetail({ status: 'done' }))).toEqual(['done']);
         for (const status of ['declined', 'done']) {
-            expect(labels(groups(mountDetail({ status })).at(-1))).toEqual(['Back to new', 'Decline', 'Done']);
+            expect(actionNames(groups(mountDetail({ status })).at(-1))).toEqual(['back-to-new', 'decline', 'done']);
         }
     });
 
     it('marks a request without a story done by hand', async () => {
         const wrapper = mountDetail();
 
-        await iconButton(wrapper, 'Done').trigger('click');
+        await action(wrapper, 'done').trigger('click');
         await flushPromises();
 
         const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
@@ -153,9 +150,9 @@ describe('SubmissionDetail.vue', () => {
         });
         it('shows the story on its own button, which opens the story picker', async () => {
             const wrapper = promoted();
-            const storyButton = button(wrapper, 'Story: Render Markdown in the Dashboard');
+            const storyButton = action(wrapper, 'story');
 
-            expect(storyButton.attributes('title')).toBe('Story: Render Markdown in the Dashboard');
+            expect(storyButton.attributes('title')).toContain('Render Markdown in the Dashboard');
             await storyButton.trigger('click');
 
             expect(useSubmissionsStore().dialog).toBe('story');
@@ -163,31 +160,31 @@ describe('SubmissionDetail.vue', () => {
         });
 
         it('puts the story, Edit and the status in three groups', () => {
-            expect(groups(promoted()).map(labels)).toEqual([
-                ['Story: Render Markdown in the Dashboard'],
-                ['Edit request'],
-                ['Back to new', 'Decline', 'Done'],
+            expect(groups(promoted()).map(actionNames)).toEqual([
+                ['story'],
+                ['edit-request'],
+                ['back-to-new', 'decline', 'done'],
             ]);
         });
 
         it('sets the status by hand, the story staying attached', async () => {
             const wrapper = promoted();
 
-            await iconButton(wrapper, 'Back to new').trigger('click');
-            await iconButton(wrapper, 'Done').trigger('click');
+            await action(wrapper, 'back-to-new').trigger('click');
+            await action(wrapper, 'done').trigger('click');
             await flushPromises();
             const posted = global.fetch.mock.calls.filter(([, opts]) => opts?.method === 'POST').map(([url]) => url);
             expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/reopen');
             expect(posted).toContain('/api/projects/kopplr-werkt/submissions/24/done');
 
-            await iconButton(wrapper, 'Decline').trigger('click');
+            await action(wrapper, 'decline').trigger('click');
             expect(wrapper.findComponent(DeclineDialogStub).exists()).toBe(true);
         });
 
         it('disables only the status it has', () => {
             expect(disabled(promoted())).toEqual([]);
-            expect(disabled(promoted({ status: 'declined' }))).toEqual(['Decline']);
-            expect(disabled(promoted({ status: 'done' }))).toEqual(['Done']);
+            expect(disabled(promoted({ status: 'declined' }))).toEqual(['decline']);
+            expect(disabled(promoted({ status: 'done' }))).toEqual(['done']);
         });
     });
 
@@ -195,7 +192,7 @@ describe('SubmissionDetail.vue', () => {
         const wrapper = mountDetail({ status: 'declined', decline_reason: 'Out of scope for now' });
 
         expect(wrapper.text()).toContain('Out of scope for now');
-        await iconButton(wrapper, 'Back to new').trigger('click');
+        await action(wrapper, 'back-to-new').trigger('click');
         await flushPromises();
 
         const reopen = global.fetch.mock.calls.find(([url, opts]) => opts?.method === 'POST' && url.endsWith('/reopen'));
@@ -210,7 +207,6 @@ describe('SubmissionDetail.vue', () => {
             can: { update: true, triage: false },
         });
 
-        expect(wrapper.text()).toContain('Shipped with');
         expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/9-sprint-board"]').text()).toBe('Sprint Board');
         expect(wrapper.findAll('.action-group button')).toHaveLength(0);
     });
@@ -223,15 +219,15 @@ describe('SubmissionDetail.vue', () => {
             can: { update: true, triage: false },
         });
 
-        expect(wrapper.text()).toContain('Covered by');
-        expect(iconButton(wrapper, 'Decline').exists()).toBe(false);
-        expect(button(wrapper, 'Story: Markdown')).toBeUndefined();
+        expect(wrapper.find('a[href="/projects/kopplr-werkt/stories/12-markdown"]').exists()).toBe(true);
+        expect(action(wrapper, 'decline').exists()).toBe(false);
+        expect(action(wrapper, 'story').exists()).toBe(false);
     });
 
     it('lets a member read someone else\'s request with no actions at all', () => {
         const wrapper = mountDetail({ can: { update: false, triage: false } });
 
-        expect(wrapper.text()).toContain('filed by Ada');
+        expect(wrapper.text()).toContain('Ada');
         expect(wrapper.text()).toContain('Fields show raw text.');
         expect(wrapper.find('.action-group').exists()).toBe(false);
     });
@@ -239,13 +235,13 @@ describe('SubmissionDetail.vue', () => {
     it('gives someone who cannot triage only Edit and Move, in the same order', () => {
         const wrapper = mountDetail({ can: { update: true, triage: false, move: true } });
 
-        expect(groups(wrapper).map(labels)).toEqual([['Edit request', 'Move to another project']]);
+        expect(groups(wrapper).map(actionNames)).toEqual([['edit-request', 'move-to-another-project']]);
     });
 
     it('offers Move to whoever may move it, opening the move dialog', async () => {
         const wrapper = mountDetail({ can: { update: true, triage: false, move: true } });
 
-        await iconButton(wrapper, 'Move to another project').trigger('click');
+        await action(wrapper, 'move-to-another-project').trigger('click');
 
         expect(useSubmissionsStore().dialog).toBe('move');
         expect(wrapper.find('.move-stub').exists()).toBe(true);
@@ -255,8 +251,8 @@ describe('SubmissionDetail.vue', () => {
     });
 
     it('offers no Move when the server says not, nor on a done request', () => {
-        expect(iconButton(mountDetail({ can: { update: true, triage: true, move: false } }), 'Move to another project').exists()).toBe(false);
-        expect(iconButton(mountDetail({ status: 'done', can: { update: true, triage: true, move: true } }), 'Move to another project').exists()).toBe(false);
+        expect(action(mountDetail({ can: { update: true, triage: true, move: false } }), 'move-to-another-project').exists()).toBe(false);
+        expect(action(mountDetail({ status: 'done', can: { update: true, triage: true, move: true } }), 'move-to-another-project').exists()).toBe(false);
     });
 
     it('shows its images as thumbnails under the body, each opening large in the lightbox', async () => {

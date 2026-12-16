@@ -37,8 +37,8 @@ function remove(index) {
                 :aria-label="`Item ${index + 1}`"
                 @input="edit(index, $event.target.value)"
             />
-            <button type="button" class="btn btn--danger" @click="remove(index)">Remove</button>
+            <button type="button" class="btn btn--danger" data-action="remove" @click="remove(index)">Remove</button>
         </div>
-        <button type="button" class="btn checklist__add" @click="add">Add item</button>
+        <button type="button" class="btn checklist__add" data-action="add-item" @click="add">Add item</button>
     </fieldset>
 </template>

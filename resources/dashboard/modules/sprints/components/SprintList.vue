@@ -5,7 +5,9 @@ import { useSprintsStore } from '../stores/sprints.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { SPRINT_GROUPS, STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 import SprintForm from './SprintForm.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The Sprints page's list: one tab per state (Proposed, Running, Ready for
 // review, Recent) with its count, and a name search that applies to every tab.
@@ -14,7 +16,7 @@ import SprintForm from './SprintForm.vue';
 // meta, goal and, when running, the thin bar) that links to its sprint page;
 // nothing folds out. A product owner plans a new sprint from the + at the top
 // (the sprints store's `new` dialog); the page then opens it.
-const props = defineProps({
+defineProps({
     slug: { type: String, required: true },
 });
 
@@ -49,11 +51,14 @@ const activeKey = computed(() => {
 });
 const active = computed(() => groups.value.find((g) => g.key === activeKey.value));
 
+const tabs = computed(() => groups.value.map((g) => ({ key: g.key, label: `${g.title} ${g.sprints.length}` })));
+
 function pick(key) {
     state.chosen = key;
 }
 
 function created(sprint) {
+    sprintsStore.show(null);
     state.chosen = groupOf(sprint.status ?? 'proposed');
     emit('created', sprint.slug);
 }
@@ -88,23 +93,14 @@ function meta(sprint) {
                 class="field__input field__input--compact page-bar__fill"
                 type="search"
                 placeholder="Search sprints"
+                name="q"
                 aria-label="Search sprints"
             />
-            <IconButton icon="search" label="Search" />
-            <IconButton v-if="sprintsStore.canCreate" icon="add" label="Plan a new sprint" class="page-bar__end" @click="sprintsStore.show('new')" />
+            <IconButton icon="search" label="Search" data-action="search" />
+            <IconButton v-if="sprintsStore.canCreate" icon="add" label="Plan a new sprint" class="page-bar__end" data-action="plan-a-new-sprint" @click="sprintsStore.show('new')" />
         </div>
 
-        <nav class="tabs" role="tablist" aria-label="Sprint states">
-            <button
-                v-for="group in groups"
-                :key="group.key"
-                type="button"
-                role="tab"
-                :class="['tabs__tab', { 'tabs__tab--active': group.key === activeKey }]"
-                :aria-selected="group.key === activeKey ? 'true' : 'false'"
-                @click="pick(group.key)"
-            >{{ group.title }} {{ group.sprints.length }}</button>
-        </nav>
+        <TabStrip :model-value="activeKey" :tabs="tabs" label="Sprint states" @update:model-value="pick" />
 
         <p v-if="sprintsStore.loading" class="row__meta">Loading sprints…</p>
         <p v-else-if="sprintsStore.error" class="row__meta">Could not load sprints.</p>
@@ -140,6 +136,8 @@ function meta(sprint) {
             </li>
         </ul>
 
-        <SprintForm v-if="sprintsStore.dialog === 'new'" @created="created" />
+        <PopUp v-if="sprintsStore.dialog === 'new'" title="Plan a new sprint" @close="sprintsStore.show(null)">
+            <SprintForm @saved="created" @cancel="sprintsStore.show(null)" />
+        </PopUp>
     </div>
 </template>

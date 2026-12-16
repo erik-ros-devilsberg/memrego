@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Events\ProjectChanged;
 use App\Http\Requests\CommentRequest;
-use App\Http\Resources\RoadmapCommentResource;
+use App\Http\Resources\CommentResource;
 use App\Models\Milestone;
 use App\Models\MilestoneComment;
 use App\Models\Project;
@@ -35,7 +35,7 @@ trait ManagesRoadmapComments
         $comments = $owner->comments()->with('author')->latest()->orderByDesc('id')->get()
             ->each(fn (RoadmapComment|MilestoneComment $comment) => $this->bindComment($comment, $owner));
 
-        return response()->json(['data' => RoadmapCommentResource::collection($comments)->resolve($request)]);
+        return response()->json(['data' => CommentResource::collection($comments)->resolve($request)]);
     }
 
     private function addComment(CommentRequest $request, Project $project, Roadmap|Milestone $owner): JsonResponse
@@ -81,7 +81,7 @@ trait ManagesRoadmapComments
         $this->bindComment($comment, $owner)->load('author');
 
         return response()->json([
-            'data' => (new RoadmapCommentResource($comment))->resolve($request),
+            'data' => (new CommentResource($comment))->resolve($request),
             'roadmap' => $this->roadmapRow($request, $this->roadmapOf($owner), $project),
         ], $status);
     }

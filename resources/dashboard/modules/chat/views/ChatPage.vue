@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { shortDate } from '../../../shared/dates.js';
 import { writtenBy } from '../../../shared/text.js';
 import { useChatStore } from '../stores/chat.js';
@@ -47,9 +47,7 @@ async function send() {
         await chatStore.send(body);
         state.draft = '';
     } catch (e) {
-        state.error = e instanceof ApiError && e.status === 422 && e.body?.errors?.body
-            ? e.body.errors.body[0]
-            : 'Could not send the message. Please try again.';
+        state.error = refusalText(e, 'Could not send the message. Please try again.');
     } finally {
         state.sending = false;
     }
@@ -82,7 +80,7 @@ async function send() {
                     placeholder="Write to the team; questions go to the story's or work package's comments"
                     data-chat-input
                 >
-                <button type="submit" class="btn btn--primary" :disabled="state.sending || !state.draft.trim()">Send</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.sending || !state.draft.trim()" data-action="send">Send</button>
             </form>
             <p v-if="state.error" class="field__error">{{ state.error }}</p>
         </section>

@@ -33,6 +33,7 @@ function cast(direction) {
             aria-label="Vote up"
             title="Vote up"
             @click="cast('up')"
+            data-action="vote-up"
         >&#9650;</button>
         <span class="vote-control__count">{{ up }}</span>
         <span class="vote-control__sep">/</span>
@@ -46,6 +47,7 @@ function cast(direction) {
             aria-label="Vote down"
             title="Vote down"
             @click="cast('down')"
+            data-action="vote-down"
         >&#9660;</button>
     </div>
 </template>

@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, reactive } from 'vue';
 import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useAuthStore } from '../stores/auth.js';
 import AuthCard from '../components/AuthCard.vue';
 
@@ -45,9 +46,7 @@ async function confirmPassword() {
         state.password = '';
         await start();
     } catch (e) {
-        state.error = e instanceof ApiError && e.status === 422
-            ? (e.body?.errors?.password?.[0] ?? 'That password did not work.')
-            : 'Could not confirm. Please try again.';
+        state.error = refusalText(e, 'Could not confirm. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -59,9 +58,7 @@ async function confirm() {
     try {
         await auth.confirmTwoFactor(state.code.trim());
     } catch (e) {
-        state.error = e instanceof ApiError && e.status === 422
-            ? (e.body?.errors?.code?.[0] ?? 'That code did not work.')
-            : 'Could not confirm. Please try again.';
+        state.error = refusalText(e, 'Could not confirm. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -82,7 +79,7 @@ async function confirm() {
                 </label>
                 <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                 <div class="form__actions">
-                    <button type="submit" class="btn btn--primary" :disabled="state.busy">Confirm</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.busy" data-action="confirm">Confirm</button>
                 </div>
             </form>
             <p v-else-if="!state.setup" class="row__meta">Preparing…</p>
@@ -101,7 +98,7 @@ async function confirm() {
                     </label>
                     <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                     <div class="form__actions">
-                        <button type="submit" class="btn btn--primary" :disabled="state.busy">Turn on two-factor</button>
+                        <button type="submit" class="btn btn--primary" :disabled="state.busy" data-action="turn-on-two-factor">Turn on two-factor</button>
                     </div>
                 </form>
             </template>

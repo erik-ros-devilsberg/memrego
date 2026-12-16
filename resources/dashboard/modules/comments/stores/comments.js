@@ -1,9 +1,9 @@
 // The comments store: the comments of the thread open on its page, newest
 // first, as the API lists them. A thread is a story's (the story page), a
 // request's (the request detail), a roadmap's or a milestone's (the Roadmaps
-// page); opening another replaces them. A write returns the thread's owner too
+// page), or a work package's (its dialog); opening another replaces them. A write returns the thread's owner too
 // (its comment count moved; a milestone's comes inside its roadmap row), which
-// goes to the stories, submissions or roadmaps store through its `apply`, so no
+// goes to its own store through that store's `apply`, so no
 // count is kept by hand; that version of the owner is remembered, so this tab
 // does not reload for its own write.
 import { defineStore } from 'pinia';
@@ -11,29 +11,41 @@ import { apiGet, apiPost, apiPatch, apiDelete, apiPath, under } from '../../../s
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useRoadmapsStore } from '../../roadmaps/stores/roadmaps.js';
+import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 
 // The load in flight, so concurrent callers share one request.
 let inflight = null;
 
-// Where each kind of thread lives under its project, the store its owner goes
-// to, under which key a write returns the owner, and the owner's version in it.
+const inProject = (path) => (project, key) => `${apiPath`/api/projects/${project}`}/${path}/${apiPath`${key}`}/comments`;
+
+// Each kind of thread: where it lives, the store its owner goes to, under which
+// key a write returns the owner, and the owner's version in it.
 const THREADS = {
-    story: { path: 'stories', owner: useStoriesStore, field: 'story' },
-    request: { path: 'submissions', owner: useSubmissionsStore, field: 'request' },
-    roadmap: { path: 'roadmaps', owner: useRoadmapsStore, field: 'roadmap' },
+    story: { url: inProject('stories'), owner: useStoriesStore, field: 'story' },
+    request: { url: inProject('submissions'), owner: useSubmissionsStore, field: 'request' },
+    roadmap: { url: inProject('roadmaps'), owner: useRoadmapsStore, field: 'roadmap' },
     milestone: {
-        path: 'milestones',
+        url: inProject('milestones'),
         owner: useRoadmapsStore,
         field: 'roadmap',
         version: (roadmap, id) => roadmap.milestones?.find((m) => m.id === id)?.updated_at,
+    },
+    work_package: {
+        // A work package is addressed within its sprint: the key is "<sprint slug>/<id>".
+        url: (project, key) => {
+            const [sprint, id] = key.split('/');
+            return apiPath`/api/projects/${project}/sprints/${sprint}/work-packages/${id}/comments`;
+        },
+        owner: useWorkPackagesStore,
+        field: 'work_package',
     },
 };
 
 export const useCommentsStore = defineStore('comments', {
     state: () => ({
         project: null,
-        type: null, // 'story', 'request', 'roadmap' or 'milestone'
-        key: null, // the story's slug, or the request's, roadmap's or milestone's id
+        type: null, // one of THREADS
+        key: null, // the story's slug, "<sprint>/<id>" for a work package, else the owner's id
         version: null, // the owner's updated_at a write of this tab returned
         byId: {},
         loading: false,
@@ -44,7 +56,7 @@ export const useCommentsStore = defineStore('comments', {
     getters: {
         items: (state) => Object.values(state.byId).sort((a, b) => b.id - a.id),
 
-        url: (state) => apiPath`/api/projects/${state.project}/${THREADS[state.type]?.path}/${state.key}/comments`,
+        url: (state) => THREADS[state.type]?.url(state.project, state.key) ?? null,
     },
 
     actions: {

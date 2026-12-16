@@ -6,7 +6,6 @@ import { useWorkPackagesStore } from '../../sprints/stores/workPackages.js';
 import { computed, inject, onMounted, onUnmounted, reactive, watch } from 'vue';
 import { shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
-import { sprintStatusLabel } from '../../sprints/sprintStatus.js';
 import { useStoriesStore } from '../stores/stories.js';
 import { isReady, storyPill } from '../storyStatus.js';
 import { requestNumber, requestPill } from '../../requests/submissionStatus.js';
@@ -19,8 +18,10 @@ import StoryArchiveDialog from '../components/StoryArchiveDialog.vue';
 import { sessionRef } from '../../../shared/session.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import CommentThread from '../../comments/components/CommentThread.vue';
-import StoryEditDialog from '../components/StoryEditDialog.vue';
+import StoryForm from '../components/StoryForm.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 import StorySprintPicker from '../components/StorySprintPicker.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The story page, laid out as the sprint page: the title with its pen, a quiet
 // line saying where the story stands (status, sprint), then a
@@ -193,7 +194,7 @@ const tabs = computed(() => [
                 </nav>
                 <div class="page-bar page-bar--title" data-title>
                     <h1 class="card__title">{{ story.title }}</h1>
-                    <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" @click="storiesStore.show('edit')" />
+                    <IconButton v-if="canEdit" class="page-bar__end" icon="edit" label="Edit story" data-action="edit-story" @click="storiesStore.show('edit')" />
                 </div>
                 <!-- Its number, then where it stands: status and sprint. -->
                 <div class="page-bar" data-story-when>
@@ -207,25 +208,15 @@ const tabs = computed(() => [
             </header>
 
             <div class="page-bar page-bar--tabs list-page" data-story-bar>
-                <nav class="tabs" role="tablist" aria-label="Story">
-                    <button
-                        v-for="t in tabs"
-                        :key="t.key"
-                        type="button"
-                        role="tab"
-                        :class="['tabs__tab', { 'tabs__tab--active': tab === t.key }]"
-                        :aria-selected="tab === t.key ? 'true' : 'false'"
-                        @click="tab = t.key"
-                    >{{ t.label }}<span v-if="t.count !== undefined" class="badge badge--count">{{ t.count }}</span></button>
-                </nav>
+                <TabStrip v-model="tab" :tabs="tabs" label="Story" />
                 <div v-if="showAccept || canMarkReady || canUnmarkReady || showSprintGroup || canArchive || (archived && canEdit)" class="action-group" data-actions>
                     <StoryAccept
                         v-if="showAccept"
                         :story="story"
                         :definition-of-done="project?.value?.definition_of_done ?? []"
                     />
-                    <button v-if="canMarkReady" type="button" class="btn" :disabled="state.marking" @click="mark('ready')">Mark ready</button>
-                    <button v-if="canUnmarkReady" type="button" class="btn" :disabled="state.marking" @click="mark('backlog')">Not ready</button>
+                    <button v-if="canMarkReady" type="button" class="btn" :disabled="state.marking" data-action="mark-ready" @click="mark('ready')">Mark ready</button>
+                    <button v-if="canUnmarkReady" type="button" class="btn" :disabled="state.marking" data-action="not-ready" @click="mark('backlog')">Not ready</button>
                     <div v-if="showSprintGroup" class="segmented" data-sprint>
                         <template v-if="sprintButton">
                             <router-link
@@ -233,12 +224,12 @@ const tabs = computed(() => [
                                 :to="`/projects/${slug}/sprints/${story.sprint.slug}`"
                                 :title="story.sprint.name"
                             >{{ story.sprint.name }}</router-link>
-                            <IconButton v-if="plannable" icon="link" label="Change sprint" @click="storiesStore.show('sprint')" />
+                            <IconButton v-if="plannable" icon="link" label="Change sprint" data-action="change-sprint" @click="storiesStore.show('sprint')" />
                         </template>
-                        <button v-else type="button" class="btn" @click="storiesStore.show('sprint')">Add to sprint</button>
+                        <button v-else type="button" class="btn" data-action="add-to-sprint" @click="storiesStore.show('sprint')">Add to sprint</button>
                     </div>
-                    <button v-if="canArchive && !archived" type="button" class="btn" @click="storiesStore.show('archive')">Archive</button>
-                    <button v-if="archived && canEdit" type="button" class="btn" :disabled="state.restoring" @click="restore">Restore</button>
+                    <button v-if="canArchive && !archived" type="button" class="btn" data-action="archive" @click="storiesStore.show('archive')">Archive</button>
+                    <button v-if="archived && canEdit" type="button" class="btn" :disabled="state.restoring" data-action="restore" @click="restore">Restore</button>
                 </div>
             </div>
             <p v-if="storiesStore.failure" class="field__error list-page" role="alert">{{ storiesStore.failure }}</p>
@@ -252,7 +243,7 @@ const tabs = computed(() => [
                 </section>
                 <section class="card card--paper" aria-label="Acceptance criteria">
                     <h2 class="section-title">Acceptance criteria</h2>
-                    <ul v-if="criteria.length" class="prose-list" aria-label="Acceptance criteria">
+                    <ul v-if="criteria.length" class="prose-list" data-criteria aria-label="Acceptance criteria">
                         <li v-for="(item, i) in criteria" :key="i">{{ item }}</li>
                     </ul>
                     <p v-else class="row__meta">No criteria yet.</p>
@@ -267,7 +258,7 @@ const tabs = computed(() => [
             <section v-show="tab === 'requests'" class="card list-page" role="tabpanel" aria-label="Requests" data-story-panel="requests">
                 <div class="title-row">
                     <h2 class="section-title">Linked requests</h2>
-                    <IconButton v-if="canLink" icon="link" label="Link a request" @click="state.linking = true" />
+                    <IconButton v-if="canLink" icon="link" label="Link a request" data-action="link-a-request" @click="state.linking = true" />
                 </div>
                 <p v-if="!submissionsStore.loaded" class="row__meta">Loading the requests…</p>
                 <ul v-else-if="requests.length" class="rows">
@@ -303,7 +294,7 @@ const tabs = computed(() => [
                     data-previous-story
                     @click="goTo(around.previous)"
                 ><AppIcon name="previous" /></router-link>
-                <IconButton v-else icon="previous" label="Previous story" disabled data-previous-story />
+                <IconButton v-else icon="previous" label="Previous story" disabled data-previous-story data-action="previous-story" />
                 <router-link
                     v-if="around.next"
                     class="btn btn--icon"
@@ -313,10 +304,12 @@ const tabs = computed(() => [
                     data-next-story
                     @click="goTo(around.next)"
                 ><AppIcon name="next" /></router-link>
-                <IconButton v-else icon="next" label="Next story" disabled data-next-story />
+                <IconButton v-else icon="next" label="Next story" disabled data-next-story data-action="next-story" />
             </nav>
 
-            <StoryEditDialog v-if="storiesStore.dialog === 'edit'" :story="story" />
+            <PopUp v-if="storiesStore.dialog === 'edit'" title="Edit story" @close="storiesStore.show(null)">
+                <StoryForm :story="story" @saved="storiesStore.show(null)" @cancel="storiesStore.show(null)" />
+            </PopUp>
             <StorySprintPicker v-if="storiesStore.dialog === 'sprint'" :story="story" />
             <StoryArchiveDialog v-if="storiesStore.dialog === 'archive'" :story="story" />
         </template>

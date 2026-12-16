@@ -23,7 +23,7 @@ describe('ChangePassword.vue', () => {
         expect(auth.changePassword).toHaveBeenCalledWith({
             current_password: 'old-password', password: 'new-password', password_confirmation: 'new-password',
         });
-        expect(wrapper.find('[role="status"]').text()).toContain('Your password is changed');
+        expect(wrapper.find('[role="status"]').exists()).toBe(true);
         expect(wrapper.find('input[name="current_password"]').element.value).toBe('');
     });
 

@@ -99,17 +99,18 @@ const markDone = () => setStatus((id) => submissionsStore.markDone(id));
                     type="button"
                     class="btn btn--label"
                     :title="storyLabel"
+                    data-action="story"
                     @click="submissionsStore.show('story')"
                 >{{ storyLabel }}</button>
             </div>
             <div v-if="canEdit || canMove" class="segmented">
-                <IconButton v-if="canEdit" icon="edit" label="Edit request" @click="submissionsStore.show('edit')" />
-                <IconButton v-if="canMove" icon="next" label="Move to another project" @click="submissionsStore.show('move')" />
+                <IconButton v-if="canEdit" icon="edit" label="Edit request" data-action="edit-request" @click="submissionsStore.show('edit')" />
+                <IconButton v-if="canMove" icon="next" label="Move to another project" data-action="move-to-another-project" @click="submissionsStore.show('move')" />
             </div>
             <div v-if="canTriage" class="segmented">
-                <IconButton icon="reopen" label="Back to new" :disabled="submission.status === 'new'" @click="reopen" />
-                <IconButton icon="remove" label="Decline" :disabled="submission.status === 'declined'" @click="submissionsStore.show('decline')" />
-                <IconButton icon="done" label="Done" :disabled="done" @click="markDone" />
+                <IconButton icon="reopen" label="Back to new" :disabled="submission.status === 'new'" data-action="back-to-new" @click="reopen" />
+                <IconButton icon="remove" label="Decline" :disabled="submission.status === 'declined'" data-action="decline" @click="submissionsStore.show('decline')" />
+                <IconButton icon="done" label="Done" :disabled="done" data-action="done" @click="markDone" />
             </div>
         </div>
         <p v-if="!submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>

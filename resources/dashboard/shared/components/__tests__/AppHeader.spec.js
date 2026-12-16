@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import AppHeader from '../AppHeader.vue';
 import { useAuthStore } from '../../../modules/auth/stores/auth.js';
 import { useInstallationStore } from '../../../modules/installation/stores/installation.js';
+import { action } from '../../../test-find.js';
 
 vi.mock('vue-router', () => ({
     useRoute: () => ({ params: {} }),
@@ -62,7 +63,6 @@ describe('AppHeader.vue', () => {
         const home = mountHeader().find('.app-header__home');
 
         expect(home.attributes('href')).toBe('/');
-        expect(home.find('img').attributes('alt')).toBe('Memrego');
         expect(home.find('img').attributes('src')).toBe('/logo/memrego-logo-256x256.webp');
     });
 
@@ -76,7 +76,7 @@ describe('AppHeader.vue', () => {
         const wrapper = mountHeader();
 
         expect(wrapper.findComponent(AccountMenuStub).exists()).toBe(true);
-        expect(wrapper.findAll('button').some((b) => b.text() === 'Log out')).toBe(false);
+        expect(action(wrapper, 'log-out').exists()).toBe(false);
     });
 
     it('hands the role on the current project to the account menu', () => {

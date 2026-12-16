@@ -38,7 +38,7 @@ const env = computed(() => {
         <p class="prose">2. Put this in the <code>.env</code> of each repo:</p>
         <CodeBlock :code="env" label="Lines for .env" />
         <div class="form__actions">
-            <button type="button" class="btn btn--primary" @click="emit('done')">Done</button>
+            <button type="button" class="btn btn--primary" data-action="done" @click="emit('done')">Done</button>
         </div>
     </li>
 </template>

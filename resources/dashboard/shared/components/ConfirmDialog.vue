@@ -1,9 +1,10 @@
 <script setup>
-import { onMounted, onBeforeUnmount, useTemplateRef } from 'vue';
+import { onMounted, useTemplateRef } from 'vue';
+import PopUp from './PopUp.vue';
 
 // A bespoke HTML confirmation dialog for destructive actions (revoke a token,
 // remove a member, etc.). It is deliberately not the browser's native confirm:
-// it renders in the app's own modal shell so the copy, the danger accent, and
+// it renders in the app's own PopUp so the copy, the danger accent, and
 // the focus behaviour are all under our control. The default slot holds what
 // the action needs besides a yes (a password, say), below the message.
 defineProps({
@@ -24,42 +25,23 @@ const emit = defineEmits(['confirm', 'cancel']);
 // Focus the confirm button on open so Enter confirms and Tab stays in-dialog.
 const confirmButton = useTemplateRef('confirmButton');
 
-function onKey(e) {
-    if (e.key === 'Escape') {
-        emit('cancel');
-    }
-}
-
-onMounted(() => {
-    confirmButton.value?.focus();
-    document.addEventListener('keydown', onKey);
-});
-
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
+onMounted(() => confirmButton.value?.focus());
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('cancel')">
-        <div
-            class="modal modal--confirm"
-            role="alertdialog"
-            aria-modal="true"
-            :aria-label="title"
-        >
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('cancel')">&times;</button>
-            <h3 class="modal__heading">{{ title }}</h3>
-            <p v-if="message" class="modal__message">{{ message }}</p>
-            <slot />
-            <div class="form__actions">
-                <button type="button" class="btn" @click="emit('cancel')">{{ cancelLabel }}</button>
-                <button
-                    ref="confirmButton"
-                    type="button"
-                    class="btn btn--danger"
-                    :disabled="confirmDisabled"
-                    @click="emit('confirm')"
-                >{{ confirmLabel }}</button>
-            </div>
+    <PopUp class="modal--confirm" role="alertdialog" :title="title" @close="emit('cancel')">
+        <p v-if="message" class="modal__message">{{ message }}</p>
+        <slot />
+        <div class="form__actions">
+            <button type="button" class="btn" data-action="cancel" @click="emit('cancel')">{{ cancelLabel }}</button>
+            <button
+                ref="confirmButton"
+                type="button"
+                class="btn btn--danger"
+                :disabled="confirmDisabled"
+                data-action="confirm"
+                @click="emit('confirm')"
+            >{{ confirmLabel }}</button>
         </div>
-    </div>
+    </PopUp>
 </template>

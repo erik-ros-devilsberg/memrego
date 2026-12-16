@@ -1,7 +1,8 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, reactive, useTemplateRef } from 'vue';
+import { computed, onBeforeUpdate, useTemplateRef } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRouter } from 'vue-router';
+import { useMenu } from '../../../shared/menu.js';
 import { useProjectsStore } from '../stores/projects.js';
 
 // The project selector in the header row, named after the current project: a
@@ -26,8 +27,6 @@ const { active: projects } = storeToRefs(projectsStore);
 // The button names where you are: the current project, or the Overview.
 const currentName = computed(() => projectsStore.find(props.currentSlug)?.name ?? 'Overview');
 
-// The switcher's own state: whether the menu is open.
-const state = reactive({ open: false });
 const root = useTemplateRef('root');
 const button = useTemplateRef('button');
 // The menu item elements, in display order: DOM for the focus order, not
@@ -36,35 +35,12 @@ const button = useTemplateRef('button');
 const items = [];
 onBeforeUpdate(() => { items.length = 0; });
 
-async function open() {
-    state.open = true;
-    document.addEventListener('mousedown', onOutside);
-    await nextTick();
-    // Start on the current entry, so Enter right away is a no-op pick. The
-    // Overview is item 0, so a project's item index is its list index + 1.
-    const current = projects.value.findIndex((p) => p.slug === props.currentSlug);
-    focusItem(current + 1);
-}
-
-function close({ refocus = false } = {}) {
-    state.open = false;
-    document.removeEventListener('mousedown', onOutside);
-    if (refocus) {
-        button.value?.focus();
-    }
-}
-
-function toggle() {
-    state.open ? close() : open();
-}
-
-// A press anywhere outside the switcher closes it; the listener only exists
-// while the menu is open.
-function onOutside(event) {
-    if (!root.value?.contains(event.target)) {
-        close();
-    }
-}
+// Start on the current entry, so Enter right away is a no-op pick. The Overview
+// is item 0, so a project's item index is its list index + 1.
+const { menu, close, toggle, onKeydown: onMenuKey } = useMenu(root, {
+    button,
+    onOpen: () => focusItem(projects.value.findIndex((p) => p.slug === props.currentSlug) + 1),
+});
 
 function focusItem(index) {
     const count = items.length;
@@ -83,8 +59,8 @@ function onKeydown(event) {
     } else if (event.key === 'ArrowUp') {
         event.preventDefault();
         focusItem(index - 1);
-    } else if (event.key === 'Escape') {
-        close({ refocus: true });
+    } else {
+        onMenuKey(event);
     }
 }
 
@@ -97,8 +73,6 @@ function add() {
     close();
     emit('add');
 }
-
-onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
 </script>
 
 <template>
@@ -108,9 +82,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             type="button"
             class="tabs__tab project-switcher__button"
             aria-haspopup="menu"
-            :aria-expanded="state.open ? 'true' : 'false'"
+            :aria-expanded="menu.open ? 'true' : 'false'"
             :aria-label="`Change project (current: ${currentName})`"
             title="Change project"
+            data-action="change-project"
             @click="toggle"
         >
             <span class="project-switcher__name">{{ currentName }}</span>
@@ -133,7 +108,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         </button>
 
         <div
-            v-if="state.open"
+            v-if="menu.open"
             class="card menu"
             role="menu"
             aria-label="Projects"
@@ -146,11 +121,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 class="menu__item"
                 :aria-current="currentSlug === null ? 'true' : null"
                 @click="go('/')"
+                data-action="overview"
             >Overview</button>
 
             <button
                 v-for="(project, i) in projects"
                 :key="project.id"
+                :data-project="project.slug"
                 :ref="(el) => { if (el) items[i + 1] = el; }"
                 type="button"
                 role="menuitem"
@@ -166,6 +143,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 role="menuitem"
                 class="menu__item menu__item--add"
                 @click="add"
+                data-action="add-project"
             >+ Add project</button>
         </div>
     </div>

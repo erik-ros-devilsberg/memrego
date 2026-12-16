@@ -59,7 +59,7 @@ function closeOnBody(event) {
         <section class="card">
             <div class="page-bar">
                 <h2 class="section-title">Roadmaps</h2>
-                <IconButton v-if="store.canCreate" icon="add" label="New roadmap" class="page-bar__end" @click="store.show('new')" />
+                <IconButton v-if="store.canCreate" icon="add" label="New roadmap" class="page-bar__end" data-action="new-roadmap" @click="store.show('new')" />
             </div>
 
             <p v-if="store.loading" class="row__meta">Loading roadmaps…</p>

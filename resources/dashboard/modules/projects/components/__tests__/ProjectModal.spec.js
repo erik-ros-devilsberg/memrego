@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import ProjectModal from '../ProjectModal.vue';
+import { action } from '../../../../test-find.js';
 
 // The modal is create-only; editing an existing project lives on the Settings
 // page. The form's own behaviour is covered in ProjectForm.spec.js.
@@ -31,7 +32,7 @@ describe('ProjectModal.vue', () => {
 
         const wrapper = mount(ProjectModal);
 
-        const cancel = wrapper.findAll('.form__actions .btn').find((b) => b.text() === 'Cancel');
+        const cancel = action(wrapper, 'cancel');
         await cancel.trigger('click');
 
         expect(wrapper.emitted('close')).toBeTruthy();

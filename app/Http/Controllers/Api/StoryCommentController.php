@@ -7,7 +7,7 @@ use App\Http\Controllers\Concerns\ManagesStoryComments;
 use App\Http\Controllers\Concerns\PresentsStories;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CommentRequest;
-use App\Http\Resources\StoryCommentResource;
+use App\Http\Resources\CommentResource;
 use App\Models\Project;
 use App\Models\StoryComment;
 use App\Models\UserStory;
@@ -34,7 +34,7 @@ class StoryCommentController extends Controller
         $comments = $this->commentsFor($project, $story);
 
         return response()->json([
-            'data' => StoryCommentResource::collection($comments)->resolve($request),
+            'data' => CommentResource::collection($comments)->resolve($request),
         ]);
     }
 
@@ -83,7 +83,7 @@ class StoryCommentController extends Controller
         $comment->setRelation('userStory', $story)->load('author');
 
         return response()->json([
-            'data' => (new StoryCommentResource($comment))->resolve($request),
+            'data' => (new CommentResource($comment))->resolve($request),
             'story' => $this->storyRow($request, $story),
         ], $status);
     }

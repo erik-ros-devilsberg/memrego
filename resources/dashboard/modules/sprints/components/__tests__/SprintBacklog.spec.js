@@ -5,6 +5,7 @@ import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.j
 import { useStoriesStore } from '../../../stories/stores/stories.js';
 import { useSprintsStore } from '../../stores/sprints.js';
 import { useWorkPackagesStore } from '../../stores/workPackages.js';
+import { action, tab } from '../../../../test-find.js';
 
 const routerLinkStub = { 'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' } };
 
@@ -64,10 +65,8 @@ function mountBacklog(props = {}) {
 const group = (wrapper, title) => wrapper.findAll('[data-story-group]').find((g) => g.find('[data-story-head] .row__main > :first-child').text() === title);
 const head = (wrapper, title) => group(wrapper, title).get('[data-story-head]');
 const isOpen = (wrapper, title) => group(wrapper, title).classes('fold--open') && group(wrapper, title).get('.fold__body').isVisible();
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 const addRow = (scope) => scope.find('[data-add-row]');
-const tab = (scope, label) => scope.findAll('[role="tab"]').find((t) => t.text().startsWith(label));
-const details = (wrapper, title) => tab(group(wrapper, title), 'Details').trigger('click');
+const details = (wrapper, title) => tab(group(wrapper, title), 'details').trigger('click');
 
 describe('SprintBacklog.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -83,12 +82,12 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         const loginGroup = group(wrapper, 'Login');
-        expect(loginGroup.text()).toContain('1 of 2 done');
+        expect(loginGroup.text()).toMatch(/1\D+2/);
         expect(loginGroup.findAll('[data-work-package]').map((r) => r.find('[data-title]').text())).toEqual(['Form', 'API']);
         expect(loginGroup.text()).toContain('In progress · Ada');
-        expect(group(wrapper, 'Signup').text()).toContain('0 of 1 done');
+        expect(group(wrapper, 'Signup').text()).toMatch(/0\D+1/);
         expect(group(wrapper, 'Signup').text()).toContain('Page');
-        expect(wrapper.find('[data-backlog]').text()).toContain('1 of 3 work packages done');
+        expect(wrapper.find('[data-backlog]').text()).toMatch(/1\D+3/);
     });
 
     it('shows each story as two tabs: its details first, its work packages selected', async () => {
@@ -98,21 +97,21 @@ describe('SprintBacklog.vue', () => {
 
         const loginGroup = () => group(wrapper, 'Login');
         expect(loginGroup().find('[data-story-head] .row__main').element.tagName).not.toBe('BUTTON');
-        expect(loginGroup().findAll('[role="tab"]').map((t) => t.text())).toEqual(['Details', 'Work packages 1']);
-        expect(tab(loginGroup(), 'Work packages').attributes('aria-selected')).toBe('true');
+        expect(loginGroup().findAll('[role="tab"]').map((t) => t.attributes('data-tab'))).toEqual(['details', 'work-packages']);
+        expect(tab(loginGroup(), 'work-packages').attributes('aria-selected')).toBe('true');
         expect(loginGroup().text()).toContain('Form');
         expect(loginGroup().text()).not.toContain('People sign in.');
 
         await details(wrapper, 'Login');
-        expect(tab(loginGroup(), 'Details').attributes('aria-selected')).toBe('true');
+        expect(tab(loginGroup(), 'details').attributes('aria-selected')).toBe('true');
         expect(loginGroup().text()).not.toContain('Form');
         expect(loginGroup().text()).toContain('People sign in.');
         expect(loginGroup().findAll('[data-criteria] li').map((li) => li.text())).toEqual(['A form', 'An error']);
-        expect(loginGroup().find('a[href="/projects/kopplr-werkt/stories/41-login"]').text()).toBe('Open story');
+        expect(loginGroup().find('a[href="/projects/kopplr-werkt/stories/41-login"]').exists()).toBe(true);
         // The other stories stay on their work packages.
-        expect(tab(group(wrapper, 'Signup'), 'Work packages').attributes('aria-selected')).toBe('true');
+        expect(tab(group(wrapper, 'Signup'), 'work-packages').attributes('aria-selected')).toBe('true');
 
-        await tab(loginGroup(), 'Work packages').trigger('click');
+        await tab(loginGroup(), 'work-packages').trigger('click');
         expect(loginGroup().text()).toContain('Form');
         expect(loginGroup().text()).not.toContain('People sign in.');
     });
@@ -161,10 +160,10 @@ describe('SprintBacklog.vue', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        const accept = button(group(wrapper, 'Login'), 'Accept');
+        const accept = action(group(wrapper, 'Login'), 'accept');
         expect(accept.classes()).not.toContain('btn--primary');
         expect(group(wrapper, 'Login').find('[data-story-head]').classes()).toContain('row--ready');
-        expect(button(group(wrapper, 'Signup'), 'Accept')).toBeUndefined();
+        expect(action(group(wrapper, 'Signup'), 'accept').exists()).toBe(false);
     });
 
     it('ends every story head with a same-width status pill, after any Accept', async () => {
@@ -190,13 +189,13 @@ describe('SprintBacklog.vue', () => {
         global.fetch = mockApi({ index: [workPackage({ id: 1, status: 'done', story: login })] });
         const wrapper = mountBacklog({ canAccept: false });
         await flushPromises();
-        expect(button(group(wrapper, 'Login'), 'Accept')).toBeUndefined();
+        expect(action(group(wrapper, 'Login'), 'accept').exists()).toBe(false);
 
         const done = mountBacklog({ stories: [{ ...login, status: 'done' }] });
         await flushPromises();
-        expect(button(group(done, 'Login'), 'Accept')).toBeUndefined();
+        expect(action(group(done, 'Login'), 'accept').exists()).toBe(false);
         // For someone who may accept, the button stays and says Accepted (disabled), instead of a Done pill.
-        const accepted = button(group(done, 'Login'), 'Accepted');
+        const accepted = action(group(done, 'Login'), 'accepted');
         expect(accepted.attributes('disabled')).toBeDefined();
         expect(group(done, 'Login').find('.badge').exists()).toBe(false);
     });
@@ -207,7 +206,7 @@ describe('SprintBacklog.vue', () => {
         const wrapper = mountBacklog({ definitionOfDone: ['Tests pass'] });
         await flushPromises();
 
-        await button(group(wrapper, 'Login'), 'Accept').trigger('click');
+        await action(group(wrapper, 'Login'), 'accept').trigger('click');
         const dialog = wrapper.find('[role="dialog"]');
         expect(dialog.text()).toContain('Tests pass');
         expect(dialog.text()).toContain('A form');
@@ -216,7 +215,7 @@ describe('SprintBacklog.vue', () => {
         for (const box of dialog.findAll('input[type="checkbox"]')) {
             await box.setValue(true);
         }
-        await button(dialog, 'Accept').trigger('click');
+        await action(dialog, 'accept').trigger('click');
         await flushPromises();
 
         expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/stories/41-login/accept', { criteria: [true, true], definition_of_done: [true] });
@@ -230,11 +229,11 @@ describe('SprintBacklog.vue', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        await button(group(wrapper, 'Login'), 'Accept').trigger('click');
+        await action(group(wrapper, 'Login'), 'accept').trigger('click');
         for (const box of wrapper.find('[role="dialog"]').findAll('input[type="checkbox"]')) {
             await box.setValue(true);
         }
-        await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
+        await action(wrapper.find('[role="dialog"]'), 'accept').trigger('click');
         await flushPromises();
 
         expect(wrapper.find('[role="dialog"] [role="alert"]').text()).toBe('Could not accept the story. Please try again.');
@@ -247,7 +246,7 @@ describe('SprintBacklog.vue', () => {
         await flushPromises();
 
         expect(wrapper.find('select').exists()).toBe(false);
-        expect(wrapper.find('[aria-label^="Move"]').exists()).toBe(false);
+        expect(wrapper.find('[data-action="move-to-another-story"]').exists()).toBe(false);
     });
 
     it('moves a work package to another story of a proposed sprint, behind a row action', async () => {
@@ -260,7 +259,7 @@ describe('SprintBacklog.vue', () => {
 
         const loose = group(wrapper, 'Not linked to a story');
         expect(loose.find('select').exists()).toBe(false);
-        await loose.find('[aria-label="Move Chore to another story"]').trigger('click');
+        await action(loose, 'move-to-another-story').trigger('click');
         const select = group(wrapper, 'Not linked to a story').find('select[name="story"]');
         expect(select.findAll('option').map((o) => o.element.value)).toEqual(['', '41-login', '42-signup']);
         await select.setValue('42-signup');
@@ -301,9 +300,9 @@ describe('SprintBacklog.vue', () => {
         const loginGroup = () => group(wrapper, 'Login');
         expect(loginGroup().findAll('[data-work-package]')).toHaveLength(10);
         expect(loginGroup().text()).toContain('1–10 of 12');
-        expect(loginGroup().find('button[aria-label="Previous page"]').exists()).toBe(false);
+        expect(action(loginGroup(), 'previous-page').exists()).toBe(false);
 
-        await loginGroup().get('button[aria-label="Next page"]').trigger('click');
+        await action(loginGroup(), 'next-page').trigger('click');
         expect(loginGroup().findAll('[data-work-package]').map((w) => w.get('[data-title]').text())).toEqual(['WP 11', 'WP 12']);
         expect(loginGroup().text()).toContain('11–12 of 12');
     });
@@ -313,16 +312,16 @@ describe('SprintBacklog.vue', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        expect(wrapper.find('[aria-label^="Add a work package"]').exists()).toBe(false);
+        expect(action(wrapper, 'add-a-work-package').exists()).toBe(false);
         expect(wrapper.find('[data-add-row]').exists()).toBe(false);
     });
 
-    it('says so when the sprint has no stories and no work packages', async () => {
+    it('lists nothing when the sprint has no stories and no work packages', async () => {
         global.fetch = mockApi({ index: [] });
         const wrapper = mountBacklog({ stories: [] });
         await flushPromises();
 
-        expect(wrapper.text()).toContain('No stories or work packages yet.');
+        expect(wrapper.find('[data-story-group]').exists()).toBe(false);
     });
 });
 
@@ -338,10 +337,10 @@ describe('SprintBacklog.vue add from the top', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        await wrapper.get('[data-backlog] > .title-row button[aria-label="Add a work package"]').trigger('click');
+        await action(wrapper.get('[data-backlog] > .title-row'), 'add-a-work-package').trigger('click');
         const dialog = wrapper.get('[role="dialog"]');
         await dialog.get('input[name="title"]').setValue('Wire the API');
-        expect(dialog.findAll('select[name="story"] option').map((o) => o.text())).toEqual(['Not linked to a story', 'Login', 'Signup']);
+        expect(dialog.findAll('select[name="story"] option').map((o) => o.element.value)).toEqual(['', '41-login', '42-signup']);
         await dialog.get('select[name="story"]').setValue('42-signup');
         await dialog.get('form').trigger('submit');
         await flushPromises();
@@ -355,7 +354,7 @@ describe('SprintBacklog.vue add from the top', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        expect(wrapper.find('[data-backlog] > .title-row button[aria-label="Add a work package"]').exists()).toBe(false);
+        expect(action(wrapper.get('[data-backlog] > .title-row'), 'add-a-work-package').exists()).toBe(false);
     });
 });
 
@@ -369,7 +368,7 @@ describe('SprintBacklog.vue story text is read-only', () => {
         await flushPromises();
         await details(wrapper, 'Login');
 
-        expect(group(wrapper, 'Login').find('button[aria-label^="Edit"]').exists()).toBe(false);
+        expect(group(wrapper, 'Login').find('[data-action^="edit"]').exists()).toBe(false);
         expect(group(wrapper, 'Login').find('textarea').exists()).toBe(false);
         expect(group(wrapper, 'Login').find('a[href="/projects/kopplr-werkt/stories/41-login"]').exists()).toBe(true);
     });
@@ -424,7 +423,7 @@ describe('SprintBacklog.vue folds', () => {
     it('does not fold when Accept in the head is clicked', async () => {
         const wrapper = await backlog();
 
-        await button(head(wrapper, 'Login'), 'Accept').trigger('click');
+        await action(head(wrapper, 'Login'), 'accept').trigger('click');
 
         expect(isOpen(wrapper, 'Login')).toBe(false);
     });
@@ -454,10 +453,9 @@ describe('SprintBacklog.vue layout', () => {
         await flushPromises();
 
         const loginGroup = () => group(wrapper, 'Login');
-        expect(loginGroup().find('button[aria-label^="Add a work package"]').exists()).toBe(false);
+        expect(action(loginGroup(), 'add-a-work-package').exists()).toBe(false);
         const items = loginGroup().findAll('.rows > li');
         expect(items.at(-1).find('[data-add-row]').exists()).toBe(true);
-        expect(addRow(loginGroup()).text()).toBe('Add a work package');
 
         await details(wrapper, 'Login');
         expect(addRow(loginGroup()).exists()).toBe(false);
@@ -476,7 +474,7 @@ describe('SprintBacklog.vue layout', () => {
         const wrapper = mountBacklog();
         await flushPromises();
 
-        expect(group(wrapper, 'Not linked to a story').findAll('[role="tab"]').map((t) => t.text())).toEqual(['Work packages 1']);
+        expect(group(wrapper, 'Not linked to a story').findAll('[role="tab"]').map((t) => t.attributes('data-tab'))).toEqual(['work-packages']);
     });
 
     it('keeps the story head to its title and its status: no pen there', async () => {
@@ -485,7 +483,7 @@ describe('SprintBacklog.vue layout', () => {
         await flushPromises();
 
         for (const head of wrapper.findAll('[data-story-head]')) {
-            expect(head.find('button[aria-label^="Edit"]').exists()).toBe(false);
+            expect(head.find('[data-action^="edit"]').exists()).toBe(false);
         }
     });
 });

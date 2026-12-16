@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import SprintForm from '../SprintForm.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { action } from '../../../../test-find.js';
 
 const STORIES = [
     { id: 1, slug: '01-login', title: 'Login', status: 'backlog' },
@@ -28,11 +29,10 @@ function mockApi(respond) {
 
 // The project's stories are loaded when the project is selected; the form reads
 // them, and plans the sprint in the sprints store's project.
-async function mountForm() {
+async function mountForm(props = {}) {
     useStoriesStore().load('kw');
     useSprintsStore().project = 'kw';
-    useSprintsStore().show('new');
-    const wrapper = mount(SprintForm);
+    const wrapper = mount(SprintForm, { props });
     await flushPromises();
     return wrapper;
 }
@@ -91,9 +91,8 @@ describe('SprintForm.vue', () => {
                 start_date: '2026-11-23', end_date: '2026-12-04', stories: ['02-signup'],
             },
         }]);
-        expect(wrapper.emitted('created')[0][0]).toMatchObject({ slug: 'work-the-sprint' });
+        expect(wrapper.emitted('saved')[0][0]).toMatchObject({ slug: 'work-the-sprint' });
         expect(useSprintsStore().findBySlug('work-the-sprint')).not.toBeNull();
-        expect(useSprintsStore().dialog).toBeNull();
     });
 
     it('warns before taking a story out of its proposed sprint, and Continue proposes with the move', async () => {
@@ -109,11 +108,11 @@ describe('SprintForm.vue', () => {
         const warning = wrapper.find('[role="alertdialog"]');
         expect(warning.text()).toContain('in the proposed sprint "Other"');
 
-        await warning.findAll('button').find((b) => b.text() === 'Continue').trigger('click');
+        await action(warning, 'confirm').trigger('click');
         await flushPromises();
 
         expect(posts.at(-1).body).toMatchObject({ stories: ['02-signup'], move: true });
-        expect(wrapper.emitted('created')[0][0]).toMatchObject({ slug: 'next' });
+        expect(wrapper.emitted('saved')[0][0]).toMatchObject({ slug: 'next' });
     });
 
     it('shows the first validation error and stays open', async () => {
@@ -125,7 +124,47 @@ describe('SprintForm.vue', () => {
         await flushPromises();
 
         expect(wrapper.find('[role="alert"]').text()).toBe('The end must be after the start.');
-        expect(wrapper.emitted('created')).toBeUndefined();
-        expect(useSprintsStore().dialog).toBe('new');
+        expect(wrapper.emitted('saved')).toBeUndefined();
+    });
+
+    describe('editing a sprint', () => {
+        const sprint = (overrides = {}) => ({ id: 3, slug: '03-now', name: 'Now', goal: 'Ship', start_date: '2026-10-05', end_date: '2026-10-09', risks: null, status: 'proposed', ...overrides });
+        const saved = (body) => ({ ok: true, status: 200, json: async () => ({ data: { ...sprint(), ...body }, stories: [], requests: [] }) });
+
+        it('shows and saves only the part asked for', async () => {
+            const writes = mockApi(saved);
+            const wrapper = await mountForm({ sprint: sprint(), fields: ['goal'] });
+
+            expect(wrapper.find('input').exists()).toBe(false);
+            expect(wrapper.get('textarea[name="goal"]').element.value).toBe('Ship');
+            await wrapper.get('textarea[name="goal"]').setValue('Ship more');
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes).toEqual([{ url: '/api/projects/kw/sprints/03-now', body: { goal: 'Ship more' } }]);
+            expect(wrapper.emitted('saved')).toHaveLength(1);
+        });
+
+        it('keeps the dates of a running sprint fixed', async () => {
+            const writes = mockApi(saved);
+            const wrapper = await mountForm({ sprint: sprint({ status: 'in_progress' }), fields: ['name', 'dates'] });
+
+            expect(wrapper.get('input[name="start_date"]').attributes('disabled')).toBeDefined();
+            await wrapper.get('input[name="name"]').setValue('Then');
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body).toEqual({ name: 'Then' });
+        });
+
+        it('leaves out the dates an old sprint never had', async () => {
+            const writes = mockApi(saved);
+            const wrapper = await mountForm({ sprint: sprint({ start_date: null, end_date: null }), fields: ['name', 'dates'] });
+
+            await wrapper.get('form').trigger('submit');
+            await flushPromises();
+
+            expect(writes[0].body).toEqual({ name: 'Now' });
+        });
     });
 });

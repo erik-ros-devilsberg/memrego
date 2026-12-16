@@ -5,7 +5,9 @@ import CommentThread from '../CommentThread.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
 import { useCommentsStore } from '../../stores/comments.js';
 import { useProjectsStore } from '../../../projects/stores/projects.js';
+import { useWorkPackagesStore } from '../../../sprints/stores/workPackages.js';
 import { ApiError } from '../../../../shared/api.js';
+import { action, actionNames } from '../../../../test-find.js';
 
 function comment(overrides = {}) {
     return {
@@ -35,10 +37,6 @@ function seed(items, { comment: canComment = true } = {}) {
 
 const mountOpts = { props: { slug: 'kopplr-werkt', type: 'story', owner: '01-first', version: '2026-10-01T10:00:00.000000Z' } };
 
-// Comment actions are icon buttons named "Edit comment" / "Delete comment".
-const buttonsLabelled = (w, label) => w.findAll('button')
-    .filter((b) => b.text() === label || b.attributes('aria-label') === `${label} comment`);
-
 describe('CommentThread.vue', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
@@ -66,7 +64,7 @@ describe('CommentThread.vue', () => {
         await flushPromises();
 
         const html = wrapper.html();
-        expect(html.indexOf('<li')).toBeLessThan(html.indexOf('aria-label="Add a comment"'));
+        expect(html.indexOf('<li')).toBeLessThan(html.indexOf('name="body"'));
     });
 
     it('offers no comment box where the project takes no comments (an archived one)', async () => {
@@ -78,12 +76,13 @@ describe('CommentThread.vue', () => {
         expect(wrapper.text()).toContain('A thought');
     });
 
-    it('shows an empty state when there are no comments', async () => {
+    it('shows only the box when there are no comments', async () => {
         seed([]);
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        expect(wrapper.text()).toContain('No comments yet');
+        expect(wrapper.findAll('li')).toHaveLength(0);
+        expect(wrapper.find('textarea[name="body"]').exists()).toBe(true);
     });
 
     it('labels an authorless comment as from a deleted user', async () => {
@@ -108,8 +107,7 @@ describe('CommentThread.vue', () => {
         await flushPromises();
 
         const items = wrapper.findAll('li');
-        expect(items[1].text()).toContain('edited');
-        expect(items[0].text()).not.toContain('edited');
+        expect(items.map((li) => li.find('[data-edited]').exists())).toEqual([false, true]);
     });
 
     it('offers edit and delete only where the comment allows it', async () => {
@@ -122,10 +120,9 @@ describe('CommentThread.vue', () => {
         await flushPromises();
 
         const items = wrapper.findAll('li');
-        const labels = (li) => li.findAll('button').map((b) => b.attributes('aria-label'));
-        expect(labels(items[2])).toEqual(['Edit comment', 'Delete comment']);
-        expect(labels(items[1])).toEqual(['Delete comment']);
-        expect(labels(items[0])).toEqual([]);
+        expect(actionNames(items[2])).toEqual(['edit-comment', 'delete-comment']);
+        expect(actionNames(items[1])).toEqual(['delete-comment']);
+        expect(actionNames(items[0])).toEqual([]);
     });
 
     it('adds a comment through the store and clears the box', async () => {
@@ -176,11 +173,11 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
+        await action(wrapper, 'edit-comment').trigger('click');
         const box = wrapper.find('li textarea');
         expect(box.element.value).toBe('Old');
         await box.setValue('New');
-        await buttonsLabelled(wrapper, 'Save')[0].trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(edit).toHaveBeenCalledWith(4, 'New');
@@ -201,11 +198,11 @@ describe('CommentThread.vue', () => {
     it('shows a loading state, then an error state when loading fails', async () => {
         global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
         const wrapper = mount(CommentThread, mountOpts);
-        expect(wrapper.text()).toContain('Loading comments');
+        expect(wrapper.find('.field__error').exists()).toBe(false);
 
         await flushPromises();
 
-        expect(wrapper.text()).toContain('Could not load comments');
+        expect(wrapper.find('.field__error').exists()).toBe(true);
         expect(wrapper.find('li').exists()).toBe(false);
     });
 
@@ -231,9 +228,9 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
+        await action(wrapper, 'edit-comment').trigger('click');
         await wrapper.find('li textarea').setValue('Discarded');
-        await buttonsLabelled(wrapper, 'Cancel')[0].trigger('click');
+        await action(wrapper, 'cancel').trigger('click');
 
         expect(edit).not.toHaveBeenCalled();
         expect(wrapper.find('li textarea').exists()).toBe(false);
@@ -246,9 +243,9 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
+        await action(wrapper, 'edit-comment').trigger('click');
         await wrapper.find('li textarea').setValue('   ');
-        await buttonsLabelled(wrapper, 'Save')[0].trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(edit).not.toHaveBeenCalled();
@@ -260,9 +257,9 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Edit')[0].trigger('click');
+        await action(wrapper, 'edit-comment').trigger('click');
         await wrapper.find('li textarea').setValue('New');
-        await buttonsLabelled(wrapper, 'Save')[0].trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(wrapper.text()).toContain('Could not save the comment');
@@ -275,7 +272,7 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Delete')[0].trigger('click');
+        await action(wrapper, 'delete-comment').trigger('click');
         wrapper.findComponent(ConfirmDialog).vm.$emit('confirm');
         await flushPromises();
 
@@ -288,7 +285,7 @@ describe('CommentThread.vue', () => {
         const wrapper = mount(CommentThread, mountOpts);
         await flushPromises();
 
-        await buttonsLabelled(wrapper, 'Delete')[0].trigger('click');
+        await action(wrapper, 'delete-comment').trigger('click');
         expect(remove).not.toHaveBeenCalled();
         const dialog = wrapper.findComponent(ConfirmDialog);
         expect(dialog.exists()).toBe(true);
@@ -298,7 +295,7 @@ describe('CommentThread.vue', () => {
         expect(wrapper.findComponent(ConfirmDialog).exists()).toBe(false);
         expect(remove).not.toHaveBeenCalled();
 
-        await buttonsLabelled(wrapper, 'Delete')[0].trigger('click');
+        await action(wrapper, 'delete-comment').trigger('click');
         wrapper.findComponent(ConfirmDialog).vm.$emit('confirm');
         await flushPromises();
 
@@ -330,5 +327,57 @@ describe('CommentThread.vue', () => {
         await flushPromises();
 
         expect(store.load).not.toHaveBeenCalled();
+    });
+});
+
+// A work package's thread is addressed through its sprint, and who may comment
+// is the work package's own rule, not the project's.
+describe('CommentThread.vue on a work package', () => {
+    const URL = '/api/projects/kw/sprints/w40/work-packages/3/comments';
+    const row = (overrides = {}) => ({ id: 3, sprint_id: 40, title: 'X', comment_count: 0, updated_at: '2026-10-25T11:00:00Z', ...overrides });
+    const mountThread = (canComment = true) => mount(CommentThread, { props: { slug: 'kw', type: 'work_package', owner: 'w40/3', version: row().updated_at, canComment } });
+    let writes;
+
+    beforeEach(() => {
+        setActivePinia(createPinia());
+        document.cookie = 'XSRF-TOKEN=test-token';
+        useWorkPackagesStore().project = 'kw';
+        writes = [];
+        global.fetch = vi.fn(async (url, opts = {}) => {
+            if (url.includes('/sanctum/csrf-cookie')) return { ok: true, status: 204, json: async () => null };
+            if ((opts.method ?? 'GET') === 'GET') return { ok: true, status: 200, json: async () => ({ data: url === URL ? [comment({ id: 2, body: 'Second' }), comment({ id: 1, body: 'First', can: { delete: true } })] : [] }) };
+            writes.push({ method: opts.method, url });
+            return { ok: true, status: 200, json: async () => ({ ...(opts.method === 'POST' ? { data: comment({ id: 5, body: 'Hi' }) } : {}), work_package: row({ comment_count: 3, updated_at: '2026-10-25T12:00:00Z' }) }) };
+        });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('lists the comments oldest first', async () => {
+        const wrapper = mountThread();
+        await flushPromises();
+
+        expect(wrapper.findAll('.row__body').map((p) => p.text())).toEqual(['First', 'Second']);
+    });
+
+    it('adds and deletes, and the work package takes its new count', async () => {
+        const wrapper = mountThread();
+        await flushPromises();
+
+        await wrapper.get('textarea[name="body"]').setValue('Hi');
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+        expect(useWorkPackagesStore().find(3).comment_count).toBe(3);
+
+        await action(wrapper, 'delete-comment').trigger('click');
+        wrapper.findComponent(ConfirmDialog).vm.$emit('confirm');
+        await flushPromises();
+        expect(writes).toEqual([{ method: 'POST', url: URL }, { method: 'DELETE', url: `${URL}/1` }]);
+    });
+
+    it('offers no box to a viewer who may not comment on it', async () => {
+        const wrapper = mountThread(false);
+        await flushPromises();
+
+        expect(wrapper.find('textarea[name="body"]').exists()).toBe(false);
     });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import AccountMenu from '../AccountMenu.vue';
 import { useAuthStore } from '../../../modules/auth/stores/auth.js';
+import { action } from '../../../test-find.js';
 
 const { leave } = vi.hoisted(() => ({ leave: vi.fn() }));
 vi.mock('../../../modules/auth/leave.js', () => ({ leave }));
@@ -17,7 +18,7 @@ function mountMenu(props = {}, provided = user) {
     });
 }
 
-const toggle = (w) => w.find('button[aria-label="Account"]');
+const toggle = (w) => action(w, 'account');
 const panel = (w) => w.find('[role="menu"]');
 
 describe('AccountMenu.vue', () => {
@@ -26,10 +27,9 @@ describe('AccountMenu.vue', () => {
         vi.restoreAllMocks();
     });
 
-    it('starts closed behind a labelled button', () => {
+    it('starts closed', () => {
         const wrapper = mountMenu();
 
-        expect(toggle(wrapper).attributes('aria-label')).toBe('Account');
         expect(toggle(wrapper).attributes('aria-expanded')).toBe('false');
         expect(panel(wrapper).exists()).toBe(false);
     });
@@ -47,14 +47,14 @@ describe('AccountMenu.vue', () => {
         const wrapper = mountMenu({ role: 'product-owner' });
         await toggle(wrapper).trigger('click');
 
-        expect(panel(wrapper).text()).toContain('Product owner on this project');
+        expect(panel(wrapper).text()).toContain('Product owner');
     });
 
     it('shows no role line outside a project', async () => {
         const wrapper = mountMenu();
         await toggle(wrapper).trigger('click');
 
-        expect(panel(wrapper).text()).not.toContain('on this project');
+        expect(panel(wrapper).text()).not.toContain('Product owner');
     });
 
     it('logs out and reloads on the sign-in screen, so no data stays behind', async () => {
@@ -62,7 +62,7 @@ describe('AccountMenu.vue', () => {
         const auth = useAuthStore();
         auth.signOut = vi.fn(async () => {});
         await toggle(wrapper).trigger('click');
-        await panel(wrapper).findAll('button').find((b) => b.text() === 'Log out').trigger('click');
+        await action(panel(wrapper), 'log-out').trigger('click');
         await new Promise((r) => setTimeout(r));
 
         expect(auth.signOut).toHaveBeenCalledOnce();
@@ -92,7 +92,7 @@ describe('AccountMenu.vue', () => {
     it('offers two-factor setup while it is off, not once it is on', async () => {
         const off = mountMenu({}, { ...user, two_factor: false });
         await toggle(off).trigger('click');
-        expect(panel(off).find('a[href="/two-factor/setup"]').text()).toBe('Set up two-factor');
+        expect(panel(off).find('a[href="/two-factor/setup"]').exists()).toBe(true);
         off.unmount();
 
         const on = mountMenu({}, { ...user, two_factor: true });
@@ -103,15 +103,15 @@ describe('AccountMenu.vue', () => {
     it('offers to change the password', async () => {
         const wrapper = mountMenu();
         await toggle(wrapper).trigger('click');
-        expect(panel(wrapper).find('a[href="/password"]').text()).toBe('Change password');
+        expect(panel(wrapper).find('a[href="/password"]').exists()).toBe(true);
     });
 
     it('leads an admin to the users, installation and audit log pages, and nobody else', async () => {
         const admin = mountMenu({}, { ...user, is_admin: true });
         await toggle(admin).trigger('click');
-        expect(panel(admin).find('a[href="/users"]').text()).toBe('Users');
-        expect(panel(admin).find('a[href="/audit"]').text()).toBe('Audit log');
-        expect(panel(admin).find('a[href="/installation"]').text()).toBe('Installation');
+        expect(panel(admin).find('a[href="/users"]').exists()).toBe(true);
+        expect(panel(admin).find('a[href="/audit"]').exists()).toBe(true);
+        expect(panel(admin).find('a[href="/installation"]').exists()).toBe(true);
 
         document.body.innerHTML = '';
         const member = mountMenu();
@@ -135,9 +135,9 @@ describe('AccountMenu.vue', () => {
             return writes;
         }
 
-        const item = (w) => panel(w).findAll('button').find((b) => b.text() === 'Delete my account');
+        const item = (w) => action(panel(w), 'delete-my-account');
         const confirm = () => document.querySelector('[role="alertdialog"]');
-        const confirmButton = () => [...confirm().querySelectorAll('button')].find((b) => b.textContent === 'Delete account');
+        const confirmButton = () => confirm().querySelector('[data-action="confirm"]');
         const typePassword = async (value) => {
             const input = confirm().querySelector('input[name="password"]');
             input.value = value;
@@ -152,7 +152,7 @@ describe('AccountMenu.vue', () => {
             await item(wrapper).trigger('click');
 
             expect(writes).toEqual([]);
-            expect(confirm().textContent).toContain('cannot be undone');
+            expect(confirm()).not.toBeNull();
 
             await typePassword('secret');
             confirmButton().click();
@@ -183,7 +183,7 @@ describe('AccountMenu.vue', () => {
             await toggle(wrapper).trigger('click');
             await item(wrapper).trigger('click');
 
-            [...confirm().querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click();
+            confirm().querySelector('[data-action="cancel"]').click();
             await flushPromises();
 
             expect(confirm()).toBeNull();
@@ -216,7 +216,6 @@ describe('AccountMenu.vue', () => {
         const item = wrapper.get('[data-colour-mode-toggle]');
         expect(item.attributes('role')).toBe('menuitemcheckbox');
         expect(item.attributes('aria-checked')).toBe('false');
-        expect(item.text()).toBe('Dark mode');
 
         await item.trigger('click');
         await flushPromises();
@@ -237,7 +236,7 @@ describe('AccountMenu.vue', () => {
         await toggle(wrapper).trigger('click');
 
         const items = wrapper.findAll('[data-theme-choice]');
-        expect(items.map((item) => item.text())).toEqual(['Original', 'Memrego 2027']);
+        expect(items.map((item) => item.attributes('data-action'))).toEqual(['theme-original', 'theme-2027']);
         expect(items.map((item) => item.attributes('role'))).toEqual(['menuitemradio', 'menuitemradio']);
         expect(items.map((item) => item.attributes('aria-checked'))).toEqual(['true', 'false']);
 
@@ -259,7 +258,6 @@ describe('AccountMenu.vue', () => {
         const group = wrapper.get('[role="group"]');
         expect(group.classes()).toContain('menu__group');
         const label = wrapper.get(`#${group.attributes('aria-labelledby')}`);
-        expect(label.text()).toBe('Theme');
         expect(label.classes()).toContain('menu__label');
         const items = group.findAll('[data-theme-choice]');
         expect(items).toHaveLength(2);

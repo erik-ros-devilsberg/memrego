@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import AcceptanceChecklist from '../AcceptanceChecklist.vue';
+import { action } from '../../../../test-find.js';
 
 const last = (wrapper) => wrapper.emitted('update:complete')?.at(-1)?.[0];
 
@@ -8,10 +9,10 @@ describe('AcceptanceChecklist.vue', () => {
     it('ticks the criteria, then the Definition of Done, and is complete once every box is ticked', async () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
 
-        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Acceptance criteria', 'Definition of Done']);
         const boxes = wrapper.findAll('input[type="checkbox"]');
         expect(boxes).toHaveLength(3);
         expect(wrapper.findAll('fieldset')[0].text()).toContain('A form');
+        expect(wrapper.findAll('fieldset')[1].text()).toContain('Tests pass');
         expect(last(wrapper)).toBe(false);
 
         await boxes[2].setValue(true);
@@ -39,7 +40,7 @@ describe('AcceptanceChecklist.vue', () => {
 
     it('ticks every box of both lists at once, and each can still be unticked', async () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: ['A form', 'An error'], items: ['Tests pass'] } });
-        const tickAll = () => wrapper.findAll('button').find((b) => b.text() === 'Tick all');
+        const tickAll = () => action(wrapper, 'tick-all');
 
         await tickAll().trigger('click');
         expect(wrapper.findAll('input[type="checkbox"]').map((b) => b.element.checked)).toEqual([true, true, true]);
@@ -60,7 +61,7 @@ describe('AcceptanceChecklist.vue', () => {
     it('shows one list alone when the other is empty', () => {
         const wrapper = mount(AcceptanceChecklist, { props: { criteria: [], items: ['Tests pass'] } });
 
-        expect(wrapper.findAll('legend').map((l) => l.text())).toEqual(['Definition of Done']);
+        expect(wrapper.findAll('fieldset')).toHaveLength(1);
         expect(last(wrapper)).toBe(false);
     });
 

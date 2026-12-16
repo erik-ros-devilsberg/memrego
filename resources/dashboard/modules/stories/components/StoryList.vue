@@ -1,10 +1,14 @@
 <script setup>
-import { computed, onUnmounted, reactive, watch } from 'vue';
+import { computed } from 'vue';
 import { useStoriesStore } from '../stores/stories.js';
 import { useSubmissionsStore } from '../../requests/stores/submissions.js';
 import { useLiveEventsStore } from '../../live/stores/liveEvents.js';
 import { ACTIVE_STORY_STATUSES, DEFAULT_STORY_STATUS, STORY_STATUS_FILTERS, storyPill } from '../storyStatus.js';
 import IconButton from '../../../shared/components/IconButton.vue';
+import Pager from '../../../shared/components/Pager.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
+import { pageOf } from '../../../shared/paging.js';
+import { useSearch } from '../../../shared/search.js';
 import StoryForm from './StoryForm.vue';
 
 // The Stories page's list: the project's stories, a toolbar (status, search
@@ -18,8 +22,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:filters', 'update:page', 'created']);
-
-const PER_PAGE = 10;
 
 const storiesStore = useStoriesStore();
 // A story changed by someone else (live.js) is tinted until its row is clicked.
@@ -45,47 +47,19 @@ const filtered = computed(() => {
             && (!needle || `${s.title} ${s.slug} ${s.description ?? ''}`.toLowerCase().includes(needle)));
 });
 
-let searchTimer = null;
 function setFilter(key, value) {
-    clearTimeout(searchTimer);
+    stop();
     emit('update:filters', { ...current.value, [key]: value });
 }
 
+const { search, type, now, stop } = useSearch(() => current.value.q, (q) => setFilter('q', q));
+
 function resetFilters() {
-    clearTimeout(searchTimer);
+    stop();
     emit('update:filters', { status: DEFAULT_STORY_STATUS, q: '' });
 }
 
-// The list's own state: the search being typed (it fires 300 ms after typing
-// stops, or at once with the search button).
-const state = reactive({ search: current.value.q });
-watch(() => current.value.q, (q) => { state.search = q; });
-function onSearch(value) {
-    state.search = value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => setFilter('q', value), 300);
-}
-onUnmounted(() => clearTimeout(searchTimer));
-
-// "1–10 of 23"; Previous / Next only where there is somewhere to go.
-const paging = computed(() => {
-    const total = filtered.value.length;
-    const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
-    const currentPage = Math.min(Math.max(1, Number(props.filters.page) || 1), lastPage);
-    return { currentPage, lastPage, perPage: PER_PAGE, total };
-});
-const pageItems = computed(() => {
-    const start = (paging.value.currentPage - 1) * PER_PAGE;
-    return filtered.value.slice(start, start + PER_PAGE);
-});
-const range = computed(() => {
-    const p = paging.value;
-    if (!p || p.total === 0) {
-        return '';
-    }
-    const first = (p.currentPage - 1) * p.perPage + 1;
-    return `${first}–${Math.min(first + p.perPage - 1, p.total)} of ${p.total}`;
-});
+const paging = computed(() => pageOf(filtered.value, props.filters.page));
 
 const count = (n, word) => (n ? `${n} ${word}${n === 1 ? '' : 's'}` : '');
 
@@ -108,6 +82,11 @@ function opened(story) {
     live.seen(props.slug, `story:${story.slug}`);
     storiesStore.follow(props.slug, filtered.value.map((s) => s.slug), story.slug);
 }
+
+function created(story) {
+    storiesStore.show(null);
+    emit('created', story);
+}
 </script>
 
 <template>
@@ -115,6 +94,7 @@ function opened(story) {
         <div class="page-bar">
             <select
                 class="field__select field__select--compact"
+                name="status"
                 aria-label="Filter by status"
                 :value="current.status"
                 @change="setFilter('status', $event.target.value)"
@@ -127,26 +107,27 @@ function opened(story) {
                 class="field__input field__input--compact page-bar__fill"
                 type="search"
                 placeholder="Search stories"
+                name="q"
                 aria-label="Search stories"
-                :value="state.search"
-                @input="onSearch($event.target.value)"
-                @keydown.enter.prevent="setFilter('q', state.search)"
+                :value="search.typed"
+                @input="type($event.target.value)"
+                @keydown.enter.prevent="now"
             />
-            <IconButton icon="search" label="Search" @click="setFilter('q', state.search)" />
+            <IconButton icon="search" label="Search" data-action="search" @click="now" />
             <!-- Writing a story: a + at the top, right of the filters. -->
-            <IconButton v-if="storiesStore.canCreate" icon="add" label="New story" class="page-bar__end" @click="storiesStore.show('new')" />
+            <IconButton v-if="storiesStore.canCreate" icon="add" label="New story" class="page-bar__end" data-action="new-story" @click="storiesStore.show('new')" />
         </div>
 
         <p v-if="storiesStore.loading" class="row__meta">Loading stories…</p>
         <p v-else-if="storiesStore.error" class="row__meta">Could not load stories.</p>
         <p v-else-if="filtered.length === 0 && narrowed" class="row__meta">
             No stories match.
-            <button type="button" class="btn" @click="resetFilters">Reset filters</button>
+            <button type="button" class="btn" data-action="reset-filters" @click="resetFilters">Reset filters</button>
         </p>
         <p v-else-if="storiesStore.items.length === 0 && !storiesStore.canCreate" class="row__meta">No user stories yet.</p>
 
         <ul v-if="!storiesStore.loading && !storiesStore.error" class="rows">
-            <li v-for="story in pageItems" :key="story.id">
+            <li v-for="story in paging.rows" :key="story.id">
                 <router-link
                     :to="`/projects/${slug}/stories/${story.slug}`"
                     :class="['row', 'row--stack', 'row--link', { 'row--changed': live.isChanged(slug, `story:${story.slug}`) }]"
@@ -162,24 +143,10 @@ function opened(story) {
             </li>
         </ul>
 
-        <div v-if="range" class="list-foot">
-            <span class="row__meta">{{ range }}</span>
-            <div class="page-bar">
-                <IconButton
-                    v-if="paging.currentPage > 1"
-                    icon="previous"
-                    label="Previous page"
-                    @click="emit('update:page', paging.currentPage - 1)"
-                />
-                <IconButton
-                    v-if="paging.currentPage < paging.lastPage"
-                    icon="next"
-                    label="Next page"
-                    @click="emit('update:page', paging.currentPage + 1)"
-                />
-            </div>
-        </div>
+        <Pager v-if="paging.range" :paging="paging" @turn="emit('update:page', $event)" />
 
-        <StoryForm v-if="storiesStore.dialog === 'new'" @created="emit('created', $event)" />
+        <PopUp v-if="storiesStore.dialog === 'new'" title="New story" @close="storiesStore.show(null)">
+            <StoryForm save-label="Create story" @saved="created" @cancel="storiesStore.show(null)" />
+        </PopUp>
     </div>
 </template>

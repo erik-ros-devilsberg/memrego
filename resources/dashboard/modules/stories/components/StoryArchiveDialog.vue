@@ -2,6 +2,7 @@
 import { reactive } from 'vue';
 import { useCommentsStore } from '../../comments/stores/comments.js';
 import { useStoriesStore } from '../stores/stories.js';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // Archive a story, with an optional reason. Archiving is reversible (Restore),
 // so this is a plain modal rather than a ConfirmDialog. The reason is kept as a
@@ -36,20 +37,16 @@ async function archive() {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="storiesStore.show(null)">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Archive story">
-            <button type="button" class="modal__close" aria-label="Close" @click="storiesStore.show(null)">&times;</button>
-            <h3 class="modal__heading">Archive story</h3>
-            <p class="modal__message">It leaves the backlog and its requests stay linked. You can bring it back later.</p>
-            <label class="field">
-                <span class="field__label">Reason (optional)</span>
-                <textarea v-model="state.reason" class="field__input" rows="2" maxlength="1900" placeholder="e.g. Superseded by story 62"></textarea>
-            </label>
-            <p v-if="state.failed" class="field__error" role="alert">Could not archive the story. Please try again.</p>
-            <div class="form__actions">
-                <button type="button" class="btn" @click="storiesStore.show(null)">Cancel</button>
-                <button type="button" class="btn btn--primary" :disabled="state.busy" @click="archive">Archive</button>
-            </div>
+    <PopUp title="Archive story" @close="storiesStore.show(null)">
+        <p class="modal__message">It leaves the backlog and its requests stay linked. You can bring it back later.</p>
+        <label class="field">
+            <span class="field__label">Reason (optional)</span>
+            <textarea v-model="state.reason" name="reason" class="field__input" rows="2" maxlength="1900" placeholder="e.g. Superseded by story 62"></textarea>
+        </label>
+        <p v-if="state.failed" class="field__error" role="alert">Could not archive the story. Please try again.</p>
+        <div class="form__actions">
+            <button type="button" class="btn" data-action="cancel" @click="storiesStore.show(null)">Cancel</button>
+            <button type="button" class="btn btn--primary" :disabled="state.busy" data-action="archive" @click="archive">Archive</button>
         </div>
-    </div>
+    </PopUp>
 </template>

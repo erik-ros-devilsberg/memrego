@@ -1,6 +1,6 @@
 <script setup>
 import { reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { today } from '../../../shared/dates.js';
 import { useInstallationStore } from '../stores/installation.js';
 
@@ -23,8 +23,7 @@ async function submit() {
         await installation.enterLicense(state.code, state.date);
         emit('licensed');
     } catch (e) {
-        const errors = e instanceof ApiError ? e.body?.errors : null;
-        state.error = errors?.code?.[0] ?? errors?.date?.[0] ?? 'Could not use this code. Please try again.';
+        state.error = refusalText(e, 'Could not use this code. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -45,7 +44,7 @@ defineExpose({ submit });
         </label>
         <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
         <div class="form__actions">
-            <button type="submit" class="btn" :disabled="state.busy">Use code</button>
+            <button type="submit" class="btn" :disabled="state.busy" data-action="use-code">Use code</button>
         </div>
     </form>
 </template>

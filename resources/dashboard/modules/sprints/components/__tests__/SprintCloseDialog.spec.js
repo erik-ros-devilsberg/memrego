@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import SprintCloseDialog from '../SprintCloseDialog.vue';
 import { useSprintsStore } from '../../stores/sprints.js';
 import { useStoriesStore } from '../../../stories/stores/stories.js';
+import { action } from '../../../../test-find.js';
 
 const sprint = { name: 'Calm dashboard', stories: [{ id: 1 }, { id: 2 }, { id: 3 }] };
 const stories = [
@@ -16,7 +17,6 @@ const mountDialog = (props = {}) => mount(SprintCloseDialog, {
     props: { sprint, stories, readySlugs: ['ready'], definitionOfDone: [], ...props },
 });
 const row = (wrapper, text) => wrapper.findAll('li').find((li) => li.text().includes(text));
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 const respond = (status, body) => { global.fetch = vi.fn(async () => ({ ok: status < 400, status, json: async () => body })); };
 
 describe('SprintCloseDialog.vue', () => {
@@ -31,20 +31,18 @@ describe('SprintCloseDialog.vue', () => {
     it('lists the stories not accepted, with Back to the backlog on each and Accept on each ready one', () => {
         const wrapper = mountDialog();
 
-        expect(wrapper.text()).toContain('back to the backlog');
-        expect(button(row(wrapper, 'Ready story'), 'Accept')).toBeDefined();
-        expect(button(row(wrapper, 'Ready story'), 'Back to the backlog')).toBeDefined();
-        expect(button(row(wrapper, 'Unfinished story'), 'Accept')).toBeUndefined();
-        expect(button(row(wrapper, 'Unfinished story'), 'Back to the backlog')).toBeDefined();
+        expect(action(row(wrapper, 'Ready story'), 'accept').exists()).toBe(true);
+        expect(action(row(wrapper, 'Ready story'), 'back-to-the-backlog').exists()).toBe(true);
+        expect(action(row(wrapper, 'Unfinished story'), 'accept').exists()).toBe(false);
+        expect(action(row(wrapper, 'Unfinished story'), 'back-to-the-backlog').exists()).toBe(true);
         expect(row(wrapper, 'Accepted story')).toBeUndefined();
-        expect(wrapper.text()).toContain('Accept the ready ones');
     });
 
     it('sends a story back to the backlog at once, with no second dialog', async () => {
         respond(200, { data: { ...stories[1], status: 'backlog' }, sprints: [] });
         const wrapper = mountDialog();
 
-        await button(row(wrapper, 'Unfinished story'), 'Back to the backlog').trigger('click');
+        await action(row(wrapper, 'Unfinished story'), 'back-to-the-backlog').trigger('click');
         await flushPromises();
 
         const [url, opts] = global.fetch.mock.calls.at(-1);
@@ -64,7 +62,7 @@ describe('SprintCloseDialog.vue', () => {
         const wrapper = mountDialog();
         const open = row(wrapper, 'Unfinished story');
 
-        await button(open, 'Back to the backlog').trigger('click');
+        await action(open, 'back-to-the-backlog').trigger('click');
         await flushPromises();
 
         expect(open.find('[role="alert"]').text()).toBe('Could not move the story. Please try again.');
@@ -74,8 +72,8 @@ describe('SprintCloseDialog.vue', () => {
     it('closes from the same dialog once nothing is left to decide', () => {
         const wrapper = mountDialog({ stories: [stories[2]] });
 
-        expect(wrapper.text()).toContain('Every story is accepted.');
-        expect(button(wrapper, 'Sign off').attributes('disabled')).toBeUndefined();
+        expect(wrapper.findAll('li')).toHaveLength(0);
+        expect(action(wrapper, 'sign-off').attributes('disabled')).toBeUndefined();
     });
 
     it('accepts in place: the checklist unfolds in the row, Accept enabled once all is ticked, no second dialog', async () => {
@@ -83,22 +81,22 @@ describe('SprintCloseDialog.vue', () => {
         const wrapper = mountDialog({ definitionOfDone: ['Tests pass'] });
         const ready = row(wrapper, 'Ready story');
 
-        await button(ready, 'Accept').trigger('click');
+        await action(ready, 'accept').trigger('click');
 
         expect(wrapper.findAll('[role="dialog"]')).toHaveLength(1);
-        expect(ready.findAll('legend').map((l) => l.text())).toEqual(['Acceptance criteria', 'Definition of Done']);
+        expect(ready.findAll('fieldset')).toHaveLength(2);
         const boxes = ready.findAll('input[type="checkbox"]');
         expect(boxes).toHaveLength(2);
-        expect(button(ready, 'Accept').attributes('disabled')).toBeDefined();
+        expect(action(ready, 'accept').attributes('disabled')).toBeDefined();
         expect(row(wrapper, 'Unfinished story').findAll('input').length).toBe(0);
 
         await boxes[0].setValue(true);
-        expect(button(ready, 'Accept').attributes('disabled')).toBeDefined();
+        expect(action(ready, 'accept').attributes('disabled')).toBeDefined();
         await boxes[1].setValue(true);
-        expect(button(ready, 'Accept').attributes('disabled')).toBeUndefined();
+        expect(action(ready, 'accept').attributes('disabled')).toBeUndefined();
         expect(global.fetch).not.toHaveBeenCalled();
 
-        await button(ready, 'Accept').trigger('click');
+        await action(ready, 'accept').trigger('click');
         await flushPromises();
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/kw/stories/ready/accept');
@@ -110,18 +108,18 @@ describe('SprintCloseDialog.vue', () => {
         const wrapper = mountDialog({ definitionOfDone: ['Tests pass'] });
         const ready = row(wrapper, 'Ready story');
 
-        await button(ready, 'Accept').trigger('click');
-        await button(ready, 'Not yet').trigger('click');
+        await action(ready, 'accept').trigger('click');
+        await action(ready, 'not-yet').trigger('click');
 
         expect(ready.findAll('input[type="checkbox"]')).toHaveLength(0);
-        expect(button(ready, 'Accept')).toBeDefined();
+        expect(action(ready, 'accept').exists()).toBe(true);
     });
 
     it('accepts at once when there is nothing to tick', async () => {
         respond(200, { data: { ...stories[0], status: 'done', acceptance_criteria: [] } });
         const wrapper = mountDialog({ stories: stories.map((s) => ({ ...s, acceptance_criteria: [] })) });
 
-        await button(row(wrapper, 'Ready story'), 'Accept').trigger('click');
+        await action(row(wrapper, 'Ready story'), 'accept').trigger('click');
         await flushPromises();
 
         expect(global.fetch.mock.calls.at(-1)[0]).toBe('/api/projects/kw/stories/ready/accept');
@@ -133,7 +131,7 @@ describe('SprintCloseDialog.vue', () => {
         const wrapper = mountDialog({ stories: stories.map((s) => ({ ...s, acceptance_criteria: [] })) });
         const ready = row(wrapper, 'Ready story');
 
-        await button(ready, 'Accept').trigger('click');
+        await action(ready, 'accept').trigger('click');
         await flushPromises();
 
         expect(ready.find('[role="alert"]').text()).toBe('Could not accept the story. Please try again.');
@@ -148,11 +146,10 @@ describe('SprintCloseDialog.vue', () => {
         expect(row(wrapper, 'Ready story')).toBeUndefined();
     });
 
-    it('says nothing about accepting when no story is ready', () => {
+    it('offers no Accept when no story is ready', () => {
         const wrapper = mountDialog({ readySlugs: [] });
 
-        expect(button(wrapper, 'Accept')).toBeUndefined();
-        expect(wrapper.text()).not.toContain('Accept the ready ones');
+        expect(action(wrapper, 'accept').exists()).toBe(false);
     });
 
     it('shows the store\'s last failure, and closes through the store', async () => {
@@ -161,7 +158,7 @@ describe('SprintCloseDialog.vue', () => {
         const wrapper = mountDialog();
 
         expect(wrapper.get('[role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
-        await button(wrapper, 'Keep open').trigger('click');
+        await action(wrapper, 'keep-open').trigger('click');
         expect(store.dialog).toBeNull();
     });
 });

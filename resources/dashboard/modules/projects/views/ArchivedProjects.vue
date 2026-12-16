@@ -51,6 +51,7 @@ onMounted(() => projectsStore.load());
                         class="btn"
                         :disabled="state.busy === project.slug"
                         @click="reactivate(project)"
+                        data-action="reactivate"
                     >Reactivate</button>
                 </li>
             </ul>

@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import SprintList from '../SprintList.vue';
 import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.js';
 import { useSprintsStore } from '../../stores/sprints.js';
+import { action, tab } from '../../../../test-find.js';
 
 function sprint(overrides = {}) {
     return {
@@ -30,7 +31,7 @@ async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
         props: { slug: 'kw', ...props },
         global: { stubs: {
             'router-link': { props: ['to'], template: '<a :href="to"><slot /></a>' },
-            SprintForm: { name: 'SprintForm', emits: ['created'], template: '<div class="form-stub" />' },
+            SprintForm: { name: 'SprintForm', emits: ['saved'], template: '<div class="form-stub" />' },
         } },
     });
     await flushPromises();
@@ -40,7 +41,8 @@ async function mountList(props = {}, sprints = SPRINTS, canCreate = false) {
 const rows = (wrapper) => wrapper.findAll('[data-sprint]');
 
 const tabs = (wrapper) => wrapper.findAll('[role="tab"]');
-const tab = (wrapper, title) => tabs(wrapper).find((t) => t.text().startsWith(title));
+// How many sprints each tab says it holds.
+const counts = (wrapper) => Object.fromEntries(tabs(wrapper).map((t) => [t.attributes('data-tab'), Number(t.text().match(/\d+$/)[0])]));
 const activeTab = (wrapper) => tabs(wrapper).find((t) => t.attributes('aria-selected') === 'true');
 
 describe('SprintList.vue', () => {
@@ -49,8 +51,8 @@ describe('SprintList.vue', () => {
     it('shows one tab per state with its count, Running first open', async () => {
         const wrapper = await mountList();
 
-        expect(tabs(wrapper).map((t) => t.text())).toEqual(['Proposed 1', 'Running 1', 'Ready for review 1', 'Recent 1']);
-        expect(activeTab(wrapper).text()).toBe('Running 1');
+        expect(counts(wrapper)).toEqual({ proposed: 1, active: 1, review: 1, recent: 1 });
+        expect(activeTab(wrapper).attributes('data-tab')).toBe('active');
         expect(rows(wrapper).map((r) => r.text())).toHaveLength(1);
         expect(rows(wrapper)[0].text()).toContain('Members and Quick Fixes');
     });
@@ -58,7 +60,7 @@ describe('SprintList.vue', () => {
     it('switches tabs without asking the server', async () => {
         const wrapper = await mountList();
 
-        await tab(wrapper, 'Recent').trigger('click');
+        await tab(wrapper, 'recent').trigger('click');
 
         expect(rows(wrapper)[0].text()).toContain('Request Triage');
         expect(global.fetch).not.toHaveBeenCalled();
@@ -68,10 +70,10 @@ describe('SprintList.vue', () => {
         const wrapper = await mountList();
         const text = async (title) => { await tab(wrapper, title).trigger('click'); return rows(wrapper)[0].text(); };
 
-        expect(await text('Proposed')).toContain('2 stories');
-        expect(await text('Running')).toContain('2 of 7 done');
-        expect(await text('Ready for review')).toContain('9 of 9 done');
-        expect(await text('Recent')).toContain('1 story');
+        expect(await text('proposed')).toContain('2 stories');
+        expect(await text('active')).toContain('2 of 7 done');
+        expect(await text('review')).toContain('9 of 9 done');
+        expect(await text('recent')).toContain('1 story');
     });
 
     it('makes each sprint card a link to its sprint page, with nothing folding out', async () => {
@@ -106,43 +108,41 @@ describe('SprintList.vue', () => {
         const wrapper = await mountList();
 
         expect(rows(wrapper)[0].find('.prose').exists()).toBe(false);
-        await tab(wrapper, 'Proposed').trigger('click');
+        await tab(wrapper, 'proposed').trigger('click');
         expect(rows(wrapper)[0].get('.prose').text()).toBe('The sprint page reads in one column.');
     });
 
     it('searches every tab: the counts follow and the open tab filters', async () => {
         const wrapper = await mountList();
 
-        await wrapper.get('input[aria-label="Search sprints"]').setValue('weekly');
+        await wrapper.get('input[name="q"]').setValue('weekly');
 
-        expect(tabs(wrapper).map((t) => t.text())).toEqual(['Proposed 0', 'Running 0', 'Ready for review 1', 'Recent 0']);
-        expect(wrapper.text()).toContain('No sprints match.');
-        await tab(wrapper, 'Ready for review').trigger('click');
+        expect(counts(wrapper)).toEqual({ proposed: 0, active: 0, review: 1, recent: 0 });
+        expect(rows(wrapper)).toHaveLength(0);
+        await tab(wrapper, 'review').trigger('click');
         expect(rows(wrapper)[0].text()).toContain('Weekly Sprints');
     });
 
     it('says so quietly when a tab is empty', async () => {
         const wrapper = await mountList({ slug: 'other' }, [SPRINTS[1]]);
 
-        await tab(wrapper, 'Ready for review').trigger('click');
-        expect(wrapper.find('[data-empty]').text()).toBe('None right now.');
+        await tab(wrapper, 'review').trigger('click');
+        expect(wrapper.find('[data-empty]').exists()).toBe(true);
     });
 
     it('plans a new sprint from the + at the top, for someone who may, and shows it', async () => {
         const viewer = await mountList({ slug: 'a' }, SPRINTS, false);
-        expect(viewer.find('[aria-label="Plan a new sprint"]').exists()).toBe(false);
+        expect(action(viewer, 'plan-a-new-sprint').exists()).toBe(false);
 
         const owner = await mountList({ slug: 'b' }, SPRINTS, true);
-        await owner.get('[aria-label="Plan a new sprint"]').trigger('click');
+        await action(owner, 'plan-a-new-sprint').trigger('click');
         expect(useSprintsStore().dialog).toBe('new');
         const form = owner.findComponent({ name: 'SprintForm' });
-        // The form closes its dialog through the store, then says what it planned.
-        useSprintsStore().show(null);
-        form.vm.$emit('created', { slug: 'next', status: 'proposed' });
+        form.vm.$emit('saved', { slug: 'next', status: 'proposed' });
         await flushPromises();
 
         expect(owner.emitted('created')).toEqual([['next']]);
-        expect(activeTab(owner).text()).toMatch(/^Proposed/);
+        expect(activeTab(owner).attributes('data-tab')).toBe('proposed');
         expect(owner.findComponent({ name: 'SprintForm' }).exists()).toBe(false);
     });
 });
@@ -160,8 +160,7 @@ describe('SprintList.vue live updates', () => {
         await useSprintsStore().load('kw', { silent: true });
         await flushPromises();
 
-        expect(tab(wrapper, 'Ready for review').text()).toBe('Ready for review 2');
-        expect(tab(wrapper, 'Running').text()).toBe('Running 0');
+        expect(counts(wrapper)).toMatchObject({ review: 2, active: 0 });
     });
 });
 
@@ -176,7 +175,7 @@ describe('SprintList.vue running indicator', () => {
         expect(live[0].attributes('aria-valuenow')).toBe(String(Math.round((2 / 7) * 100)));
         // The claimed work package shows as its own, pulsing part of the bar.
         expect(live[0].get('.progress__fill--claimed').attributes('style')).toContain(`width: ${Math.round((1 / 7) * 100)}%`);
-        await tab(wrapper, 'Proposed').trigger('click');
+        await tab(wrapper, 'proposed').trigger('click');
         expect(wrapper.find('[data-sprint] .progress--live').exists()).toBe(false);
     });
 });

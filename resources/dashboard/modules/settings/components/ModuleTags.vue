@@ -59,14 +59,14 @@ async function save() {
                         maxlength="100"
                         :aria-label="`Tag ${index + 1}`"
                     />
-                    <button type="button" class="btn btn--danger" @click="remove(index)">Remove</button>
+                    <button type="button" class="btn btn--danger" data-action="remove" @click="remove(index)">Remove</button>
                 </div>
-                <button type="button" class="btn checklist__add" @click="add">Add tag</button>
+                <button type="button" class="btn checklist__add" data-action="add-tag" @click="add">Add tag</button>
             </fieldset>
 
             <div class="form__actions">
                 <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
-                <button type="submit" class="btn btn--primary" :disabled="state.saving">Save</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.saving" data-action="save">Save</button>
             </div>
         </form>
 

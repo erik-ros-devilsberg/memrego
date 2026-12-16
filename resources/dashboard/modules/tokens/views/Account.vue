@@ -93,7 +93,7 @@ function confirm() {
                                         A human developer sends the sprint to review
                                     </label>
                                 </div>
-                                <IconButton icon="remove" :label="`Remove from ${project.name}`" @click="state.pending = { token, project }" />
+                                <IconButton icon="remove" :label="`Remove from ${project.name}`" data-action="remove-from" @click="state.pending = { token, project }" />
                             </li>
                         </ul>
                         <p v-else class="row__meta">Not on any project: it reaches nothing.</p>
@@ -108,14 +108,14 @@ function confirm() {
                             <option v-for="project in linkable(token)" :key="project.slug" :value="project.slug">{{ project.name }}</option>
                         </select>
                         <template #actions>
-                            <IconButton icon="delete" label="Revoke token" @click="state.pending = { token, project: null }" />
+                            <IconButton icon="delete" label="Revoke token" data-action="revoke-token" @click="state.pending = { token, project: null }" />
                         </template>
                     </TokenRow>
                 </template>
             </ul>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div v-if="tokens.loaded" class="action-group">
-                <IconButton icon="add" label="New token" @click="state.creating = true" />
+                <IconButton icon="add" label="New token" data-action="new-token" @click="state.creating = true" />
             </div>
         </section>
     </div>

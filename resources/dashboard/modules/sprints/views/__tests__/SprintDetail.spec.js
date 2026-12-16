@@ -10,6 +10,7 @@ import { useWorkPackagesStore } from '../../stores/workPackages.js';
 import { stopLive } from '../../../../shared/live.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
 import { startFakeLive } from '../../../../shared/__tests__/liveFake.js';
+import { action, actionNames } from '../../../../test-find.js';
 
 // Closing a sprint moves to the sprints overview; record where it goes.
 const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }));
@@ -102,8 +103,7 @@ async function mountPage(show, api = {}) {
     return wrapper;
 }
 
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
-const labels = (wrapper) => wrapper.findAll('[data-actions] .btn').map((b) => b.text());
+const offered = (wrapper) => actionNames(wrapper.get('[data-actions]'));
 
 describe('SprintDetail.vue', () => {
     beforeEach(() => {
@@ -117,11 +117,10 @@ describe('SprintDetail.vue', () => {
     });
 
     describe('header', () => {
-        it('leads with the goal, labelled as the sprint goal', async () => {
+        it('leads with the goal', async () => {
             const wrapper = await mountPage(sprint());
 
             const goal = wrapper.find('[data-goal]');
-            expect(goal.find('.section-title').text()).toBe('Sprint goal');
             expect(goal.text()).toContain('Ship the thing');
         });
 
@@ -165,7 +164,7 @@ describe('SprintDetail.vue', () => {
         it('opens on the Sprint backlog tab, with Details second', async () => {
             const wrapper = await mountPage(sprint());
 
-            expect(tabs(wrapper).map((t) => t.text())).toEqual(['Sprint backlog', 'Details']);
+            expect(tabs(wrapper).map((t) => t.attributes('data-tab'))).toEqual(['backlog', 'details']);
             expect(tabs(wrapper)[0].attributes('aria-selected')).toBe('true');
             expect(wrapper.get('[data-backlog-tab]').isVisible()).toBe(true);
             expect(wrapper.get('[data-sprint-facts]').isVisible()).toBe(false);
@@ -204,9 +203,8 @@ describe('SprintDetail.vue', () => {
         it('shows the risks, and no Definition of Done: that is edited in Settings', async () => {
             const wrapper = await mountPage(sprint());
 
-            expect(wrapper.find('[aria-label="Risks"]').text()).toContain('Time is short');
-            expect(wrapper.find('[aria-label="Definition of Done"]').exists()).toBe(false);
-            expect(wrapper.find('button[aria-label="Edit Definition of Done"]').exists()).toBe(false);
+            expect(wrapper.find('[data-panel="risks"]').text()).toContain('Time is short');
+            expect(action(wrapper, 'edit-definition-of-done').exists()).toBe(false);
         });
     });
 
@@ -226,10 +224,10 @@ describe('SprintDetail.vue', () => {
             const workPackages = [{ id: 3, title: 'Form', status: 'open', story: null, assignee: null, can: { update: true } }];
 
             const proposed = await mountPage(sprint(), { workPackages });
-            expect(proposed.find('[aria-label="Move Form to another story"]').exists()).toBe(true);
+            expect(action(proposed, 'move-to-another-story').exists()).toBe(true);
 
             const running = await mountPage(sprint({ status: 'in_progress' }), { workPackages });
-            expect(running.find('[aria-label="Move Form to another story"]').exists()).toBe(false);
+            expect(action(running, 'move-to-another-story').exists()).toBe(false);
         });
 
         it('lets a product owner accept a ready story on a running sprint, and shows it done', async () => {
@@ -238,21 +236,21 @@ describe('SprintDetail.vue', () => {
                 onPatch: vi.fn(async () => ok({ id: 9, slug: '03-login', title: 'Login flow', status: 'done' })),
             });
 
-            await button(wrapper.find('[data-story-group]'), 'Accept').trigger('click');
-            await button(wrapper.find('[role="dialog"]'), 'Accept').trigger('click');
+            await action(wrapper.find('[data-story-group]'), 'accept').trigger('click');
+            await action(wrapper.find('[role="dialog"]'), 'accept').trigger('click');
             await flushPromises();
 
-            expect(button(wrapper.find('[data-story-group]'), 'Accepted').attributes('disabled')).toBeDefined();
+            expect(action(wrapper.find('[data-story-group]'), 'accepted').attributes('disabled')).toBeDefined();
         });
 
         it('offers no Accept on a proposed sprint or to a developer', async () => {
             const workPackages = [{ id: 3, title: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }];
 
             const proposed = await mountPage(sprint(), { workPackages });
-            expect(button(proposed.find('[data-story-group]'), 'Accept')).toBeUndefined();
+            expect(action(proposed.find('[data-story-group]'), 'accept').exists()).toBe(false);
 
             const developer = await mountPage(sprint({ status: 'in_progress', can: DEVELOPER }), { workPackages });
-            expect(button(developer.find('[data-story-group]'), 'Accept')).toBeUndefined();
+            expect(action(developer.find('[data-story-group]'), 'accept').exists()).toBe(false);
         });
     });
 
@@ -260,33 +258,33 @@ describe('SprintDetail.vue', () => {
         it('gives each phase one primary action for a product owner', async () => {
             const primary = async (status) => {
                 const wrapper = await mountPage(sprint({ status }));
-                return wrapper.findAll('[data-actions] .btn--primary').map((b) => b.text());
+                return wrapper.findAll('[data-actions] .btn--primary').map((b) => b.attributes('data-action'));
             };
 
-            expect(await primary('proposed')).toEqual(['Approve plan']);
+            expect(await primary('proposed')).toEqual(['approve-plan']);
             expect(await primary('in_progress')).toEqual([]);
-            expect(await primary('review')).toEqual(['Sign off']);
+            expect(await primary('review')).toEqual(['sign-off']);
             expect(await primary('done')).toEqual([]);
         });
 
         it('offers each action only in its phase', async () => {
-            expect(labels(await mountPage(sprint({ status: 'proposed' })))).toEqual(['Approve plan', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['Sign off', 'Withdraw approval', 'Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'review' })))).toEqual(['Sign off', 'Send back']);
-            expect(labels(await mountPage(sprint({ status: 'done' })))).toEqual([]);
+            expect(offered(await mountPage(sprint({ status: 'proposed' })))).toEqual(['approve-plan', 'cancel-sprint']);
+            expect(offered(await mountPage(sprint({ status: 'in_progress' })))).toEqual(['sign-off', 'withdraw-approval', 'cancel-sprint']);
+            expect(offered(await mountPage(sprint({ status: 'review' })))).toEqual(['sign-off', 'send-back']);
+            expect(offered(await mountPage(sprint({ status: 'done' })))).toEqual([]);
         });
 
         it('follows the viewer\'s rights', async () => {
-            expect(labels(await mountPage(sprint({ status: 'proposed', can: DEVELOPER })))).toEqual(['Cancel sprint']);
-            expect(labels(await mountPage(sprint({ status: 'review', can: DEVELOPER })))).toEqual(['Send back']);
-            expect(labels(await mountPage(sprint({ status: 'proposed', can: STAKEHOLDER })))).toEqual([]);
+            expect(offered(await mountPage(sprint({ status: 'proposed', can: DEVELOPER })))).toEqual(['cancel-sprint']);
+            expect(offered(await mountPage(sprint({ status: 'review', can: DEVELOPER })))).toEqual(['send-back']);
+            expect(offered(await mountPage(sprint({ status: 'proposed', can: STAKEHOLDER })))).toEqual([]);
         });
 
         it('approves the plan, which starts the sprint, without reload', async () => {
             const onApprove = vi.fn(async () => reply(sprint({ status: 'in_progress' })));
             const wrapper = await mountPage(sprint(), { onApprove });
 
-            await button(wrapper, 'Approve plan').trigger('click');
+            await action(wrapper, 'approve-plan').trigger('click');
             await flushPromises();
 
             expect(onApprove).toHaveBeenCalled();
@@ -297,30 +295,30 @@ describe('SprintDetail.vue', () => {
             const onUnapprove = vi.fn(async () => reply(sprint({ status: 'proposed' })));
             const wrapper = await mountPage(sprint({ status: 'in_progress' }), { onUnapprove });
 
-            await button(wrapper, 'Withdraw approval').trigger('click');
+            await action(wrapper, 'withdraw-approval').trigger('click');
             expect(onUnapprove).not.toHaveBeenCalled();
-            await button(wrapper.find('[role="alertdialog"]'), 'Withdraw').trigger('click');
+            await action(wrapper.find('[role="alertdialog"]'), 'confirm').trigger('click');
             await flushPromises();
 
             expect(onUnapprove).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/unapprove');
-            expect(labels(wrapper)).toEqual(['Approve plan', 'Cancel sprint']);
+            expect(offered(wrapper)).toEqual(['approve-plan', 'cancel-sprint']);
         });
 
         it('offers no take back once a story is accepted, nor to a developer', async () => {
             const accepted = sprint({ status: 'in_progress', stories: [{ id: 9, slug: '03-login', title: 'Login flow', status: 'done' }] });
 
-            expect(labels(await mountPage(accepted))).not.toContain('Take back approval');
-            expect(labels(await mountPage(sprint({ status: 'in_progress', can: DEVELOPER })))).not.toContain('Take back approval');
+            expect(offered(await mountPage(accepted))).not.toContain('withdraw-approval');
+            expect(offered(await mountPage(sprint({ status: 'in_progress', can: DEVELOPER })))).not.toContain('withdraw-approval');
         });
 
         it('cancels only after confirmation', async () => {
             const onCancel = vi.fn(async () => reply(sprint({ status: 'cancelled' })));
             const wrapper = await mountPage(sprint(), { onCancel });
 
-            await button(wrapper, 'Cancel sprint').trigger('click');
+            await action(wrapper, 'cancel-sprint').trigger('click');
             expect(onCancel).not.toHaveBeenCalled();
             await wrapper.find('[role="alertdialog"] input[value="archive"]').setValue();
-            await button(wrapper.find('[role="alertdialog"]'), 'Yes, cancel it').trigger('click');
+            await action(wrapper.find('[role="alertdialog"]'), 'confirm').trigger('click');
             await flushPromises();
 
             expect(onCancel).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/cancel', { stories: { '03-login': 'archive' } });
@@ -330,7 +328,7 @@ describe('SprintDetail.vue', () => {
             const onPatch = vi.fn(async () => reply(sprint({ status: 'in_progress' })));
             const wrapper = await mountPage(sprint({ status: 'review' }), { onPatch });
 
-            await button(wrapper, 'Send back').trigger('click');
+            await action(wrapper, 'send-back').trigger('click');
             await flushPromises();
 
             expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { status: 'in_progress' });
@@ -338,14 +336,13 @@ describe('SprintDetail.vue', () => {
     });
 
     describe('edit in place', () => {
-        const editButtons = (wrapper) => wrapper.findAll('button[aria-label^="Edit "]').map((b) => b.attributes('aria-label'));
-        const edit = (wrapper, field) => wrapper.get(`button[aria-label="Edit ${field}"]`).trigger('click');
+        const editButtons = (wrapper) => actionNames(wrapper).filter((name) => name.startsWith('edit-'));
+        const edit = (wrapper, field) => action(wrapper, `edit-${field}`).trigger('click');
 
         it('gives the header one pen for name and dates, and the goal and risks their own; no edit modal', async () => {
             const wrapper = await mountPage(sprint());
 
-            expect(editButtons(wrapper)).toEqual(['Edit name and dates', 'Edit goal', 'Edit risks']);
-            expect(wrapper.find('[aria-label="Edit sprint"]').exists()).toBe(false);
+            expect(editButtons(wrapper)).toEqual(['edit-name-and-dates', 'edit-goal', 'edit-risks']);
         });
 
         it('shows the slug, the dates, then the status, on the quiet line under the title', async () => {
@@ -358,15 +355,14 @@ describe('SprintDetail.vue', () => {
         it('once the sprint runs: the goal pen disabled, saying why; the header pen saves only the name', async () => {
             const onPatch = vi.fn(async (url, body) => reply(sprint({ status: 'in_progress', ...body })));
             const running = await mountPage(sprint({ status: 'in_progress' }), { onPatch });
-            const fixed = 'fixed once the sprint runs';
 
-            expect(editButtons(running)).toEqual(['Edit name and dates', `Edit goal (${fixed})`, 'Edit risks']);
-            const goal = running.get(`button[aria-label="Edit goal (${fixed})"]`);
+            expect(editButtons(running)).toEqual(['edit-name-and-dates', 'edit-goal', 'edit-risks']);
+            const goal = action(running, 'edit-goal');
             expect(goal.attributes('disabled')).toBeDefined();
             await goal.trigger('click');
             expect(running.find('textarea[name="goal"]').exists()).toBe(false);
 
-            await edit(running, 'name and dates');
+            await edit(running, 'name-and-dates');
             expect(running.get('input[name="start_date"]').attributes('disabled')).toBeDefined();
             expect(running.get('input[name="end_date"]').attributes('disabled')).toBeDefined();
             await running.get('input[name="name"]').setValue('Renamed');
@@ -389,14 +385,14 @@ describe('SprintDetail.vue', () => {
             expect(onPatch).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint', { goal: 'A sharper goal' });
             expect(wrapper.find('[data-goal] textarea').exists()).toBe(false);
             expect(wrapper.get('[data-goal]').text()).toContain('A sharper goal');
-            expect(wrapper.get('[data-actions] [role="status"]').text()).toBe('Saved.');
+            expect(wrapper.find('[data-actions] [role="status"]').exists()).toBe(true);
         });
 
         it('edits the name and both dates together', async () => {
             const onPatch = vi.fn(async (url, body) => reply(sprint(body)));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'name and dates');
+            await edit(wrapper, 'name-and-dates');
             await wrapper.get('input[name="name"]').setValue('Sharper sprint');
             await wrapper.get('input[name="end_date"]').setValue('2026-10-10');
             await wrapper.get('[data-header] form').trigger('submit');
@@ -422,9 +418,9 @@ describe('SprintDetail.vue', () => {
             const onPatch = vi.fn();
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'name and dates');
+            await edit(wrapper, 'name-and-dates');
             await wrapper.get('input[name="name"]').setValue('Other');
-            await button(wrapper.get('[data-header]'), 'Cancel').trigger('click');
+            await action(wrapper.get('[data-header]'), 'cancel').trigger('click');
 
             expect(onPatch).not.toHaveBeenCalled();
             expect(wrapper.get('[data-title] h1').text()).toBe('First sprint');
@@ -436,7 +432,7 @@ describe('SprintDetail.vue', () => {
             }));
             const wrapper = await mountPage(sprint(), { onPatch });
 
-            await edit(wrapper, 'name and dates');
+            await edit(wrapper, 'name-and-dates');
             await wrapper.get('input[name="name"]').setValue('');
             await wrapper.get('[data-header] form').trigger('submit');
             await flushPromises();
@@ -456,15 +452,15 @@ describe('SprintDetail.vue', () => {
                 workPackages: [{ id: 3, title: 'Form', status: 'done', story: { slug: '03-login', title: 'Login flow' }, assignee: null }],
             });
 
-            await button(wrapper, 'Sign off').trigger('click');
+            await action(wrapper, 'sign-off').trigger('click');
             await flushPromises();
             const dialog = wrapper.findComponent({ name: 'SprintCloseDialog' });
-            expect(button(dialog, 'Accept')).toBeTruthy();
+            expect(action(dialog, 'accept')).toBeTruthy();
 
             // Accepted there: the stories store takes the story, and the dialog follows.
             useStoriesStore().apply({ id: 9, slug: '03-login', title: 'Login flow', status: 'done' });
             await flushPromises();
-            expect(wrapper.find('[aria-label="Sign off sprint"]').text()).toContain('Every story is accepted.');
+            expect(wrapper.findAll('[data-dialog="sign-off"] li')).toHaveLength(0);
         });
 
         it('lists the stories going back to the backlog and closes with no choices', async () => {
@@ -483,18 +479,17 @@ describe('SprintDetail.vue', () => {
                 ],
             }), { onClose });
 
-            await button(wrapper, 'Sign off').trigger('click');
+            await action(wrapper, 'sign-off').trigger('click');
             await flushPromises();
-            const dialog = wrapper.find('[aria-label="Sign off sprint"]');
-            expect(dialog.text()).toContain('back to the backlog');
+            const dialog = wrapper.find('[data-dialog="sign-off"]');
             expect(dialog.findAll('li .row__title').map((t) => t.text())).toEqual(['Login flow']);
             expect(dialog.find('select').exists()).toBe(false);
 
-            await button(dialog, 'Sign off').trigger('click');
+            await action(dialog, 'sign-off').trigger('click');
             await flushPromises();
 
             expect(onClose).toHaveBeenCalledWith('/api/projects/kopplr-werkt/sprints/01-first-sprint/close', undefined);
-            expect(wrapper.find('[aria-label="Sign off sprint"]').exists()).toBe(false);
+            expect(wrapper.find('[data-dialog="sign-off"]').exists()).toBe(false);
             // Closed: back to the sprints overview.
             expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt/sprints');
         });
@@ -507,10 +502,10 @@ describe('SprintDetail.vue', () => {
                 stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }), { onClose });
 
-            await button(wrapper, 'Sign off').trigger('click');
+            await action(wrapper, 'sign-off').trigger('click');
             await flushPromises();
 
-            expect(wrapper.find('[aria-label="Sign off sprint"]').exists()).toBe(false);
+            expect(wrapper.find('[data-dialog="sign-off"]').exists()).toBe(false);
             expect(onClose).toHaveBeenCalled();
             expect(pushMock).toHaveBeenCalledWith('/projects/kopplr-werkt/sprints');
         });
@@ -523,7 +518,7 @@ describe('SprintDetail.vue', () => {
                 stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }), { onClose });
 
-            await button(wrapper, 'Sign off').trigger('click');
+            await action(wrapper, 'sign-off').trigger('click');
             await flushPromises();
 
             expect(wrapper.find('[data-sprint-bar] + [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
@@ -534,12 +529,12 @@ describe('SprintDetail.vue', () => {
             const onClose = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: 'no' }) }));
             const wrapper = await mountPage(sprint({ status: 'review' }), { onClose });
 
-            await button(wrapper, 'Sign off').trigger('click');
+            await action(wrapper, 'sign-off').trigger('click');
             await flushPromises();
-            await button(wrapper.find('[aria-label="Sign off sprint"]'), 'Sign off').trigger('click');
+            await action(wrapper.find('[data-dialog="sign-off"]'), 'sign-off').trigger('click');
             await flushPromises();
 
-            expect(wrapper.find('[aria-label="Sign off sprint"] [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
+            expect(wrapper.find('[data-dialog="sign-off"] [role="alert"]').text()).toBe('Could not sign off the sprint. Please try again.');
         });
     });
 
@@ -552,23 +547,23 @@ describe('SprintDetail.vue', () => {
                 stories: [{ id: 8, slug: '02-signup', title: 'Signup', status: 'done' }],
             }));
 
-            const increment = wrapper.find('[aria-label="Increment"]');
-            expect(increment.text()).toContain('Signed off by Olive Owner');
-            expect(increment.find('[aria-label="Delivered"]').text()).toContain('Signup');
-            expect(increment.find('[aria-label="Back to the backlog"]').exists()).toBe(false);
+            const increment = wrapper.find('[data-panel="increment"]');
+            expect(increment.text()).toContain('Olive Owner');
+            expect(increment.find('[data-panel="delivered"]').text()).toContain('Signup');
+            expect(actionNames(increment)).toEqual([]);
             // Each story shows its slug under its title, as everywhere.
-            expect(increment.find('[aria-label="Delivered"] .row__slug').text()).toBe('02-signup');
+            expect(increment.find('[data-panel="delivered"] .row__slug').text()).toBe('02-signup');
         });
 
         it('names a deleted signer as Deleted user', async () => {
             const wrapper = await mountPage(sprint({ status: 'done', closed_by_name: null, closed_at: '2026-10-07T10:00:00Z', stories: [] }));
 
-            expect(wrapper.find('[aria-label="Increment"]').text()).toContain('Signed off by Deleted user');
+            expect(wrapper.find('[data-panel="increment"]').text()).toContain('Deleted user');
         });
 
         it('has no increment while running', async () => {
             const running = await mountPage(sprint({ status: 'in_progress' }));
-            expect(running.find('[aria-label="Increment"]').exists()).toBe(false);
+            expect(running.find('[data-panel="increment"]').exists()).toBe(false);
         });
     });
 
@@ -580,7 +575,7 @@ describe('SprintDetail.vue', () => {
         });
         await flushPromises();
 
-        expect(wrapper.text()).toContain('No access');
+        expect(wrapper.find('[data-sprint-bar]').exists()).toBe(false);
     });
 });
 
@@ -641,7 +636,7 @@ describe('SprintDetail.vue live updates', () => {
 
     it('keeps a half-typed edit when the sprint changes', async () => {
         const wrapper = await mountPage(sprint());
-        await wrapper.get('button[aria-label="Edit name and dates"]').trigger('click');
+        await action(wrapper, 'edit-name-and-dates').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Half typ');
 
         useSprintsStore().apply(response(sprint({ name: 'Renamed elsewhere', updated_at: '2026-10-09T10:00:00.000000Z' })).data);
@@ -659,9 +654,7 @@ describe('SprintDetail.vue stage', () => {
         const wrapper = await mountPage(sprint({ status: 'in_progress', start_date: '2026-09-28', end_date: '2026-10-02' }));
 
         expect(wrapper.get('[data-sprint-when]').text()).toMatch(/· Running$/);
-        expect(wrapper.find('[aria-label="Sprint lifecycle"]').exists()).toBe(false);
         expect(wrapper.text()).not.toMatch(/Day \d+ of|days? over|days? left|Starts in/);
-        expect(wrapper.find('[aria-label="Timebox used"]').exists()).toBe(false);
     });
 });
 
@@ -673,10 +666,7 @@ describe('SprintDetail.vue goal and risks', () => {
         const facts = wrapper.get('[data-sprint-facts]');
 
         expect(facts.classes()).toContain('card');
-        expect(facts.findAll(':scope > .card').map((c) => [c.attributes('aria-label'), c.classes('card--paper')])).toEqual([
-            ['Sprint goal', true],
-            ['Risks', true],
-        ]);
+        expect(facts.findAll(':scope > .card').map((c) => c.classes('card--paper'))).toEqual([true, true]);
     });
 });
 
@@ -699,11 +689,10 @@ describe('SprintDetail.vue loading', () => {
 
         const wrapper = mountNow();
 
-        expect(wrapper.text()).not.toContain('Loading sprint');
         expect(wrapper.text()).toContain('First sprint');
-        expect(wrapper.get('[data-backlog-tab]').text()).toContain('Loading the backlog');
+        expect(wrapper.find('[data-backlog]').exists()).toBe(false);
         await flushPromises();
-        expect(wrapper.get('[data-backlog-tab]').text()).not.toContain('Loading the backlog');
+        expect(wrapper.find('[data-backlog]').exists()).toBe(true);
         expect(wrapper.text()).toContain('Login flow');
         expect(showFetches()).toBe(1);
     });

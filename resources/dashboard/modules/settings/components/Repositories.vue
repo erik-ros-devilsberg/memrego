@@ -1,9 +1,10 @@
 <script setup>
 import { computed, reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 import { useProjectsStore } from '../../projects/stores/projects.js';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // The project's repositories: a project may run several, and each work package
 // names the one it is built in. A product owner writes them here; everyone else
@@ -29,10 +30,6 @@ const state = reactive({
     error: null,
 });
 
-const failure = (e, fallback) => (e instanceof ApiError && e.body?.errors
-    ? [Object.values(e.body.errors)[0]].flat()[0]
-    : fallback);
-
 function openForm(repository = null) {
     state.editing = repository;
     state.form = {
@@ -55,7 +52,7 @@ async function save() {
         }
         state.open = false;
     } catch (e) {
-        state.formError = failure(e, 'Could not save the repository. Please try again.');
+        state.formError = refusalText(e, 'Could not save the repository. Please try again.');
     } finally {
         state.saving = false;
     }
@@ -68,7 +65,7 @@ async function confirmRemove() {
     try {
         await projectsStore.removeRepository(props.project.slug, repository.id);
     } catch (e) {
-        state.error = failure(e, 'Could not remove the repository. Please try again.');
+        state.error = refusalText(e, 'Could not remove the repository. Please try again.');
     }
 }
 </script>
@@ -87,37 +84,33 @@ async function confirmRemove() {
                     <span class="row__meta">{{ repository.url }}</span>
                 </span>
                 <div v-if="canEdit" class="row__end">
-                    <IconButton icon="edit" :label="`Edit ${repository.name}`" @click="openForm(repository)" />
-                    <IconButton icon="delete" :label="`Remove ${repository.name}`" @click="state.removing = repository" />
+                    <IconButton icon="edit" :label="`Edit ${repository.name}`" data-action="edit" @click="openForm(repository)" />
+                    <IconButton icon="delete" :label="`Remove ${repository.name}`" data-action="remove" @click="state.removing = repository" />
                 </div>
             </li>
         </ul>
 
         <div v-if="canEdit" class="action-group">
-            <button type="button" class="btn btn--primary" @click="openForm()">Add repository</button>
+            <button type="button" class="btn btn--primary" data-action="add-repository" @click="openForm()">Add repository</button>
         </div>
 
-        <div v-if="state.open" class="modal-overlay" @click.self="state.open = false">
-            <div class="modal" role="dialog" aria-modal="true" aria-label="Repository">
-                <button type="button" class="modal__close" aria-label="Close" @click="state.open = false">&times;</button>
-                <h3 class="modal__heading">{{ state.editing ? 'Edit repository' : 'Add repository' }}</h3>
-                <form class="form" @submit.prevent="save">
-                    <p v-if="state.formError" class="field__error" role="alert">{{ state.formError }}</p>
-                    <label class="field">
-                        <span class="field__label">Name</span>
-                        <input v-model="state.form.name" class="field__input" name="name" maxlength="100" required>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">Remote URL</span>
-                        <input v-model="state.form.url" class="field__input" name="url" maxlength="255" required>
-                    </label>
-                    <div class="form__actions">
-                        <button type="button" class="btn" @click="state.open = false">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="state.saving">Save</button>
-                    </div>
-                </form>
-            </div>
-        </div>
+        <PopUp v-if="state.open" :title="state.editing ? 'Edit repository' : 'Add repository'" @close="state.open = false">
+            <form class="form" @submit.prevent="save">
+                <p v-if="state.formError" class="field__error" role="alert">{{ state.formError }}</p>
+                <label class="field">
+                    <span class="field__label">Name</span>
+                    <input v-model="state.form.name" class="field__input" name="name" maxlength="100" required>
+                </label>
+                <label class="field">
+                    <span class="field__label">Remote URL</span>
+                    <input v-model="state.form.url" class="field__input" name="url" maxlength="255" required>
+                </label>
+                <div class="form__actions">
+                    <button type="button" class="btn" data-action="cancel" @click="state.open = false">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.saving" data-action="save">Save</button>
+                </div>
+            </form>
+        </PopUp>
 
         <ConfirmDialog
             v-if="state.removing"

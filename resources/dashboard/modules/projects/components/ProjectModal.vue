@@ -1,5 +1,6 @@
 <script setup>
 import ProjectForm from './ProjectForm.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // The "Add project" dialog. Create-only: an existing project is edited on its
 // Settings page, not here.
@@ -12,12 +13,7 @@ function onCreated(project) {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('close')">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Add project">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
-            <h3 class="modal__heading">Add project</h3>
-
-            <ProjectForm :project="null" @created="onCreated" @cancel="emit('close')" />
-        </div>
-    </div>
+    <PopUp title="Add project" @close="emit('close')">
+        <ProjectForm :project="null" @created="onCreated" @cancel="emit('close')" />
+    </PopUp>
 </template>

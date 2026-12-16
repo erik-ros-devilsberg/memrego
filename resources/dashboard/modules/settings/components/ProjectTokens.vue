@@ -6,6 +6,7 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import TokenRow from '../../tokens/components/TokenRow.vue';
 import { useOwnTokensStore } from '../../tokens/stores/ownTokens.js';
 import { removeMessage, revokeMessage, saveError } from '../../tokens/text.js';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 const props = defineProps({
     slug: { type: String, required: true },
@@ -74,43 +75,39 @@ async function confirm() {
                     :token="t"
                 >
                     <template v-if="t.can?.remove" #actions>
-                        <IconButton icon="remove" label="Remove from this project" @click="state.pending = { token: t, revoke: false }" />
+                        <IconButton icon="remove" label="Remove from this project" data-action="remove-from-this-project" @click="state.pending = { token: t, revoke: false }" />
                         <!-- Someone else's token, as a whole: an admin's. -->
-                        <IconButton v-if="t.can.revoke && !t.can.configure" icon="delete" label="Revoke token" @click="state.pending = { token: t, revoke: true }" />
+                        <IconButton v-if="t.can.revoke && !t.can.configure" icon="delete" label="Revoke token" data-action="revoke-token" @click="state.pending = { token: t, revoke: true }" />
                     </template>
                 </TokenRow>
             </ul>
             <p v-else class="row__meta">No agent tokens for this project yet.</p>
 
             <div v-if="tokensStore.canLink" class="action-group">
-                <IconButton icon="add" label="Add one of your tokens" @click="openLink" />
+                <IconButton icon="add" label="Add one of your tokens" data-action="add-one-of-your-tokens" @click="openLink" />
             </div>
         </template>
 
-        <div v-if="state.linking" class="modal-overlay" @click.self="state.linking = false">
-            <div class="modal" role="dialog" aria-modal="true" aria-label="Add one of your tokens">
-                <button type="button" class="modal__close" aria-label="Close" @click="state.linking = false">&times;</button>
-                <h3 class="modal__heading">Add one of your tokens</h3>
-                <p class="modal__message">The token can then be used for this project too. You create and manage your tokens on <router-link to="/account">your account page</router-link>.</p>
-                <p v-if="ownTokens.error" class="field__error">Could not load tokens.</p>
-                <p v-else-if="!ownTokens.loaded" class="row__meta">Loading tokens…</p>
-                <p v-else-if="!linkable.length" class="row__meta">You have no other tokens to add.</p>
-                <form v-else class="form" @submit.prevent="link">
-                    <label class="field">
-                        <span class="field__label">Token</span>
-                        <select v-model="state.linkId" class="field__select" name="token" required>
-                            <option value="" disabled>Choose a token</option>
-                            <option v-for="t in linkable" :key="t.id" :value="t.id">{{ t.name }}</option>
-                        </select>
-                    </label>
-                    <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
-                    <div class="form__actions">
-                        <button type="button" class="btn" @click="state.linking = false">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="!state.linkId">Add</button>
-                    </div>
-                </form>
-            </div>
-        </div>
+        <PopUp v-if="state.linking" title="Add one of your tokens" @close="state.linking = false">
+            <p class="modal__message">The token can then be used for this project too. You create and manage your tokens on <router-link to="/account">your account page</router-link>.</p>
+            <p v-if="ownTokens.error" class="field__error">Could not load tokens.</p>
+            <p v-else-if="!ownTokens.loaded" class="row__meta">Loading tokens…</p>
+            <p v-else-if="!linkable.length" class="row__meta">You have no other tokens to add.</p>
+            <form v-else class="form" @submit.prevent="link">
+                <label class="field">
+                    <span class="field__label">Token</span>
+                    <select v-model="state.linkId" class="field__select" name="token" required>
+                        <option value="" disabled>Choose a token</option>
+                        <option v-for="t in linkable" :key="t.id" :value="t.id">{{ t.name }}</option>
+                    </select>
+                </label>
+                <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
+                <div class="form__actions">
+                    <button type="button" class="btn" data-action="cancel" @click="state.linking = false">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="!state.linkId" data-action="add">Add</button>
+                </div>
+            </form>
+        </PopUp>
 
         <ConfirmDialog
             v-if="state.pending"

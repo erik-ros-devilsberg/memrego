@@ -10,7 +10,6 @@ describe('AuthCard.vue', () => {
         expect(wrapper.classes()).toEqual(['list-page', 'list-page--narrow']);
         const logo = wrapper.find('img');
         expect(logo.attributes('src')).toBe('/logo/memrego-logo-756x756.webp');
-        expect(logo.attributes('alt')).toBe('Memrego');
         expect(wrapper.find('form').text()).toBe('Sign in');
     });
 

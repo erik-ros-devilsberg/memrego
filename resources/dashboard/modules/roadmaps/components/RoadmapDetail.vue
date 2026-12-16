@@ -8,6 +8,7 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import { useRoadmapsStore } from '../stores/roadmaps.js';
 import MilestoneDialog from './MilestoneDialog.vue';
 import RoadmapDialog from './RoadmapDialog.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The open roadmap's body: its description, its actions (Choose for a product
 // owner, edit and delete for a writer), then two tabs: its milestones in order
@@ -70,6 +71,11 @@ function details(milestone) {
         milestone.comment_count ? `${milestone.comment_count} comment${milestone.comment_count === 1 ? '' : 's'}` : null,
     ].filter(Boolean).join(' · ');
 }
+
+const tabs = computed(() => [
+    { key: 'milestones', label: 'Milestones', count: props.roadmap.milestones.length || undefined },
+    { key: 'comments', label: 'Comments', count: props.roadmap.comment_count || undefined },
+]);
 </script>
 
 <template>
@@ -81,28 +87,13 @@ function details(milestone) {
         <p v-else class="row__meta">No description yet.</p>
 
         <div v-if="can.choose || can.update || can.delete" class="action-group">
-            <button v-if="can.choose" type="button" class="btn" :disabled="state.busy" @click="choose">{{ roadmap.chosen ? 'Unchoose' : 'Choose' }}</button>
-            <IconButton v-if="can.update" icon="edit" label="Edit roadmap" @click="store.show('edit')" />
-            <IconButton v-if="can.delete" icon="delete" label="Delete roadmap" @click="store.show('delete')" />
+            <button v-if="can.choose" type="button" class="btn" :disabled="state.busy" data-action="choose" @click="choose">{{ roadmap.chosen ? 'Unchoose' : 'Choose' }}</button>
+            <IconButton v-if="can.update" icon="edit" label="Edit roadmap" data-action="edit-roadmap" @click="store.show('edit')" />
+            <IconButton v-if="can.delete" icon="delete" label="Delete roadmap" data-action="delete-roadmap" @click="store.show('delete')" />
         </div>
         <p v-if="store.failure" class="field__error" role="alert">{{ store.failure }}</p>
 
-        <nav class="tabs" role="tablist" aria-label="Milestones or comments">
-            <button
-                type="button"
-                role="tab"
-                :class="['tabs__tab', { 'tabs__tab--active': state.tab === 'milestones' }]"
-                :aria-selected="state.tab === 'milestones' ? 'true' : 'false'"
-                @click="state.tab = 'milestones'"
-            >Milestones <span v-if="roadmap.milestones.length" class="badge badge--count">{{ roadmap.milestones.length }}</span></button>
-            <button
-                type="button"
-                role="tab"
-                :class="['tabs__tab', { 'tabs__tab--active': state.tab === 'comments' }]"
-                :aria-selected="state.tab === 'comments' ? 'true' : 'false'"
-                @click="state.tab = 'comments'"
-            >Comments <span v-if="roadmap.comment_count" class="badge badge--count">{{ roadmap.comment_count }}</span></button>
-        </nav>
+        <TabStrip v-model="state.tab" :tabs="tabs" label="Milestones or comments" />
 
         <CommentThread v-if="state.tab === 'comments'" :slug="slug" type="roadmap" :owner="roadmap.id" :version="roadmap.updated_at" />
 
@@ -114,11 +105,11 @@ function details(milestone) {
                     <span class="row__meta">{{ details(m) }}</span>
                 </span>
                 <div v-if="can.update" class="row__end">
-                    <IconButton icon="remove" :label="`Remove ${m.title}`" @click="state.removing = m" />
+                    <IconButton icon="remove" :label="`Remove ${m.title}`" data-action="remove" @click="state.removing = m" />
                 </div>
             </li>
             <li v-if="can.update">
-                <button type="button" class="row row--link row--add" @click="store.show({ milestone: null })">Add milestone</button>
+                <button type="button" class="row row--link row--add" data-action="add-milestone" @click="store.show({ milestone: null })">Add milestone</button>
             </li>
         </ul>
 

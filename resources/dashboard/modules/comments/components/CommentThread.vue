@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, watch } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useCommentsStore } from '../stores/comments.js';
 import { useProjectsStore } from '../../projects/stores/projects.js';
 import { shortDate } from '../../../shared/dates.js';
@@ -9,16 +9,21 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
 
 // A comment thread: on the story page's Comments tab (the tab shows the count),
-// in the request detail, and on a roadmap's and a milestone's Comments tab. The comments oldest first, then the add box. Each comment's `can` block decides whether this viewer gets the
-// inline Edit (author only) and Delete (author, product-owner, admin) controls.
+// in the request detail, and on the Comments tab of a roadmap, a milestone and a
+// work package. The comments oldest first, then the add box. Each comment's `can`
+// block decides whether this viewer gets the inline Edit and Delete controls.
 // Bodies are plain text — rendered escaped, with line breaks kept by .row__body.
 const props = defineProps({
     slug: { type: String, required: true },
-    // Whose thread: 'story' (by slug), or 'request', 'roadmap' or 'milestone' (by id).
+    // Whose thread: 'story' (by slug), 'request', 'roadmap' or 'milestone' (by id),
+    // or 'work_package' (by "<sprint slug>/<id>").
     type: { type: String, required: true },
     owner: { type: [String, Number], required: true },
     // The owner's updated_at, as its store holds it.
     version: { type: String, default: undefined },
+    // Whether this viewer may add one; by default, where the project takes comments
+    // (not once archived).
+    canComment: { type: Boolean, default: undefined },
 });
 
 const MAX_LENGTH = 2000;
@@ -26,8 +31,7 @@ const MAX_LENGTH = 2000;
 const commentsStore = useCommentsStore();
 const projectsStore = useProjectsStore();
 
-// The comment box shows where the project takes comments (not once archived).
-const canComment = computed(() => projectsStore.find(props.slug)?.can?.comment === true);
+const takesComments = computed(() => props.canComment ?? projectsStore.find(props.slug)?.can?.comment === true);
 
 // The panel's own state: the comment being written, the one being edited, the
 // one waiting on the delete confirmation, and how the last action went.
@@ -58,14 +62,6 @@ watch(() => props.version, (v) => {
 // like a conversation, with the box at the bottom.
 const conversation = computed(() => [...commentsStore.items].reverse());
 
-// Prefer the server's validation message; fall back to a generic one.
-function messageFrom(e, fallback) {
-    if (e instanceof ApiError && e.status === 422 && e.body?.errors?.body) {
-        return e.body.errors.body[0];
-    }
-    return fallback;
-}
-
 async function add() {
     const body = state.draft.trim();
     if (!body || state.adding) {
@@ -77,7 +73,7 @@ async function add() {
         await commentsStore.add(body);
         state.draft = '';
     } catch (e) {
-        state.addError = messageFrom(e, 'Could not post the comment. Please try again.');
+        state.addError = refusalText(e, 'Could not post the comment. Please try again.');
     } finally {
         state.adding = false;
     }
@@ -105,7 +101,7 @@ async function saveEdit() {
         await commentsStore.edit(state.editingId, body);
         state.editingId = null;
     } catch (e) {
-        state.editError = messageFrom(e, 'Could not save the comment. Please try again.');
+        state.editError = refusalText(e, 'Could not save the comment. Please try again.');
     } finally {
         state.saving = false;
     }
@@ -138,11 +134,11 @@ async function confirmDelete() {
                 <div class="title-row">
                     <span class="row__meta">
                         {{ writtenBy(comment) }} · {{ shortDate(comment.created_at) }}
-                        <template v-if="comment.edited"> · edited</template>
+                        <span v-if="comment.edited" data-edited> · edited</span>
                     </span>
                     <div v-if="state.editingId !== comment.id && (comment.can?.update || comment.can?.delete)" class="segmented">
-                        <IconButton v-if="comment.can?.update" icon="edit" label="Edit comment" @click="startEdit(comment)" />
-                        <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" @click="state.pendingDelete = comment" />
+                        <IconButton v-if="comment.can?.update" icon="edit" label="Edit comment" data-action="edit-comment" @click="startEdit(comment)" />
+                        <IconButton v-if="comment.can?.delete" icon="delete" label="Delete comment" data-action="delete-comment" @click="state.pendingDelete = comment" />
                     </div>
                 </div>
 
@@ -156,12 +152,13 @@ async function confirmDelete() {
                     ></textarea>
                     <span v-if="state.editError" class="field__error">{{ state.editError }}</span>
                     <div class="form__actions">
-                        <button type="button" class="btn" @click="cancelEdit">Cancel</button>
+                        <button type="button" class="btn" data-action="cancel" @click="cancelEdit">Cancel</button>
                         <button
                             type="button"
                             class="btn btn--primary"
                             :disabled="state.saving || !state.editDraft.trim()"
                             @click="saveEdit"
+                            data-action="save"
                         >Save</button>
                     </div>
                 </template>
@@ -170,7 +167,7 @@ async function confirmDelete() {
         </ul>
 
         <!-- The box sits under the conversation it adds to. -->
-        <form v-if="canComment" class="form" @submit.prevent="add">
+        <form v-if="takesComments" class="form" @submit.prevent="add">
             <textarea
                 class="field__input"
                 name="body"
@@ -182,7 +179,7 @@ async function confirmDelete() {
             ></textarea>
             <span v-if="state.addError" class="field__error">{{ state.addError }}</span>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="state.adding || !state.draft.trim()">Comment</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.adding || !state.draft.trim()" data-action="comment">Comment</button>
             </div>
         </form>
 

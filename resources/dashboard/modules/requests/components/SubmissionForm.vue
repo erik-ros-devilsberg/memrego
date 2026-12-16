@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { computed, onBeforeUnmount, reactive } from 'vue';
+import { refusalText, refusedFields } from '../../../shared/refusal.js';
 import AppIcon from '../../../shared/components/AppIcon.vue';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 import { useSubmissionsStore } from '../stores/submissions.js';
 import { useInstallationStore } from '../../installation/stores/installation.js';
 
@@ -19,15 +20,7 @@ const props = defineProps({
 
 const emit = defineEmits(['saved', 'close']);
 
-// Escape closes the dialog, as the close button and a click outside do.
-function onKey(e) {
-    if (e.key === 'Escape') emit('close');
-}
-onMounted(() => document.addEventListener('keydown', onKey));
-onBeforeUnmount(() => {
-    document.removeEventListener('keydown', onKey);
-    state.pending.forEach((p) => URL.revokeObjectURL?.(p.preview));
-});
+onBeforeUnmount(() => state.pending.forEach((p) => URL.revokeObjectURL?.(p.preview)));
 
 const submissionsStore = useSubmissionsStore();
 const installation = useInstallationStore();
@@ -111,8 +104,7 @@ async function uploadPending() {
         try {
             await submissionsStore.addImage(state.id, item.file);
         } catch (e) {
-            const reason = e instanceof ApiError ? e.body?.errors?.image?.[0] : null;
-            state.imageErrors = [`${item.file.name}: ${reason ?? 'could not be uploaded.'}`];
+            state.imageErrors = [`${item.file.name}: ${refusalText(e, 'could not be uploaded.')}`];
             return false;
         }
         unpick(item);
@@ -136,11 +128,8 @@ async function submit() {
         emit('saved', current.value);
         emit('close');
     } catch (e) {
-        if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
-            state.errors = e.body.errors;
-        } else {
-            state.formError = 'Could not send your request. Please try again.';
-        }
+        state.errors = refusedFields(e) ?? {};
+        state.formError = refusedFields(e) ? null : 'Could not send your request. Please try again.';
     } finally {
         state.submitting = false;
     }
@@ -148,97 +137,90 @@ async function submit() {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="emit('close')">
-        <div class="modal" :class="{ 'modal--drop': state.dragging }" role="dialog" aria-modal="true" aria-label="Submit a request">
-            <button type="button" class="modal__close" aria-label="Close" @click="emit('close')">&times;</button>
-            <h3 class="modal__heading">
-                {{ editing ? 'Edit request' : 'New request' }}
-            </h3>
+    <PopUp :title="editing ? 'Edit request' : 'New request'" :class="{ 'modal--drop': state.dragging }" @close="emit('close')">
+        <form
+            class="form"
+            @submit.prevent="submit"
+            @paste="onPaste"
+            @dragover.prevent="state.dragging = true"
+            @dragleave="state.dragging = false"
+            @drop.prevent="onDrop"
+        >
+            <p v-if="state.formError" class="field__error">{{ state.formError }}</p>
 
-            <form
-                class="form"
-                @submit.prevent="submit"
-                @paste="onPaste"
-                @dragover.prevent="state.dragging = true"
-                @dragleave="state.dragging = false"
-                @drop.prevent="onDrop"
-            >
-                <p v-if="state.formError" class="field__error">{{ state.formError }}</p>
+            <!-- The story that covers this request, once it has been triaged.
+                 Read-only here: linking is triage, done from the request list. -->
+            <p v-if="current?.user_story" class="row__meta">
+                Covered by
+                <router-link :to="`/projects/${slug}/stories/${current.user_story.slug}`">
+                    {{ current.user_story.title }}
+                </router-link>
+            </p>
 
-                <!-- The story that covers this request, once it has been triaged.
-                     Read-only here: linking is triage, done from the request list. -->
-                <p v-if="current?.user_story" class="row__meta">
-                    Covered by
-                    <router-link :to="`/projects/${slug}/stories/${current.user_story.slug}`">
-                        {{ current.user_story.title }}
-                    </router-link>
-                </p>
+            <label class="field">
+                <span class="field__label">Title</span>
+                <input class="field__input" name="title" v-model="state.fields.title" required />
+                <span v-if="state.errors.title" class="field__error">{{ state.errors.title[0] }}</span>
+            </label>
 
-                <label class="field">
-                    <span class="field__label">Title</span>
-                    <input class="field__input" name="title" v-model="state.fields.title" required />
-                    <span v-if="state.errors.title" class="field__error">{{ state.errors.title[0] }}</span>
-                </label>
+            <label class="field">
+                <span class="field__label">Details (optional)</span>
+                <textarea class="field__input" name="body" v-model="state.fields.body" rows="6"></textarea>
+                <span v-if="state.errors.body" class="field__error">{{ state.errors.body[0] }}</span>
+            </label>
 
-                <label class="field">
-                    <span class="field__label">Details (optional)</span>
-                    <textarea class="field__input" name="body" v-model="state.fields.body" rows="6"></textarea>
-                    <span v-if="state.errors.body" class="field__error">{{ state.errors.body[0] }}</span>
-                </label>
-
-                <div class="field">
-                    <span class="field__label">Images (optional)</span>
-                    <div v-if="savedImages.length || state.pending.length" class="thumbs">
-                        <div v-for="(image, i) in savedImages" :key="`saved-${image.id}`" class="thumbs__item" data-image>
-                            <img :src="image.url" :alt="`Image ${i + 1}`" />
-                            <button type="button" class="thumbs__remove" :aria-label="`Remove image ${i + 1}`" :title="`Remove image ${i + 1}`" @click="state.removing = image">
-                                <AppIcon name="remove" />
-                            </button>
-                        </div>
-                        <div v-for="item in state.pending" :key="`new-${item.key}`" class="thumbs__item" data-image>
-                            <img :src="item.preview" :alt="item.file.name" />
-                            <button type="button" class="thumbs__remove" :aria-label="`Remove ${item.file.name}`" :title="`Remove ${item.file.name}`" @click="unpick(item)">
-                                <AppIcon name="remove" />
-                            </button>
-                        </div>
+            <div class="field">
+                <span class="field__label">Images (optional)</span>
+                <div v-if="savedImages.length || state.pending.length" class="thumbs">
+                    <div v-for="(image, i) in savedImages" :key="`saved-${image.id}`" class="thumbs__item" data-image>
+                        <img :src="image.url" :alt="`Image ${i + 1}`" />
+                        <button type="button" class="thumbs__remove" :aria-label="`Remove image ${i + 1}`" :title="`Remove image ${i + 1}`" data-action="remove-image" @click="state.removing = image">
+                            <AppIcon name="remove" />
+                        </button>
                     </div>
-                    <label class="btn">
-                        Add images
-                        <input class="visually-hidden" type="file" accept="image/*" multiple aria-label="Add images" @change="onPick" />
-                    </label>
-                    <span class="row__meta">Or drop or paste them here: JPEG, PNG, GIF or WebP, at most {{ installation.imageMaxMb }} MB each.</span>
-                    <span v-for="message in state.imageErrors" :key="message" class="field__error" role="alert">{{ message }}</span>
-                </div>
-
-                <!-- The feature / bug choice sits bottom left, beside the buttons. -->
-                <div class="form__actions form__actions--split">
-                    <fieldset class="field__choices">
-                        <label class="field__choice">
-                            <input type="radio" name="type" value="feature" v-model="state.fields.type" />
-                            Feature
-                        </label>
-                        <label class="field__choice">
-                            <input type="radio" name="type" value="bug" v-model="state.fields.type" />
-                            Bug
-                        </label>
-                    </fieldset>
-                    <div class="form__actions__right">
-                        <button type="button" class="btn" @click="emit('close')">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="state.submitting">
-                            Save
+                    <div v-for="item in state.pending" :key="`new-${item.key}`" class="thumbs__item" data-image>
+                        <img :src="item.preview" :alt="item.file.name" />
+                        <button type="button" class="thumbs__remove" :aria-label="`Remove ${item.file.name}`" :title="`Remove ${item.file.name}`" data-action="unpick-image" @click="unpick(item)">
+                            <AppIcon name="remove" />
                         </button>
                     </div>
                 </div>
-            </form>
-        </div>
+                <label class="btn">
+                    Add images
+                    <input class="visually-hidden" type="file" accept="image/*" multiple aria-label="Add images" @change="onPick" />
+                </label>
+                <span class="row__meta">Or drop or paste them here: JPEG, PNG, GIF or WebP, at most {{ installation.imageMaxMb }} MB each.</span>
+                <span v-for="message in state.imageErrors" :key="message" class="field__error" role="alert">{{ message }}</span>
+            </div>
 
-        <ConfirmDialog
-            v-if="state.removing"
-            title="Remove image"
-            message="The image is deleted for good."
-            confirm-label="Remove"
-            @confirm="removeSaved"
-            @cancel="state.removing = null"
-        />
-    </div>
+            <!-- The feature / bug choice sits bottom left, beside the buttons. -->
+            <div class="form__actions form__actions--split">
+                <fieldset class="field__choices">
+                    <label class="field__choice">
+                        <input type="radio" name="type" value="feature" v-model="state.fields.type" />
+                        Feature
+                    </label>
+                    <label class="field__choice">
+                        <input type="radio" name="type" value="bug" v-model="state.fields.type" />
+                        Bug
+                    </label>
+                </fieldset>
+                <div class="form__actions__right">
+                    <button type="button" class="btn" data-action="cancel" @click="emit('close')">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.submitting" data-action="save">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </form>
+    </PopUp>
+
+    <ConfirmDialog
+        v-if="state.removing"
+        title="Remove image"
+        message="The image is deleted for good."
+        confirm-label="Remove"
+        @confirm="removeSaved"
+        @cancel="state.removing = null"
+    />
 </template>

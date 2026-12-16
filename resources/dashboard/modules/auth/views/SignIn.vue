@@ -2,6 +2,7 @@
 import { reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useAuthStore } from '../stores/auth.js';
 import AuthCard from '../components/AuthCard.vue';
 
@@ -29,10 +30,8 @@ async function submit() {
     } catch (e) {
         if (e instanceof ApiError && e.status === 429) {
             state.error = 'Too many attempts. Wait a minute and try again.';
-        } else if (e instanceof ApiError && e.status === 422) {
-            state.error = e.body?.errors?.email?.[0] ?? e.body?.message ?? 'Could not sign in.';
         } else {
-            state.error = 'Could not sign in. Please try again.';
+            state.error = refusalText(e, 'Could not sign in. Please try again.');
         }
     } finally {
         state.busy = false;
@@ -59,7 +58,7 @@ async function submit() {
             </label>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="state.busy">Sign in</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.busy" data-action="sign-in">Sign in</button>
             </div>
             <router-link :to="{ name: 'forgot-password' }">Forgot password?</router-link>
         </form>

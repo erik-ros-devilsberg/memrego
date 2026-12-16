@@ -4,6 +4,7 @@ import { createRouter, createMemoryHistory } from 'vue-router';
 import ProjectRoadmaps from '../ProjectRoadmaps.vue';
 import { useRoadmapsStore } from '../../stores/roadmaps.js';
 import { useLiveEventsStore } from '../../../live/stores/liveEvents.js';
+import { action, tab } from '../../../../test-find.js';
 
 const ALL = { update: true, delete: true, choose: true };
 const NONE = { update: false, delete: false, choose: false };
@@ -49,7 +50,6 @@ async function mountAt(path, { items = [], canCreate = true, write = () => ({}) 
     return { wrapper, router, sent, store };
 }
 
-const button = (wrapper, label) => wrapper.findAll('button').find((b) => b.text() === label || b.attributes('aria-label') === label);
 const rows = (wrapper) => wrapper.findAll('[data-roadmap]');
 
 describe('ProjectRoadmaps.vue', () => {
@@ -64,16 +64,15 @@ describe('ProjectRoadmaps.vue', () => {
         });
 
         expect(rows(wrapper).map((r) => r.find('.row__title').text())).toEqual(['Plan B', 'Plan A']);
-        expect(rows(wrapper)[0].text()).toContain('Chosen');
-        expect(rows(wrapper)[1].text()).not.toContain('Chosen');
+        expect(rows(wrapper).map((r) => r.find('.badge').exists())).toEqual([true, false]);
         expect(rows(wrapper)[1].text()).toContain('2 milestones');
         expect(rows(wrapper)[1].text()).toContain('3 comments');
     });
 
-    it('says so when there are no roadmaps yet', async () => {
+    it('lists nothing when there are no roadmaps yet', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps', { canCreate: false });
 
-        expect(wrapper.text()).toContain('No roadmaps yet.');
+        expect(rows(wrapper)).toHaveLength(0);
     });
 
     it('opens a roadmap through the URL, marks it seen, and folds it closed again', async () => {
@@ -104,7 +103,7 @@ describe('ProjectRoadmaps.vue', () => {
 
         const titles = wrapper.findAll('[data-milestone] .row__title').map((t) => t.text());
         expect(titles).toEqual(['Alpha', 'Launch', 'Someday', 'Later']);
-        expect(button(wrapper, 'Move Launch up')).toBeUndefined();
+        expect(action(wrapper, 'move-launch-up').exists()).toBe(false);
         expect(wrapper.find('[data-milestone]').text()).toContain('2027');
     });
 
@@ -113,7 +112,7 @@ describe('ProjectRoadmaps.vue', () => {
             write: () => ({ data: roadmap({ id: 5, name: 'Plan C' }) }),
         });
 
-        await button(wrapper, 'New roadmap').trigger('click');
+        await action(wrapper, 'new-roadmap').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Plan C');
         await wrapper.find('form').trigger('submit');
         await flushPromises();
@@ -125,7 +124,7 @@ describe('ProjectRoadmaps.vue', () => {
     it('offers no + without the right to create', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps', { canCreate: false, items: [roadmap()] });
 
-        expect(button(wrapper, 'New roadmap')).toBeUndefined();
+        expect(action(wrapper, 'new-roadmap').exists()).toBe(false);
     });
 
     it('lets a product owner choose a roadmap, and unchoose the chosen one', async () => {
@@ -134,11 +133,11 @@ describe('ProjectRoadmaps.vue', () => {
             write: ({ method }) => ({ data: roadmap({ chosen: method === 'PUT', updated_at: '2026-10-02T10:00:00.000000Z' }), roadmaps: [] }),
         });
 
-        await button(wrapper, 'Choose').trigger('click');
+        await action(wrapper, 'choose').trigger('click');
         await flushPromises();
         expect(sent[0]).toMatchObject({ method: 'PUT', url: '/api/projects/kw/roadmaps/1/chosen' });
 
-        await button(wrapper, 'Unchoose').trigger('click');
+        await action(wrapper, 'choose').trigger('click');
         await flushPromises();
         expect(sent[1]).toMatchObject({ method: 'DELETE', url: '/api/projects/kw/roadmaps/1/chosen' });
     });
@@ -149,7 +148,7 @@ describe('ProjectRoadmaps.vue', () => {
             write: () => ({ data: roadmap({ name: 'Plan A+', updated_at: '2026-10-02T10:00:00.000000Z' }) }),
         });
 
-        await button(wrapper, 'Edit roadmap').trigger('click');
+        await action(wrapper, 'edit-roadmap').trigger('click');
         await wrapper.find('input[name="name"]').setValue('Plan A+');
         await wrapper.find('form').trigger('submit');
         await flushPromises();
@@ -161,7 +160,7 @@ describe('ProjectRoadmaps.vue', () => {
     it('deletes a roadmap only after the confirmation', async () => {
         const { wrapper, sent, router } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap()], write: () => null });
 
-        await button(wrapper, 'Delete roadmap').trigger('click');
+        await action(wrapper, 'delete-roadmap').trigger('click');
         expect(sent).toEqual([]);
         await wrapper.find('[role="alertdialog"] .btn--danger').trigger('click');
         await flushPromises();
@@ -177,7 +176,7 @@ describe('ProjectRoadmaps.vue', () => {
             write: () => ({ data: milestone(), roadmap: roadmap({ milestones: [milestone()] }) }),
         });
 
-        await button(wrapper, 'Add milestone').trigger('click');
+        await action(wrapper, 'add-milestone').trigger('click');
         await wrapper.find('input[name="title"]').setValue('Beta');
         await wrapper.find('input[name="target_date"]').setValue('2027-02-01');
         await wrapper.find('form').trigger('submit');
@@ -192,7 +191,7 @@ describe('ProjectRoadmaps.vue', () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap()] });
         global.fetch = vi.fn(async (url) => (url.includes('csrf') ? ok(null, 204) : { ok: false, status: 422, json: async () => ({ message: 'Invalid', errors: { target_date: ['Not a date.'] } }) }));
 
-        await button(wrapper, 'Add milestone').trigger('click');
+        await action(wrapper, 'add-milestone').trigger('click');
         await wrapper.find('input[name="title"]').setValue('Beta');
         await wrapper.find('form').trigger('submit');
         await flushPromises();
@@ -215,7 +214,7 @@ describe('ProjectRoadmaps.vue', () => {
         await flushPromises();
         expect(sent[0]).toMatchObject({ method: 'PATCH', url: '/api/projects/kw/milestones/11', body: { title: 'Alpha 2' } });
 
-        await button(wrapper, 'Remove Alpha').trigger('click');
+        await action(wrapper, 'remove').trigger('click');
         expect(sent).toHaveLength(1);
         await wrapper.find('[role="alertdialog"] .btn--danger').trigger('click');
         await flushPromises();
@@ -250,7 +249,7 @@ describe('ProjectRoadmaps.vue', () => {
     it('offers no Reached field on a milestone not yet saved', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap()] });
 
-        await button(wrapper, 'Add milestone').trigger('click');
+        await action(wrapper, 'add-milestone').trigger('click');
         expect(wrapper.find('[role="dialog"] input[name="reached"]').exists()).toBe(false);
     });
 
@@ -276,8 +275,8 @@ describe('ProjectRoadmaps.vue', () => {
     it('reads only for a viewer who may not write', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { canCreate: false, items: [roadmap({ can: NONE, milestones: [milestone()] })] });
 
-        for (const label of ['Choose', 'Edit roadmap', 'Delete roadmap', 'Add milestone', 'Remove Beta']) {
-            expect(button(wrapper, label)).toBeUndefined();
+        for (const name of ['choose', 'edit-roadmap', 'delete-roadmap', 'add-milestone', 'remove']) {
+            expect(action(wrapper, name).exists()).toBe(false);
         }
         await wrapper.find('[data-milestone] .row__title').trigger('click');
         expect(wrapper.find('[role="dialog"] input[name="title"]').exists()).toBe(false);
@@ -287,11 +286,11 @@ describe('ProjectRoadmaps.vue', () => {
     it('shows the roadmap\'s comment thread on its Comments tab, with the count', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap({ comment_count: 2 })] });
 
-        const tab = wrapper.findAll('[role="tab"]').find((t) => t.text().startsWith('Comments'));
-        expect(tab.text()).toBe('Comments 2');
+        const comments = tab(wrapper, 'comments');
+        expect(comments.get('.badge--count').text()).toBe('2');
         expect(wrapper.findComponent({ name: 'CommentThread' }).exists()).toBe(false);
 
-        await tab.trigger('click');
+        await comments.trigger('click');
         await flushPromises();
 
         const thread = wrapper.findComponent({ name: 'CommentThread' });
@@ -306,9 +305,9 @@ describe('ProjectRoadmaps.vue', () => {
         });
 
         await wrapper.find('[data-milestone] .row__title').trigger('click');
-        const tab = wrapper.findAll('[role="dialog"] [role="tab"]').find((t) => t.text().startsWith('Comments'));
-        expect(tab.text()).toBe('Comments 1');
-        await tab.trigger('click');
+        const comments = tab(wrapper.get('[role="dialog"]'), 'comments');
+        expect(comments.get('.badge--count').text()).toBe('1');
+        await comments.trigger('click');
         await flushPromises();
 
         const thread = wrapper.findComponent({ name: 'CommentThread' });
@@ -318,7 +317,7 @@ describe('ProjectRoadmaps.vue', () => {
     it('offers no comments on a milestone not yet saved', async () => {
         const { wrapper } = await mountAt('/projects/kw/roadmaps?roadmap=1', { items: [roadmap()] });
 
-        await button(wrapper, 'Add milestone').trigger('click');
+        await action(wrapper, 'add-milestone').trigger('click');
 
         expect(wrapper.find('[role="dialog"] [role="tab"]').exists()).toBe(false);
     });

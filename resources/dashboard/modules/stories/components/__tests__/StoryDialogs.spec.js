@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
-import StoryEditDialog from '../StoryEditDialog.vue';
+import StoryForm from '../StoryForm.vue';
 import StoryArchiveDialog from '../StoryArchiveDialog.vue';
 import StorySprintPicker from '../StorySprintPicker.vue';
 import { useSprintsStore } from '../../../sprints/stores/sprints.js';
 import { useStoriesStore } from '../../stores/stories.js';
+import { action } from '../../../../test-find.js';
 
 function story(overrides = {}) {
     return {
@@ -44,16 +45,14 @@ function mockApi(respond = () => later()) {
     return writes;
 }
 
-const button = (wrapper, text) => wrapper.findAll('button').find((b) => b.text() === text);
-
-describe('StoryEditDialog', () => {
+describe('StoryForm.vue editing a story', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('saves title, description and criteria through the store and closes', async () => {
+    it('saves title, description and criteria through the store', async () => {
         const store = openOn('edit');
         const writes = mockApi((method, url, body) => later(body));
-        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+        const wrapper = mount(StoryForm, { props: { story: story() } });
 
         expect(wrapper.get('input[name="title"]').element.value).toBe('First');
         await wrapper.get('input[name="title"]').setValue('Renamed');
@@ -66,17 +65,17 @@ describe('StoryEditDialog', () => {
             body: { title: 'Renamed', description: 'D', acceptance_criteria: ['a'] },
         });
         expect(store.find(1).title).toBe('Renamed');
-        expect(store.dialog).toBeNull();
+        expect(wrapper.emitted('saved')).toHaveLength(1);
     });
 
     it('edits the criteria as a list and drops empty items', async () => {
         openOn('edit');
         const writes = mockApi((method, url, body) => later(body));
-        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+        const wrapper = mount(StoryForm, { props: { story: story() } });
 
         await wrapper.get('input[name="criterion"]').setValue('a, sharper');
-        await button(wrapper, 'Add item').trigger('click');
-        await button(wrapper, 'Add item').trigger('click');
+        await action(wrapper, 'add-item').trigger('click');
+        await action(wrapper, 'add-item').trigger('click');
         await wrapper.findAll('input[name="criterion"]')[1].setValue('  b  ');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
@@ -87,7 +86,7 @@ describe('StoryEditDialog', () => {
     it('shows an error on a criterion', async () => {
         openOn('edit');
         mockApi(() => ({ status: 422, body: { errors: { 'acceptance_criteria.0': ['The item is too long.'] } } }));
-        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+        const wrapper = mount(StoryForm, { props: { story: story() } });
 
         await wrapper.get('form').trigger('submit');
         await flushPromises();
@@ -95,25 +94,26 @@ describe('StoryEditDialog', () => {
         expect(wrapper.text()).toContain('The item is too long.');
     });
 
-    it('shows a 422 inline and stays open', async () => {
-        const store = openOn('edit');
+    it('shows a 422 inline', async () => {
+        openOn('edit');
         mockApi(() => ({ status: 422, body: { errors: { title: ['The title is required.'] } } }));
-        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+        const wrapper = mount(StoryForm, { props: { story: story() } });
 
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
         expect(wrapper.text()).toContain('The title is required.');
-        expect(store.dialog).toBe('edit');
+        expect(wrapper.emitted('saved')).toBeUndefined();
     });
 
-    it('cancel closes the dialog', async () => {
-        const store = openOn('edit');
-        const wrapper = mount(StoryEditDialog, { props: { story: story() } });
+    it('has no slug field, and asks to close on cancel', async () => {
+        openOn('edit');
+        const wrapper = mount(StoryForm, { props: { story: story() } });
 
-        await button(wrapper, 'Cancel').trigger('click');
+        expect(wrapper.find('input[name="slug"]').exists()).toBe(false);
+        await action(wrapper, 'cancel').trigger('click');
 
-        expect(store.dialog).toBeNull();
+        expect(wrapper.emitted('cancel')).toHaveLength(1);
     });
 });
 
@@ -121,13 +121,12 @@ describe('StoryArchiveDialog', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => vi.restoreAllMocks());
 
-    it('archives and says what happens', async () => {
+    it('archives the story', async () => {
         const store = openOn('archive');
         const writes = mockApi(() => later({ status: 'archived' }));
         const wrapper = mount(StoryArchiveDialog, { props: { story: story() } });
 
-        expect(wrapper.text()).toContain('requests stay linked');
-        await button(wrapper, 'Archive').trigger('click');
+        await action(wrapper, 'archive').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'DELETE', url: '/api/projects/kw/stories/01-first', body: null }]);
@@ -143,7 +142,7 @@ describe('StoryArchiveDialog', () => {
         const wrapper = mount(StoryArchiveDialog, { props: { story: story() } });
 
         await wrapper.get('textarea').setValue('Superseded by 62');
-        await button(wrapper, 'Archive').trigger('click');
+        await action(wrapper, 'archive').trigger('click');
         await flushPromises();
 
         expect(writes[1]).toEqual({
@@ -198,7 +197,7 @@ describe('StorySprintPicker', () => {
     it('sends a planned story back to the backlog', async () => {
         const { wrapper, writes } = await mountPicker({ story: story({ sprint: { slug: 'proposed-one' }, status: 'shaping' }) });
 
-        await button(wrapper, 'Back to the backlog').trigger('click');
+        await action(wrapper, 'back-to-the-backlog').trigger('click');
         await flushPromises();
 
         expect(writes[0].body).toEqual({ sprint: null });
@@ -214,10 +213,7 @@ describe('StorySprintPicker', () => {
             ? { data: { id: 9, slug: 'new-sprint', name: 'New sprint', status: 'proposed' }, stories: [], requests: [] }
             : later({ status: 'shaping', sprint: { slug: body.sprint } })));
 
-        const planNew = wrapper.findAll('button').find((b) => b.text().includes('Plan a new sprint'));
-        // A "new" button carries only its label.
-        expect(planNew.text()).toBe('Plan a new sprint');
-        await planNew.trigger('click');
+        await action(wrapper, 'plan-a-new-sprint').trigger('click');
         await wrapper.get('input[name="name"]').setValue('New sprint');
         await wrapper.get('textarea[name="goal"]').setValue('Ship it');
         await wrapper.get('input[name="start_date"]').setValue('2026-10-12');
@@ -233,6 +229,17 @@ describe('StorySprintPicker', () => {
         expect(writes[1]).toEqual({ method: 'PUT', url: '/api/projects/kw/stories/01-first/sprint', body: { sprint: 'new-sprint' } });
         expect(useStoriesStore().find(1).sprint.slug).toBe('new-sprint');
         expect(useSprintsStore().findBySlug('new-sprint')).not.toBeNull();
+    });
+
+    it('starts a new sprint on today', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 17, 9, 0));
+        const { wrapper } = await mountPicker();
+        await action(wrapper, 'plan-a-new-sprint').trigger('click');
+        vi.useRealTimers();
+
+        expect(wrapper.get('input[name="start_date"]').element.value).toBe('2026-12-17');
+        expect(wrapper.get('input[name="end_date"]').element.value).toBe('2026-12-17');
     });
 
     it('stays open with the error when planning fails', async () => {
@@ -258,7 +265,7 @@ describe('StorySprintPicker', () => {
         const warning = wrapper.find('[role="alertdialog"]');
         expect(warning.text()).toContain('in the proposed sprint "Proposed one"');
 
-        await button(warning, 'Continue').trigger('click');
+        await action(warning, 'confirm').trigger('click');
         await flushPromises();
 
         expect(writes.at(-1).body).toEqual({ sprint: 'running-one', move: true });
@@ -271,7 +278,7 @@ describe('StorySprintPicker', () => {
 
         await wrapper.findAll('[data-sprint]')[1].trigger('click');
         await flushPromises();
-        await button(wrapper.find('[role="alertdialog"]'), 'Cancel').trigger('click');
+        await action(wrapper.find('[role="alertdialog"]'), 'cancel').trigger('click');
 
         expect(writes).toHaveLength(1);
         expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false);

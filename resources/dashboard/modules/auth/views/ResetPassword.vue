@@ -1,9 +1,10 @@
 <script setup>
 import { reactive } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError } from '../../../shared/api.js';
+import { refusalText } from '../../../shared/refusal.js';
 import { useAuthStore } from '../stores/auth.js';
 import AuthCard from '../components/AuthCard.vue';
+import NewPasswordFields from '../components/NewPasswordFields.vue';
 
 // The emailed link lands here: the token is in the path, the address in the
 // query. A reset only changes the password; two-factor stays as it was.
@@ -26,10 +27,7 @@ async function submit() {
         });
         router.push({ name: 'login', query: { reset: '1' } });
     } catch (e) {
-        const errors = e instanceof ApiError && e.status === 422 ? e.body?.errors : null;
-        state.error = errors
-            ? Object.values(errors)[0]?.[0]
-            : 'Could not reset the password. Please try again.';
+        state.error = refusalText(e, 'Could not reset the password. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -44,17 +42,10 @@ async function submit() {
                 <span class="field__label">Email</span>
                 <input v-model="state.email" class="field__input" type="email" name="email" autocomplete="username" required />
             </label>
-            <label class="field">
-                <span class="field__label">New password</span>
-                <input v-model="state.password" class="field__input" type="password" name="password" autocomplete="new-password" required autofocus />
-            </label>
-            <label class="field">
-                <span class="field__label">Confirm new password</span>
-                <input v-model="state.confirmation" class="field__input" type="password" name="password_confirmation" autocomplete="new-password" required />
-            </label>
+            <NewPasswordFields v-model:password="state.password" v-model:confirmation="state.confirmation" autofocus />
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">
-                <button type="submit" class="btn btn--primary" :disabled="state.busy">Reset password</button>
+                <button type="submit" class="btn btn--primary" :disabled="state.busy" data-action="reset-password">Reset password</button>
             </div>
         </form>
     </AuthCard>

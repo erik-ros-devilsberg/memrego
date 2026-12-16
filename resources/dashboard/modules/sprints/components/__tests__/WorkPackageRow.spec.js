@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import WorkPackageRow from '../WorkPackageRow.vue';
 import { useAuthStore } from '../../../auth/stores/auth.js';
 import { useWorkPackagesStore } from '../../stores/workPackages.js';
+import { action } from '../../../../test-find.js';
 
 const ME = { id: 5, name: 'Ada' };
 
@@ -40,7 +41,6 @@ function mountRow(wp, props = {}) {
     });
 }
 
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label || b.attributes('aria-label') === label);
 const URL = '/api/projects/kw/sprints/w40/work-packages/3';
 
 describe('WorkPackageRow.vue', () => {
@@ -95,19 +95,19 @@ describe('WorkPackageRow.vue', () => {
     it('has no pen: the details are edited in the dialog', () => {
         const wrapper = mountRow(workPackage());
 
-        expect(button(wrapper, 'Edit Build the form')).toBeUndefined();
+        expect(action(wrapper, 'edit-build-the-form').exists()).toBe(false);
     });
 
     it('claims an unassigned work package for me, and releases mine', async () => {
         const writes = mockApi((m, u, body) => ok(workPackage({ assignee: body.user_id ? ME : null })));
         const wrapper = mountRow(workPackage());
 
-        await button(wrapper, 'Claim').trigger('click');
+        await action(wrapper, 'claim').trigger('click');
         await flushPromises();
         expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: 5 } });
 
         const mine = mountRow(workPackage({ assignee: ME, can: { release: true } }));
-        await button(mine, 'Release').trigger('click');
+        await action(mine, 'release').trigger('click');
         await flushPromises();
         expect(writes.at(-1)).toEqual({ method: 'PUT', url: `${URL}/assignee`, body: { user_id: null } });
     });
@@ -116,11 +116,11 @@ describe('WorkPackageRow.vue', () => {
         const writes = mockApi((m, u, body) => ok(workPackage(body)));
         const can = { change_status: true };
 
-        expect(button(mountRow(workPackage({ can })), 'Start')).toBeUndefined();
+        expect(action(mountRow(workPackage({ can })), 'start').exists()).toBe(false);
 
-        await button(mountRow(workPackage({ can: { ...can, start: true }, assignee: ME })), 'Start').trigger('click');
-        await button(mountRow(workPackage({ can, assignee: ME, status: 'in_progress' })), 'Done').trigger('click');
-        await button(mountRow(workPackage({ can, assignee: ME, status: 'done' })), 'Reopen').trigger('click');
+        await action(mountRow(workPackage({ can: { ...can, start: true }, assignee: ME })), 'start').trigger('click');
+        await action(mountRow(workPackage({ can, assignee: ME, status: 'in_progress' })), 'done').trigger('click');
+        await action(mountRow(workPackage({ can, assignee: ME, status: 'done' })), 'reopen').trigger('click');
         await flushPromises();
 
         expect(writes.map((w) => w.body)).toEqual([{ status: 'in_progress' }, { status: 'done' }, { status: 'open' }]);
@@ -131,18 +131,18 @@ describe('WorkPackageRow.vue', () => {
         const free = mountRow(workPackage({ can: { change_status: true, claim: false } }));
         const mine = mountRow(workPackage({ assignee: ME, can: { change_status: true, start: false, release: true } }));
 
-        expect(button(free, 'Claim')).toBeUndefined();
-        expect(button(mine, 'Start')).toBeUndefined();
-        expect(button(mine, 'Release')).toBeDefined();
+        expect(action(free, 'claim').exists()).toBe(false);
+        expect(action(mine, 'start').exists()).toBe(false);
+        expect(action(mine, 'release').exists()).toBe(true);
     });
 
     it('deletes only after confirmation', async () => {
         const writes = mockApi(() => ({ ok: true, status: 204, json: async () => null }));
         const wrapper = mountRow(workPackage());
 
-        await button(wrapper, 'Delete Build the form').trigger('click');
+        await action(wrapper, 'delete').trigger('click');
         expect(writes).toEqual([]);
-        await button(wrapper.find('[role="alertdialog"]'), 'Delete').trigger('click');
+        await action(wrapper.find('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'DELETE', url: URL, body: null }]);
@@ -152,7 +152,7 @@ describe('WorkPackageRow.vue', () => {
         mockApi(() => ({ ok: false, status: 422, json: async () => ({ message: 'no', errors: {} }) }));
         const wrapper = mountRow(workPackage());
 
-        await button(wrapper, 'Claim').trigger('click');
+        await action(wrapper, 'claim').trigger('click');
         await flushPromises();
 
         expect(wrapper.find('[role="alert"]').text()).toBe('Could not save the change. Please try again.');

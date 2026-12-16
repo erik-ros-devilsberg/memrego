@@ -1,8 +1,10 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, useId, useTemplateRef } from 'vue';
+import { computed, reactive, useId, useTemplateRef } from 'vue';
 import { leave } from '../../modules/auth/leave.js';
 import ConfirmDialog from './ConfirmDialog.vue';
 import { useAuthStore } from '../../modules/auth/stores/auth.js';
+import { useMenu } from '../menu.js';
+import { refusedFields } from '../refusal.js';
 import { roleLabel } from '../roles.js';
 
 // The signed-in user behind one round button at the right of the header: a
@@ -22,45 +24,14 @@ const themes = [{ value: 'original', label: 'Original' }, { value: '2027', label
 const theme = computed(() => user.value?.theme ?? 'original');
 const themeLabel = useId();
 
-// The menu's own state: whether it is open, whether deleting the account
-// awaits confirmation, and why the last delete was refused.
-const state = reactive({ open: false, confirmingDelete: false, password: '', passwordError: null, error: null });
+// The menu's own state: whether deleting the account awaits confirmation, and
+// why the last delete was refused.
+const state = reactive({ confirmingDelete: false, password: '', passwordError: null, error: null });
 const root = useTemplateRef('root');
 const button = useTemplateRef('button');
 const firstItem = useTemplateRef('firstItem');
 
-async function open() {
-    state.open = true;
-    document.addEventListener('mousedown', onOutside);
-    await nextTick();
-    firstItem.value?.focus();
-}
-
-function close({ refocus = false } = {}) {
-    state.open = false;
-    document.removeEventListener('mousedown', onOutside);
-    if (refocus) {
-        button.value?.focus();
-    }
-}
-
-function toggle() {
-    state.open ? close() : open();
-}
-
-// A press anywhere outside the menu closes it; the listener only exists while
-// the menu is open.
-function onOutside(event) {
-    if (!root.value?.contains(event.target)) {
-        close();
-    }
-}
-
-function onKeydown(event) {
-    if (event.key === 'Escape') {
-        close({ refocus: true });
-    }
-}
+const { menu, open, close, toggle, onKeydown } = useMenu(root, { button, onOpen: () => firstItem.value?.focus() });
 
 // Light or dark, saved on the account so every device follows.
 async function switchColourMode() {
@@ -117,19 +88,17 @@ async function deleteAccount() {
         await auth.deleteAccount(state.password);
         leave('/login');
     } catch (e) {
-        const wrongPassword = e.body?.errors?.password?.[0];
+        const wrongPassword = refusedFields(e)?.password?.[0];
         state.password = '';
         if (wrongPassword) {
             state.passwordError = wrongPassword;
             return;
         }
         state.confirmingDelete = false;
-        state.error = e.body?.errors?.user?.[0] ?? 'Could not delete your account. Please try again.';
+        state.error = refusedFields(e)?.user?.[0] ?? 'Could not delete your account. Please try again.';
         open();
     }
 }
-
-onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
 </script>
 
 <template>
@@ -140,8 +109,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             class="btn app-header__button"
             aria-label="Account"
             title="Account"
+            data-action="account"
             aria-haspopup="menu"
-            :aria-expanded="state.open ? 'true' : 'false'"
+            :aria-expanded="menu.open ? 'true' : 'false'"
             @click="toggle"
         >
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -151,7 +121,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
         </button>
 
         <div
-            v-if="state.open"
+            v-if="menu.open"
             class="card menu account-menu__panel"
             role="menu"
             aria-label="Account"
@@ -177,6 +147,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 :aria-checked="dark ? 'true' : 'false'"
                 data-colour-mode-toggle
                 @click="switchColourMode"
+                data-action="dark-mode"
             >Dark mode</button>
             <div v-if="user" role="group" :aria-labelledby="themeLabel" class="menu__group">
                 <div :id="themeLabel" class="menu__label">Theme</div>
@@ -188,6 +159,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                     class="menu__item menu__item--radio"
                     :aria-checked="theme === choice.value ? 'true' : 'false'"
                     data-theme-choice
+                    :data-action="`theme-${choice.value}`"
                     @click="chooseTheme(choice.value)"
                 >{{ choice.label }}</button>
             </div>
@@ -232,8 +204,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
                 role="menuitem"
                 class="menu__item menu__item--add"
                 @click="logout"
+                data-action="log-out"
             >Log out</button>
-            <button type="button" role="menuitem" class="menu__item" @click="askDelete">Delete my account</button>
+            <button type="button" role="menuitem" class="menu__item" data-action="delete-my-account" @click="askDelete">Delete my account</button>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
         </div>
 

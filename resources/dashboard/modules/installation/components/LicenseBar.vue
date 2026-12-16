@@ -5,6 +5,7 @@ import { useAuthStore } from '../../auth/stores/auth.js';
 import { buyUrl } from '../license.js';
 import { useInstallationStore } from '../stores/installation.js';
 import LicenseForm from './LicenseForm.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // The DBADB reminder: a quiet strip above every signed-in page while the
 // installation has no active licence. Get a licence opens a dialog with the
@@ -37,27 +38,23 @@ async function open() {
 <template>
     <div v-if="shown" class="notice-bar" role="note">
         <span>{{ message }}</span>
-        <button type="button" class="btn" @click="open">Get a licence</button>
+        <button type="button" class="btn" data-action="get-a-licence" @click="open">Get a licence</button>
     </div>
 
-    <div v-if="state.open" class="modal-overlay" @click.self="state.open = false">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Get a licence">
-            <button type="button" class="modal__close" aria-label="Close" @click="state.open = false">&times;</button>
-            <h3 class="modal__heading">Get a licence</h3>
-            <div class="stack">
-                <p class="prose">Memrego is open source under the DBADB licence: 10 euro a year for this installation. You buy the licence on the Memrego website, for this installation code:</p>
-                <p v-if="state.failed" class="field__error" role="alert">Could not load the installation code. Please try again.</p>
-                <template v-else-if="installation.code">
-                    <CodeBlock :code="installation.code" label="Installation code" />
-                    <div class="action-group">
-                        <a class="btn btn--primary" :href="buyUrl(installation.code)" target="_blank" rel="noopener">Buy a licence</a>
-                        <button v-if="!state.entering" type="button" class="btn" @click="state.entering = true">I have a code</button>
-                    </div>
-                    <p class="row__meta">No internet here? Open memrego.eu/buy-licence on another device and type the installation code.</p>
-                    <LicenseForm v-if="state.entering" @licensed="state.open = false" />
-                </template>
-                <p v-else class="row__meta">Loading the installation code…</p>
-            </div>
+    <PopUp v-if="state.open" title="Get a licence" @close="state.open = false">
+        <div class="stack">
+            <p class="prose">Memrego is open source under the DBADB licence: 10 euro a year for this installation. You buy the licence on the Memrego website, for this installation code:</p>
+            <p v-if="state.failed" class="field__error" role="alert">Could not load the installation code. Please try again.</p>
+            <template v-else-if="installation.code">
+                <CodeBlock :code="installation.code" label="Installation code" />
+                <div class="action-group">
+                    <a class="btn btn--primary" data-action="buy" :href="buyUrl(installation.code)" target="_blank" rel="noopener">Buy a licence</a>
+                    <button v-if="!state.entering" type="button" class="btn" data-action="enter-code" @click="state.entering = true">I have a code</button>
+                </div>
+                <p class="row__meta">No internet here? Open memrego.eu/buy-licence on another device and type the installation code.</p>
+                <LicenseForm v-if="state.entering" @licensed="state.open = false" />
+            </template>
+            <p v-else class="row__meta">Loading the installation code…</p>
         </div>
-    </div>
+    </PopUp>
 </template>

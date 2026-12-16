@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import EventFeed from '../components/EventFeed.vue';
 import { useLiveEventsStore } from '../stores/liveEvents.js';
+import { action } from '../../../test-find.js';
 
 // A notification about one new request, as the server sends it.
 const change = (n, { project = 'kw' } = {}) => ({
@@ -21,10 +22,10 @@ const line = (wrapper) => wrapper.get('.event-feed__line');
 const step = (wrapper, dir) => line(wrapper).get(`[data-feed="${dir}"]`);
 
 describe('EventFeed.vue (the header\'s event log)', () => {
-    it('says there are no events yet, with both steps off', () => {
+    it('shows no event yet, with both steps off', () => {
         const wrapper = mountFeed();
 
-        expect(line(wrapper).text()).toContain('No events yet');
+        expect(line(wrapper).findComponent(RouterLinkStub).exists()).toBe(false);
         expect(step(wrapper, 'newer').attributes('disabled')).toBeDefined();
         expect(step(wrapper, 'older').attributes('disabled')).toBeDefined();
     });
@@ -78,7 +79,7 @@ describe('EventFeed.vue (the header\'s event log)', () => {
         store.receive(change(1, { project: 'elsewhere' }));
         await nextTick();
 
-        expect(line(wrapper).text()).toContain('No events yet');
+        expect(line(wrapper).findComponent(RouterLinkStub).exists()).toBe(false);
     });
 
     it('lists the latest five behind the bell, with a way to the older ones', async () => {
@@ -87,10 +88,10 @@ describe('EventFeed.vue (the header\'s event log)', () => {
         for (let n = 1; n <= 7; n += 1) store.receive(change(n));
         await nextTick();
 
-        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        await action(wrapper, 'events').trigger('click');
         const panel = wrapper.get('.event-feed__panel');
         expect(panel.findAll('.event-feed__item')).toHaveLength(5);
-        expect(panel.text()).toContain('1–5 of 7');
+        expect(panel.text()).toMatch(/1–5\D+7/);
         expect(panel.findAll('.event-feed__item')[0].text()).toContain('Request 7');
 
         await panel.get('[data-feed="older"]').trigger('click');
@@ -134,7 +135,7 @@ describe('EventFeed.vue (the header\'s event log)', () => {
         const wrapper = mountFeed();
         for (let n = 1; n <= 6; n += 1) store.receive(change(n));
         await nextTick();
-        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        await action(wrapper, 'events').trigger('click');
         await wrapper.get('.event-feed__panel [data-feed="older"]').trigger('click');
 
         store.seen('kw', 'request:1');
@@ -188,10 +189,10 @@ describe('EventFeed.vue: readable lines and the connection', () => {
         store.connectionChanged({ status: 'offline', reason: 'unconfigured', reconnected: false });
         await nextTick();
 
-        expect(status(wrapper).text()).toBe('Offline');
+        expect(status(wrapper).attributes('data-connection')).toBe('offline');
         expect(status(wrapper).attributes('title')).toBe('Live updates are offline: this build is not set up for them.');
 
-        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        await action(wrapper, 'events').trigger('click');
         expect(wrapper.get('.event-feed__panel').text()).toContain('Live updates are offline: this build is not set up for them.');
     });
 
@@ -214,7 +215,7 @@ describe('EventFeed.vue: readable lines and the connection', () => {
         store.connectionChanged({ status: 'connecting', reason: 'dropped', reconnected: false });
         await nextTick();
 
-        expect(status(wrapper).text()).toBe('Reconnecting');
+        expect(status(wrapper).attributes('data-connection')).toBe('reconnecting');
     });
 
     it('says it reconnected, in the line and in the bell\'s list, for a few seconds', async () => {
@@ -226,8 +227,8 @@ describe('EventFeed.vue: readable lines and the connection', () => {
 
         store.connectionChanged({ status: 'connected', reason: null, reconnected: true });
         await nextTick();
-        expect(status(wrapper).text()).toBe('Reconnected');
-        await wrapper.get('button[aria-label="Events"]').trigger('click');
+        expect(status(wrapper).attributes('data-connection')).toBe('reconnected');
+        await action(wrapper, 'events').trigger('click');
         expect(wrapper.get('.event-feed__panel').text()).toContain('Live updates reconnected.');
 
         vi.advanceTimersByTime(5000);

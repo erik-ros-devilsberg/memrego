@@ -51,10 +51,10 @@ describe('ChatPage.vue', () => {
         expect(wrapper.find('[data-chat-agents]').exists()).toBe(false);
     });
 
-    it('says so when nobody has written yet', async () => {
+    it('lists nothing when nobody has written yet', async () => {
         const { wrapper } = await mountPage();
 
-        expect(wrapper.text()).toContain('No messages yet');
+        expect(wrapper.find('[data-chat-message]').exists()).toBe(false);
     });
 
     it('sends a message and clears the box', async () => {

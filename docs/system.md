@@ -781,7 +781,7 @@ allowed gets 422 before 403.
   answer `story: row`; `{comment}` is scoped to the request.
 - `…/stories/{story:slug}/comments`: index (newest first), `POST`, and `PATCH`/`DELETE` on
   `/comments/{comment}`. `{comment}` is scoped to the story, so a comment from another story is a 404.
-  `POST` and `PATCH` return `{data: StoryCommentResource, story: row}` (`author{id,name}|null`,
+  `POST` and `PATCH` return `{data: CommentResource, story: row}` (`author{id,name}|null`,
   `edited`, `can:{update,delete}`); `DELETE` returns `{story: row}` (200). The story row carries the new
   `comment_count`, so the SPA applies it instead of counting by hand.
 - There is no summary endpoint: the project dashboard's numbers are getters over the lists the SPA holds
@@ -1158,21 +1158,38 @@ scaling stays off (one Reverb process).
 
 ## Dashboard SPA
 
-`resources/dashboard/`, organised by feature. `app.js` (the entry) and `test-setup.js` are the only
-files at the root:
+`resources/dashboard/`, organised by feature. `app.js` (the entry), `test-setup.js` and
+`test-find.js` are the only files at the root:
 
 - **`modules/<feature>/`** — `projects` (overview, project layout and dashboard, project form and
-  switcher), `requests` (incl. votes), `stories`, `comments` (the comment thread of a story, a request, a
-  roadmap or a milestone), `roadmaps`, `sprints` (incl. work packages and the accept
+  switcher), `requests` (incl. votes), `stories`, `comments` (the one comment thread: of a story, a request,
+  a roadmap, a milestone or a work package), `roadmaps`, `sprints` (incl. work packages and the accept
   flow), `settings` (members, tokens, Definition of Done). Each holds its `views/`, `components/` and
   `stores/` as needed plus its own helpers (`storyStatus.js`, `sprintStatus.js`, `submissionStatus.js`);
   tests sit in `__tests__/` beside the files they test. A module may import another module's store or
   component (a sprint's stories, the story picker on a request).
 - **`shared/`** — only what is not one feature's: the transport (`api.js`), `router.js`, the shell
-  (`App.vue`, `components/AppHeader`, `AccountMenu`), generic UI (`AppIcon`, `IconButton`, `ConfirmDialog` (its default slot holds extra input, such as a password), `ListEditor`: an ordered text list edited in place,
-  for the Definition of Done and acceptance criteria)
-  and helpers (`dates`, `text` (incl. `DELETED_USER`, `writtenBy`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
+  (`App.vue`, `components/AppHeader`, `AccountMenu`), the shared parts (next list), and helpers (`dates`, `text` (incl. `DELETED_USER`, `writtenBy`), `fold`, `roles`, `live` (live updates, below), `session`: `sessionRef`, a value remembered for the browser session, in memory when storage is blocked). Rule: something goes in `shared/` when no
   single feature owns it; anything named after a feature lives in that feature's module.
+
+**Shared parts: use these, never write a second copy.**
+- **`PopUp`** — every window over the page (dialogs, pickers, the lightbox, confirmations). `title` (the
+  heading and accessible name; `heading: false` hides it), `role`, `@close`. Escape, the X and a click outside
+  ask to close; with several open, Escape reaches only the top one (`openPopUps.js`). A class or
+  `data-dialog` lands on the window itself.
+- **`ConfirmDialog`** — a `PopUp` asking yes or no; its default slot holds extra input, such as a password.
+- **`TabStrip`** — a row of tabs (`tabs`: `{ key, label, count? }`, `v-model` the key). `tabs.js`
+  `detailsAndComments(item)` gives the two tabs of a dialog on an item with comments.
+- **`Pager`** with `paging.js` `pageOf(rows, page)` — ten rows a page of a list held whole, "11–20 of 23" and
+  Previous / Next only where there is somewhere to go. **`search.js` `useSearch`** — the search box beside it
+  (300 ms after typing, or at once).
+- **`menu.js` `useMenu`** — a header menu's open and close: the project switcher, the account menu, the bell.
+- **`refusal.js`** — what the server said when it refused a save: `refusedFields(e)` per field,
+  `refusalText(e, fallback)` in one sentence. No component reads `ApiError.body` itself.
+- **`ListEditor`** — an ordered text list edited in place (the Definition of Done, acceptance criteria).
+- One form per thing, whoever opens it: **`SprintForm`** (`modules/sprints`), **`StoryForm`**
+  (`modules/stories`), and `NewPasswordFields` (`modules/auth`). A form is only the form: the caller puts it
+  in a `PopUp` or in the page and closes it on `saved` or `cancel`.
 
 Data flows through one helper, `shared/api.js`: `apiGet` plus `apiSend`/`apiPost`/
 `apiPatch`/`apiDelete` (CSRF-primed writes). Non-2xx throws `ApiError(message, status, body)` so views
@@ -1262,12 +1279,12 @@ no longer selected is dropped.
   loads the list.
 - The story pages' state: the open story (`openSlug`; `open()` also closes the last one's dialog), the open
   dialog (`dialog`: `new`, `edit`, `sprint`, `archive`; `show()`) and the last failed action (`failure`;
-  `fail()`). A dialog closes itself with `show(null)` once its write is applied; its draft stays in the
+  `fail()`). A dialog closes with `show(null)` once its write is applied; its draft stays in the
   dialog as one `reactive` `state`.
 - **The comments store (`modules/comments/stores/comments.js`)** holds the open thread's comments
-  (`project`, `type` `story|request|roadmap|milestone`, `key` the slug or id, `byId`; newest first by id);
+  (`project`, `type` `story|request|roadmap|milestone|work_package`, `key` the slug or id, `byId`; newest first by id);
   opening another thread replaces them, so **one thread is open at a time**. `add`/`edit`/`remove` apply the
-  comment and hand the returned owner (`story`, `request` or `roadmap`, with its new `comment_count`) to its
+  comment and hand the returned owner (`story`, `request`, `roadmap` or `work_package`, with its new `comment_count`) to its
   store, so no count is kept by hand. The owner version a write returned is kept (`version`; a milestone's is
   read from the roadmap row); `CommentThread` reloads the comments (`load(…, { reload: true })`) when
   its `version` prop (the owner row's `updated_at`) moves to another version: someone else added, edited or
@@ -1307,9 +1324,6 @@ index's meta. Every write (`create`, `update`, `assign`, `destroy`) applies the 
 the sprint row to the sprints store (its counts). `take` fetches a changed work package (with its
 sprint) only when its sprint's work packages are held. It also holds the open work package dialog
 (`dialog`: `{ id }` to read and edit one, `{ id: null, story }` to add one; `show()`).
-**The work package comments store (`stores/workPackageComments.js`)** holds the comments of the work
-package open in the dialog (oldest first), loaded each time the dialog shows them; a write hands the
-returned work package row to the work packages store (its `comment_count`).
 
 **The chat store (`modules/chat/stores/chat.js`)** holds the open project's one chat: `unread` (how many
 messages are new to the viewer, from `GET …/chat/unread`, for the header) and, while the chat page is open,
@@ -1578,8 +1592,9 @@ bell's list steps back a page when its page empties.
   never asks the server; `active` is backlog, shaping and in sprint, as the API reads it. A row shows the title, status pill, and slug, comments and requests on the meta
   line (zeros left out); on a phone the pill drops and the status leads the meta line instead (`.row__status`, small capitals in ink, `mobile.css`), and links to the story page (nothing folds out). Toolbar: status select (`STORY_STATUS_FILTERS`), search (300 ms
   debounce, or Enter / the search button) and a "+" icon button (`add`, labelled "New story") at the far end
-  (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm` (title, slug that follows the title, description, criteria in the `ListEditor`; a new
-  story starts in the backlog); a created story opens its page.
+  (`.page-bar__end`, `can_create`). Pager as on Requests. The "+" opens `StoryForm`, the one form for writing and
+  editing a story (title, description, criteria in the `ListEditor`; a new story also has the slug, which follows the
+  title, and starts in the backlog); a created story opens its page.
 - **Story page** (`StoryPage`) — the story is the stories store's row (`findBySlug`), so it shows at once
   and every write or notification shows on it; a story the store does not hold yet is fetched once into
   it, and one that cannot be fetched shows "No access". The Requests count waits for the requests store.
@@ -1605,10 +1620,10 @@ bell's list steps back a page when its page empties.
   work packages are done, the same `StoryAccept` as the sprint page; afterwards it reads Accepted (it loads
   the sprint's work packages into the work packages store only to know that, and shows no Accept until
   they are held). **No work packages on the story page**: they belong to
-  the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryEditDialog` (title, description,
-  criteria in the `ListEditor`; a criterion's 422 shows under the list); "Add to sprint" or the "Change sprint" link icon opens `StorySprintPicker` (proposed and in progress
-  sprints; "Plan a new sprint" proposes one with name, goal and dates, then plans the story into
-  it; "Back to the backlog" when planned), all through the plan endpoint. A 422 on `move` (the story
+  the sprint and are worked on the sprint page only. With `can.update`: the pen opens `StoryForm` on the story (a criterion's 422
+  shows under the list); "Add to sprint" or the "Change sprint" link icon opens `StorySprintPicker` (proposed and in progress
+  sprints; "Plan a new sprint" shows `SprintForm` with name, goal and dates, then plans the story into
+  the sprint it proposed; "Back to the backlog" when planned), all through the plan endpoint. A 422 on `move` (the story
   is in another proposed sprint; `sprints/moves.js` `moveRefusal`) opens a `ConfirmDialog` with the API's
   message and Continue | Cancel; Continue sends the same plan with `move: true` (a new sprint is proposed
   once), Cancel changes nothing. `SprintForm` does the same on propose. With `can.delete`: Archive opens
@@ -1628,17 +1643,18 @@ bell's list steps back a page when its page empties.
   row carries no checkbox), a 422 under its field, read-only without `can.update`; **Comments n** on a
   saved one, for every viewer); remove (`ConfirmDialog`) and "Add milestone" for `can.update`. The
   dashboard does not reorder milestones; the order endpoint stays for agents.
-- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone`,
-  `owner` slug or id, `version` the owner row's `updated_at`), backed by the comments store. On the story
-  page's Comments tab, at the end of the request detail, and on a roadmap's and a milestone's Comments tab. Comments read oldest first (the store keeps the
+- **Comment threads** — `modules/comments`: `CommentThread.vue` (props `slug`, `type` `story|request|roadmap|milestone|work_package`,
+  `owner` slug or id (a work package: `<sprint slug>/<id>`), `version` the owner row's `updated_at`, `canComment` where
+  the project's own `can.comment` is not the rule), backed by the comments store. On the story
+  page's Comments tab, at the end of the request detail, and on the Comments tab of a roadmap, a milestone and a work package. Comments read oldest first (the store keeps the
   API's newest-first order) with who wrote it (`writtenBy`, `shared/text.js`: the person, or "<agent> for
-  <person>" as chat names an agent; work package comments and chat use it too) and short date, edit and delete as icon buttons gated on each
+  <person>", as in chat) and short date, edit and delete as icon buttons gated on each
   comment's `can` (delete behind `ConfirmDialog`), inline edit, and the add box at the bottom.
 - **Sprints page** (`ProjectSprints` + `SprintList`) — one centred column (`.list-page`) with one tab per state (`.tabs`:
   Proposed / Running / Ready for review / Recent, each with its count) and a name search that applies to
   every tab; both work on the project's sprints in the store, so switching and searching never call the
   server. The shown tab is the one picked, else Running when something runs. A "+"
-  (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm` (name, goal, dates starting on
+  (`add`, "Plan a new sprint", `meta.can_create`) opens `SprintForm`, the one form for planning and editing a sprint (`fields` says which parts show; here name, goal, dates starting on
   today in the viewer's timezone (`dates.js` `today`), optional
   backlog, shaping and ready stories as checkboxes, each with its status pill; slug from the name) and then opens the new sprint's page. Each
   sprint is a card that links to its sprint page (nothing folds out, nothing loads on a click): the
@@ -1667,7 +1683,8 @@ bell's list steps back a page when its page empties.
   the sprint backlog; the chosen tab is remembered for the session, on every sprint) and the actions on the right, "Saved." beside them. The
   tabs are `v-show` panels. **Sprint backlog**: for a done sprint the **Increment** card (Delivered: the
   stories it kept, the accepted ones; and "Signed off by … on …"), then `SprintBacklog`. **Details** (`data-sprint-facts`):
-  one grey card holding the goal and the risks as white boxes (`.card--paper`), each with its own pen. The
+  one grey card holding the goal and the risks as white boxes (`.card--paper`), each with its own pen.
+  Every pen opens `SprintForm` in place on only its part (`header` is the name and the dates). The
   **Definition of Done is not on the sprint page**: it is the project's, edited in Settings and checked in
   the Accept dialog.
   - **Actions** follow phase and `can`: Approve plan (proposed, `can.approve`, primary); Sign off
@@ -1709,8 +1726,7 @@ bell's list steps back a page when its page empties.
     "Add item"; empty items dropped), saved together with Save. A product owner (`can.reassign`) also picks
     the assignee from the project's developers and product owners (the members store); on a done work
     package there is no Unassigned. Without `can.update` it reads only. **Comments n** (existing ones only):
-    `WorkPackageComments`, oldest first, delete behind `ConfirmDialog`, the add box for `can.comment`; it
-    loads again when the row's `comment_count` moves.
+    the shared `CommentThread`, the add box for `can.comment`.
   - **Accept**: a story is **ready** (`storyStatus.js` `isReady`) when it is `in_sprint` and all its work
     packages are done (none counts). With `canAccept` (started sprint and `can.close`) it gets
     `StoryAccept`, the Accept flow of the sprint backlog and the story page: a plain Accept that opens
@@ -1793,8 +1809,8 @@ bell's list steps back a page when its page empties.
   - **`StoryPicker`** lists the project's open stories (backlog, shaping, in sprint) with a search,
     ten a page (client side: the stories load once, "Page x of y" with previous/next under the list,
     hidden when one page holds them; a search covers all and goes back to page 1), and
-    attaches the picked one, offers "Create a new story" (title and description prefilled from the
-    request, criteria in the `ListEditor`, slug from `slugify`; creates, then attaches) and, when a story is attached, "Remove from
+    attaches the picked one, offers "Create a new story" (`StoryForm` with title and description prefilled from the
+    request; creates, then attaches, and back in the list if attaching fails) and, when a story is attached, "Remove from
     story". It closes once the change is saved and stays open with the error otherwise.
 
 Client status mirrors (`storyStatus.js`, `sprintStatus.js`) are UX convenience only — the API is the
@@ -1949,8 +1965,9 @@ self-contained.
 - Feature tests requesting the SPA entry call `$this->withoutVite()`. Vue logic is not exercised in PHPUnit —
   Vitest (`npm run test:vue`, jsdom, standalone `vitest.config.js`) covers it, asserting **logic only**,
   never CSS or static markup (jsdom applies no CSS; layout is human-reviewed in the browser).
-- Vitest specs locate elements by Vue-idiomatic handles (`emitted()`, `findComponent`, `role`, visible
-  label), **not** styling classes, so styling and tests stay decoupled.
+- Vitest specs locate elements by a fixed name (`data-action`, `data-tab`, `name`, through
+  `resources/dashboard/test-find.js`), `role`, `emitted()` or `findComponent`: never by label or text, so a
+  wording change breaks no test. When text may be checked is in `.claude/rules/testing.md`.
 - A global setup (`resources/dashboard/test-setup.js`, wired via `vitest.config.js` `setupFiles`)
   `setActivePinia(createPinia())` before each test, so store state never leaks between tests and
   store-using components resolve their store without each mount installing the plugin.

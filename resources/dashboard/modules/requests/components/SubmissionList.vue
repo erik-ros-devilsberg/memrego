@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted } from 'vue';
+import { computed } from 'vue';
 import { timeAgo } from '../../../shared/dates.js';
 import { ACTIVE_REQUEST_STATUSES, DEFAULT_REQUEST_STATUS, REQUEST_STATUS_FILTERS, requestNumber, requestPill } from '../submissionStatus.js';
 import { useSubmissionsStore } from '../stores/submissions.js';
@@ -10,6 +10,9 @@ import SubmissionDetail from './SubmissionDetail.vue';
 import SubmissionForm from './SubmissionForm.vue';
 import SubmissionVote from './SubmissionVote.vue';
 import { closesFold } from '../../../shared/fold.js';
+import Pager from '../../../shared/components/Pager.vue';
+import { pageOf } from '../../../shared/paging.js';
+import { useSearch } from '../../../shared/search.js';
 
 // The requests list: the URL's filters and page, the toolbar and the pager.
 // The open request (the store's `openId`) folds out under its row
@@ -22,8 +25,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:filters', 'update:page', 'select']);
-
-const PER_PAGE = 10;
 
 const submissionsStore = useSubmissionsStore();
 // A request changed by someone else (live.js) is tinted until its row is clicked.
@@ -47,45 +48,18 @@ const filtered = computed(() => {
 });
 
 function setFilter(key, value) {
-    clearTimeout(searchTimer);
-    if (key === 'q') typed = value;
+    stop();
     emit('update:filters', { ...current.value, [key]: value });
 }
 
+const { search, type, now, stop } = useSearch(() => current.value.q, (q) => setFilter('q', q));
+
 function resetFilters() {
-    clearTimeout(searchTimer);
-    typed = '';
+    stop();
     emit('update:filters', { status: DEFAULT_REQUEST_STATUS, type: '', q: '' });
 }
 
-// Search fires 300 ms after typing stops, or at once with Enter or the search
-// button. The box shows the URL's `q`; what is typed meanwhile stays in the box.
-let typed = current.value.q;
-let searchTimer = null;
-function onSearch(value) {
-    typed = value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => setFilter('q', value), 300);
-}
-onUnmounted(() => clearTimeout(searchTimer));
-
-// "1–10 of 23"; Previous / Next only where there is somewhere to go.
-const paging = computed(() => {
-    const total = filtered.value.length;
-    const lastPage = Math.max(1, Math.ceil(total / PER_PAGE));
-    const currentPage = Math.min(Math.max(1, Number(props.filters.page) || 1), lastPage);
-    return { currentPage, lastPage, total };
-});
-const pageItems = computed(() => {
-    const start = (paging.value.currentPage - 1) * PER_PAGE;
-    return filtered.value.slice(start, start + PER_PAGE);
-});
-const range = computed(() => {
-    const { currentPage, total } = paging.value;
-    if (total === 0) return '';
-    const first = (currentPage - 1) * PER_PAGE + 1;
-    return `${first}–${Math.min(first + PER_PAGE - 1, total)} of ${total}`;
-});
+const paging = computed(() => pageOf(filtered.value, props.filters.page));
 
 const isOpen = (s) => !submissionsStore.selecting && s.id === submissionsStore.openId;
 
@@ -117,6 +91,7 @@ function closeOnBody(event) {
         <div class="page-bar">
             <select
                 class="field__select field__select--compact"
+                name="status"
                 aria-label="Filter by status"
                 :value="current.status"
                 @change="setFilter('status', $event.target.value)"
@@ -127,6 +102,7 @@ function closeOnBody(event) {
             </select>
             <select
                 class="field__select field__select--compact"
+                name="type"
                 aria-label="Filter by type"
                 :value="current.type"
                 @change="setFilter('type', $event.target.value)"
@@ -139,15 +115,16 @@ function closeOnBody(event) {
                 class="field__input field__input--compact page-bar__fill"
                 type="search"
                 placeholder="Search requests"
+                name="q"
                 aria-label="Search requests"
-                :value="current.q"
-                @input="onSearch($event.target.value)"
-                @keydown.enter.prevent="setFilter('q', $event.target.value)"
+                :value="search.typed"
+                @input="type($event.target.value)"
+                @keydown.enter.prevent="now"
             />
-            <IconButton icon="search" label="Search" @click="setFilter('q', typed)" />
+            <IconButton icon="search" label="Search" data-action="search" @click="now" />
             <!-- Filing a request: a + at the top, right of the filters. -->
-            <IconButton v-if="submissionsStore.canCreate" icon="add" label="New request" class="page-bar__end" @click="submissionsStore.show('new')" />
-            <IconButton v-if="submissionsStore.canDelete && !submissionsStore.selecting" icon="delete" label="Select requests to delete" @click="submissionsStore.startSelecting()" />
+            <IconButton v-if="submissionsStore.canCreate" icon="add" label="New request" class="page-bar__end" data-action="new-request" @click="submissionsStore.show('new')" />
+            <IconButton v-if="submissionsStore.canDelete && !submissionsStore.selecting" icon="delete" label="Select requests to delete" data-action="select" @click="submissionsStore.startSelecting()" />
         </div>
 
         <p v-if="submissionsStore.loading" class="row__meta">Loading requests…</p>
@@ -156,15 +133,15 @@ function closeOnBody(event) {
         </p>
         <p v-else-if="filtered.length === 0 && narrowed" class="row__meta">
             No requests match.
-            <button type="button" class="btn" @click="resetFilters">Reset filters</button>
+            <button type="button" class="btn" data-action="reset-filters" @click="resetFilters">Reset filters</button>
         </p>
         <p v-else-if="submissionsStore.items.length === 0 && !submissionsStore.canCreate" class="row__meta">
             No requests yet.
         </p>
 
         <div v-if="submissionsStore.selecting" class="page-bar">
-            <button type="button" class="btn" @click="submissionsStore.stopSelecting()">Cancel</button>
-            <button type="button" class="btn btn--danger" :disabled="!submissionsStore.chosen.length" @click="submissionsStore.show('delete')">Delete {{ submissionsStore.chosen.length }}</button>
+            <button type="button" class="btn" data-action="cancel" @click="submissionsStore.stopSelecting()">Cancel</button>
+            <button type="button" class="btn btn--danger" :disabled="!submissionsStore.chosen.length" data-action="delete" @click="submissionsStore.show('delete')">Delete {{ submissionsStore.chosen.length }}</button>
         </div>
         <ConfirmDialog
             v-if="submissionsStore.dialog === 'delete'"
@@ -177,7 +154,7 @@ function closeOnBody(event) {
         <p v-if="submissionsStore.selecting && submissionsStore.failure" class="field__error" role="alert">{{ submissionsStore.failure }}</p>
 
         <ul v-if="!submissionsStore.loading && !submissionsStore.error" class="rows">
-            <li v-for="s in pageItems" :key="s.id" :class="['fold', { 'fold--open': isOpen(s) }]">
+            <li v-for="s in paging.rows" :key="s.id" :class="['fold', { 'fold--open': isOpen(s) }]">
                 <!-- Selecting for bulk delete: each row is a checkbox instead. -->
                 <label v-if="submissionsStore.selecting" class="row row--stack" data-request>
                     <span class="row__head">
@@ -211,23 +188,7 @@ function closeOnBody(event) {
             </li>
         </ul>
 
-        <div v-if="range" class="list-foot">
-            <span class="row__meta">{{ range }}</span>
-            <div class="page-bar">
-                <IconButton
-                    v-if="paging.currentPage > 1"
-                    icon="previous"
-                    label="Previous page"
-                    @click="emit('update:page', paging.currentPage - 1)"
-                />
-                <IconButton
-                    v-if="paging.currentPage < paging.lastPage"
-                    icon="next"
-                    label="Next page"
-                    @click="emit('update:page', paging.currentPage + 1)"
-                />
-            </div>
-        </div>
+        <Pager v-if="paging.range" :paging="paging" @turn="emit('update:page', $event)" />
 
         <!-- A filed request opens. -->
         <SubmissionForm v-if="submissionsStore.dialog === 'new'" :slug="slug" @saved="emit('select', $event.id)" @close="submissionsStore.show(null)" />

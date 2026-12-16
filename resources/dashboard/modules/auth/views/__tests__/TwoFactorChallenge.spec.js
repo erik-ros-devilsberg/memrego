@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { ApiError } from '../../../../shared/api.js';
 import { useAuthStore } from '../../stores/auth.js';
 import TwoFactorChallenge from '../TwoFactorChallenge.vue';
+import { action } from '../../../../test-find.js';
 
 const { push, route } = vi.hoisted(() => ({ push: vi.fn(), route: { query: {} } }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => route }));
@@ -32,7 +33,7 @@ describe('TwoFactorChallenge.vue', () => {
         auth.challenge = vi.fn(async () => {});
         const wrapper = mount(TwoFactorChallenge);
 
-        await wrapper.findAll('button').find((b) => b.text() === 'Use a recovery code').trigger('click');
+        await action(wrapper, 'switch-code').trigger('click');
         await wrapper.find('input[name="recovery_code"]').setValue('abcd-efgh');
         await wrapper.find('form').trigger('submit');
         await flushPromises();

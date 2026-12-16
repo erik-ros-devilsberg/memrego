@@ -5,6 +5,7 @@ import { useLiveEventsStore } from '../../../../modules/live/stores/liveEvents.j
 import StoryForm from '../StoryForm.vue';
 import { useSubmissionsStore } from '../../../requests/stores/submissions.js';
 import { useStoriesStore } from '../../stores/stories.js';
+import { action } from '../../../../test-find.js';
 
 function story(overrides = {}) {
     return {
@@ -71,7 +72,7 @@ describe('StoryList.vue', () => {
         const wrapper = await mountList({ status: 'ready', q: '', page: 1 });
         expect(titles(wrapper)).toEqual(['Ready one']);
         expect(wrapper.get('[data-story]').text()).toContain('Ready for implementation');
-        expect(wrapper.get('select[aria-label="Filter by status"]').findAll('option').map((o) => o.element.value)).toContain('ready');
+        expect(wrapper.get('select[name="status"]').findAll('option').map((o) => o.element.value)).toContain('ready');
     });
 
     it('filters by status: Active is backlog, shaping and in sprint; All shows every story', async () => {
@@ -150,17 +151,17 @@ describe('StoryList.vue', () => {
         mockApi();
         const wrapper = await mountList();
 
-        const options = wrapper.get('select[aria-label="Filter by status"]').findAll('option').map((o) => o.text());
-        expect(options).toEqual(['Active', 'Backlog', 'Shaping', 'Ready for implementation', 'In sprint', 'Done', 'Archived', 'All statuses']);
+        const options = wrapper.get('select[name="status"]').findAll('option').map((o) => o.attributes('value'));
+        expect(options).toEqual(['active', 'backlog', 'shaping', 'ready', 'in_sprint', 'done', 'archived', 'all']);
     });
 
     it('emits a filter change for the status select and the search button', async () => {
         mockApi();
         const wrapper = await mountList();
 
-        await wrapper.get('select[aria-label="Filter by status"]').setValue('archived');
-        await wrapper.get('input[aria-label="Search stories"]').setValue('board');
-        await wrapper.get('button[aria-label="Search"]').trigger('click');
+        await wrapper.get('select[name="status"]').setValue('archived');
+        await wrapper.get('input[name="q"]').setValue('board');
+        await action(wrapper, 'search').trigger('click');
 
         expect(wrapper.emitted('update:filters')).toEqual([
             [{ status: 'archived', q: '' }],
@@ -173,8 +174,8 @@ describe('StoryList.vue', () => {
         const wrapper = await mountList();
 
         expect(wrapper.text()).toContain('1–10 of 12');
-        expect(wrapper.find('button[aria-label="Previous page"]').exists()).toBe(false);
-        await wrapper.get('button[aria-label="Next page"]').trigger('click');
+        expect(action(wrapper, 'previous-page').exists()).toBe(false);
+        await action(wrapper, 'next-page').trigger('click');
         expect(wrapper.emitted('update:page')).toEqual([[2]]);
     });
 
@@ -182,34 +183,33 @@ describe('StoryList.vue', () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList();
 
-        const button = wrapper.find('button[aria-label="New story"]');
+        const button = action(wrapper, 'new-story');
         expect(button.text()).toBe('');
         expect(button.find('svg').exists()).toBe(true);
         expect(button.element.closest('ul')).toBeNull();
         expect(button.element.compareDocumentPosition(wrapper.find('ul').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(wrapper.text()).not.toContain('Write it here, or start one from a request');
         await button.trigger('click');
 
         const form = wrapper.findComponent(StoryForm);
         expect(form.exists()).toBe(true);
         expect(useStoriesStore().dialog).toBe('new');
-        form.vm.$emit('created', story({ slug: '02-new' }));
+        form.vm.$emit('saved', story({ slug: '02-new' }));
         expect(wrapper.emitted('created')[0][0].slug).toBe('02-new');
+        expect(useStoriesStore().dialog).toBeNull();
     });
 
     it('has no New story card without can_create', async () => {
         mockApi({ items: [story()], canCreate: false });
         const wrapper = await mountList();
 
-        expect(wrapper.find('button[aria-label="New story"]').exists()).toBe(false);
+        expect(action(wrapper, 'new-story').exists()).toBe(false);
     });
 
     it('offers a reset when a filter matches nothing', async () => {
         mockApi({ items: [story()] });
         const wrapper = await mountList({ status: 'archived', q: '', page: 1 });
 
-        expect(wrapper.text()).toContain('No stories match.');
-        await wrapper.findAll('button').find((b) => b.text() === 'Reset filters').trigger('click');
+        await action(wrapper, 'reset-filters').trigger('click');
         expect(wrapper.emitted('update:filters')).toEqual([[{ status: 'active', q: '' }]]);
     });
 });

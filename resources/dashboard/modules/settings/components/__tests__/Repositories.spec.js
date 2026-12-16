@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import Repositories from '../Repositories.vue';
 import ConfirmDialog from '../../../../shared/components/ConfirmDialog.vue';
+import { action } from '../../../../test-find.js';
 
 const API = { id: 3, name: 'api', url: 'git@example.com:a/api.git' };
 const project = (overrides = {}) => ({ id: 1, slug: 'kw', name: 'KW', repositories: [API], can: { update: true }, ...overrides });
@@ -18,7 +19,6 @@ function mockApi(respond) {
 }
 const answers = (data, status = 200) => () => ({ ok: true, status, json: async () => ({ data }) });
 const refuses = (errors) => () => ({ ok: false, status: 422, json: async () => ({ message: 'Invalid.', errors }) });
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label || b.attributes('aria-label') === label);
 
 describe('Repositories.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -32,18 +32,18 @@ describe('Repositories.vue', () => {
         expect(row.find('.row__meta').text()).toBe('git@example.com:a/api.git');
     });
 
-    it('says so when there are none', () => {
+    it('lists nothing when there are none', () => {
         const wrapper = mount(Repositories, { props: { project: project({ repositories: [] }) } });
 
-        expect(wrapper.text()).toContain('No repositories yet.');
+        expect(wrapper.find('[data-repository]').exists()).toBe(false);
     });
 
     it('reads only for someone who may not edit the project, following the project row', async () => {
         const wrapper = mount(Repositories, { props: { project: project({ can: {} }) } });
 
-        expect(button(wrapper, 'Add repository')).toBeUndefined();
-        expect(button(wrapper, 'Edit api')).toBeUndefined();
-        expect(button(wrapper, 'Remove api')).toBeUndefined();
+        expect(action(wrapper, 'add-repository').exists()).toBe(false);
+        expect(action(wrapper, 'edit').exists()).toBe(false);
+        expect(action(wrapper, 'remove').exists()).toBe(false);
 
         await wrapper.setProps({ project: project({ can: {}, repositories: [{ ...API, id: 4, name: 'web' }] }) });
         expect(wrapper.find('[data-repository="web"]').exists()).toBe(true);
@@ -54,7 +54,7 @@ describe('Repositories.vue', () => {
         const writes = mockApi(answers(project(), 201));
         const wrapper = mount(Repositories, { props: { project: project({ repositories: [] }) } });
 
-        await button(wrapper, 'Add repository').trigger('click');
+        await action(wrapper, 'add-repository').trigger('click');
         await wrapper.get('input[name="name"]').setValue('api');
         await wrapper.get('input[name="url"]').setValue('git@example.com:a/api.git');
         await wrapper.get('form').trigger('submit');
@@ -72,7 +72,7 @@ describe('Repositories.vue', () => {
         const writes = mockApi(answers(project()));
         const wrapper = mount(Repositories, { props: { project: project() } });
 
-        await button(wrapper, 'Edit api').trigger('click');
+        await action(wrapper, 'edit').trigger('click');
         expect(wrapper.get('input[name="name"]').element.value).toBe('api');
         await wrapper.get('input[name="url"]').setValue('git@example.com:a/web.git');
         await wrapper.get('form').trigger('submit');
@@ -89,7 +89,7 @@ describe('Repositories.vue', () => {
         mockApi(refuses({ name: ['The name has already been taken.'] }));
         const wrapper = mount(Repositories, { props: { project: project() } });
 
-        await button(wrapper, 'Edit api').trigger('click');
+        await action(wrapper, 'edit').trigger('click');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
@@ -101,7 +101,7 @@ describe('Repositories.vue', () => {
         const writes = mockApi(answers(project({ repositories: [] })));
         const wrapper = mount(Repositories, { props: { project: project() } });
 
-        await button(wrapper, 'Remove api').trigger('click');
+        await action(wrapper, 'remove').trigger('click');
         expect(writes).toEqual([]);
 
         wrapper.getComponent(ConfirmDialog).vm.$emit('confirm');
@@ -115,7 +115,7 @@ describe('Repositories.vue', () => {
         mockApi(refuses({ repository: ['This repository has work packages. Move them to another repository first.'] }));
         const wrapper = mount(Repositories, { props: { project: project() } });
 
-        await button(wrapper, 'Remove api').trigger('click');
+        await action(wrapper, 'remove').trigger('click');
         wrapper.getComponent(ConfirmDialog).vm.$emit('confirm');
         await flushPromises();
 

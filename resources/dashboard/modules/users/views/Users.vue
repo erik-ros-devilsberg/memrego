@@ -54,7 +54,7 @@ onMounted(() => usersStore.load());
                     <span class="row__main">
                         <span class="row__title">{{ user.name }}</span>
                         <span class="row__meta">
-                            {{ user.email }} · {{ projects(user.projects_count) }}<template v-if="user.is_admin"> · Admin</template>
+                            {{ user.email }} · {{ projects(user.projects_count) }}<span v-if="user.is_admin" data-admin> · Admin</span>
                         </span>
                     </span>
                     <button
@@ -63,6 +63,7 @@ onMounted(() => usersStore.load());
                         class="btn btn--danger"
                         :disabled="state.busy"
                         @click="state.pending = user"
+                        data-action="delete"
                     >Delete</button>
                 </li>
             </ul>

@@ -13,7 +13,7 @@ import { PALETTE, useInstallationStore } from '../stores/installation.js';
 // (behind a confirmation); getting one is the licence bar's job. Someone who
 // may not change it reads it.
 const installation = useInstallationStore();
-const { palette, logo, licence, can, loaded, error } = storeToRefs(installation);
+const { palette, logo, license, can, loaded, error } = storeToRefs(installation);
 
 // The page's own state: the colours being edited (only the set ones), the
 // colour each picker shows for a default (read from the page when it opens),
@@ -143,7 +143,7 @@ onMounted(async () => {
                         Upload logo
                         <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload logo" :disabled="state.logoBusy" @change="onPick" />
                     </label>
-                    <button v-if="logo" type="button" class="btn" :disabled="state.logoBusy" @click="state.confirmingRemove = true">Remove logo</button>
+                    <button v-if="logo" type="button" class="btn" :disabled="state.logoBusy" data-action="remove-logo" @click="state.confirmingRemove = true">Remove logo</button>
                 </div>
                 <p v-if="can.update" class="row__meta">JPEG, PNG or WebP, at most {{ installation.imageMaxMb }} MB. It shows in the header and on the sign-in page.</p>
                 <p v-if="state.logoError" class="field__error" role="alert">{{ state.logoError }}</p>
@@ -158,7 +158,7 @@ onMounted(async () => {
                             <span class="row__meta">{{ (can.update ? state.draft[name] : palette[name]) ? 'Set' : 'Default' }}</span>
                         </span>
                         <span v-if="can.update" class="row__end">
-                            <button v-if="state.draft[name]" type="button" class="btn" @click="reset(name)">Reset</button>
+                            <button v-if="state.draft[name]" type="button" class="btn" data-action="reset" @click="reset(name)">Reset</button>
                             <input
                                 type="color"
                                 :value="state.shown[name]"
@@ -172,17 +172,17 @@ onMounted(async () => {
                     <p v-if="state.paletteError" class="field__error" role="alert">{{ state.paletteError }}</p>
                     <div class="form__actions">
                         <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
-                        <button type="button" class="btn" @click="resetAll">Reset all</button>
-                        <button type="submit" class="btn btn--primary" :disabled="state.saving">Save</button>
+                        <button type="button" class="btn" data-action="reset-all" @click="resetAll">Reset all</button>
+                        <button type="submit" class="btn btn--primary" :disabled="state.saving" data-action="save">Save</button>
                     </div>
                 </form>
             </section>
 
-            <section class="card stack" aria-label="Licence">
+            <section class="card stack" aria-label="Licence" data-panel="licence">
                 <h2 class="section-title">Licence</h2>
                 <p class="row__meta">{{ licenseStatus }}</p>
                 <div v-if="can.update && license?.expires_on" class="action-group">
-                    <button type="button" class="btn" @click="state.confirmingRemoveLicense = true">Remove licence</button>
+                    <button type="button" class="btn" data-action="remove-licence" @click="state.confirmingRemoveLicense = true">Remove licence</button>
                 </div>
                 <p v-if="state.licenseError" class="field__error" role="alert">{{ state.licenseError }}</p>
             </section>

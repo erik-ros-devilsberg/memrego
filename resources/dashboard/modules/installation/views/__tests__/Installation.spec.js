@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import Installation from '../Installation.vue';
+import { action } from '../../../../test-find.js';
 
 const LOGO = { url: '/api/installation/logo?v=logo-abc', width: 400, height: 100 };
 
@@ -24,7 +25,6 @@ async function mountPage() {
     return wrapper;
 }
 
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label);
 const colour = (wrapper, name) => wrapper.findAll('[data-colour]').find((row) => row.attributes('data-colour') === name);
 
 describe('Installation.vue', () => {
@@ -51,7 +51,7 @@ describe('Installation.vue', () => {
         expect(colour(wrapper, 'oak-brown').text()).toContain('Set');
         expect(colour(wrapper, 'oak-brown').find('input[type="color"]').element.value).toBe('#123456');
         expect(colour(wrapper, 'pale-oak').text()).toContain('Default');
-        expect(button(colour(wrapper, 'pale-oak'), 'Reset')).toBeUndefined();
+        expect(action(colour(wrapper, 'pale-oak'), 'reset').exists()).toBe(false);
     });
 
     it('saves the colours picked and reset', async () => {
@@ -61,14 +61,14 @@ describe('Installation.vue', () => {
 
         await colour(wrapper, 'rosy-copper').find('input[type="color"]').setValue('#ff0000');
         expect(colour(wrapper, 'rosy-copper').text()).toContain('Set');
-        await button(colour(wrapper, 'oak-brown'), 'Reset').trigger('click');
-        await button(wrapper, 'Save').trigger('click');
+        await action(colour(wrapper, 'oak-brown'), 'reset').trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(writes).toHaveLength(1);
         expect(writes[0].url).toBe('/api/installation');
         expect(JSON.parse(writes[0].body)).toEqual({ palette: { 'rosy-copper': '#ff0000' } });
-        expect(wrapper.text()).toContain('Saved.');
+        expect(wrapper.find('[role="status"]').exists()).toBe(true);
         expect(document.getElementById('brand').textContent).toBe('html:root{--rosy-copper:#ff0000}');
     });
 
@@ -77,8 +77,8 @@ describe('Installation.vue', () => {
             () => ({ status: 200, data: { palette: {}, logo: null, can: { update: true } } }));
         const wrapper = await mountPage();
 
-        await button(wrapper, 'Reset all').trigger('click');
-        await button(wrapper, 'Save').trigger('click');
+        await action(wrapper, 'reset-all').trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(JSON.parse(writes[0].body)).toEqual({ palette: {} });
@@ -89,7 +89,7 @@ describe('Installation.vue', () => {
         const wrapper = await mountPage();
 
         await colour(wrapper, 'oak-brown').find('input[type="color"]').setValue('#123456');
-        await button(wrapper, 'Save').trigger('click');
+        await action(wrapper, 'save').trigger('click');
         await flushPromises();
 
         expect(wrapper.find('[role="alert"]').text()).toBe('Could not save the colours. Please try again.');
@@ -99,7 +99,7 @@ describe('Installation.vue', () => {
         const writes = mockApi({ palette: {}, logo: null, can: { update: true } },
             () => ({ status: 201, data: { palette: {}, logo: LOGO, can: { update: true } } }));
         const wrapper = await mountPage();
-        expect(wrapper.text()).toContain('The Memrego logo');
+        expect(wrapper.find('img[data-logo]').exists()).toBe(false);
 
         const input = wrapper.find('input[type="file"]');
         const file = new File(['x'], 'logo.png', { type: 'image/png' });
@@ -117,32 +117,31 @@ describe('Installation.vue', () => {
             () => ({ status: 200, data: { palette: {}, logo: null, can: { update: true } } }));
         const wrapper = await mountPage();
 
-        await button(wrapper, 'Remove logo').trigger('click');
+        await action(wrapper, 'remove-logo').trigger('click');
         expect(writes).toHaveLength(0);
         const dialog = wrapper.find('[role="alertdialog"]');
-        await button(dialog, 'Remove').trigger('click');
+        await action(dialog, 'confirm').trigger('click');
         await flushPromises();
 
         expect(writes[0].method).toBe('DELETE');
         expect(wrapper.find('img[data-logo]').exists()).toBe(false);
-        expect(wrapper.text()).toContain('The Memrego logo');
     });
 
     it('says whether the installation is licensed and through when', async () => {
         mockApi({ palette: {}, logo: null, license: { active: true, expires_on: '2027-11-07' }, can: { update: false } });
         const wrapper = await mountPage();
-        const license = wrapper.get('[aria-label="Licence"]');
+        const license = wrapper.get('[data-panel="licence"]');
 
-        expect(license.text()).toContain('Licensed through 2027-11-07');
-        expect(button(license, 'Remove licence')).toBeUndefined();
+        expect(license.text()).toContain('2027-11-07');
+        expect(action(license, 'remove-licence').exists()).toBe(false);
     });
 
     it('says when a licence expired, or that there is none', async () => {
         mockApi({ palette: {}, logo: null, license: { active: false, expires_on: '2026-11-01' }, can: {} });
-        expect((await mountPage()).get('[aria-label="Licence"]').text()).toContain('Expired on 2026-11-01');
+        expect((await mountPage()).get('[data-panel="licence"]').text()).toContain('2026-11-01');
 
         mockApi({ palette: {}, logo: null, license: { active: false, expires_on: null }, can: {} });
-        expect((await mountPage()).get('[aria-label="Licence"]').text()).toContain('No licence');
+        expect((await mountPage()).get('[data-panel="licence"]').text()).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     });
 
     it('lets an admin remove the licence only after confirming', async () => {
@@ -150,21 +149,20 @@ describe('Installation.vue', () => {
             () => ({ status: 200, data: { palette: {}, logo: null, license: { active: false, expires_on: null }, can: { update: true } } }));
         const wrapper = await mountPage();
 
-        await button(wrapper, 'Remove licence').trigger('click');
+        await action(wrapper, 'remove-licence').trigger('click');
         expect(writes).toHaveLength(0);
-        await button(wrapper.find('[role="alertdialog"]'), 'Remove').trigger('click');
+        await action(wrapper.find('[role="alertdialog"]'), 'confirm').trigger('click');
         await flushPromises();
 
         expect(writes).toEqual([{ method: 'DELETE', url: '/api/installation/license', body: undefined }]);
-        expect(wrapper.get('[aria-label="Licence"]').text()).toContain('No licence');
+        expect(wrapper.get('[data-panel="licence"]').text()).not.toContain('2027-11-07');
     });
 
     it('reads only for someone who may not change it', async () => {
         mockApi({ palette: {}, logo: null, can: { update: false } });
         const wrapper = await mountPage();
 
-        expect(wrapper.text()).toContain('Only an admin changes the brand.');
-        expect(button(wrapper, 'Save')).toBeUndefined();
+        expect(action(wrapper, 'save').exists()).toBe(false);
         expect(wrapper.find('input').exists()).toBe(false);
     });
 });

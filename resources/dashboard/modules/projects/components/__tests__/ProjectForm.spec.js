@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import ProjectForm from '../ProjectForm.vue';
+import { action } from '../../../../test-find.js';
 
 function project(overrides = {}) {
     return {
@@ -94,7 +95,7 @@ describe('ProjectForm.vue', () => {
         expect(wrapper.find('input[name="slug"]').exists()).toBe(false);
         expect(wrapper.find('.field__readout').text()).toContain('kopplr-werkt');
 
-        await wrapper.find('button[aria-label="Edit slug"]').trigger('click');
+        await action(wrapper, 'edit-slug').trigger('click');
         expect(wrapper.find('input[name="slug"]').exists()).toBe(true);
     });
 
@@ -103,7 +104,7 @@ describe('ProjectForm.vue', () => {
 
         const wrapper = mount(ProjectForm, { props: { project: project() } });
 
-        await wrapper.find('button[aria-label="Edit slug"]').trigger('click'); // Edit
+        await action(wrapper, 'edit-slug').trigger('click'); // Edit
         await wrapper.find('input[name="slug"]').setValue('renamed-slug');
         await wrapper.find('form').trigger('submit.prevent');
         await flushPromises();
@@ -118,7 +119,7 @@ describe('ProjectForm.vue', () => {
 
         const wrapper = mount(ProjectForm, { props: { project: project() } });
 
-        await wrapper.find('button[aria-label="Edit slug"]').trigger('click'); // Edit
+        await action(wrapper, 'edit-slug').trigger('click'); // Edit
         await wrapper.find('input[name="slug"]').setValue('discard-me');
         await wrapper.find('.field .form__actions .btn').trigger('click'); // Cancel
 
@@ -136,7 +137,7 @@ describe('ProjectForm.vue', () => {
 
         const wrapper = mount(ProjectForm, { props: { project: project({ status: 'active' }) } });
 
-        const status = (text) => wrapper.findAll('.segmented .btn').find((b) => b.text() === text);
+        const status = (name) => action(wrapper, `status-${name}`);
 
         // The current status is the green (selected) button; the rest are grey.
         expect(status('active').classes()).toContain('btn--primary');

@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import { computed, reactive } from 'vue';
 import { useSprintsStore } from '../stores/sprints.js';
 import { useStoriesStore } from '../../stories/stores/stories.js';
 import AcceptanceChecklist from './AcceptanceChecklist.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
 
 // Signing off (closing) a sprint: every story not accepted goes back to the
 // backlog, and work packages stay with the closed sprint. This dialog holds
@@ -80,69 +81,56 @@ async function write(story, call, failure) {
         state.busy = null;
     }
 }
-
-function onKey(e) {
-    if (e.key === 'Escape') {
-        cancel();
-    }
-}
-
-onMounted(() => document.addEventListener('keydown', onKey));
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="cancel">
-        <div class="modal" role="dialog" aria-modal="true" aria-label="Sign off sprint">
-            <button type="button" class="modal__close" aria-label="Close" @click="cancel">&times;</button>
-            <h3 class="modal__heading">Sign off {{ sprint.name }}</h3>
+    <PopUp :title="`Sign off ${sprint.name}`" data-dialog="sign-off" @close="cancel">
+        <template v-if="returning.length">
+            <p class="modal__message">
+                These stories are not accepted.
+                <template v-if="anyReady">Accept the ready ones to keep them, or send</template>
+                <template v-else>Send</template>
+                a story back to the backlog now; signing off sends back the rest.
+            </p>
+            <ul class="rows rows--plain">
+                <li v-for="s in returning" :key="s.slug" class="row" :class="{ 'row--ready': state.checking === s.slug }">
+                    <span class="row__title">{{ s.title }}</span>
+                    <span class="row__end">
+                        <template v-if="state.checking === s.slug">
+                            <button type="button" class="btn" data-action="not-yet" @click="fold">Not yet</button>
+                            <button
+                                type="button"
+                                class="btn btn--primary"
+                                :disabled="!state.complete || state.busy === s.slug"
+                                @click="accept(s)"
+                                data-action="accept"
+                            >Accept</button>
+                        </template>
+                        <!-- Plain: they repeat on every story; the dialog's one primary is Sign off. -->
+                        <template v-else>
+                            <button type="button" class="btn" :disabled="state.busy === s.slug" data-action="back-to-the-backlog" @click="sendBack(s)">Back to the backlog</button>
+                            <button v-if="isReady(s)" type="button" class="btn" :disabled="state.busy === s.slug" data-action="accept" @click="startAccept(s)">Accept</button>
+                        </template>
+                    </span>
+                    <AcceptanceChecklist
+                        v-if="state.checking === s.slug"
+                        :key="s.slug"
+                        v-model:complete="state.complete"
+                        v-model:ticks="state.ticks"
+                        :criteria="criteria(s)"
+                        :items="definitionOfDone"
+                    />
+                    <p v-if="state.errors[s.slug]" class="field__error" role="alert">{{ state.errors[s.slug] }}</p>
+                </li>
+            </ul>
+        </template>
+        <p v-else class="modal__message">Every story is accepted.</p>
 
-            <template v-if="returning.length">
-                <p class="modal__message">
-                    These stories are not accepted.
-                    <template v-if="anyReady">Accept the ready ones to keep them, or send</template>
-                    <template v-else>Send</template>
-                    a story back to the backlog now; signing off sends back the rest.
-                </p>
-                <ul class="rows rows--plain">
-                    <li v-for="s in returning" :key="s.slug" class="row" :class="{ 'row--ready': state.checking === s.slug }">
-                        <span class="row__title">{{ s.title }}</span>
-                        <span class="row__end">
-                            <template v-if="state.checking === s.slug">
-                                <button type="button" class="btn" @click="fold">Not yet</button>
-                                <button
-                                    type="button"
-                                    class="btn btn--primary"
-                                    :disabled="!state.complete || state.busy === s.slug"
-                                    @click="accept(s)"
-                                >Accept</button>
-                            </template>
-                            <!-- Plain: they repeat on every story; the dialog's one primary is Sign off. -->
-                            <template v-else>
-                                <button type="button" class="btn" :disabled="state.busy === s.slug" @click="sendBack(s)">Back to the backlog</button>
-                                <button v-if="isReady(s)" type="button" class="btn" :disabled="state.busy === s.slug" @click="startAccept(s)">Accept</button>
-                            </template>
-                        </span>
-                        <AcceptanceChecklist
-                            v-if="state.checking === s.slug"
-                            :key="s.slug"
-                            v-model:complete="state.complete"
-                            v-model:ticks="state.ticks"
-                            :criteria="criteria(s)"
-                            :items="definitionOfDone"
-                        />
-                        <p v-if="state.errors[s.slug]" class="field__error" role="alert">{{ state.errors[s.slug] }}</p>
-                    </li>
-                </ul>
-            </template>
-            <p v-else class="modal__message">Every story is accepted.</p>
+        <p v-if="sprintsStore.failure" class="field__error" role="alert">{{ sprintsStore.failure }}</p>
 
-            <p v-if="sprintsStore.failure" class="field__error" role="alert">{{ sprintsStore.failure }}</p>
-
-            <div class="form__actions">
-                <button type="button" class="btn" @click="cancel">Keep open</button>
-                <button type="button" class="btn btn--primary" :disabled="busy" @click="emit('confirm')">Sign off</button>
-            </div>
+        <div class="form__actions">
+            <button type="button" class="btn" data-action="keep-open" @click="cancel">Keep open</button>
+            <button type="button" class="btn btn--primary" :disabled="busy" data-action="sign-off" @click="emit('confirm')">Sign off</button>
         </div>
-    </div>
+    </PopUp>
 </template>

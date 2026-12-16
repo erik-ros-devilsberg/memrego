@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import LicenseBar from '../LicenseBar.vue';
 import { useAuthStore } from '../../../auth/stores/auth.js';
 import { useInstallationStore } from '../../stores/installation.js';
+import { action } from '../../../../test-find.js';
 
 const UNLICENSED = { active: false, expires_on: null };
 const LICENSED = { active: true, expires_on: '2027-11-07' };
@@ -25,8 +26,6 @@ function mountBar(license, user = { id: 1, name: 'Erik', is_admin: false }) {
     return mount(LicenseBar, { attachTo: document.body });
 }
 
-const button = (wrapper, label) => wrapper.findAll('button').find((b) => b.text() === label);
-
 describe('LicenseBar.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
     afterEach(() => { vi.restoreAllMocks(); document.body.innerHTML = ''; });
@@ -34,15 +33,13 @@ describe('LicenseBar.vue', () => {
     it('reminds a signed-in user when the installation has no licence', () => {
         const wrapper = mountBar(UNLICENSED);
 
-        expect(wrapper.get('.notice-bar').text()).toContain('has no Memrego licence');
-        expect(wrapper.get('.notice-bar').text()).toContain('10 euro a year');
-        expect(button(wrapper, 'Get a licence')).toBeDefined();
+        expect(action(wrapper, 'get-a-licence').exists()).toBe(true);
     });
 
     it('says when an expired licence ran out', () => {
         const wrapper = mountBar({ active: false, expires_on: '2026-11-01' });
 
-        expect(wrapper.get('.notice-bar').text()).toContain('expired on 2026-11-01');
+        expect(wrapper.get('.notice-bar').text()).toContain('2026-11-01');
     });
 
     it('stays away with an active licence, or when no one is signed in', () => {
@@ -63,7 +60,7 @@ describe('LicenseBar.vue', () => {
         const writes = mockApi(answers(UNLICENSED));
         const wrapper = mountBar(UNLICENSED);
 
-        await button(wrapper, 'Get a licence').trigger('click');
+        await action(wrapper, 'get-a-licence').trigger('click');
         expect(wrapper.find('a.btn--primary').exists()).toBe(false);
         await flushPromises();
 
@@ -82,20 +79,20 @@ describe('LicenseBar.vue', () => {
         mockApi(() => ({ status: 500, body: {} }));
         const wrapper = mountBar(UNLICENSED);
 
-        await button(wrapper, 'Get a licence').trigger('click');
+        await action(wrapper, 'get-a-licence').trigger('click');
         await flushPromises();
 
-        expect(wrapper.get('[role="alert"]').text()).toContain('Could not load the installation code');
+        expect(wrapper.find('[role="alert"]').exists()).toBe(true);
         expect(wrapper.find('a.btn--primary').exists()).toBe(false);
     });
 
     it('takes a licence code and date under "I have a code", and goes away', async () => {
         mockApi(answers(UNLICENSED));
         const wrapper = mountBar(UNLICENSED);
-        await button(wrapper, 'Get a licence').trigger('click');
+        await action(wrapper, 'get-a-licence').trigger('click');
         await flushPromises();
 
-        await button(wrapper, 'I have a code').trigger('click');
+        await action(wrapper, 'enter-code').trigger('click');
         const writes = mockApi(answers(LICENSED));
         await wrapper.get('input[name="code"]').setValue('BCCQU');
         await wrapper.get('input[name="date"]').setValue('2026-12-10');

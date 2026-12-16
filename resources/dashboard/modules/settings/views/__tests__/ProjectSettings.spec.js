@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { routes } from '../../../../shared/router.js';
+import { action, tab } from '../../../../test-find.js';
 
 function project(overrides = {}) {
     return {
@@ -75,7 +76,7 @@ describe('ProjectSettings.vue', () => {
 
         expect(writes()).toHaveLength(1);
         expect(router.currentRoute.value.fullPath).toBe('/projects/kopplr-werkt/settings');
-        expect(wrapper.find('.form__actions [role="status"]').text()).toBe('Saved.');
+        expect(wrapper.find('.form__actions [role="status"]').exists()).toBe(true);
         // The shared header reflects the saved name.
         expect(wrapper.find('h1').text()).toBe('Renamed');
     });
@@ -92,7 +93,7 @@ describe('ProjectSettings.vue', () => {
         expect(router.currentRoute.value.fullPath).toBe('/projects/kopplr/settings');
         // The renamed project is already in the store, so no refetch on the new slug.
         expect(global.fetch.mock.calls.filter(([url]) => url === '/api/projects/kopplr')).toHaveLength(0);
-        expect(wrapper.find('nav.tabs a[aria-current="page"]').text()).toBe('Settings');
+        expect(wrapper.find('nav.tabs a[aria-current="page"]').attributes('data-menu')).toBe('settings');
     });
 
     it('shows the project read-only and never writes for a viewer who cannot update', async () => {
@@ -108,8 +109,7 @@ describe('ProjectSettings.vue', () => {
         global.fetch = mockApi();
         const { wrapper } = await mountSettings();
 
-        const tab = wrapper.findAll('[role="tab"]').find((b) => b.text() === 'Authorisation');
-        await tab.trigger('click');
+        await tab(wrapper, 'members').trigger('click');
         await flushPromises();
 
         expect(global.fetch.mock.calls.some(([url]) => url === '/api/projects/kopplr-werkt/members')).toBe(true);
@@ -118,7 +118,7 @@ describe('ProjectSettings.vue', () => {
     describe('Definition of Done tab', () => {
         async function openTab() {
             const { wrapper } = await mountSettings();
-            await wrapper.findAll('[role="tab"]').find((b) => b.text() === 'Definition of Done').trigger('click');
+            await tab(wrapper, 'definition-of-done').trigger('click');
             return wrapper;
         }
 
@@ -129,11 +129,11 @@ describe('ProjectSettings.vue', () => {
             const inputs = () => wrapper.findAll('input[name="dod-item"]');
             expect(inputs().map((i) => i.element.value)).toEqual(['Tests pass']);
 
-            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await action(wrapper, 'add-item').trigger('click');
             await inputs()[1].setValue('Docs updated');
-            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await action(wrapper, 'add-item').trigger('click');
             await inputs()[2].setValue('Dropped');
-            await wrapper.findAll('button').filter((b) => b.text() === 'Remove')[2].trigger('click');
+            await wrapper.findAll('[data-action="remove"]')[2].trigger('click');
             await wrapper.find('form').trigger('submit');
             await flushPromises();
 
@@ -141,14 +141,14 @@ describe('ProjectSettings.vue', () => {
             expect(url).toBe('/api/projects/kopplr-werkt/definition-of-done');
             expect(opts.method).toBe('PUT');
             expect(JSON.parse(opts.body)).toEqual({ items: ['Tests pass', 'Docs updated'] });
-            expect(wrapper.find('.form__actions [role="status"]').text()).toBe('Saved.');
+            expect(wrapper.find('.form__actions [role="status"]').exists()).toBe(true);
         });
 
         it('leaves out empty items', async () => {
             global.fetch = mockApi();
             const wrapper = await openTab();
 
-            await wrapper.findAll('button').find((b) => b.text() === 'Add item').trigger('click');
+            await action(wrapper, 'add-item').trigger('click');
             await wrapper.find('form').trigger('submit');
             await flushPromises();
 

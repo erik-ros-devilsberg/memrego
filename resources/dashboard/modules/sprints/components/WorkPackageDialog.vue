@@ -4,7 +4,11 @@ import { useWorkPackagesStore } from '../stores/workPackages.js';
 import { useMembersStore } from '../../settings/stores/members.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import IconButton from '../../../shared/components/IconButton.vue';
-import WorkPackageComments from './WorkPackageComments.vue';
+import CommentThread from '../../comments/components/CommentThread.vue';
+import PopUp from '../../../shared/components/PopUp.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
+import { refusalText, refusedFields } from '../../../shared/refusal.js';
+import { detailsAndComments } from '../../../shared/tabs.js';
 
 // The work package dialog, where a work package is read and edited: its
 // title, description, module tag and checklist, and (once it exists) its
@@ -102,8 +106,9 @@ async function save() {
         }
         close();
     } catch (e) {
-        state.errors = e?.body?.errors ?? {};
-        state.error = e?.body?.message ?? 'Could not save the work package. Please try again.';
+        state.errors = refusedFields(e) ?? {};
+        // Always in words too: a refused checklist has no field to show it under.
+        state.error = refusalText(e, 'Could not save the work package. Please try again.');
     } finally {
         state.busy = false;
     }
@@ -111,114 +116,102 @@ async function save() {
 </script>
 
 <template>
-    <div class="modal-overlay" @click.self="close">
-        <div class="modal" role="dialog" aria-modal="true" :aria-label="isNew ? 'New work package' : 'Work package'">
-            <button type="button" class="modal__close" aria-label="Close" @click="close">&times;</button>
-            <h3 class="modal__heading">{{ isNew ? 'New work package' : 'Work package' }}</h3>
-            <p v-if="wp" class="row__meta">
-                <span class="row__slug">#{{ wp.id }}</span> · {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned') }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
-            </p>
+    <PopUp :title="isNew ? 'New work package' : 'Work package'" @close="close">
+        <p v-if="wp" class="row__meta">
+            <span class="row__slug">#{{ wp.id }}</span> · {{ STATUS_LABELS[wp.status] ?? wp.status }} · {{ wp.assignee?.name ?? (wp.status === 'done' ? DELETED_USER : 'Unassigned') }}<template v-if="wp.story"> · Story: {{ wp.story.title }}</template>
+        </p>
 
-            <nav v-if="wp" class="tabs" role="tablist" aria-label="Details or comments">
-                <button
-                    type="button"
-                    role="tab"
-                    :class="['tabs__tab', { 'tabs__tab--active': state.tab === 'details' }]"
-                    :aria-selected="state.tab === 'details' ? 'true' : 'false'"
-                    @click="state.tab = 'details'"
-                >Details</button>
-                <button
-                    type="button"
-                    role="tab"
-                    :class="['tabs__tab', { 'tabs__tab--active': state.tab === 'comments' }]"
-                    :aria-selected="state.tab === 'comments' ? 'true' : 'false'"
-                    @click="state.tab = 'comments'"
-                >Comments <span v-if="wp.comment_count" class="badge badge--count">{{ wp.comment_count }}</span></button>
-            </nav>
+        <TabStrip v-if="wp" v-model="state.tab" :tabs="detailsAndComments(wp)" label="Details or comments" />
 
-            <template v-if="state.tab === 'details'">
-                <form v-if="can.update" class="form" @submit.prevent="save">
-                    <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
-                    <label class="field">
-                        <span class="field__label">Title</span>
-                        <input v-model="state.form.title" class="field__input" name="title" required />
-                        <span v-if="state.errors.title" class="field__error">{{ state.errors.title[0] }}</span>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">Description</span>
-                        <textarea v-model="state.form.description" class="field__input" name="description" rows="5"></textarea>
-                        <span v-if="state.errors.description" class="field__error">{{ state.errors.description[0] }}</span>
-                    </label>
-                    <label v-if="isNew" class="field">
-                        <span class="field__label">Story</span>
-                        <select v-model="state.form.story" class="field__select" name="story">
-                            <option value="">Not linked to a story</option>
-                            <option v-for="story in stories" :key="story.slug" :value="story.slug">{{ story.title }}</option>
-                        </select>
-                    </label>
-                    <label v-if="tags.length || state.form.module" class="field">
-                        <span class="field__label">Module</span>
-                        <select v-model="state.form.module" class="field__select" name="module">
-                            <option value="">No module</option>
-                            <option v-for="tag in tags" :key="tag" :value="tag">{{ tag }}</option>
-                            <!-- A tag since removed from the project still shows on the work package. -->
-                            <option v-if="state.form.module && !tags.includes(state.form.module)" :value="state.form.module">{{ state.form.module }}</option>
-                        </select>
-                        <span v-if="state.errors.module" class="field__error">{{ state.errors.module[0] }}</span>
-                    </label>
-                    <label v-if="repositories.length" class="field">
-                        <span class="field__label">Repository</span>
-                        <select v-model="state.form.repository" class="field__select" name="repository" :required="isNew">
-                            <option v-if="!state.form.repository" value="">Choose a repository</option>
-                            <option v-for="repository in repositories" :key="repository.id" :value="repository.name">{{ repository.name }}</option>
-                        </select>
-                        <span v-if="state.errors.repository" class="field__error">{{ state.errors.repository[0] }}</span>
-                    </label>
-                    <label v-if="wp?.can?.reassign" class="field">
-                        <span class="field__label">Assignee</span>
-                        <select v-model="state.form.assignee" class="field__select" name="assignee">
-                            <option v-if="wp.status !== 'done' || !wp.assignee" value="">{{ wp.status === 'done' ? DELETED_USER : 'Unassigned' }}</option>
-                            <option v-for="m in holders" :key="m.id" :value="m.id">{{ m.name }}</option>
-                        </select>
-                        <span v-if="state.errors.user_id" class="field__error">{{ state.errors.user_id[0] }}</span>
-                    </label>
+        <template v-if="state.tab === 'details'">
+            <form v-if="can.update" class="form" @submit.prevent="save">
+                <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
+                <label class="field">
+                    <span class="field__label">Title</span>
+                    <input v-model="state.form.title" class="field__input" name="title" required />
+                    <span v-if="state.errors.title" class="field__error">{{ state.errors.title[0] }}</span>
+                </label>
+                <label class="field">
+                    <span class="field__label">Description</span>
+                    <textarea v-model="state.form.description" class="field__input" name="description" rows="5"></textarea>
+                    <span v-if="state.errors.description" class="field__error">{{ state.errors.description[0] }}</span>
+                </label>
+                <label v-if="isNew" class="field">
+                    <span class="field__label">Story</span>
+                    <select v-model="state.form.story" class="field__select" name="story">
+                        <option value="">Not linked to a story</option>
+                        <option v-for="story in stories" :key="story.slug" :value="story.slug">{{ story.title }}</option>
+                    </select>
+                </label>
+                <label v-if="tags.length || state.form.module" class="field">
+                    <span class="field__label">Module</span>
+                    <select v-model="state.form.module" class="field__select" name="module">
+                        <option value="">No module</option>
+                        <option v-for="tag in tags" :key="tag" :value="tag">{{ tag }}</option>
+                        <!-- A tag since removed from the project still shows on the work package. -->
+                        <option v-if="state.form.module && !tags.includes(state.form.module)" :value="state.form.module">{{ state.form.module }}</option>
+                    </select>
+                    <span v-if="state.errors.module" class="field__error">{{ state.errors.module[0] }}</span>
+                </label>
+                <label v-if="repositories.length" class="field">
+                    <span class="field__label">Repository</span>
+                    <select v-model="state.form.repository" class="field__select" name="repository" :required="isNew">
+                        <option v-if="!state.form.repository" value="">Choose a repository</option>
+                        <option v-for="repository in repositories" :key="repository.id" :value="repository.name">{{ repository.name }}</option>
+                    </select>
+                    <span v-if="state.errors.repository" class="field__error">{{ state.errors.repository[0] }}</span>
+                </label>
+                <label v-if="wp?.can?.reassign" class="field">
+                    <span class="field__label">Assignee</span>
+                    <select v-model="state.form.assignee" class="field__select" name="assignee">
+                        <option v-if="wp.status !== 'done' || !wp.assignee" value="">{{ wp.status === 'done' ? DELETED_USER : 'Unassigned' }}</option>
+                        <option v-for="m in holders" :key="m.id" :value="m.id">{{ m.name }}</option>
+                    </select>
+                    <span v-if="state.errors.user_id" class="field__error">{{ state.errors.user_id[0] }}</span>
+                </label>
 
-                    <fieldset class="checklist">
-                        <legend class="field__label">Checklist<template v-if="state.form.checklist.length"> ({{ ticked }} of {{ state.form.checklist.length }})</template></legend>
-                        <div v-for="(item, index) in state.form.checklist" :key="index" class="checklist__item">
-                            <input v-model="item.done" type="checkbox" :aria-label="`Done: item ${index + 1}`" />
-                            <input
-                                v-model="item.text"
-                                type="text"
-                                name="checklist-item"
-                                class="checklist__text field__input"
-                                :aria-label="`Item ${index + 1}`"
-                            />
-                            <div class="segmented">
-                                <IconButton v-if="index > 0" icon="up" :label="`Move item ${index + 1} up`" @click="moveUp(index)" />
-                                <IconButton icon="remove" :label="`Remove item ${index + 1}`" @click="removeItem(index)" />
-                            </div>
+                <fieldset class="checklist">
+                    <legend class="field__label">Checklist<template v-if="state.form.checklist.length"> ({{ ticked }} of {{ state.form.checklist.length }})</template></legend>
+                    <div v-for="(item, index) in state.form.checklist" :key="index" class="checklist__item">
+                        <input v-model="item.done" type="checkbox" :aria-label="`Done: item ${index + 1}`" />
+                        <input
+                            v-model="item.text"
+                            type="text"
+                            name="checklist-item"
+                            class="checklist__text field__input"
+                            :aria-label="`Item ${index + 1}`"
+                        />
+                        <div class="segmented">
+                            <IconButton v-if="index > 0" icon="up" :label="`Move item ${index + 1} up`" data-action="move-item-up" @click="moveUp(index)" />
+                            <IconButton icon="remove" :label="`Remove item ${index + 1}`" data-action="remove-item" @click="removeItem(index)" />
                         </div>
-                        <button type="button" class="btn checklist__add" @click="addItem">Add item</button>
-                    </fieldset>
-
-                    <div class="form__actions">
-                        <button type="button" class="btn" @click="close">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="state.busy || !state.form.title.trim()">Save</button>
                     </div>
-                </form>
+                    <button type="button" class="btn checklist__add" data-action="add-item" @click="addItem">Add item</button>
+                </fieldset>
 
-                <div v-else-if="wp" class="stack stack--tight">
-                    <p class="prose">{{ wp.title }}</p>
-                    <p v-if="wp.description" class="prose">{{ wp.description }}</p>
-                    <p v-if="wp.module" class="row__meta">Module: {{ wp.module }}</p>
-                    <ul v-if="wp.checklist.length" class="prose-list">
-                        <li v-for="(item, index) in wp.checklist" :key="index">{{ item.done ? 'Done' : 'To do' }}: {{ item.text }}</li>
-                    </ul>
+                <div class="form__actions">
+                    <button type="button" class="btn" data-action="cancel" @click="close">Cancel</button>
+                    <button type="submit" class="btn btn--primary" :disabled="state.busy || !state.form.title.trim()" data-action="save">Save</button>
                 </div>
-            </template>
+            </form>
 
-            <WorkPackageComments v-else-if="wp" :slug="slug" :sprint-slug="sprintSlug" :work-package="wp" />
-        </div>
-    </div>
+            <div v-else-if="wp" class="stack stack--tight">
+                <p class="prose">{{ wp.title }}</p>
+                <p v-if="wp.description" class="prose">{{ wp.description }}</p>
+                <p v-if="wp.module" class="row__meta">Module: {{ wp.module }}</p>
+                <ul v-if="wp.checklist.length" class="prose-list">
+                    <li v-for="(item, index) in wp.checklist" :key="index">{{ item.done ? 'Done' : 'To do' }}: {{ item.text }}</li>
+                </ul>
+            </div>
+        </template>
+
+        <CommentThread
+            v-else-if="wp"
+            :slug="slug"
+            type="work_package"
+            :owner="`${sprintSlug}/${wp.id}`"
+            :version="wp.updated_at"
+            :can-comment="!!wp.can?.comment"
+        />
+    </PopUp>
 </template>

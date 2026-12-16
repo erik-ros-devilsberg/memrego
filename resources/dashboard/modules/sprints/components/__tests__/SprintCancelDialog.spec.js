@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { mount } from '@vue/test-utils';
 import SprintCancelDialog from '../SprintCancelDialog.vue';
+import { action } from '../../../../test-find.js';
 
 const stories = [
     { id: 1, slug: '01-kept', title: 'Kept story', status: 'in_sprint' },
@@ -9,15 +10,15 @@ const stories = [
 
 const mountDialog = (props = {}) => mount(SprintCancelDialog, { props: { stories, ...props } });
 const row = (wrapper, text) => wrapper.findAll('li').find((li) => li.text().includes(text));
-const confirm = (wrapper) => wrapper.findAll('button').find((b) => b.text() === 'Yes, cancel it');
+const confirm = (wrapper) => action(wrapper, 'confirm');
 
 describe('SprintCancelDialog.vue', () => {
     it('asks per story: back to the backlog or archive, with nothing chosen yet', () => {
         const wrapper = mountDialog();
 
         for (const title of ['Kept story', 'Dropped story']) {
-            const labels = row(wrapper, title).findAll('label').map((l) => l.text());
-            expect(labels).toEqual(['Back to the backlog', 'Archive']);
+            const choices = row(wrapper, title).findAll('input').map((i) => i.element.value);
+            expect(choices).toEqual(['backlog', 'archive']);
             expect(row(wrapper, title).findAll('input:checked')).toHaveLength(0);
         }
         expect(confirm(wrapper).attributes('disabled')).toBeDefined();
@@ -46,7 +47,7 @@ describe('SprintCancelDialog.vue', () => {
     it('keeps the sprint on Keep sprint', async () => {
         const wrapper = mountDialog();
 
-        await wrapper.findAll('button').find((b) => b.text() === 'Keep sprint').trigger('click');
+        await action(wrapper, 'cancel').trigger('click');
 
         expect(wrapper.emitted('cancel')).toHaveLength(1);
     });

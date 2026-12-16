@@ -1,7 +1,6 @@
 <script setup>
 import { computed, inject, onMounted, reactive } from 'vue';
 import { useRouter } from 'vue-router';
-import { ApiError } from '../../../shared/api.js';
 import { dateRange, shortDate } from '../../../shared/dates.js';
 import { DELETED_USER } from '../../../shared/text.js';
 import { STARTED_STATUSES, sprintStatusLabel } from '../sprintStatus.js';
@@ -16,6 +15,8 @@ import IconButton from '../../../shared/components/IconButton.vue';
 import SprintBacklog from '../components/SprintBacklog.vue';
 import SprintCancelDialog from '../components/SprintCancelDialog.vue';
 import SprintCloseDialog from '../components/SprintCloseDialog.vue';
+import SprintForm from '../components/SprintForm.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The sprint page, built around what a sprint is: one goal, a fixed timebox,
 // the sprint backlog (the stories plus the work that delivers them), and once
@@ -53,14 +54,11 @@ const stories = computed(() => (sprint.value?.stories ?? []).map(({ id }) => sto
 // Every story the row names is held: the backlog can show.
 const complete = computed(() => !!sprint.value && stories.value.length === sprint.value.stories.length);
 
-// The page's own state: whether it is still loading or may not be seen, the
-// draft of the field being edited (with its errors), and how the last write went.
+// The page's own state: whether it is still loading or may not be seen, and how
+// the last write went.
 const state = reactive({
     loading: !sprint.value,
     noAccess: false,
-    form: { name: '', goal: '', start_date: '', end_date: '', risks: '' },
-    errors: {},
-    formError: null,
     busy: false,
     saved: false,
 });
@@ -120,36 +118,9 @@ const actions = computed(() => ({
 // keeps (closing sends the rest back to the backlog, out of the sprint).
 const delivered = computed(() => stories.value.filter((s) => s.status === 'done'));
 
-// What each field sends: only itself. Dates go together; an empty date (an
-// old, undated sprint) is left out, the API refuses to clear one.
-const FIELD_BODIES = {
-    // The header's one pen: the name, plus the dates while the sprint has not started.
-    header: () => ({
-        name: state.form.name,
-        ...(started.value ? {} : Object.fromEntries([['start_date', state.form.start_date], ['end_date', state.form.end_date]].filter(([, v]) => v))),
-    }),
-    goal: () => ({ goal: state.form.goal }),
-    risks: () => ({ risks: state.form.risks }),
-};
-
-async function saveField() {
-    state.busy = true;
-    state.saved = false;
-    state.errors = {};
-    state.formError = null;
-    try {
-        await sprintsStore.update(props.sprintSlug, FIELD_BODIES[editing.value]());
-        sprintsStore.show(null);
-        state.saved = true;
-    } catch (e) {
-        if (e instanceof ApiError && e.status === 422 && e.body?.errors) {
-            state.errors = e.body.errors;
-        } else {
-            state.formError = 'Could not save. Please try again.';
-        }
-    } finally {
-        state.busy = false;
-    }
+function saved() {
+    sprintsStore.show(null);
+    state.saved = true;
 }
 
 // Every write goes through the store, so the sprint, its stories and the
@@ -188,21 +159,10 @@ function doCancel(choices) {
     return act('cancel', () => sprintsStore.cancel(props.sprintSlug, choices));
 }
 
-// Start editing a field: its draft starts from the sprint as it is now, and a
-// later change to the sprint leaves the draft alone.
+// The part opens in the sprint form, its draft starting from the sprint as it is now.
 function startEdit(field) {
-    const { name, goal, start_date: startDate, end_date: endDate, risks } = sprint.value;
-    state.form = { name: name ?? '', goal: goal ?? '', start_date: startDate ?? '', end_date: endDate ?? '', risks: risks ?? '' };
-    state.errors = {};
-    state.formError = null;
     state.saved = false;
     sprintsStore.show(field);
-}
-
-function cancelEdit() {
-    sprintsStore.show(null);
-    state.errors = {};
-    state.formError = null;
 }
 
 // Which fields may be edited now: none without the right; the goal and dates
@@ -263,64 +223,32 @@ async function signOff() {
                         icon="edit"
                         label="Edit name and dates"
                         @click="startEdit('header')"
+                        data-action="edit-name-and-dates"
                     />
                 </div>
                 <p class="row__meta" data-sprint-when><span class="row__slug">{{ sprint.slug }}</span><template v-if="when"> · {{ when }}</template></p>
 
                 <!-- One pen for the name and the dates; the dates are fixed once the sprint runs. -->
-                <form v-if="editing === 'header'" class="stack stack--tight" @submit.prevent="saveField">
-                    <label class="field">
-                        <span class="field__label">Name</span>
-                        <input v-model="state.form.name" class="field__input" name="name" required />
-                        <span v-if="state.errors.name" class="field__error">{{ state.errors.name[0] }}</span>
-                    </label>
-                    <div class="columns columns--half">
-                        <label class="field">
-                            <span class="field__label">Start</span>
-                            <input v-model="state.form.start_date" class="field__input" type="date" name="start_date" :disabled="started" />
-                            <span v-if="state.errors.start_date" class="field__error">{{ state.errors.start_date[0] }}</span>
-                        </label>
-                        <label class="field">
-                            <span class="field__label">End</span>
-                            <input v-model="state.form.end_date" class="field__input" type="date" name="end_date" :disabled="started" />
-                            <span v-if="state.errors.end_date" class="field__error">{{ state.errors.end_date[0] }}</span>
-                        </label>
-                    </div>
-                    <p v-if="started" class="row__meta">The dates are fixed once the sprint runs.</p>
-                    <p v-if="state.formError" class="field__error" role="alert">{{ state.formError }}</p>
-                    <div class="form__actions">
-                        <button type="button" class="btn" @click="cancelEdit">Cancel</button>
-                        <button type="submit" class="btn btn--primary" :disabled="state.busy">Save</button>
-                    </div>
-                </form>
+                <SprintForm v-if="editing === 'header'" :sprint="sprint" :fields="['name', 'dates']" @saved="saved" @cancel="sprintsStore.show(null)" />
 
             </header>
 
             <!-- The tabs on the left, the sprint's actions on the right. -->
             <div class="page-bar page-bar--tabs list-page" data-sprint-bar>
-                <nav class="tabs" role="tablist" aria-label="Sprint">
-                    <button
-                        v-for="t in TABS"
-                        :key="t.key"
-                        type="button"
-                        role="tab"
-                        :class="['tabs__tab', { 'tabs__tab--active': tab === t.key }]"
-                        :aria-selected="tab === t.key ? 'true' : 'false'"
-                        @click="tab = t.key"
-                    >{{ t.label }}</button>
-                </nav>
+                <TabStrip v-model="tab" :tabs="TABS" label="Sprint" />
                 <div class="action-group" data-actions>
-                    <button v-if="actions.approve" type="button" class="btn btn--primary" :disabled="state.busy" @click="approve">Approve plan</button>
+                    <button v-if="actions.approve" type="button" class="btn btn--primary" :disabled="state.busy" data-action="approve-plan" @click="approve">Approve plan</button>
                     <button
                         v-if="actions.signOff"
                         type="button"
                         :class="['btn', { 'btn--primary': status === 'review' }]"
                         :disabled="state.busy"
                         @click="startSignOff"
+                        data-action="sign-off"
                     >Sign off</button>
-                    <button v-if="actions.sendBack" type="button" class="btn" :disabled="state.busy" @click="sendBack">Send back</button>
-                    <button v-if="actions.unapprove" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('unapprove')">Withdraw approval</button>
-                    <button v-if="actions.cancel" type="button" class="btn" :disabled="state.busy" @click="sprintsStore.show('cancel')">Cancel sprint</button>
+                    <button v-if="actions.sendBack" type="button" class="btn" :disabled="state.busy" data-action="send-back" @click="sendBack">Send back</button>
+                    <button v-if="actions.unapprove" type="button" class="btn" :disabled="state.busy" data-action="withdraw-approval" @click="sprintsStore.show('unapprove')">Withdraw approval</button>
+                    <button v-if="actions.cancel" type="button" class="btn" :disabled="state.busy" data-action="cancel-sprint" @click="sprintsStore.show('cancel')">Cancel sprint</button>
                     <p v-if="state.saved" class="form__saved" role="status">Saved.</p>
                 </div>
             </div>
@@ -337,34 +265,21 @@ async function signOff() {
                             v-if="(editable.goal || fixedOnceRunning) && editing !== 'goal'"
                             icon="edit"
                             :label="editLabel('goal')"
+                            data-action="edit-goal"
                             :disabled="!editable.goal"
                             @click="startEdit('goal')"
                         />
                     </div>
-                    <form v-if="editing === 'goal'" class="stack stack--tight" @submit.prevent="saveField">
-                        <textarea v-model="state.form.goal" class="field__input" name="goal" rows="3" aria-label="Sprint goal"></textarea>
-                        <p v-if="state.errors.goal || state.formError" class="field__error" role="alert">{{ state.errors.goal?.[0] ?? state.formError }}</p>
-                        <div class="form__actions">
-                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
-                            <button type="submit" class="btn btn--primary" :disabled="state.busy">Save</button>
-                        </div>
-                    </form>
+                    <SprintForm v-if="editing === 'goal'" :sprint="sprint" :fields="['goal']" @saved="saved" @cancel="sprintsStore.show(null)" />
                     <p v-else-if="sprint.goal" class="prose">{{ sprint.goal }}</p>
                     <p v-else class="row__meta">No goal set.</p>
                 </section>
-                <section class="card card--paper" aria-label="Risks">
+                <section class="card card--paper" aria-label="Risks" data-panel="risks">
                     <div class="title-row">
                         <h2 class="section-title">Risks &amp; open questions</h2>
-                        <IconButton v-if="editable.risks && editing !== 'risks'" icon="edit" label="Edit risks" @click="startEdit('risks')" />
+                        <IconButton v-if="editable.risks && editing !== 'risks'" icon="edit" label="Edit risks" data-action="edit-risks" @click="startEdit('risks')" />
                     </div>
-                    <form v-if="editing === 'risks'" class="stack stack--tight" @submit.prevent="saveField">
-                        <textarea v-model="state.form.risks" class="field__input" name="risks" rows="3" aria-label="Risks and open questions"></textarea>
-                        <p v-if="state.errors.risks || state.formError" class="field__error" role="alert">{{ state.errors.risks?.[0] ?? state.formError }}</p>
-                        <div class="form__actions">
-                            <button type="button" class="btn" @click="cancelEdit">Cancel</button>
-                            <button type="submit" class="btn btn--primary" :disabled="state.busy">Save</button>
-                        </div>
-                    </form>
+                    <SprintForm v-if="editing === 'risks'" :sprint="sprint" :fields="['risks']" @saved="saved" @cancel="sprintsStore.show(null)" />
                     <p v-else-if="sprint.risks" class="prose">{{ sprint.risks }}</p>
                     <p v-else class="row__meta">None noted.</p>
                 </section>
@@ -373,12 +288,12 @@ async function signOff() {
             <!-- The sprint backlog, the tab the page opens on; a done sprint's
                  increment leads it. -->
             <div v-show="tab === 'backlog'" class="stack" role="tabpanel" aria-label="Sprint backlog" data-backlog-tab>
-                <section v-if="status === 'done'" class="card list-page" aria-label="Increment">
+                <section v-if="status === 'done'" class="card list-page" aria-label="Increment" data-panel="increment">
                     <h2 class="section-title">Increment</h2>
                     <p class="row__meta">
                         Signed off<template v-if="sprint.closed_at || sprint.closed_by_name"> by {{ sprint.closed_by_name ?? DELETED_USER }}</template><template v-if="sprint.closed_at"> on {{ shortDate(sprint.closed_at) }}</template>
                     </p>
-                    <div aria-label="Delivered">
+                    <div aria-label="Delivered" data-panel="delivered">
                         <h3 class="section-title">Delivered</h3>
                         <ul v-if="delivered.length" class="rows rows--plain">
                             <li v-for="story in delivered" :key="story.slug" class="row">
@@ -400,7 +315,6 @@ async function signOff() {
                     :planning="sprint.status === 'proposed'"
                 />
             </div>
-
 
             <ConfirmDialog
                 v-if="sprintsStore.dialog === 'unapprove'"

@@ -24,9 +24,9 @@ const STATUS_LABELS = { open: 'Open', in_progress: 'In progress', done: 'Done' }
 
 // The next step for a work package, by its status.
 const NEXT = {
-    open: { label: 'Start', status: 'in_progress' },
-    in_progress: { label: 'Done', status: 'done' },
-    done: { label: 'Reopen', status: 'open' },
+    open: { action: 'start', label: 'Start', status: 'in_progress' },
+    in_progress: { action: 'done', label: 'Done', status: 'done' },
+    done: { action: 'reopen', label: 'Reopen', status: 'open' },
 };
 
 const store = useWorkPackagesStore();
@@ -98,9 +98,9 @@ async function remove() {
         <!-- Two joined groups, the words and the icons: on a phone each wraps whole. -->
         <div class="row__end">
         <div v-if="next || (can.claim && user) || can.release" class="segmented">
-            <button v-if="next" type="button" class="btn" :disabled="state.busy" @click="update({ status: next.status })">{{ next.label }}</button>
-            <button v-if="can.claim && user" type="button" class="btn" :disabled="state.busy" @click="assign(user.id)">Claim</button>
-            <button v-if="can.release" type="button" class="btn" :disabled="state.busy" @click="assign(null)">Release</button>
+            <button v-if="next" type="button" class="btn" :disabled="state.busy" :data-action="next.action" @click="update({ status: next.status })">{{ next.label }}</button>
+            <button v-if="can.claim && user" type="button" class="btn" :disabled="state.busy" data-action="claim" @click="assign(user.id)">Claim</button>
+            <button v-if="can.release" type="button" class="btn" :disabled="state.busy" data-action="release" @click="assign(null)">Release</button>
         </div>
         <div class="segmented">
             <template v-if="planning && can.update">
@@ -115,9 +115,9 @@ async function remove() {
                     <option value="">No story</option>
                     <option v-for="s in stories" :key="s.slug" :value="s.slug">{{ s.title }}</option>
                 </select>
-                <IconButton v-else icon="link" :label="`Move ${wp.title} to another story`" @click="state.moving = true" />
+                <IconButton v-else icon="link" :label="`Move ${wp.title} to another story`" data-action="move-to-another-story" @click="state.moving = true" />
             </template>
-            <IconButton v-if="can.delete" icon="delete" :label="`Delete ${wp.title}`" @click="state.deleting = true" />
+            <IconButton v-if="can.delete" icon="delete" :label="`Delete ${wp.title}`" data-action="delete" @click="state.deleting = true" />
         </div>
         </div>
         <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>

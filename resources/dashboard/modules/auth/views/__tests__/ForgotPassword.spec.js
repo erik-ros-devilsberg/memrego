@@ -34,7 +34,7 @@ describe('ForgotPassword.vue', () => {
     });
 
     it('leads back to sign in', () => {
-        const link = mountPage().findAllComponents(RouterLinkStub).find((l) => l.text() === 'Back to sign in');
+        const link = mountPage().getComponent(RouterLinkStub);
         expect(link.props('to')).toEqual({ name: 'login' });
     });
 });

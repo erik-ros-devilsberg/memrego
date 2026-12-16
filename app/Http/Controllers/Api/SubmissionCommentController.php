@@ -6,7 +6,7 @@ use App\Events\ProjectChanged;
 use App\Http\Controllers\Concerns\PresentsRequests;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CommentRequest;
-use App\Http\Resources\SubmissionCommentResource;
+use App\Http\Resources\CommentResource;
 use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionComment;
@@ -39,7 +39,7 @@ class SubmissionCommentController extends Controller
             ->each(fn (SubmissionComment $comment) => $comment->setRelation('submission', $submission));
 
         return response()->json([
-            'data' => SubmissionCommentResource::collection($comments)->resolve($request),
+            'data' => CommentResource::collection($comments)->resolve($request),
         ]);
     }
 
@@ -104,7 +104,7 @@ class SubmissionCommentController extends Controller
         $comment->setRelation('submission', $submission)->load('author');
 
         return response()->json([
-            'data' => (new SubmissionCommentResource($comment))->resolve($request),
+            'data' => (new CommentResource($comment))->resolve($request),
             'request' => $this->presentRequest($request, $submission->freshOrFail()->setRelation('project', $project)),
         ], $status);
     }

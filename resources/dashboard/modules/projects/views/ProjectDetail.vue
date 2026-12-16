@@ -217,6 +217,7 @@ useLive(props.slug, async (event) => {
                     <router-link
                         v-for="item in visibleMenu"
                         :key="item.key"
+                        :data-menu="item.key"
                         :to="linkTo(item)"
                         class="tabs__tab"
                         :class="{ 'tabs__tab--active': activeMenu === item.key }"
@@ -243,6 +244,7 @@ useLive(props.slug, async (event) => {
                     class="btn page-bar__end"
                     :disabled="state.reactivating"
                     @click="reactivate"
+                    data-action="reactivate"
                 >Reactivate</button>
             </div>
             <p v-if="state.reactivateError" class="field__error" role="alert">{{ state.reactivateError }}</p>

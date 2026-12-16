@@ -44,15 +44,15 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : ''
             <input v-model="state.draft" class="field__input" name="name" aria-label="New agent name" maxlength="255" required>
             <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
             <div class="form__actions">
-                <button type="button" class="btn" @click="state.renaming = false">Cancel</button>
-                <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()">Save</button>
+                <button type="button" class="btn" data-action="cancel" @click="state.renaming = false">Cancel</button>
+                <button type="submit" class="btn btn--primary" :disabled="!state.draft.trim()" data-action="save">Save</button>
             </div>
         </form>
         <template v-else>
             <div class="row__head">
                 <span class="row__title">{{ token.name }}</span>
                 <div v-if="(rename && token.can?.rename) || $slots.actions" class="segmented">
-                    <IconButton v-if="rename && token.can?.rename" icon="edit" label="Rename token" @click="start" />
+                    <IconButton v-if="rename && token.can?.rename" icon="edit" label="Rename token" data-action="rename-token" @click="start" />
                     <slot name="actions" />
                 </div>
             </div>

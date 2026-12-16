@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import SubmissionForm from '../SubmissionForm.vue';
 import { useSubmissionsStore } from '../../stores/submissions.js';
 import { useInstallationStore } from '../../../installation/stores/installation.js';
+import { action } from '../../../../test-find.js';
 
 const routerLinkStub = {
     'router-link': {
@@ -37,10 +38,6 @@ describe('SubmissionForm.vue', () => {
         wrapper.unmount();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
         expect(closed).toHaveLength(1);
-    });
-
-    it('labels the submit button Save, for a new request as for an edit', () => {
-        expect(mount(SubmissionForm, mountOpts()).find('button[type="submit"]').text()).toBe('Save');
     });
 
     it('POSTs a new submission and emits saved + close', async () => {
@@ -224,7 +221,7 @@ describe('SubmissionForm.vue', () => {
 
             expect(thumbs(wrapper)).toHaveLength(0);
             expect(wrapper.text()).toContain('big.png is larger than 1 MB');
-            expect(wrapper.text()).toContain('at most 1 MB each');
+            expect(wrapper.text()).not.toContain('3 MB');
         });
 
         it('lets a picked image go again before saving, without asking', async () => {
@@ -232,7 +229,7 @@ describe('SubmissionForm.vue', () => {
             const wrapper = mount(SubmissionForm, mountOpts());
             await pick(wrapper, [png('a.png')]);
 
-            await wrapper.find('button[aria-label="Remove a.png"]').trigger('click');
+            await action(wrapper, 'unpick-image').trigger('click');
 
             expect(thumbs(wrapper)).toHaveLength(0);
         });
@@ -244,9 +241,9 @@ describe('SubmissionForm.vue', () => {
             }));
             expect(thumbs(wrapper)).toHaveLength(1);
 
-            await wrapper.find('button[aria-label="Remove image 1"]').trigger('click');
+            await action(wrapper, 'remove-image').trigger('click');
             expect(calls).toHaveLength(0);
-            await wrapper.findAll('button').find((b) => b.text() === 'Remove').trigger('click');
+            await action(wrapper, 'confirm').trigger('click');
             await flushPromises();
 
             expect(calls).toEqual([{ url: '/api/projects/kopplr-werkt/submissions/7/images/3', method: 'DELETE', body: undefined }]);

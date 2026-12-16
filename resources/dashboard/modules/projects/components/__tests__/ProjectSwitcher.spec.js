@@ -29,7 +29,9 @@ async function mountSwitcher(props = {}) {
 
 const toggle = () => wrapper.find('button[aria-haspopup="menu"]');
 const items = () => wrapper.findAll('[role="menuitem"]');
-const labels = () => items().map((i) => i.text());
+// What each item leads to: a project's slug, or the item's action.
+const entry = (el) => el.getAttribute('data-project') ?? el.getAttribute('data-action');
+const entries = () => items().map((i) => entry(i.element));
 
 async function open() {
     await toggle().trigger('click');
@@ -57,7 +59,7 @@ describe('ProjectSwitcher.vue', () => {
         await mountSwitcher();
         await open();
 
-        expect(labels()).toEqual(['Overview', 'dcree', 'DevilsbergOS', 'Kopplr Werkt']);
+        expect(entries()).toEqual(['overview', 'dcree', 'devilsberg-os', 'kopplr-werkt']);
         const current = items().filter((i) => i.attributes('aria-current') === 'true');
         expect(current.map((i) => i.text())).toEqual(['Kopplr Werkt']);
     });
@@ -67,7 +69,7 @@ describe('ProjectSwitcher.vue', () => {
         await mountSwitcher();
         await open();
 
-        expect(labels()).not.toContain('Old');
+        expect(entries()).not.toContain('old');
     });
 
     it('navigates to the chosen project dashboard and closes', async () => {
@@ -93,7 +95,7 @@ describe('ProjectSwitcher.vue', () => {
     it('names the current project on its button, or the Overview off-project', async () => {
         await mountSwitcher();
         expect(toggle().text()).toBe('Kopplr Werkt');
-        expect(toggle().attributes('aria-label')).toBe('Change project (current: Kopplr Werkt)');
+        expect(toggle().attributes('aria-label')).toContain('Kopplr Werkt');
         wrapper.unmount();
 
         await mountSwitcher({ currentSlug: null });
@@ -105,7 +107,7 @@ describe('ProjectSwitcher.vue', () => {
         await open();
 
         const current = items().filter((i) => i.attributes('aria-current') === 'true');
-        expect(current.map((i) => i.text())).toEqual(['Overview']);
+        expect(current.map((i) => entry(i.element))).toEqual(['overview']);
     });
 
     it('closes on Escape and returns focus to the button', async () => {
@@ -135,10 +137,10 @@ describe('ProjectSwitcher.vue', () => {
         await mountSwitcher({ currentSlug: null });
         await open();
         const menu = wrapper.find('[role="menu"]');
-        const focused = () => document.activeElement.textContent.trim();
+        const focused = () => entry(document.activeElement);
 
         // Off-project, opening focuses the Overview.
-        expect(focused()).toBe('Overview');
+        expect(focused()).toBe('overview');
 
         await menu.trigger('keydown', { key: 'ArrowDown' });
         expect(focused()).toBe('dcree');
@@ -146,28 +148,28 @@ describe('ProjectSwitcher.vue', () => {
         await menu.trigger('keydown', { key: 'ArrowDown' });
         await menu.trigger('keydown', { key: 'ArrowDown' });
         await menu.trigger('keydown', { key: 'ArrowDown' });
-        expect(focused()).toBe('Overview'); // wrapped past the end
+        expect(focused()).toBe('overview'); // wrapped past the end
 
         await menu.trigger('keydown', { key: 'ArrowUp' });
-        expect(focused()).toBe('Kopplr Werkt'); // wrapped past the start
+        expect(focused()).toBe('kopplr-werkt'); // wrapped past the start
     });
 
     it('opens with focus on the current project', async () => {
         await mountSwitcher({ currentSlug: 'devilsberg-os' });
         await open();
 
-        expect(document.activeElement.textContent.trim()).toBe('DevilsbergOS');
+        expect(entry(document.activeElement)).toBe('devilsberg-os');
     });
 
     it('offers "+ Add project" to admins only, and asks for it by event', async () => {
         await mountSwitcher({ canAdd: false });
         await open();
-        expect(labels()).not.toContain('+ Add project');
+        expect(entries()).not.toContain('add-project');
         wrapper.unmount();
 
         await mountSwitcher({ canAdd: true });
         await open();
-        expect(labels().at(-1)).toBe('+ Add project');
+        expect(entries().at(-1)).toBe('add-project');
 
         await items().at(-1).trigger('click');
         expect(wrapper.emitted('add')).toHaveLength(1);
@@ -182,6 +184,6 @@ describe('ProjectSwitcher.vue', () => {
         store.apply({ id: 9, slug: 'aaa-new', name: 'AAA New' });
         await nextTick();
 
-        expect(labels()[1]).toBe('AAA New');
+        expect(entries()[1]).toBe('aaa-new');
     });
 });

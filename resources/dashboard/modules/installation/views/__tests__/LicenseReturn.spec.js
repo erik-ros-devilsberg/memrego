@@ -37,7 +37,7 @@ describe('LicenseReturn.vue', () => {
         const wrapper = await mountAt(BACK);
 
         expect(writes).toEqual([{ method: 'PUT', url: '/api/installation/license', body: { code: 'BCCQU', date: '2026-12-16' } }]);
-        expect(wrapper.text()).toContain('licensed through 2027-12-16');
+        expect(wrapper.text()).toContain('2027-12-16');
         expect(wrapper.find('form').exists()).toBe(false);
         expect(useInstallationStore().unlicensed).toBe(false);
     });

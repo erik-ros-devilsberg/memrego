@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { computed } from 'vue';
 import WorkPackageDialog from '../WorkPackageDialog.vue';
 import { useWorkPackagesStore } from '../../stores/workPackages.js';
+import { action, tab } from '../../../../test-find.js';
 
 const project = { slug: 'kw', module_tags: ['api', 'sprints'] };
 
@@ -41,7 +42,6 @@ function mountDialog(wp, dialog = { id: wp?.id }) {
 }
 
 const URL = '/api/projects/kw/sprints/w40/work-packages/3';
-const button = (scope, label) => scope.findAll('button').find((b) => b.text() === label || b.attributes('aria-label') === label);
 
 describe('WorkPackageDialog.vue', () => {
     beforeEach(() => { document.cookie = 'XSRF-TOKEN=test-token'; });
@@ -56,10 +56,10 @@ describe('WorkPackageDialog.vue', () => {
         await wrapper.get('textarea[name="description"]').setValue('');
         await wrapper.get('select[name="module"]').setValue('sprints');
         await wrapper.findAll('input[type="checkbox"]')[1].setValue(true);
-        await button(wrapper, 'Add item').trigger('click');
+        await action(wrapper, 'add-item').trigger('click');
         await wrapper.findAll('input[name="checklist-item"]')[2].setValue('C');
-        await button(wrapper, 'Move item 3 up').trigger('click');
-        await button(wrapper, 'Remove item 1').trigger('click');
+        await wrapper.findAll('[data-action="move-item-up"]').at(-1).trigger('click');
+        await action(wrapper, 'remove-item').trigger('click');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
@@ -76,8 +76,8 @@ describe('WorkPackageDialog.vue', () => {
         const writes = mockApi((m, u, body) => ({ ok: true, status: 200, json: async () => ({ data: workPackage(body) }) }));
         const wrapper = mountDialog(workPackage());
 
-        expect(wrapper.get('legend').text()).toBe('Checklist (1 of 2)');
-        await button(wrapper, 'Add item').trigger('click');
+        expect(wrapper.get('legend').text()).toMatch(/1\D+2/);
+        await action(wrapper, 'add-item').trigger('click');
         await wrapper.get('form').trigger('submit');
         await flushPromises();
 
@@ -225,11 +225,22 @@ describe('WorkPackageDialog.vue', () => {
         });
     });
 
+    it('says why a checklist was refused, which has no field of its own', async () => {
+        mockApi(() => ({ ok: false, status: 422, json: async () => ({ message: 'x', errors: { 'checklist.0.text': ['The item is too long.'] } }) }));
+        const wrapper = mountDialog(workPackage());
+
+        await wrapper.get('form').trigger('submit');
+        await flushPromises();
+
+        expect(wrapper.get('[role="alert"]').text()).toBe('The item is too long.');
+        expect(wrapper.find('form').exists()).toBe(true);
+    });
+
     it('shows the comments on their own tab', async () => {
         mockApi(() => null, { data: [{ id: 1, body: 'Takes a slug', author: { id: 7, name: 'Ada' }, created_at: '2026-10-25T10:00:00Z', can: { delete: false } }] });
         const wrapper = mountDialog(workPackage({ comment_count: 1 }));
 
-        await button(wrapper, 'Comments 1').trigger('click');
+        await tab(wrapper, 'comments').trigger('click');
         await flushPromises();
 
         expect(wrapper.text()).toContain('Takes a slug');

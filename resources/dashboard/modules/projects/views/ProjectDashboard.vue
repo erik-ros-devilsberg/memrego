@@ -56,6 +56,7 @@ const tiles = computed(() => {
     }
     return [
         {
+            key: 'decide',
             label: 'Requests to decide',
             value: requests.to_decide,
             meta: decideMeta.join(' · '),
@@ -63,6 +64,7 @@ const tiles = computed(() => {
             attention: decides.value && requests.to_decide > 0,
         },
         {
+            key: 'in-progress',
             label: 'Requests in progress',
             value: requests.in_progress,
             meta: `${requests.done_this_week} done this week`,
@@ -70,6 +72,7 @@ const tiles = computed(() => {
             attention: false,
         },
         {
+            key: 'backlog',
             label: 'Backlog',
             value: backlog.value,
             meta: 'stories not yet planned',
@@ -77,6 +80,7 @@ const tiles = computed(() => {
             attention: false,
         },
         seesSprints.value && {
+            key: 'waiting',
             label: 'Sprints waiting for you',
             value: waiting.value.to_approve + waiting.value.in_review,
             meta: `${waiting.value.to_approve} to approve · ${waiting.value.in_review} in review`,
@@ -153,17 +157,17 @@ const sprintWhen = computed(() =>
         <p v-if="loading" class="row__meta">Loading…</p>
         <p v-else-if="error" class="row__meta">
             Could not load the dashboard.
-            <button type="button" class="btn" @click="retry">Retry</button>
+            <button type="button" class="btn" data-action="retry" @click="retry">Retry</button>
         </p>
 
         <template v-else>
             <div class="stats">
                 <router-link
                     v-for="t in tiles"
-                    :key="t.label"
+                    :key="t.key"
                     :to="t.to"
                     :class="['stat', 'stat--tile', { 'stat--attention': t.attention }]"
-                    data-stat
+                    :data-stat="t.key"
                     :data-attention="String(t.attention)"
                 >
                     <span class="stat__label">{{ t.label }}</span>
@@ -172,12 +176,12 @@ const sprintWhen = computed(() =>
                 </router-link>
             </div>
 
-            <section v-if="sprint" class="card stack" aria-label="Running sprint">
+            <section v-if="sprint" class="card stack" aria-label="Running sprint" data-panel="running-sprint">
                 <div class="panel-head">
                     <h2 class="page-bar__title">{{ sprint.name }}</h2>
                     <span class="badge">{{ sprintStatusLabel(sprint.status) }}</span>
                     <span class="row__meta"><span class="row__slug">{{ sprint.slug }}</span><template v-if="sprintWhen"> · {{ sprintWhen }}</template></span>
-                    <router-link class="btn panel-head__end" :to="`${base}/sprints/${sprint.slug}`">Open sprint</router-link>
+                    <router-link class="btn panel-head__end" data-action="open-sprint" :to="`${base}/sprints/${sprint.slug}`">Open sprint</router-link>
                 </div>
 
                 <div class="stats">

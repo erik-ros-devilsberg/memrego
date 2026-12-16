@@ -24,6 +24,6 @@ async function copy() {
 <template>
     <div class="secret" role="group" :aria-label="label">
         <pre class="secret__value">{{ code }}</pre>
-        <button type="button" class="btn" @click="copy">{{ state.copied ? 'Copied' : 'Copy' }}</button>
+        <button type="button" class="btn" data-action="copy" @click="copy">{{ state.copied ? 'Copied' : 'Copy' }}</button>
     </div>
 </template>

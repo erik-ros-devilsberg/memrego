@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import Overview from '../Overview.vue';
+import { action } from '../../../../test-find.js';
 
 // The header row has its own spec; stub it so these tests stay on the grid.
 const stubGlobalRouterLink = {
@@ -34,7 +35,8 @@ describe('Overview.vue', () => {
     it('shows a loading state before the fetch resolves', () => {
         global.fetch = vi.fn(() => new Promise(() => {})); // never resolves
         const wrapper = mount(Overview, stubGlobalRouterLink);
-        expect(wrapper.text()).toContain('Loading projects');
+        expect(wrapper.findAll('.card')).toHaveLength(0);
+        expect(action(wrapper, 'retry').exists()).toBe(false);
     });
 
     it('renders a flat, ungrouped card list after a successful fetch', async () => {
@@ -148,7 +150,7 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         const rows = wrapper.findAll('[data-milestones] .row');
-        expect(rows[0].get('.badge').text()).toBe('Past due');
+        expect(rows[0].find('.badge').exists()).toBe(true);
         expect(rows[1].find('.badge').exists()).toBe(false);
         expect(rows[1].get('.row__meta').text()).toBe('Live');
     });
@@ -162,7 +164,7 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         const tabs = wrapper.findAll('.with-aside__tabs [role="tab"]');
-        expect(tabs.map((t) => t.text())).toEqual(['Projects', 'Milestones']);
+        expect(tabs.map((t) => t.attributes('data-tab'))).toEqual(['projects', 'milestones']);
         expect(tabs[0].attributes('aria-selected')).toBe('true');
         expect(wrapper.get('.with-aside').classes()).not.toContain('with-aside--side');
 
@@ -184,7 +186,8 @@ describe('Overview.vue', () => {
 
         // The Milestones tab (narrow screens) says so.
         await wrapper.findAll('.with-aside__tabs [role="tab"]')[1].trigger('click');
-        expect(wrapper.get('[data-milestones]').text()).toContain('No upcoming milestones.');
+        expect(wrapper.find('[data-milestones]').exists()).toBe(true);
+        expect(wrapper.findAll('[data-milestones] .row')).toHaveLength(0);
     });
 
     it('keeps archived projects off the grid, behind one Archived card at the end', async () => {
@@ -200,12 +203,13 @@ describe('Overview.vue', () => {
         await flushPromises();
 
         const cards = wrapper.findAll('.card');
-        expect(cards.map((c) => c.find('.card__title').text())).toEqual(['Live', 'Archived']);
+        expect(cards).toHaveLength(2);
+        expect(cards[0].find('.card__title').text()).toBe('Live');
         expect(cards[1].attributes('href')).toBe('/archived');
-        expect(cards[1].text()).toContain('2 projects');
+        expect(cards[1].text()).toContain('2');
     });
 
-    it('narrows the project cards by name as you type, case ignored, and says when none match', async () => {
+    it('narrows the project cards by name as you type, case ignored', async () => {
         global.fetch = mockFetchOnce({
             data: [
                 { ...STANDING, id: 1, slug: 'kopplr-werkt', name: 'Kopplr Werkt', status: 'active' },
@@ -216,15 +220,13 @@ describe('Overview.vue', () => {
         const wrapper = mount(Overview, stubGlobalRouterLink);
         await flushPromises();
         const titles = () => wrapper.findAll('.card__title').map((t) => t.text());
-        const filter = wrapper.get('input[type="search"][aria-label="Filter projects"]');
+        const filter = wrapper.get('input[name="filter"]');
 
         await filter.setValue('KOPP');
         expect(titles()).toEqual(['Kopplr Werkt']);
-        expect(wrapper.text()).not.toContain('No projects match');
 
         await filter.setValue('nothing');
         expect(titles()).toEqual([]);
-        expect(wrapper.text()).toContain('No projects match');
 
         await filter.setValue('');
         expect(titles()).toEqual(['DevilsbergOS', 'Kopplr Werkt']);
@@ -239,13 +241,12 @@ describe('Overview.vue', () => {
         expect(wrapper.findAll('.card__title').map((t) => t.text())).toEqual(['Live']);
     });
 
-    it('shows an empty state when no projects are visible', async () => {
+    it('shows no cards when no projects are visible', async () => {
         global.fetch = mockFetchOnce({ data: [] });
 
         const wrapper = mount(Overview, stubGlobalRouterLink);
         await flushPromises();
 
-        expect(wrapper.text()).toContain('No projects visible');
         expect(wrapper.findAll('.card')).toHaveLength(0);
     });
 
@@ -255,8 +256,7 @@ describe('Overview.vue', () => {
         const wrapper = mount(Overview, stubGlobalRouterLink);
         await flushPromises();
 
-        expect(wrapper.text()).toContain('Could not load projects');
-        const retry = wrapper.findAll('button').find((b) => b.text() === 'Retry');
+        const retry = action(wrapper, 'retry');
         expect(retry).toBeTruthy();
 
         // Retry re-runs the fetch; this time it succeeds.

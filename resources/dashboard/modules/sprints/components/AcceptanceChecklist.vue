@@ -42,7 +42,7 @@ watch(
             <input v-model="state.criteria[index]" type="checkbox" />
             <span>{{ item }}</span>
         </label>
-        <button v-if="canTickAll && !items.length" type="button" class="btn btn--label checklist__add" :disabled="complete" @click="tickAll">Tick all</button>
+        <button v-if="canTickAll && !items.length" type="button" class="btn btn--label checklist__add" :disabled="complete" data-action="tick-all" @click="tickAll">Tick all</button>
     </fieldset>
     <fieldset v-if="items.length" class="checklist">
         <legend class="field__label">Definition of Done</legend>
@@ -50,6 +50,6 @@ watch(
             <input v-model="state.done[index]" type="checkbox" />
             <span>{{ item }}</span>
         </label>
-        <button v-if="canTickAll" type="button" class="btn btn--label checklist__add" :disabled="complete" @click="tickAll">Tick all</button>
+        <button v-if="canTickAll" type="button" class="btn btn--label checklist__add" :disabled="complete" data-action="tick-all" @click="tickAll">Tick all</button>
     </fieldset>
 </template>

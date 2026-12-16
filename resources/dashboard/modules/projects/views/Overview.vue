@@ -5,6 +5,7 @@ import { useProjectsStore } from '../stores/projects.js';
 import { useUpcomingMilestonesStore } from '../../roadmaps/stores/upcomingMilestones.js';
 import { dayDate } from '../../../shared/dates.js';
 import AppHeader from '../../../shared/components/AppHeader.vue';
+import TabStrip from '../../../shared/components/TabStrip.vue';
 
 // The grid reads the projects store's active projects, the same source the
 // header's project switcher uses, so a change anywhere shows here at once. The
@@ -23,6 +24,7 @@ const { archived, error, loaded } = storeToRefs(projectsStore);
 const openWork = ({ counts }) => counts.requests + counts.stories;
 const projects = computed(() => [...projectsStore.active].sort((a, b) => openWork(b) - openWork(a)));
 
+const TABS = [{ key: 'projects', label: 'Projects' }, { key: 'milestones', label: 'Milestones' }];
 const state = reactive({ filter: '', tab: 'projects' });
 const shown = computed(() => {
     const needle = state.filter.trim().toLowerCase();
@@ -56,22 +58,12 @@ const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
     </AppHeader>
 
     <div :class="['with-aside', { 'with-aside--side': state.tab === 'milestones' }]">
-        <nav class="tabs with-aside__tabs" role="tablist" aria-label="Projects or milestones">
-            <button
-                v-for="tab in [{ key: 'projects', label: 'Projects' }, { key: 'milestones', label: 'Milestones' }]"
-                :key="tab.key"
-                type="button"
-                role="tab"
-                :class="['tabs__tab', { 'tabs__tab--active': state.tab === tab.key }]"
-                :aria-selected="state.tab === tab.key ? 'true' : 'false'"
-                @click="state.tab = tab.key"
-            >{{ tab.label }}</button>
-        </nav>
+        <TabStrip v-model="state.tab" class="with-aside__tabs" :tabs="TABS" label="Projects or milestones" />
         <section class="list-page stack with-aside__main">
 
             <div v-if="error" class="field__error">
                 <p>Could not load projects.</p>
-                <button type="button" class="btn" @click="load">Retry</button>
+                <button type="button" class="btn" data-action="retry" @click="load">Retry</button>
             </div>
 
             <!-- Loading covers the first load: the shared store starts unloaded, so
@@ -89,7 +81,8 @@ const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
                         class="field__input field__input--compact page-bar__fill"
                         type="search"
                         placeholder="Filter projects"
-                        aria-label="Filter projects"
+                        name="filter"
+                    aria-label="Filter projects"
                     />
                 </div>
                 <p v-if="projects.length && shown.length === 0" class="row__meta">No projects match.</p>
