@@ -8,6 +8,7 @@ use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -32,7 +33,7 @@ class WorkPackageControllerTest extends TestCase
 
     private function tokenFor(User $user, Project $project): string
     {
-        return $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($user, 'agent', [$project])->plainTextToken;
     }
 
     private function asAgent(string $token): self

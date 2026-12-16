@@ -6,7 +6,7 @@ use App\Models\ChatMessage;
 use App\Models\ChatRead;
 use App\Models\Project;
 use App\Models\User;
-use App\Support\TokenScope;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -36,7 +36,7 @@ class ShareChatPerProjectTest extends TestCase
         $member = User::factory()->create();
         $project->users()->attach($owner->id, ['role' => 'developer']);
         $project->users()->attach($member->id, ['role' => 'stakeholder']);
-        $token = $owner->createToken('builder', [TokenScope::ability($project)])->accessToken;
+        $token = AgentToken::mint($owner, 'builder', [$project])->accessToken;
         $agentId = DB::table('chat_messages')->insertGetId(['project_id' => $project->id, 'token_id' => $token->id, 'sender' => 'agent', 'body' => 'Done', 'created_at' => now(), 'updated_at' => now()]);
         $humanId = DB::table('chat_messages')->insertGetId(['project_id' => $project->id, 'token_id' => $token->id, 'sender' => 'human', 'body' => 'Thanks', 'created_at' => now(), 'updated_at' => now()]);
 
@@ -62,7 +62,7 @@ class ShareChatPerProjectTest extends TestCase
     {
         $project = Project::factory()->create();
         $owner = User::factory()->create();
-        $token = $owner->createToken('builder', [TokenScope::ability($project)])->accessToken;
+        $token = AgentToken::mint($owner, 'builder', [$project])->accessToken;
         $message = ChatMessage::create(['project_id' => $project->id, 'user_id' => $owner->id, 'token_id' => $token->id, 'agent_name' => 'builder', 'sender' => 'agent', 'body' => 'Done']);
         ChatRead::create(['project_id' => $project->id, 'token_id' => $token->id, 'last_read_id' => $message->id]);
 

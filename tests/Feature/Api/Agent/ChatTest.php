@@ -5,7 +5,7 @@ namespace Tests\Feature\Api\Agent;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
-use App\Support\TokenScope;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -34,7 +34,7 @@ class ChatTest extends TestCase
      */
     private function token(User $user, array $projects): array
     {
-        $new = $user->createToken('agent', array_map(fn (Project $project) => TokenScope::ability($project), $projects));
+        $new = AgentToken::mint($user, 'agent', $projects);
 
         return [$new->plainTextToken, $new->accessToken];
     }

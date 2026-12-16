@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\StoryComment;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -32,7 +33,7 @@ class StoryCommentsTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->id}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.AgentToken::mint($user, 'agent', [$project])->plainTextToken);
     }
 
     private function url(Project $project, UserStory $story): string

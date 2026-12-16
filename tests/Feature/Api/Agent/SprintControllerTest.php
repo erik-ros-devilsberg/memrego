@@ -10,6 +10,8 @@ use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\AgentToken;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,8 +33,8 @@ class SprintControllerTest extends TestCase
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        $new = $agent->createToken('agent', ["project:{$project->id}"]);
-        $new->accessToken->forceFill(['human_sends_to_review' => $humanSendsToReview])->save();
+        $new = AgentToken::mint($agent, 'agent', [$project]);
+        TokenScope::setHumanSendsToReview($new->accessToken, $project, $humanSendsToReview);
 
         return $new->plainTextToken;
     }
@@ -155,7 +157,7 @@ class SprintControllerTest extends TestCase
         $story = UserStory::factory()->create(['project_id' => $project->id, 'status' => UserStoryStatus::READY]);
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
-        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
 
         $this->asAgent($token)
             ->postJson("/api/agent/v1/projects/{$project->slug}/sprints", [
@@ -257,7 +259,7 @@ class SprintControllerTest extends TestCase
             ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$running->slug}", ['status' => SprintStatus::REVIEW])
             ->assertStatus(422)
             ->assertJsonValidationErrors('status')
-            ->assertJsonPath('errors.status.0', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on.)');
+            ->assertJsonPath('errors.status.0', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on for this project.)');
 
         $this->asAgent($token)
             ->patchJson("/api/agent/v1/projects/{$project->slug}/sprints/{$inReview->slug}", ['status' => SprintStatus::IN_PROGRESS])

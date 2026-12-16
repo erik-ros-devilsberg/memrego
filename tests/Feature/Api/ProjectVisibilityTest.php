@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
@@ -56,7 +57,7 @@ class ProjectVisibilityTest extends TestCase
         $project = Project::factory()->create();
         $human = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($human->id, ['role' => 'developer']);
-        $token = $human->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($human, 'agent', [$project])->plainTextToken;
         $project->users()->detach($human->id);
 
         $this->withHeader('Authorization', "Bearer {$token}")

@@ -10,6 +10,7 @@ use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -385,7 +386,7 @@ class SprintControllerTest extends TestCase
         // Same product-owner human, two ways in. Via a personal access token
         // (an agent) approval is refused...
         $human = $this->member('product-owner', $project);
-        $token = $human->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($human, 'agent', [$project])->plainTextToken;
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")
             ->assertStatus(403);
@@ -640,7 +641,7 @@ class SprintControllerTest extends TestCase
 
         // A token is an agent, even when it belongs to a product owner or an admin.
         foreach ([$this->member('product-owner', $project), $this->admin()] as $human) {
-            $token = $human->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+            $token = AgentToken::mint($human, 'agent', [$project])->plainTextToken;
             $this->withHeader('Authorization', "Bearer {$token}")->patchJson($url)->assertStatus(403);
             $this->app['auth']->forgetGuards();
         }
@@ -666,7 +667,7 @@ class SprintControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $sprint = Sprint::factory()->create(['project_id' => $project->id, 'status' => SprintStatus::PROPOSED]);
-        $token = $this->admin()->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->admin(), 'agent', [$project])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}/sprints/{$sprint->slug}/approve")

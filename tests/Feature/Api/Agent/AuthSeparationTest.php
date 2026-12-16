@@ -4,6 +4,7 @@ namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,9 +17,9 @@ class AuthSeparationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function tokenFor(User $user, array $abilities): string
+    private function tokenFor(User $user, Project $project): string
     {
-        return $user->createToken('agent', $abilities)->plainTextToken;
+        return AgentToken::mint($user, 'agent', [$project])->plainTextToken;
     }
 
     private function sessionHuman(): User
@@ -49,7 +50,7 @@ class AuthSeparationTest extends TestCase
     public function test_token_request_to_human_whoami_is_rejected(): void
     {
         $project = Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
+        $token = $this->tokenFor(User::factory()->create(), $project);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/whoami')
@@ -60,7 +61,7 @@ class AuthSeparationTest extends TestCase
     {
         $project = Project::factory()->create();
         Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
+        $token = $this->tokenFor(User::factory()->create(), $project);
 
         // A personal access token is confined to the agent surface and cannot
         // list projects on the human API, whatever its project scope.
@@ -72,7 +73,7 @@ class AuthSeparationTest extends TestCase
     public function test_scoped_token_to_human_stories_is_rejected(): void
     {
         $project = Project::factory()->create();
-        $token = $this->tokenFor(User::factory()->create(), ["project:{$project->id}"]);
+        $token = $this->tokenFor(User::factory()->create(), $project);
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson("/api/projects/{$project->slug}/stories")
@@ -84,7 +85,7 @@ class AuthSeparationTest extends TestCase
     public function test_agent_whoami_returns_identity_and_abilities(): void
     {
         $agent = User::factory()->create();
-        $token = $this->tokenFor($agent, ['project:devilsberg-os']);
+        $token = $this->tokenFor($agent, Project::factory()->create(['slug' => 'devilsberg-os']));
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/agent/v1/whoami')
@@ -92,7 +93,7 @@ class AuthSeparationTest extends TestCase
             ->assertJsonPath('id', $agent->id)
             ->assertJsonPath('name', $agent->name)
             ->assertJsonPath('auth', 'token')
-            ->assertJsonPath('abilities', ['project:devilsberg-os']);
+            ->assertJsonPath('projects', ['devilsberg-os']);
     }
 
     public function test_agent_whoami_without_token_returns_401(): void

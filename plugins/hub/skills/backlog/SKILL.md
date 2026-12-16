@@ -107,10 +107,10 @@ Sprint statuses: `proposed`, `in_progress` (running), `review`, `done`, `cancell
 closing are human-only**: approving the plan in the dashboard starts the sprint (`proposed` to
 `in_progress`), and an agent can never start a sprint itself or set `done`. Propose the sprint, then
 stop for the human to approve it. When its work is finished, check your token's setting with
-`python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" whoami`: with `human_sends_to_review: true` (the default)
+`python3 "${CLAUDE_PLUGIN_ROOT}/bin/hub" whoami`: with this project in `human_sends_to_review_on` (the default)
 report the work as done and stop, because a human developer verifies it and sends the sprint to
-`review` (the API refuses an agent's move into or out of review with a 422). With
-`human_sends_to_review: false`, set it to `review` yourself and stop. Either way the product owner
+`review` (the API refuses an agent's move into or out of review with a 422). When this
+project is not in that list, set it to `review` yourself and stop. Either way the product owner
 then accepts the finished stories (checking each against the Definition of Done) and closes the
 sprint in the dashboard. Closing sends every story not accepted back to the backlog, out of the sprint.
 

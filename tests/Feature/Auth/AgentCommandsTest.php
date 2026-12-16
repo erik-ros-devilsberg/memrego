@@ -4,6 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Tests\TestCase;
@@ -42,7 +43,7 @@ class AgentCommandsTest extends TestCase
         $this->assertNotNull($token);
         $this->assertSame('devilsberg-os', $token->name);
         // Scope only — no resource/action abilities, no wildcard.
-        $this->assertSame(["project:{$project->id}"], $token->abilities);
+        $this->assertSame([$project->id], TokenScope::projectIds($token));
     }
 
     public function test_issue_token_rejects_a_project_the_owner_has_no_role_on(): void
@@ -108,9 +109,7 @@ class AgentCommandsTest extends TestCase
             '--all' => true,
         ])->assertSuccessful();
 
-        $abilities = $human->tokens()->first()->abilities;
-        sort($abilities);
-        $this->assertSame(["project:{$alpha->id}", "project:{$beta->id}"], $abilities);
+        $this->assertSame([$alpha->id, $beta->id], TokenScope::projectIds($human->tokens()->first()));
     }
 
     public function test_admin_may_scope_to_any_project(): void
@@ -124,6 +123,6 @@ class AgentCommandsTest extends TestCase
             '--project' => ['devilsberg-os'],
         ])->assertSuccessful();
 
-        $this->assertSame(["project:{$project->id}"], $admin->tokens()->first()->abilities);
+        $this->assertSame([$project->id], TokenScope::projectIds($admin->tokens()->first()));
     }
 }

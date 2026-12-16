@@ -39,4 +39,34 @@ class TokenRateLimitTest extends TestCase
             ->getJson(route('api.agent.whoami'))
             ->assertOk();
     }
+
+    public function test_a_project_at_its_limit_does_not_slow_the_token_on_another_project(): void
+    {
+        config(['sanctum.agent_rate_limit' => 3]);
+        [$busy, $quiet, $outside] = Project::factory()->count(3)->create()->all();
+        $user = User::factory()->create();
+        foreach ([$busy, $quiet, $outside] as $project) {
+            $project->users()->attach($user->id, ['role' => 'developer']);
+        }
+        $token = AgentToken::mint($user, 'agent', [$busy, $quiet])->plainTextToken;
+
+        $get = function (string $path) use ($token) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->withHeader('Authorization', "Bearer {$token}")->getJson("/api/agent/v1/{$path}");
+        };
+
+        for ($i = 0; $i < 3; $i++) {
+            $get("projects/{$busy->slug}/stories")->assertOk();
+        }
+        $get("projects/{$busy->slug}/stories")->assertTooManyRequests();
+        $get("projects/{$quiet->slug}/stories")->assertOk();
+
+        // A project the token does not reach, real or made up, has no budget of
+        // its own: those calls count together with the ones without a project.
+        $get("projects/{$outside->slug}/stories")->assertForbidden();
+        $this->assertNotSame(429, $get('projects/made-up-1/stories')->status());
+        $get('whoami')->assertOk();
+        $get('projects/made-up-2/stories')->assertTooManyRequests();
+    }
 }

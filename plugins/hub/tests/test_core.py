@@ -60,6 +60,50 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertEqual(opener.requests, [])
 
+    def home_with(self, text):
+        home = tempfile.mkdtemp()
+        os.makedirs(os.path.join(home, ".config", "memrego"))
+        with open(os.path.join(home, ".config", "memrego", "credentials"), "w") as fh:
+            fh.write(text)
+        return home
+
+    def without_token(self, **extra):
+        env = dict(ENV, **extra)
+        del env["AGILE_AGENTIC_ACCESS_TOKEN"]
+        return env
+
+    def test_falls_back_to_the_users_token_for_this_hub(self):
+        home = self.home_with(f"# my hubs\nhttps://other.test other-token\n{BASE}/   user-token\n")
+        code, _, _, opener = run(["whoami"], env=self.without_token(HOME=home))
+        self.assertEqual(code, 0)
+        self.assertEqual(opener.last.get_header("Authorization"), "Bearer user-token")
+
+    def test_the_last_line_for_a_hub_wins(self):
+        home = self.home_with(f"{BASE} old-token\nhttps://other.test other-token\n{BASE} new-token\n")
+        _, _, _, opener = run(["whoami"], env=self.without_token(HOME=home))
+        self.assertEqual(opener.last.get_header("Authorization"), "Bearer new-token")
+
+    def test_the_env_file_wins_over_the_users_token(self):
+        home = self.home_with(f"{BASE} user-token\n")
+        cwd = write_env_file("AGILE_AGENTIC_ACCESS_TOKEN=repo-token\n")
+        _, _, _, opener = run(["whoami"], env=self.without_token(HOME=home), cwd=cwd)
+        self.assertEqual(opener.last.get_header("Authorization"), "Bearer repo-token")
+
+    def test_a_token_for_another_hub_is_never_sent(self):
+        # Neither a hub that is not listed, nor one that only starts the same.
+        home = self.home_with(f"https://other.test other-token\n{BASE}.evil.test evil-token\n{BASE}/sub sub-token\n")
+        code, _, err, opener = run(["whoami"], env=self.without_token(HOME=home))
+        self.assertEqual(code, 6)
+        self.assertEqual(opener.requests, [])
+        self.assertIn("AGILE_AGENTIC_ACCESS_TOKEN", err)
+        self.assertIn(os.path.join(home, ".config", "memrego", "credentials"), err)
+        self.assertNotIn("-token", err)
+
+    def test_the_users_token_file_follows_xdg_config_home(self):
+        home = self.home_with(f"{BASE} user-token\n")
+        _, _, _, opener = run(["whoami"], env=self.without_token(XDG_CONFIG_HOME=os.path.join(home, ".config")))
+        self.assertEqual(opener.last.get_header("Authorization"), "Bearer user-token")
+
     def test_missing_url_exits_6(self):
         env = dict(ENV)
         del env["AGILE_AGENTIC_API_URL"]

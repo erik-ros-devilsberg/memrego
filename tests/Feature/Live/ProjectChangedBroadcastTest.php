@@ -10,6 +10,7 @@ use App\Models\SubmissionImage;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -220,7 +221,7 @@ class ProjectChangedBroadcastTest extends TestCase
     {
         Storage::fake('local');
         $request = Submission::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->stakeholder->id]);
-        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->owner, 'agent', [$this->project])->plainTextToken;
         $agent = $this->withHeader('Authorization', "Bearer {$token}");
         Event::fake([ProjectChanged::class]);
         $this->travel(1)->seconds();

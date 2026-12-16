@@ -33,9 +33,11 @@
 .row > .checklist,
 .row > .field__error { flex: 1 0 100%; }
 
-/* Vertical stack variant (submission bodies). */
+/* Vertical stack variant (submission bodies). Never wrapping, so wide content (a
+   code block) scrolls in the row's width instead of widening it. */
 .row--stack {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 0.4rem;
 }
@@ -214,7 +216,8 @@ button.row__title:hover { text-decoration: underline; }
   gap: 0.5rem;
   min-width: 0;
 }
-.row__head > .badge { margin-left: auto; }
+.row__head > .badge,
+.row__head > .segmented { margin-left: auto; }
 /* A row's text that stops at two lines with an ellipsis (a long story title in
    a glance list). Body weight: it is a list item, not a heading. */
 .row__clamp {

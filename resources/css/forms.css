@@ -235,16 +235,21 @@
    wrapping so it never overflows, with its copy button beside it. */
 .secret {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.5rem;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-input);
+  background: var(--surface-hover);
 }
+/* Each line stays one line; a long one scrolls inside the block. */
 .secret__value {
   flex: 1;
   min-width: 0;
+  margin: 0;
+  overflow-x: auto;
   font-family: ui-monospace, monospace;
   font-size: 0.85rem;
-  word-break: break-all;
+  line-height: 1.7;
+  white-space: pre;
 }

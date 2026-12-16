@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionComment;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -30,7 +31,7 @@ class SubmissionCommentsTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->id}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.AgentToken::mint($user, 'agent', [$project])->plainTextToken);
     }
 
     private function comment(Submission $submission, ?User $author, string $body, string $at): SubmissionComment

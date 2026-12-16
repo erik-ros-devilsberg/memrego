@@ -58,13 +58,12 @@ class AuditedActionsTest extends TestCase
     public function test_minting_a_token_in_the_dashboard(): void
     {
         $id = $this->actingAs($this->owner)
-            ->postJson(route('api.projects.tokens.store', $this->project), ['name' => 'laptop', 'password' => 'password'])
+            ->postJson(route('api.tokens.store'), ['name' => 'laptop', 'password' => 'password', 'projects' => [$this->project->slug]])
             ->assertCreated()
             ->json('data.id');
 
-        $event = $this->assertRecorded('token.minted', 'personal_access_token', $id, $this->owner->id, ['name' => 'laptop']);
+        $event = $this->assertRecorded('token.minted', 'personal_access_token', $id, $this->owner->id, ['name' => 'laptop', 'projects' => [$this->project->id]]);
         $this->assertSame('session', $event->actor_kind);
-        $this->assertSame($this->project->id, $event->project_id);
         $this->assertStringNotContainsString('memrego_', json_encode($event->details));
     }
 
@@ -83,11 +82,11 @@ class AuditedActionsTest extends TestCase
         $token = AgentToken::mint($this->owner, 'old', [$this->project])->accessToken;
 
         $this->actingAs($this->owner)
-            ->deleteJson(route('api.projects.tokens.destroy', [$this->project, $token->id]))
+            ->deleteJson(route('api.tokens.destroy', $token->id))
             ->assertNoContent();
 
         $event = $this->assertRecorded('token.revoked', 'personal_access_token', $token->id, $this->owner->id, ['name' => 'old', 'owner_id' => $this->owner->id]);
-        $this->assertSame($this->project->id, $event->project_id);
+        $this->assertNull($event->project_id);
     }
 
     public function test_adding_a_member(): void

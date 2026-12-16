@@ -10,6 +10,7 @@ use App\Models\SubmissionStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -48,7 +49,7 @@ class RequestsFollowStoryStatusTest extends TestCase
 
     private function asAgent(): self
     {
-        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->owner, 'agent', [$this->project])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

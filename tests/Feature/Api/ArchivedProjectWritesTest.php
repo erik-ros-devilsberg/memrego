@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -52,7 +53,7 @@ class ArchivedProjectWritesTest extends TestCase
         $roadmap = Roadmap::factory()->create(['project_id' => $this->project->id]);
         $milestone = Milestone::factory()->create(['roadmap_id' => $roadmap->id]);
         $comment = ['user_id' => $this->owner->id, 'body' => 'Mine'];
-        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"]);
+        $token = AgentToken::mint($this->owner, 'agent', [$this->project]);
         $this->agentToken = $token->plainTextToken;
 
         $this->ids = [

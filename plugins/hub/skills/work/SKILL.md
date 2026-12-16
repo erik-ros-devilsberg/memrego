@@ -68,8 +68,8 @@ means something when they happen with the work. Never catch up in a batch afterw
    ```
    Finishing a work package does not finish its story: the product owner accepts the story in the
    dashboard. When the last work package of the sprint is done, `whoami` says what comes next:
-   with `human_sends_to_review: true` (the default) report the sprint's work as done and stop, as a
-   human developer sends it to `review`; with `false`, set the sprint to `review` (backlog skill).
+   with this project in `human_sends_to_review_on` (the default) report the sprint's work as done and
+   stop, as a human developer sends it to `review`; otherwise set the sprint to `review` (backlog skill).
 
 5. **Can't finish?** Hand it back. Releasing resets it to `open`:
    ```

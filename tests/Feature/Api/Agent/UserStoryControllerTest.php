@@ -11,6 +11,7 @@ use App\Models\SubmissionType;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -34,7 +35,7 @@ class UserStoryControllerTest extends TestCase
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
     }
 
     private function asAgent(string $token): self

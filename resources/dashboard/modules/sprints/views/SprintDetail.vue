@@ -406,7 +406,7 @@ async function signOff() {
                 v-if="sprintsStore.dialog === 'unapprove'"
                 title="Withdraw approval"
                 message="The sprint goes back to proposed and its stories to shaping. Work packages keep their status."
-                confirm-label="withdraw"
+                confirm-label="Withdraw"
                 @confirm="unapprove"
                 @cancel="sprintsStore.show(null)"
             />

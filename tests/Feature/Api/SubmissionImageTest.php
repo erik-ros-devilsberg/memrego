@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Submission;
 use App\Models\SubmissionImage;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -306,7 +307,7 @@ class SubmissionImageTest extends TestCase
 
     private function asAgentOf(User $owner)
     {
-        $token = $owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$this->project])->plainTextToken;
 
         return $this->withHeader('Authorization', "Bearer {$token}");
     }

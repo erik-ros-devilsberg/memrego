@@ -12,6 +12,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Routing\Route;
 
 /**
@@ -59,7 +60,7 @@ trait AccessFixture
         $milestone = Milestone::factory()->create(['roadmap_id' => $roadmap->id]);
         $image = $submission->images()->create(['path' => self::IMAGE, 'width' => 1, 'height' => 1, 'size' => 1]);
         $comment = ['user_id' => $developer->id, 'body' => 'A developer wrote this'];
-        $token = $developer->tokens()->first() ?? $developer->createToken('agent', ["project:{$project->id}"])->accessToken;
+        $token = $developer->tokens()->first() ?? AgentToken::mint($developer, 'agent', [$project])->accessToken;
 
         return [
             'project' => $project->slug,

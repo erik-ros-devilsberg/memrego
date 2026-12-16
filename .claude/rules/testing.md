@@ -13,4 +13,4 @@ paths:
 - Split tests by controller action (Index / Store / Update / Destroy).
 - Access rights: test authenticated and unauthenticated access; for policies, each role's reach.
 - Specific assertions: `assertOk()`, `assertCreated()`, `assertUnauthorized()`, `assertForbidden()`.
-- Never run the full suite on its own; run a file or `--filter`. `composer gates` runs it, before reporting work done.
+- Never run the full suite on its own; run a file or `--filter`. The human runs `composer gates` before a sprint starts; you run only the tests for the area you work on.

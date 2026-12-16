@@ -8,6 +8,7 @@ use App\Models\SubmissionStatus;
 use App\Models\SubmissionType;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,7 +32,7 @@ class SubmissionControllerTest extends TestCase
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => $role]);
 
-        return $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
     }
 
     private function asAgent(string $token): self
@@ -94,7 +95,7 @@ class SubmissionControllerTest extends TestCase
         $project = Project::factory()->create();
         $agent = User::factory()->create();
         $project->users()->attach($agent->id, ['role' => 'product-owner']);
-        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
 
         $this->asAgent($token)
             ->postJson("/api/agent/v1/projects/{$project->slug}/submissions", [
@@ -241,7 +242,7 @@ class SubmissionControllerTest extends TestCase
             'project_id' => $project->id,
             'user_id' => $agent->id,
         ]);
-        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
         $base = "/api/agent/v1/projects/{$project->slug}/submissions/{$submission->id}";
 
         $this->asAgent($token)->patchJson($base, ['title' => 'Clearer title'])->assertStatus(200);
@@ -370,7 +371,7 @@ class SubmissionControllerTest extends TestCase
         $project->users()->attach($agent->id, ['role' => 'stakeholder']);
         Submission::factory()->create(['project_id' => $project->id, 'user_id' => $agent->id, 'title' => 'Mine: login']);
         Submission::factory()->create(['project_id' => $project->id, 'title' => 'Theirs: login']);
-        $token = $agent->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($agent, 'agent', [$project])->plainTextToken;
 
         $this->asAgent($token)->getJson("/api/agent/v1/projects/{$project->slug}/submissions?q=login")
             ->assertStatus(200)

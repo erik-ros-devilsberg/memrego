@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SubmissionImage;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Route;
@@ -73,7 +74,7 @@ class AuthorisationMatrixTest extends TestCase
         }
         $this->people['outsider'] = User::factory()->create(['is_admin' => false]);
         foreach (self::ROLES as $role) {
-            $this->tokens[$role] = $this->people[$role]->createToken("{$role}-agent", ["project:{$project->id}"])->plainTextToken;
+            $this->tokens[$role] = AgentToken::mint($this->people[$role], "{$role}-agent", [$project])->plainTextToken;
         }
 
         // Where a request can move to: a project every member here is on too.
@@ -114,7 +115,8 @@ class AuthorisationMatrixTest extends TestCase
             $method === 'POST' && str_ends_with($path, '/stories') => ['slug' => '900-new', 'title' => 'New'],
             $method === 'POST' && str_ends_with($path, '/submissions') => ['type' => 'bug', 'title' => 'Broken'],
             str_ends_with($path, '/submissions/delete') => ['ids' => [$ids['submission']]],
-            $method === 'POST' && str_ends_with($path, '/tokens') => ['name' => 'agent', 'password' => 'password'],
+            $method === 'POST' && $path === 'tokens' => ['name' => 'agent', 'password' => 'password', 'projects' => [$ids['project']]],
+            str_starts_with($path, 'tokens/') => ['name' => 'renamed'],
             str_contains($path, '/tokens/') => ['human_sends_to_review' => true],
             str_ends_with($path, '/definition-of-done') || str_ends_with($path, '/module-tags') => ['items' => ['One']],
             str_ends_with($path, '/sprint') => ['sprint' => $ids['sprint']],

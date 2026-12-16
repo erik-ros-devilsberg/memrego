@@ -15,6 +15,7 @@ use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -83,7 +84,7 @@ class EveryWriteTellsTest extends TestCase
 
     private function asAgent(): static
     {
-        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->owner, 'agent', [$this->project])->plainTextToken;
         $this->app['auth']->forgetGuards();
 
         return $this->withHeader('Authorization', "Bearer {$token}");

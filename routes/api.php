@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\SubmissionCommentController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubmissionVoteController;
 use App\Http\Controllers\Api\ThemeController;
+use App\Http\Controllers\Api\TokenController;
 use App\Http\Controllers\Api\UpcomingMilestoneController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserStoryController;
@@ -212,11 +213,18 @@ Route::middleware(['auth:sanctum', 'authvia:session', 'throttle:api', 'project.v
     Route::get('/projects/{project:slug}/chat/unread', [ChatController::class, 'unread'])->name('api.projects.chat.unread');
     Route::post('/projects/{project:slug}/chat', [ChatController::class, 'store'])->name('api.projects.chat.store');
 
+    // The signed-in person's own agent tokens, whatever projects they are on;
+    // an admin may revoke anyone's.
+    Route::get('/tokens', [TokenController::class, 'index'])->name('api.tokens.index');
+    Route::post('/tokens', [TokenController::class, 'store'])->name('api.tokens.store');
+    Route::patch('/tokens/{token}', [TokenController::class, 'update'])->name('api.tokens.update');
+    Route::delete('/tokens/{token}', [TokenController::class, 'destroy'])->name('api.tokens.destroy');
+
     // Agent tokens scoped to a project (agent-tokens tab). Not under scopeBindings:
     // {token} is a personal access token bound by id, not a project relation —
     // the controller verifies the token's project scope and 404s otherwise.
     Route::get('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'index'])->name('api.projects.tokens.index');
-    Route::post('/projects/{project:slug}/tokens', [ProjectTokenController::class, 'store'])->name('api.projects.tokens.store');
+    Route::put('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'link'])->name('api.projects.tokens.link');
     Route::patch('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'update'])->name('api.projects.tokens.update');
     Route::delete('/projects/{project:slug}/tokens/{token}', [ProjectTokenController::class, 'destroy'])->name('api.projects.tokens.destroy');
 });

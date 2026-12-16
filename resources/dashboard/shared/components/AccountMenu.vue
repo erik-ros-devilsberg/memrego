@@ -193,6 +193,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onOutside));
             </div>
             <router-link
                 v-if="user"
+                to="/account"
+                role="menuitem"
+                class="menu__item"
+                @click="close()"
+            >Account</router-link>
+            <router-link
+                v-if="user"
                 to="/password"
                 role="menuitem"
                 class="menu__item"

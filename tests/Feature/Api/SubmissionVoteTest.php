@@ -8,6 +8,7 @@ use App\Models\SubmissionStatus;
 use App\Models\SubmissionVote;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -134,7 +135,7 @@ class SubmissionVoteTest extends TestCase
     {
         $project = Project::factory()->create();
         $submission = $this->request($project);
-        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->member('developer', $project), 'agent', [$project])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson($this->url($project, $submission), ['direction' => 'up'])

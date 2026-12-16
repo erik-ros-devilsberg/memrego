@@ -9,6 +9,7 @@ use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -34,7 +35,7 @@ class TokenRenameTest extends TestCase
         parent::setUp();
         $this->project = Project::factory()->create();
         $this->dev = $this->member('developer');
-        $this->token = $this->dev->createToken('Builder', ["project:{$this->project->id}"])->accessToken;
+        $this->token = AgentToken::mint($this->dev, 'Builder', [$this->project])->accessToken;
     }
 
     private function member(string $role): User
@@ -45,9 +46,9 @@ class TokenRenameTest extends TestCase
         return $user;
     }
 
-    private function url(?PersonalAccessToken $token = null): string
+    private function url(): string
     {
-        return "/api/projects/{$this->project->slug}/tokens/".($token ?? $this->token)->id;
+        return "/api/tokens/{$this->token->id}";
     }
 
     public function test_the_owner_renames_their_token(): void
@@ -62,11 +63,13 @@ class TokenRenameTest extends TestCase
         $this->assertSame(['from' => 'Builder', 'to' => 'Reviewer'], array_intersect_key($audit->details, ['from' => 1, 'to' => 1]));
     }
 
-    public function test_a_product_owner_renames_a_members_token(): void
+    public function test_a_product_owner_or_admin_cannot_rename_someone_elses_token(): void
     {
-        $this->actingAs($this->member('product-owner'))->patchJson($this->url(), ['name' => 'Reviewer'])->assertOk();
+        foreach ([$this->member('product-owner'), User::factory()->create(['is_admin' => true, 'two_factor_confirmed_at' => now()])] as $actor) {
+            $this->actingAs($actor)->patchJson($this->url(), ['name' => 'Reviewer'])->assertForbidden();
+        }
 
-        $this->assertSame('Reviewer', $this->token->fresh()?->name);
+        $this->assertSame('Builder', $this->token->fresh()?->name);
     }
 
     public function test_another_developer_cannot_rename_the_token(): void
@@ -79,29 +82,11 @@ class TokenRenameTest extends TestCase
         $this->assertSame('Builder', $this->token->fresh()?->name);
     }
 
-    public function test_a_product_owner_still_cannot_change_human_sends_to_review(): void
-    {
-        $this->actingAs($this->member('product-owner'))
-            ->patchJson($this->url(), ['name' => 'Reviewer', 'human_sends_to_review' => false])
-            ->assertForbidden();
-
-        $this->assertSame('Builder', $this->token->fresh()?->name);
-    }
-
     public function test_a_name_is_required_and_bounded(): void
     {
         $this->actingAs($this->dev)->patchJson($this->url(), ['name' => ''])->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->actingAs($this->dev)->patchJson($this->url(), ['name' => str_repeat('a', 256)])->assertUnprocessable()->assertJsonValidationErrors('name');
         $this->actingAs($this->dev)->patchJson($this->url(), [])->assertUnprocessable();
-    }
-
-    public function test_a_token_from_another_project_is_not_renamed_here(): void
-    {
-        $other = Project::factory()->create();
-        $other->users()->attach($this->dev->id, ['role' => 'developer']);
-        $elsewhere = $this->dev->createToken('Elsewhere', ["project:{$other->id}"])->accessToken;
-
-        $this->actingAs($this->dev)->patchJson($this->url($elsewhere), ['name' => 'Moved'])->assertNotFound();
     }
 
     public function test_unauthenticated_gets_401(): void

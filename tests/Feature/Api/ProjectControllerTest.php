@@ -12,6 +12,7 @@ use App\Models\UserStory;
 use App\Models\UserStoryStatus;
 use App\Models\WorkPackage;
 use App\Models\WorkPackageStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -501,7 +502,7 @@ class ProjectControllerTest extends TestCase
         // authvia:session and cannot reach the human project update route.
         $project = Project::factory()->create(['goals' => 'untouched']);
         $owner = $this->member('product-owner', $project);
-        $token = $owner->createToken('agent', ['project:'.$project->slug])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$project])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->patchJson("/api/projects/{$project->slug}", ['goals' => 'hijack'])

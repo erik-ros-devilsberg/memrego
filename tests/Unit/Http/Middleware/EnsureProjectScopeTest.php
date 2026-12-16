@@ -5,26 +5,27 @@ namespace Tests\Unit\Http\Middleware;
 use App\Http\Middleware\EnsureProjectScope;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Route;
-use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 /**
  * Unit tests for the project-scope gate in isolation — the middleware is invoked
- * directly with a hand-built request, a non-persisted token, and a `$next`
- * closure. No HTTP kernel, no database.
+ * directly with a hand-built request and a `$next` closure. No HTTP kernel.
  *
- * A token carries plain `project:<id>` scopes. The gate admits the request iff
- * the URL's {project} id is named in the token; there is no wildcard, and a
- * slug scope grants nothing.
+ * The gate admits the request iff the URL's {project} is one of the token's
+ * projects; there is no wildcard, and the token's abilities grant nothing.
  */
 class EnsureProjectScopeTest extends TestCase
 {
-    /** @param  list<string>|null  $abilities */
-    private function request(?Project $project, ?array $abilities): Request
+    use RefreshDatabase;
+
+    /** @param  list<Project>|null  $scope */
+    private function request(?Project $project, ?array $scope): Request
     {
         $request = Request::create('/x', 'GET');
 
@@ -35,21 +36,18 @@ class EnsureProjectScopeTest extends TestCase
         }
         $request->setRouteResolver(fn () => $route);
 
-        if ($abilities !== null) {
-            $user = new User;
-            $user->withAccessToken(new PersonalAccessToken(['abilities' => $abilities]));
+        if ($scope !== null) {
+            $user = User::factory()->create();
+            $user->withAccessToken(AgentToken::mint($user, 'agent', $scope)->accessToken);
             $request->setUserResolver(fn () => $user);
         }
 
         return $request;
     }
 
-    private function project(int $id, string $slug): Project
+    private function project(string $slug): Project
     {
-        $project = new Project(['slug' => $slug]);
-        $project->id = $id;
-
-        return $project;
+        return Project::factory()->create(['slug' => $slug]);
     }
 
     private function pass(Request $request): bool
@@ -71,56 +69,40 @@ class EnsureProjectScopeTest extends TestCase
 
     public function test_project_in_scope_passes(): void
     {
-        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:1']);
+        $project = $this->project('devilsberg-os');
+        $request = $this->request($project, [$project]);
 
         $this->assertTrue($this->pass($request));
     }
 
     public function test_one_of_several_scopes_passes(): void
     {
-        $request = $this->request(
-            $this->project(3, 'beta'),
-            ['project:2', 'project:3', 'project:4'],
-        );
+        $project = $this->project('beta');
+        $request = $this->request($project, [$this->project('alpha'), $project, $this->project('gamma')]);
 
         $this->assertTrue($this->pass($request));
     }
 
     public function test_project_out_of_scope_is_refused(): void
     {
-        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:5']);
+        $request = $this->request($this->project('devilsberg-os'), [$this->project('other')]);
 
         $this->assertAbortsWith(403, $request);
     }
 
-    public function test_wildcard_is_not_special_and_is_refused(): void
+    public function test_abilities_grant_nothing(): void
     {
-        // Wildcards are abolished — `*` is not a project scope.
-        $request = $this->request($this->project(1, 'devilsberg-os'), ['*']);
-
-        $this->assertAbortsWith(403, $request);
-    }
-
-    public function test_old_resource_action_ability_no_longer_grants_access(): void
-    {
-        $request = $this->request(
-            $this->project(1, 'devilsberg-os'),
-            ['project:1:stories:read'],
-        );
-
-        $this->assertAbortsWith(403, $request);
-    }
-
-    public function test_a_slug_scope_no_longer_grants_access(): void
-    {
-        $request = $this->request($this->project(1, 'devilsberg-os'), ['project:devilsberg-os']);
+        // Only the token's project rows count: no wildcard, no old-style scope.
+        $project = $this->project('devilsberg-os');
+        $request = $this->request($project, []);
+        $request->user()->currentAccessToken()->forceFill(['abilities' => ['*', 'project:'.$project->id, 'project:devilsberg-os']])->save();
 
         $this->assertAbortsWith(403, $request);
     }
 
     public function test_missing_token_aborts_401(): void
     {
-        $request = $this->request($this->project(1, 'devilsberg-os'), abilities: null);
+        $request = $this->request($this->project('devilsberg-os'), scope: null);
         $request->setUserResolver(fn () => new User); // authenticated, but carries no token
 
         $this->assertAbortsWith(401, $request);
@@ -128,21 +110,21 @@ class EnsureProjectScopeTest extends TestCase
 
     public function test_no_user_at_all_aborts_401(): void
     {
-        $request = $this->request($this->project(1, 'devilsberg-os'), abilities: null);
+        $request = $this->request($this->project('devilsberg-os'), scope: null);
 
         $this->assertAbortsWith(401, $request);
     }
 
     public function test_missing_project_binding_aborts_403(): void
     {
-        $request = $this->request(null, ['project:1']);
+        $request = $this->request(null, [$this->project('devilsberg-os')]);
 
         $this->assertAbortsWith(403, $request);
     }
 
     public function test_empty_scope_list_is_refused(): void
     {
-        $request = $this->request($this->project(1, 'devilsberg-os'), []);
+        $request = $this->request($this->project('devilsberg-os'), []);
 
         $this->assertAbortsWith(403, $request);
     }

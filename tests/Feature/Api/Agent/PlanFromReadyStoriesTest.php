@@ -8,6 +8,7 @@ use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -37,7 +38,7 @@ class PlanFromReadyStoriesTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.AgentToken::mint($this->owner, 'agent', [$this->project])->plainTextToken);
     }
 
     private function url(string $path = ''): string

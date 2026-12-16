@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,12 +13,12 @@ class SanctumAuthTest extends TestCase
     use RefreshDatabase;
 
     // An "agent" is now just a human user holding a scoped token.
-    private function agentWithToken(array $abilities): array
+    private function agentWithToken(): array
     {
         $agent = User::factory()->create();
-        $plain = $agent->createToken('test', $abilities)->plainTextToken;
+        $project = Project::factory()->create(['slug' => 'devilsberg-os']);
 
-        return [$agent, $plain];
+        return [$agent, AgentToken::mint($agent, 'test', [$project])->plainTextToken];
     }
 
     public function test_whoami_without_token_returns_401(): void
@@ -29,7 +30,7 @@ class SanctumAuthTest extends TestCase
     {
         // Strict separation: a token probes its identity at the agent whoami,
         // not the human one (which is now session-only).
-        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
+        [$agent, $token] = $this->agentWithToken();
 
         $response = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/agent/v1/whoami');
@@ -37,7 +38,7 @@ class SanctumAuthTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('email', $agent->email)
             ->assertJsonPath('auth', 'token')
-            ->assertJsonPath('abilities', ['project:devilsberg-os'])
+            ->assertJsonPath('projects', ['devilsberg-os'])
             ->assertJsonMissingPath('is_agent');
     }
 
@@ -54,7 +55,7 @@ class SanctumAuthTest extends TestCase
 
     public function test_revoked_token_returns_401(): void
     {
-        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
+        [$agent, $token] = $this->agentWithToken();
         $agent->tokens()->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")
@@ -64,7 +65,7 @@ class SanctumAuthTest extends TestCase
 
     public function test_deactivated_agent_tokens_no_longer_authenticate(): void
     {
-        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
+        [$agent, $token] = $this->agentWithToken();
 
         // "Deactivate" by deleting tokens — the canonical mechanism this sprint ships.
         $agent->tokens()->delete();
@@ -90,7 +91,7 @@ class SanctumAuthTest extends TestCase
         // Strict separation: a personal access token is confined to /api/agent/v1/*
         // and cannot reach the human dashboard API, whatever its project scope.
         Project::factory()->count(2)->create();
-        [$agent, $token] = $this->agentWithToken(['project:devilsberg-os']);
+        [$agent, $token] = $this->agentWithToken();
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/projects')

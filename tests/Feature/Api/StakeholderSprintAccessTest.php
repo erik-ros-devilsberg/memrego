@@ -7,6 +7,7 @@ use App\Models\Sprint;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -69,7 +70,7 @@ class StakeholderSprintAccessTest extends TestCase
 
     public function test_a_stakeholders_agent_token_reads_no_sprint_either(): void
     {
-        $token = $this->member('stakeholder')->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->member('stakeholder'), 'agent', [$this->project])->plainTextToken;
         $p = $this->project->slug;
 
         foreach (["/api/agent/v1/projects/{$p}/sprints", "/api/agent/v1/projects/{$p}/sprints/{$this->sprint->slug}", "/api/agent/v1/projects/{$p}/sprints/{$this->sprint->slug}/work-packages", "/api/agent/v1/projects/{$p}/work-packages"] as $url) {

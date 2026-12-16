@@ -7,6 +7,7 @@ use App\Models\StoryAcceptance;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -40,7 +41,7 @@ class StoryTransitionsTest extends TestCase
 
     private function asAgent(): self
     {
-        $new = $this->member('product-owner')->createToken('agent', ["project:{$this->project->id}"]);
+        $new = AgentToken::mint($this->member('product-owner'), 'agent', [$this->project]);
         // Drop a session user an earlier call in the test signed in.
         $this->app['auth']->forgetGuards();
 

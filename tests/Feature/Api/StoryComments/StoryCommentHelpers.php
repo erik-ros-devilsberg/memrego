@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\StoryComment;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 
 /**
  * Shared fixtures for the story-comment controller tests, split by action.
@@ -54,6 +55,6 @@ trait StoryCommentHelpers
 
     private function bearer(User $user, Project $project): string
     {
-        return $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($user, 'agent', [$project])->plainTextToken;
     }
 }

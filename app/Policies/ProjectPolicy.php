@@ -19,8 +19,8 @@ class ProjectPolicy
         }
 
         // System admins (`is_admin = true`) bypass all per-project checks, except
-        // configuring a token: that stays its owner's alone.
-        return $user->is_admin && $ability !== 'configureToken' ? true : null;
+        // linking and configuring a token: those stay its owner's alone.
+        return $user->is_admin && ! in_array($ability, ['linkToken', 'configureToken'], true) ? true : null;
     }
 
     public function viewAny(User $user): bool
@@ -143,7 +143,7 @@ class ProjectPolicy
     }
 
     /**
-     * Who may mint a token scoped to this project: any member. The token's reach
+     * Who may have a token on this project, new or linked: any member. The token's reach
      * equals the creator's live role, so there is no elevation to guard against.
      */
     public function createToken(User $user, Project $project): bool
@@ -152,7 +152,7 @@ class ProjectPolicy
     }
 
     /**
-     * Who may see every token on the project and revoke any of them: the
+     * Who may see every token on the project and take any of them off it: the
      * product-owner (admins bypass). Others are confined to their own tokens.
      */
     public function manageProjectTokens(User $user, Project $project): bool
@@ -161,24 +161,25 @@ class ProjectPolicy
     }
 
     /**
-     * Revoking one token on the project: its owner, or whoever manages the
-     * project's tokens.
+     * Linking a token to the project: its owner alone, who can reach the project.
      */
-    public function revokeToken(User $user, Project $project, PersonalAccessToken $token): bool
+    public function linkToken(User $user, Project $project, PersonalAccessToken $token): bool
+    {
+        return $this->ownsToken($user, $token) && ($user->is_admin || $user->roleOn($project) !== null);
+    }
+
+    /**
+     * Taking a token off the project; it keeps its other projects. Its owner, or
+     * whoever manages the project's tokens.
+     */
+    public function removeToken(User $user, Project $project, PersonalAccessToken $token): bool
     {
         return $this->ownsToken($user, $token) || $this->manageProjectTokens($user, $project);
     }
 
     /**
-     * Renaming one token (the agent's name): whoever may revoke it.
-     */
-    public function renameToken(User $user, Project $project, PersonalAccessToken $token): bool
-    {
-        return $this->revokeToken($user, $project, $token);
-    }
-
-    /**
-     * Configuring one token (who sends its sprints to review): its owner alone.
+     * A token's settings on the project (who sends its sprints to review): its
+     * owner alone.
      */
     public function configureToken(User $user, Project $project, PersonalAccessToken $token): bool
     {

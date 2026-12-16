@@ -46,7 +46,7 @@ def add_fields(parser):
     parser.add_argument("--start", metavar="YYYY-MM-DD", help="first day of the sprint (required on create; fixed once approved)")
     parser.add_argument("--end", metavar="YYYY-MM-DD", help="last day of the sprint (required on create; fixed once approved)")
     parser.add_argument("--risks")
-    parser.add_argument("--status", help="review when finished (unless whoami says human_sends_to_review), in_progress to go back to work; approving starts a sprint and closing ends it (both human-only)")
+    parser.add_argument("--status", help="review when finished (unless whoami lists the project in human_sends_to_review_on), in_progress to go back to work; approving starts a sprint and closing ends it (both human-only)")
     parser.add_argument("--story", dest="stories", action="append", metavar="SLUG",
                         help="a story in this sprint; repeat for more (replaces the list)")
     parser.add_argument("--move", action="store_true",

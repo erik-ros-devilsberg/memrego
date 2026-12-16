@@ -2,9 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\Project;
+use App\Policies\AgentTokenPolicy;
 use App\Support\ProductionSafety;
+use App\Support\TokenScope;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -34,11 +38,28 @@ class AppServiceProvider extends ServiceProvider
         // checks.
         Password::defaults(fn () => Password::min(8));
 
-        // The agent API, per token: a runaway agent is stopped without touching
-        // its human's other tokens.
+        // Sanctum's model is not in App\Models, so its policy is not discovered.
+        Gate::policy(PersonalAccessToken::class, AgentTokenPolicy::class);
+
+        // The agent API, per token and project: a runaway agent is stopped
+        // without touching its human's other tokens or this token's other
+        // projects. Calls without a project the token is on (whoami, a made-up
+        // slug) share the token's own budget, so a slug cannot buy a fresh one.
         RateLimiter::for('agent', function (Request $request) {
             $token = $request->user()?->currentAccessToken();
-            $key = $token instanceof PersonalAccessToken ? 'token:'.$token->id : 'ip:'.$request->ip();
+            if (! $token instanceof PersonalAccessToken) {
+                return Limit::perMinute((int) config('sanctum.agent_rate_limit'))->by('ip:'.$request->ip());
+            }
+
+            $key = 'token:'.$token->id;
+            $project = $request->route('project');
+            if (is_string($project)) {
+                // Throttling runs before the route's bindings.
+                $project = Project::where('slug', $project)->first();
+            }
+            if ($project instanceof Project && TokenScope::covers($token, $project)) {
+                $key .= ':project:'.$project->id;
+            }
 
             return Limit::perMinute((int) config('sanctum.agent_rate_limit'))->by($key);
         });

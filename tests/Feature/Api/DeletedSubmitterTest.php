@@ -8,6 +8,7 @@ use App\Models\SubmissionImage;
 use App\Models\SubmissionVote;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -82,7 +83,7 @@ class DeletedSubmitterTest extends TestCase
         $project = Project::factory()->create();
         $submitter = $this->member('stakeholder', $project);
         $submission = Submission::factory()->create(['project_id' => $project->id, 'user_id' => $submitter->id]);
-        $token = $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->member('developer', $project), 'agent', [$project])->plainTextToken;
         $submitter->delete();
 
         $this->withHeader('Authorization', "Bearer {$token}")

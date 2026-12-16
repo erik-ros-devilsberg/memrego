@@ -7,6 +7,7 @@ use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 
 /**
  * Shared fixtures for the sprint-work package controller tests, split by action.
@@ -56,6 +57,6 @@ trait WorkPackageHelpers
 
     private function bearer(User $user, Project $project): string
     {
-        return $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($user, 'agent', [$project])->plainTextToken;
     }
 }

@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -72,7 +73,7 @@ class ThemeTest extends TestCase
         $project = Project::factory()->create();
         $user = User::factory()->create();
         $project->users()->attach($user->id, ['role' => 'developer']);
-        $plain = $user->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $plain = AgentToken::mint($user, 'agent', [$project])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$plain}")
             ->putJson(route('api.theme.update'), ['theme' => '2027'])

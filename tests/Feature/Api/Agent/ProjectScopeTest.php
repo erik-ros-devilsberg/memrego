@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\Agent;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -32,7 +33,7 @@ class ProjectScopeTest extends TestCase
         UserStory::factory()->create(['project_id' => $project->id]);
         $owner = User::factory()->create();
         $project->users()->attach($owner->id, ['role' => 'product-owner']);
-        $token = $owner->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$project])->plainTextToken;
 
         $this->asAgent($token)
             ->getJson("/api/agent/v1/projects/{$project->slug}/stories")
@@ -48,7 +49,7 @@ class ProjectScopeTest extends TestCase
         $a->users()->attach($owner->id, ['role' => 'product-owner']);
         $b->users()->attach($owner->id, ['role' => 'product-owner']);
         // ...but this token is scoped to A only.
-        $token = $owner->createToken('agent', ["project:{$a->id}"])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$a])->plainTextToken;
 
         $this->asAgent($token)
             ->getJson("/api/agent/v1/projects/{$b->slug}/stories")
@@ -62,7 +63,7 @@ class ProjectScopeTest extends TestCase
         $owner = User::factory()->create();
         $a->users()->attach($owner->id, ['role' => 'product-owner']);
         $b->users()->attach($owner->id, ['role' => 'product-owner']);
-        $token = $owner->createToken('agent', ["project:{$a->id}", "project:{$b->id}"])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$a, $b])->plainTextToken;
 
         $this->asAgent($token)->getJson("/api/agent/v1/projects/{$a->slug}/stories")->assertStatus(200);
         $this->asAgent($token)->getJson("/api/agent/v1/projects/{$b->slug}/stories")->assertStatus(200);

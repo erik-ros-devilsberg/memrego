@@ -32,7 +32,7 @@ class TokenLifetimeTest extends TestCase
         $user = $this->member($project);
 
         $plain = $this->actingAs($user)
-            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'agent', 'password' => 'password'])
+            ->postJson(route('api.tokens.store'), ['name' => 'agent', 'password' => 'password', 'projects' => [$project->slug]])
             ->assertCreated()
             ->json('data.plain_text_token');
 
@@ -60,7 +60,7 @@ class TokenLifetimeTest extends TestCase
         $project = Project::factory()->create();
         $user = $this->member($project);
         $plain = $this->actingAs($user)
-            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'agent', 'password' => 'password'])
+            ->postJson(route('api.tokens.store'), ['name' => 'agent', 'password' => 'password', 'projects' => [$project->slug]])
             ->json('data.plain_text_token');
         $this->app['auth']->forgetGuards();
 

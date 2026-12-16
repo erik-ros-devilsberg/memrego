@@ -1,15 +1,11 @@
 // The agent tokens store: the open project's tokens (metadata only), each held
-// once, by id, plus the index's `can_create` meta. Loading another project
+// once, by id, plus the index's `can_link` meta. Loading another project
 // replaces it. The Settings tokens tab reads it.
 //
 // Rows come in one way, `apply`, and leave one way, `remove`: from the load and
 // every write's response. There is no push for tokens (a token is its owner's).
-//
-// One-time secret: the plaintext token is returned only once, on create. The
-// store never keeps it: it applies the metadata and hands the plaintext back to
-// the caller for a single reveal, so a reload can never resurrect it.
 import { defineStore } from 'pinia';
-import { apiGet, apiPost, apiPatch, apiDelete, apiPath, under } from '../../../shared/api.js';
+import { apiGet, apiPut, apiDelete, apiPath } from '../../../shared/api.js';
 
 // The load in flight per store, so concurrent callers share one request.
 const inflight = new WeakMap();
@@ -21,7 +17,7 @@ export const useTokensStore = defineStore('tokens', {
         loading: false,
         error: false,
         loaded: false,
-        canCreate: false,
+        canLink: false,
     }),
 
     getters: {
@@ -59,7 +55,7 @@ export const useTokensStore = defineStore('tokens', {
                     if (this.project !== slug) return;
                     this.byId = {};
                     (Array.isArray(payload.data) ? payload.data : []).forEach((row) => this.apply(row));
-                    this.canCreate = payload.meta?.can_create ?? false;
+                    this.canLink = payload.meta?.can_link ?? false;
                     this.loaded = true;
                 } catch {
                     if (this.project === slug) this.error = true;
@@ -72,32 +68,24 @@ export const useTokensStore = defineStore('tokens', {
             return request;
         },
 
-        // Send a write and apply the token it returns; a response for a project
-        // that is no longer selected is dropped.
-        async write(call) {
+        // Put one of your own tokens on the project.
+        async link(id) {
             const slug = this.project;
-            const payload = await call(apiPath`/api/projects/${slug}/tokens`);
-            return slug === this.project ? this.apply(payload.data) : payload.data;
+            const { data } = await apiPut(apiPath`/api/projects/${slug}/tokens/${id}`, null);
+            if (slug === this.project) this.apply(data);
         },
 
-        // Returns { token, plainText }: the metadata is applied, the plaintext
-        // handed back for its one reveal and never kept.
-        async create(body) {
-            const slug = this.project;
-            const payload = await apiPost(apiPath`/api/projects/${slug}/tokens`, body);
-            const { plain_text_token: plainText, ...token } = payload.data;
-            if (slug === this.project) this.apply(token);
-            return { token, plainText };
-        },
-
-        // A token's name (the agent's) or its owner's settings (`human_sends_to_review`).
-        update(id, body) {
-            return this.write((base) => apiPatch(under(base)`/${id}`, body));
-        },
-
-        async revoke(id) {
+        // Take the token off this project; it keeps its other projects.
+        async unlink(id) {
             const slug = this.project;
             await apiDelete(apiPath`/api/projects/${slug}/tokens/${id}`);
+            if (slug === this.project) this.remove(id);
+        },
+
+        // Revoke the token as a whole, on every project.
+        async revoke(id) {
+            const slug = this.project;
+            await apiDelete(apiPath`/api/tokens/${id}`);
             if (slug === this.project) this.remove(id);
         },
     },

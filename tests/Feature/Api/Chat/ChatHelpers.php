@@ -5,7 +5,7 @@ namespace Tests\Feature\Api\Chat;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
-use App\Support\TokenScope;
+use App\Support\AgentToken;
 use Laravel\Sanctum\PersonalAccessToken;
 
 /**
@@ -24,7 +24,7 @@ trait ChatHelpers
 
     private function token(User $user, Project $project, string $name = 'agent'): PersonalAccessToken
     {
-        return $user->createToken($name, [TokenScope::ability($project)])->accessToken;
+        return AgentToken::mint($user, $name, [$project])->accessToken;
     }
 
     /**

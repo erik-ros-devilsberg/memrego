@@ -13,7 +13,7 @@ use Laravel\Sanctum\PersonalAccessToken;
  * Who is calling, unwrapped (no `data`): the user, whether through a session
  * (a human at the dashboard) or a token (an agent), and for a token its
  * abilities, the slugs of the projects it reaches as they are now, and
- * whether a human developer sends the sprint to review.
+ * which of them have a human developer send the sprint to review.
  *
  * @mixin User
  */
@@ -29,6 +29,8 @@ class WhoamiResource extends JsonResource
     {
         $token = $this->resource->currentAccessToken();
         $isToken = $token instanceof PersonalAccessToken;
+        $projectIds = $isToken ? TokenScope::projectIds($token) : [];
+        $reviewedIds = $isToken ? TokenScope::humanReviewedProjectIds($token) : [];
 
         return [
             'id' => $this->id,
@@ -42,11 +44,21 @@ class WhoamiResource extends JsonResource
             // The original or Memrego 2027, independent of the colour mode.
             'theme' => $this->theme,
             'auth' => $isToken ? 'token' : 'session',
-            'abilities' => $isToken ? ($token->abilities ?? []) : [],
-            'projects' => $isToken
-                ? Project::whereIn('id', TokenScope::projectIds($token))->orderBy('slug')->pluck('slug')->all()
-                : [],
-            'human_sends_to_review' => $isToken ? (bool) $token->human_sends_to_review : null,
+            'abilities' => array_map(fn (int $id) => 'project:'.$id, $projectIds),
+            'projects' => $this->slugs($projectIds),
+            // The setting is per project. The single flag is for older hub
+            // plugins: on when it is on for any project, or there is none.
+            'human_sends_to_review' => $isToken ? ($reviewedIds !== [] || $projectIds === []) : null,
+            'human_sends_to_review_on' => $this->slugs($reviewedIds),
         ];
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<string>
+     */
+    private function slugs(array $ids): array
+    {
+        return $ids === [] ? [] : array_values(Project::whereIn('id', $ids)->orderBy('slug')->pluck('slug')->all());
     }
 }

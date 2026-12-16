@@ -11,6 +11,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
@@ -40,7 +41,7 @@ class CommentAgentTest extends TestCase
     {
         $this->app['auth']->forgetGuards();
 
-        return $this->withHeader('Authorization', 'Bearer '.$this->dev->createToken($name, ["project:{$this->project->id}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.AgentToken::mint($this->dev, $name, [$this->project])->plainTextToken);
     }
 
     public function test_an_agent_story_comment_names_the_agent_on_both_surfaces(): void

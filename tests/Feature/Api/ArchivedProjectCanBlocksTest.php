@@ -11,6 +11,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -58,7 +59,7 @@ class ArchivedProjectCanBlocksTest extends TestCase
         foreach ([$story, $submission, $roadmap, $milestone, $workPackage] as $owner) {
             $owner->comments()->create($comment);
         }
-        $this->owner->createToken('agent', ["project:{$this->project->id}"]);
+        AgentToken::mint($this->owner, 'agent', [$this->project]);
 
         $this->ids = [
             'project' => $this->project->slug,

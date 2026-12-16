@@ -4,6 +4,8 @@ namespace Tests\Feature\Api;
 
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -27,7 +29,7 @@ class ProjectTokenControllerTest extends TestCase
     /** Mint a project-scoped token for a user, mirroring what the endpoint does. */
     private function tokenFor(User $user, Project $project, string $description = 'a token'): void
     {
-        $new = $user->createToken('agent', ["project:{$project->id}"]);
+        $new = AgentToken::mint($user, 'agent', [$project]);
         $new->accessToken->forceFill(['description' => $description])->save();
     }
 
@@ -64,7 +66,7 @@ class ProjectTokenControllerTest extends TestCase
         $response->assertOk()
             ->assertJsonStructure([
                 'data' => [['id', 'name', 'description', 'owner' => ['id', 'name', 'email'], 'created_at', 'expires_at', 'last_used_at', 'can' => ['revoke']]],
-                'meta' => ['can_create'],
+                'meta' => ['can_link'],
             ]);
 
         $descriptions = collect($response->json('data'))->pluck('description');
@@ -106,132 +108,9 @@ class ProjectTokenControllerTest extends TestCase
         $this->assertFalse($descriptions->contains('other-project'));
     }
 
-    // --- Store (create token) ---
+    // --- Taking a token off the project ---
 
-    public function test_a_member_creates_a_token_and_sees_the_plaintext_once(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-
-        $response = $this->actingAs($developer)
-            ->postJson("/api/projects/{$project->slug}/tokens", [
-                'name' => 'ci-agent',
-                'description' => 'Runs the nightly build agent.',
-                'password' => 'password',
-            ]);
-
-        $response->assertCreated()
-            ->assertJsonPath('data.name', 'ci-agent')
-            ->assertJsonPath('data.description', 'Runs the nightly build agent.')
-            ->assertJsonPath('data.owner.id', $developer->id)
-            ->assertJsonStructure(['data' => ['id', 'plain_text_token']]);
-
-        // The token is scoped to exactly this project and owned by the creator.
-        $this->assertDatabaseHas('personal_access_tokens', [
-            'tokenable_id' => $developer->id,
-            'description' => 'Runs the nightly build agent.',
-        ]);
-        $token = $developer->tokens()->first();
-        $this->assertSame(["project:{$project->id}"], $token->abilities);
-    }
-
-    public function test_a_token_can_be_created_without_a_description(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-
-        $this->actingAs($developer)
-            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'no-desc', 'password' => 'password'])
-            ->assertCreated()
-            ->assertJsonPath('data.name', 'no-desc')
-            ->assertJsonPath('data.description', null);
-    }
-
-    public function test_creating_a_token_requires_a_name(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-
-        $this->actingAs($developer)
-            ->postJson("/api/projects/{$project->slug}/tokens", ['description' => 'x'])
-            ->assertStatus(422);
-    }
-
-    public function test_creating_a_token_requires_the_current_password(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-
-        $this->actingAs($developer)
-            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'x'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('password');
-
-        $this->actingAs($developer)
-            ->postJson(route('api.projects.tokens.store', $project), ['name' => 'x', 'password' => 'wrong'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('password');
-
-        $this->assertSame(0, $developer->tokens()->count());
-    }
-
-    public function test_a_non_member_cannot_create_a_token(): void
-    {
-        $project = Project::factory()->create();
-        $outsider = $this->member('developer', Project::factory()->create());
-
-        $this->actingAs($outsider)
-            ->postJson("/api/projects/{$project->slug}/tokens", ['name' => 'x', 'description' => 'y', 'password' => 'password'])
-            ->assertStatus(404);
-    }
-
-    // --- Destroy (revoke) ---
-
-    public function test_a_developer_can_revoke_their_own_token(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-        $this->tokenFor($developer, $project);
-        $token = $developer->tokens()->first();
-
-        $this->actingAs($developer)
-            ->deleteJson("/api/projects/{$project->slug}/tokens/{$token->id}")
-            ->assertNoContent();
-
-        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->id]);
-    }
-
-    public function test_a_developer_cannot_revoke_another_members_token(): void
-    {
-        $project = Project::factory()->create();
-        $developer = $this->member('developer', $project);
-        $other = $this->member('developer', $project);
-        $this->tokenFor($other, $project);
-        $token = $other->tokens()->first();
-
-        $this->actingAs($developer)
-            ->deleteJson("/api/projects/{$project->slug}/tokens/{$token->id}")
-            ->assertForbidden();
-
-        $this->assertDatabaseHas('personal_access_tokens', ['id' => $token->id]);
-    }
-
-    public function test_a_product_owner_can_revoke_any_token_on_the_project(): void
-    {
-        $project = Project::factory()->create();
-        $owner = $this->member('product-owner', $project);
-        $developer = $this->member('developer', $project);
-        $this->tokenFor($developer, $project);
-        $token = $developer->tokens()->first();
-
-        $this->actingAs($owner)
-            ->deleteJson("/api/projects/{$project->slug}/tokens/{$token->id}")
-            ->assertNoContent();
-
-        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->id]);
-    }
-
-    public function test_a_token_from_another_project_is_not_revokable_here(): void
+    public function test_a_token_from_another_project_is_not_removable_here(): void
     {
         $project = Project::factory()->create();
         $other = Project::factory()->create();
@@ -250,7 +129,7 @@ class ProjectTokenControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $developer = $this->member('developer', $project);
-        $plain = $developer->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $plain = AgentToken::mint($developer, 'agent', [$project])->plainTextToken;
         $tokenId = $developer->tokens()->first()->id;
 
         // The token works before revocation.
@@ -260,7 +139,7 @@ class ProjectTokenControllerTest extends TestCase
 
         // Revoke it through the dashboard.
         $this->actingAs($developer)
-            ->deleteJson("/api/projects/{$project->slug}/tokens/{$tokenId}")
+            ->deleteJson("/api/tokens/{$tokenId}")
             ->assertNoContent();
 
         // Drop the session user that actingAs resolved, so the next request
@@ -296,10 +175,10 @@ class ProjectTokenControllerTest extends TestCase
         $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => false])
             ->assertOk()
             ->assertJsonPath('data.human_sends_to_review', false);
-        $this->assertFalse((bool) $token->fresh()->human_sends_to_review);
+        $this->assertFalse(TokenScope::humanSendsToReview($token, $project));
 
         $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => true])->assertOk();
-        $this->assertTrue((bool) $token->fresh()->human_sends_to_review);
+        $this->assertTrue(TokenScope::humanSendsToReview($token, $project));
 
         $this->actingAs($developer)->patchJson($url, ['human_sends_to_review' => 'maybe'])
             ->assertStatus(422)
@@ -320,7 +199,7 @@ class ProjectTokenControllerTest extends TestCase
         $this->actingAs($owner)
             ->patchJson("/api/projects/{$project->slug}/tokens/{$token->id}", ['human_sends_to_review' => false])
             ->assertForbidden();
-        $this->assertTrue((bool) $token->fresh()->human_sends_to_review);
+        $this->assertTrue(TokenScope::humanSendsToReview($token, $project));
     }
 
     public function test_a_token_from_another_project_is_not_configurable_here(): void
@@ -341,28 +220,10 @@ class ProjectTokenControllerTest extends TestCase
     {
         $project = Project::factory()->create();
         $developer = $this->member('developer', $project);
-        $plain = $developer->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $plain = AgentToken::mint($developer, 'agent', [$project])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$plain}")->getJson('/api/agent/v1/whoami')
             ->assertOk()
             ->assertJsonPath('human_sends_to_review', true);
-    }
-
-    public function test_can_revoke_hints_reflect_the_actor(): void
-    {
-        $project = Project::factory()->create();
-        $owner = $this->member('product-owner', $project);
-        $developer = $this->member('developer', $project);
-        $this->tokenFor($developer, $project, 'dev-token');
-
-        // The owner may revoke a developer's token.
-        $this->actingAs($owner)
-            ->getJson("/api/projects/{$project->slug}/tokens")
-            ->assertJsonPath('data.0.can.revoke', true);
-
-        // The developer may revoke their own.
-        $this->actingAs($developer)
-            ->getJson("/api/projects/{$project->slug}/tokens")
-            ->assertJsonPath('data.0.can.revoke', true);
     }
 }

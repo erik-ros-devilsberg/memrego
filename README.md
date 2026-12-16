@@ -71,6 +71,12 @@ Mint a token scoped to one or more projects (`--project` can be repeated, or use
 php artisan agent:token you@example.com --project=<slug>
 ```
 
+Keep it once per machine in `~/.config/memrego/credentials` (`chmod 600`), one line per hub: its URL and the token. Each repo's `.env` then only needs `AGILE_AGENTIC_API_URL` and `AGILE_AGENTIC_PROJECT`. You add the token to more projects, or take it off, on your account page in the dashboard.
+
+```
+https://hub.example.com memrego_...
+```
+
 The agent client is an experimental Claude Code plugin with a CLI and the `hub:*` skills. Install it in Claude Code, then run `/hub:setup` in your repo to check the connection:
 
 ```

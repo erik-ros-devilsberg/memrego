@@ -100,8 +100,31 @@ def read_env_file(path):
     return values
 
 
+def credentials_path(environ):
+    """The user's token file, or None without a home directory."""
+    home = environ.get("HOME") or environ.get("USERPROFILE")
+    config = environ.get("XDG_CONFIG_HOME") or (home and os.path.join(home, ".config"))
+    return os.path.join(config, "memrego", "credentials") if config else None
+
+
+def user_token(path, url):
+    """The user's token for the hub at `url`: the file has one line per hub, its
+    URL and the token; the last line for a hub wins, so a new token is simply
+    added. Only the same URL matches, so a token never goes to another hub."""
+    try:
+        with open(path) as fh:
+            lines = [line.split() for line in fh]
+    except (OSError, TypeError, ValueError):
+        return None
+    for parts in reversed(lines):
+        if len(parts) == 2 and parts[0].rstrip("/") == url.rstrip("/"):
+            return parts[1]
+    return None
+
+
 class Config:
-    """Settings from the environment first, then the working directory's .env."""
+    """Settings from the environment first, then the working directory's .env.
+    The token may also come from the user's token file, by hub URL."""
 
     def __init__(self, environ, cwd, project_override=None):
         file_values = read_env_file(os.path.join(cwd, ".env"))
@@ -112,15 +135,18 @@ class Config:
             return environ.get(name) or file_values.get(name) or None
 
         self.url = get(URL_VAR)
-        self.token = get(TOKEN_VAR)
+        self.credentials = credentials_path(environ)
+        self.token = get(TOKEN_VAR) or (user_token(self.credentials, self.url) if self.url else None)
         self._project = project_override or get(PROJECT_VAR)
 
     def require(self):
         """Fail before any request when the connection settings are missing.
         The message names the variable, never a value."""
-        for name, value in ((URL_VAR, self.url), (TOKEN_VAR, self.token)):
-            if not value:
-                raise HubError(f"Missing {name}. Set it in the environment or in .env.", EXIT_CONFIG)
+        if not self.url:
+            raise HubError(f"Missing {URL_VAR}. Set it in the environment or in .env.", EXIT_CONFIG)
+        if not self.token:
+            place = f"a line for {self.url} in {self.credentials}, or " if self.credentials else ""
+            raise HubError(f"No token: add {place}{TOKEN_VAR} in the environment or in .env.", EXIT_CONFIG)
         # The token goes in a header on every request: never over plain HTTP,
         # except to this machine.
         parts = urllib.parse.urlsplit(self.url)

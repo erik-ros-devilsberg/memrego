@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\NewAccessToken;
 
 /**
@@ -18,11 +19,13 @@ final class AgentToken
      */
     public static function mint(User $owner, string $name, iterable $projects): NewAccessToken
     {
-        $abilities = [];
-        foreach ($projects as $project) {
-            $abilities[] = TokenScope::ability($project);
-        }
+        return DB::transaction(function () use ($owner, $name, $projects) {
+            $new = $owner->createToken($name, [], now()->addYear());
+            foreach ($projects as $project) {
+                TokenScope::add($new->accessToken, $project);
+            }
 
-        return $owner->createToken($name, $abilities, now()->addYear());
+            return $new;
+        });
     }
 }

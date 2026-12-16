@@ -126,22 +126,25 @@ agents use bearer tokens (below). Rationale and env config live in `CLAUDE.md`.
 An agent is **not an account**. It is a Sanctum personal access token issued to a human; the agent
 acts *as that human*, and a token is authentication plus a project scope — never a privilege grant.
 
-- **`agent:token {email} --project=<slug> (repeatable) | --all`** mints a token whose abilities are
-  pure project scopes by **project id** (`["project:<id>", ...]`, built and read only through
-  `App\Support\TokenScope`). It refuses a project the owner has no role on
+- **`agent:token {email} --project=<slug> (repeatable) | --all`** mints a token for one or more
+  projects. The scope is **one `agent_token_projects(token_id, project_id, human_sends_to_review)` row per
+  project** (`AgentTokenProject`), read and written only through `App\Support\TokenScope`; the rows go with the token or the
+  project (cascade), and Sanctum's `abilities` stay empty and grant nothing. It refuses a project the owner has no role on
   (admins reach all), requires at least one project, and mints nothing on any violation. `--all`
-  enumerates the owner's memberships at issue time (not a live marker). The dashboard's agent-tokens
-  tab mints the single-project equivalent (see the tokens API); both produce the same scope. The id, not
+  enumerates the owner's memberships at issue time (not a live marker). The dashboard's account
+  page mints one for the projects its owner picks (see the tokens API); both produce the same scope. The id, not
   the slug: a rename keeps every token working, and a project that later takes an old slug is not
-  reached. Agent `whoami` returns the raw `abilities` plus `projects`, the scoped projects' current slugs.
+  reached. Agent `whoami` returns `projects`, their current slugs (and `abilities` as `project:<id>`, for
+  older clients).
 - **Lifetime and prefix.** Every agent token is minted through `App\Support\AgentToken::mint` (dashboard,
   `agent:token`, seeders) and expires **one year** after minting (Sanctum `expires_at`; an expired token
   is a 401). There is no choice of lifetime and no rotate action: mint a new one, revoke the old. The
   plaintext carries the `memrego_` prefix (`sanctum.token_prefix`, env `SANCTUM_TOKEN_PREFIX`) so secret
   scanners can spot a leaked one.
-- **Rate limit.** The whole `/api/agent/v1` group runs `throttle:agent`: per token, `sanctum.agent_rate_limit`
-  requests a minute (env `AGENT_RATE_LIMIT`, default 120), then 429. One runaway token does not slow its
-  human's other tokens.
+- **Rate limit.** The whole `/api/agent/v1` group runs `throttle:agent`: per token and project,
+  `sanctum.agent_rate_limit` requests a minute (env `AGENT_RATE_LIMIT`, default 120), then 429. A busy project
+  does not slow the token's other projects, nor a runaway token its human's other tokens. Calls without a
+  project the token is on (`whoami`, a made-up slug) share one budget per token.
 - **Effective access = (token's project scope) ∩ (owner's live role).** Two things must hold per
   request: the URL's project is named in the token (else 403), and the owner's current role permits
   the action through the **same policies the human dashboard uses**. An agent can never exceed its
@@ -152,14 +155,16 @@ acts *as that human*, and a token is authentication plus a project scope — nev
 - **`EnsureProjectScope`** (alias `project.scope`) is applied once to the `agent/projects/{project:slug}`
   group and only checks the project's id is in the token — no per-route ability middleware, no wildcard branch.
 - **Human-only actions** (sprint approve and close, story accept) have no agent route by construction.
-- **Human sends to review** (`personal_access_tokens.human_sends_to_review`, on by default): while on,
-  that token may not move a sprint into or out of `review` (422 on `status`, checked in
+- **Human sends to review** (`agent_token_projects.human_sends_to_review`, per token per project, on by
+  default): while on, that token may not move that project's sprints into or out of `review` (422 on `status`, checked in
   `UpdateSprintRequest::after()`); the agent reports its work done and a human developer sends the
-  sprint to review. Only the token's owner changes it (dashboard Agent tokens tab); `whoami` reports it.
+  sprint to review. Only the token's owner changes it (dashboard account page); `whoami` lists the
+  projects where it is on in `human_sends_to_review_on`; its single `human_sends_to_review` flag is for older
+  hub plugins and is on when it is on for any project.
 
 ## Limits
 
-Abuse limits live in `config/limits.php` (env-tunable); the agent API's per-token rate is in
+Abuse limits live in `config/limits.php` (env-tunable); the agent API's rate per token and project is in
 `sanctum.php` (above). Named limiters are defined in `AppServiceProvider`; past a limit the answer is 429.
 
 - **Human API** (`throttle:api`): the whole session group and the public logo route. Per user while
@@ -222,9 +227,10 @@ Security actions leave a trace in **`audit_events`** (`App\Models\AuditEvent`): 
 - **Details hold no secrets** and no personal data the action removes (a deleted user's event keeps only
   the id).
 - **What is recorded** (actions, subject, details; `project_id` where there is one):
-  - `token.minted` (token; `name`, `owner_id`, and `projects` from `agent:token` on the console) in
-    `ProjectTokenController::store` and `IssueAgentToken`; `token.revoked` (token; `name`, `owner_id`); `token.renamed` (token; `from`, `to`, `owner_id`) in
-    `ProjectTokenController::update`.
+  - `token.minted` (token; `name`, `owner_id`, and `projects`) in
+    `TokenController::store` and `IssueAgentToken`; `token.project_added` and `token.project_removed`
+    (token; `name`, `owner_id`) in `ProjectTokenController`; `token.revoked` (token; `name`, `owner_id`) and
+    `token.renamed` (token; `from`, `to`, `owner_id`) in `TokenController`.
   - `member.added` (user; `role`, `new_account`), `member.role_changed` (`from`, `to`),
     `member.removed` (`role`) in `ProjectMemberController`.
   - `user.deleted` (user; `tokens_revoked`) in `UserController::destroy`, inside its transaction.
@@ -321,11 +327,14 @@ product-owner), and `assignRole` (a PO may assign only `developer`/`stakeholder`
 is 403). Admins bypass all four via `before()`. **Invariant:** a project must keep at least one product-owner —
 removing or demoting the sole owner is a 422 (even for an admin; they promote another owner first).
 
-**Agent-token management.** The project's agent tokens are managed through the tokens API (below), gated by
-`viewTokens`/`createToken` (any member) and `manageProjectTokens` (product-owner; admins bypass) on
-`ProjectPolicy`. Any member mints a token they own; a developer/stakeholder sees and revokes only their own,
-an owner/admin sees and revokes every token on the project. Per token, `revokeToken` and `renameToken` (owner or
-manager) and `configureToken` (its owner alone: the one ability `before()` gives an admin no bypass on). No custom Sanctum model — the `description` column is written via `forceFill` on the new token.
+**Agent-token management.** A token belongs to its owner, who creates, lists, renames, links and revokes it. On
+`ProjectPolicy`: `viewTokens`/`createToken` (any member; a developer/stakeholder sees only their own tokens),
+`linkToken` and `configureToken` (the token's owner alone: the abilities `before()` gives an admin no bypass
+on), `removeToken` (the owner, or `manageProjectTokens`: product-owner, admins bypass), which takes the token
+off that project only. On `AgentTokenPolicy` (registered in `AppServiceProvider`, as Sanctum's model is not
+discovered): `rename` (the owner alone, no admin either) and `revoke`, the whole token (the owner or an
+admin). A token off its last project stays with its owner. No custom Sanctum model: the `description` column
+is written via `forceFill` on the new token.
 
 **The installation** — `installations(palette json, logo_path?, logo_width?, logo_height?, license_code?)`, **one row**
 for the whole installation (`Installation::current()`: the row, or an unsaved default; reading never
@@ -830,17 +839,22 @@ allowed gets 422 before 403.
   it expires; the link is the SPA's `/reset-password/{token}?email=`), anyone else "Open the project". A
   refused re-add and a role change send nothing. Mail goes through `MAIL_*` (dev: Mailpit on 1025, its UI on
   8025) on the queue `composer dev` runs.
+- `/api/tokens` — the signed-in person's own agent tokens (`TokenController`). `index` returns `TokenResource`
+  rows (owner block, `expires_at`, `last_used_at`, `projects:[{slug,name,human_sends_to_review}]`,
+  `can:{rename,revoke}`), one without projects included; `POST` `{name, description?, password, projects:[slug]}`
+  mints one for at least one of the actor's own active projects (422 on `projects` otherwise, the same for an
+  unknown one) (the current `password`, as a stolen session must not become a token) and returns `plain_text_token`
+  **once**; `PATCH …/{token}` `{name}` renames the agent (audited
+  `token.renamed`) and, through `RenameAgentToken`, its earlier chat messages and comments: each comment's
+  owner is touched and told in one `ProjectChanged` per project, each changed chat in one `ChatChanged`;
+  `DELETE …/{token}` (204) revokes it on every project.
 - `/api/projects/{project:slug}/tokens` — the project's agent tokens (not under `scopeBindings()`: `{token}`
-  binds by id, the controller verifies its project scope → 404 otherwise). `index` returns
-  `TokenResource` rows (owner block, `expires_at`, `last_used_at`, `human_sends_to_review`, `can:{revoke,rename,configure}`) scoped to the
-  actor's reach plus `meta:{can_create}`; `store` (name required, description optional, the actor's current
-  `password` required: a stolen session must not become a token) mints a token on
-  the acting user and returns `plain_text_token` **once**; `PATCH {name?, human_sends_to_review?}` (at least
-  one): `name` renames the agent (`renameToken`, audited `token.renamed` with `from`/`to`) and, through
-  `RenameAgentToken`, its earlier chat messages and comments: each comment's owner is touched and told in one
-  `ProjectChanged` per project, each changed chat in one `ChatChanged`; `human_sends_to_review` is the owner's
-  only (403 for anyone else, product owners included); `DELETE` (204) revokes. Reach: any member
-  creates/lists-own/revokes-own, owner/admin lists+revokes all.
+  binds by id; for `PATCH` and `DELETE` the controller verifies it is on the project → 404 otherwise). `index`
+  returns `TokenResource` rows with `human_sends_to_review` on this project instead of `projects`, and
+  `can:{rename,revoke,remove,configure}`, scoped to the actor's reach, plus `meta:{can_link}`; it creates none:
+  `PUT …/{token}` links one of
+  the actor's own tokens (idempotent: one already linked keeps its setting); `PATCH …/{token}`
+  `{human_sends_to_review}` sets it for this project; `DELETE …/{token}` (204) takes the token off this project.
 - `/api/projects/{project:slug}/roadmaps` — index (the chosen first, then oldest; constant-query,
   `meta.can_create`), `POST` (201), `GET`/`PATCH`/`DELETE …/roadmaps/{roadmap}` (`{name, description}`;
   delete 204). `{roadmap}` binds within the project. **The roadmap row** (`RoadmapResource`, hydrated by
@@ -990,7 +1004,9 @@ it, and a commit script (`bin/commit`). Experimental — this repo uses it to de
   own actions.
 - **Config**: `AGILE_AGENTIC_API_URL`, `AGILE_AGENTIC_ACCESS_TOKEN`, `AGILE_AGENTIC_PROJECT` — environment
   first, then `.env` in the **working directory** (no walk up to the repo root). `--project` overrides
-  per call. The `.env` parser is hand-rolled: `KEY=value`, `export`, quotes, comments only.
+  per call. The token has a third place: the user's `~/.config/memrego/credentials` (`$XDG_CONFIG_HOME`
+  respected), one line per hub, its URL and the token; only a line for exactly the configured URL is used, the last one,
+  so a token never goes to another hub, whatever a repo's `.env` says. `hub:setup` checks its mode is 600. The `.env` parser is hand-rolled: `KEY=value`, `export`, quotes, comments only.
   The URL must be `https`; plain `http` is refused (exit 6, before any request carries the token) except
   for `localhost`, `127.0.0.1` and `::1`.
 - **Output contract**: success → API JSON on stdout, exit 0 (204 prints nothing). Failure → one message
@@ -1176,8 +1192,10 @@ project's roster once, by id (`items` name-sorted), with `canManage` and `assign
 project replaces it; `invite` and `destroy` apply. Members are part of the project, so a project change
 makes the project layout reload a held roster silently. The **agent tokens** store (`stores/tokens.js`)
 is an options store of the same shape: the open project's tokens once, by id (`items` in create order,
-`find`), with `canCreate`; another project replaces it; `create` applies the metadata and hands back the
-plaintext once (never kept), `update` and `revoke` apply. No push (a token is its owner's).
+`find`), with `canLink`; another project replaces it; `link` applies, `unlink` (off this project) and `revoke` (the whole token) remove.
+The **own tokens** store (`modules/tokens/stores/ownTokens.js`) holds the signed-in person's tokens with their
+`projects`: it loads on every visit, and each write resets the project's tokens store, so the tab loads again.
+`create` hands back the plaintext once (never kept). No push (a token is its owner's).
 
 **The requests store (`modules/requests/stores/submissions.js`) is the new data layer**, piloted on
 requests (story 63) and followed by stories (66), sprints (67) and work packages (68); projects follow. It is a Pinia **options store**
@@ -1365,7 +1383,7 @@ bell's list steps back a page when its page empties.
   `setColourMode`, saved on the account; `App.vue` puts the user's `colour_mode` on the root element, light
   when signed out), the theme as a radio group (`role="group"` under a "Theme" label) of two `menuitemradio` items, **Original** and **Memrego 2027**
   (the auth store's `setTheme`; picking the current one sends nothing; `App.vue` puts `theme` on the root
-  element, `original` when signed out), "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
+  element, `original` when signed out), "Account" (`/account`), "Change password" (`/password`), "Users" (`/users`) and "Audit log" (`/audit`) for an admin, Log out (auth store, then a reload
   on `/login`) and "Delete my account" (behind `ConfirmDialog`, with a password field in its default slot;
   the auth store's `deleteAccount(password)`, then the same reload; a wrong password keeps the dialog open
   with the error, any other refusal such as the last admin's shows in the reopened panel). Escape closes and refocuses the button; an outside
@@ -1501,13 +1519,18 @@ bell's list steps back a page when its page empties.
   that says a new person sets a password via "Forgot password". `assignable_roles` constrains the role
   picker so a PO is never offered `product-owner`. Read-only for developers/stakeholders. Mutations reflect
   in place; the last-owner 422 surfaces inline.
-- **`ProjectTokens.vue`** (Agent tokens tab) — token rows from the tokens store (name, owner, created, last
-  used) with a rename icon (`can.rename`: the name turns into an inline form) and a revoke icon (`can.revoke`)
-  behind the shared `ConfirmDialog`; "New token" (`meta.can_create`) opens a modal (the agent's name required,
-  explained as how the agent shows up; description optional). After create the row shows the
-  plaintext once, held in the component's one reactive `state` (never in store state). The owner
-  (`can.configure`) gets a checkbox "A human developer sends the sprint to review"; others see the line
-  read-only when it is on.
+- **`Account.vue`** (`/account`, `modules/tokens`, from the account menu) — the signed-in person's own agent
+  tokens, each with its projects: "A human developer sends the sprint to review" per project, remove from a
+  project, add to another (a select of their active projects), rename in place, and revoke on every project;
+  "New token" opens `NewTokenDialog.vue` (the agent's name, explained as how the agent shows up; description
+  optional; its projects; the password). After create `NewTokenSecret.vue` shows the plaintext once, as the
+  shell commands that store it in the CLI's token file and the lines for a repo's `.env`, held in the page's `state` (never in store state).
+- **`ProjectTokens.vue`** (Agent tokens tab) — the project's tokens, with "Remove from this project"
+  (`can.remove`); an admin also revokes someone else's token as a whole. It creates none: "Add
+  one of your tokens" (`meta.can_link`) opens a modal with the viewer's own tokens that are not on the project
+  yet, and points to the account page.
+- Both pages use one `TokenRow.vue` (name, owner, dates, the inline rename form) and the wording in
+  `modules/tokens/text.js`; removing and revoking go through the shared `ConfirmDialog`.
 - **Fold-out list page** (Requests) — one centred column (`.list-page`, max 48rem)
   with no side panel. A row is a button with `aria-expanded`; clicking it emits `select` with its id or
   slug, and clicking the open row emits `select(null)` to fold it closed. So does a click on the open
@@ -1819,7 +1842,7 @@ self-contained.
     `.menu__label` through `aria-labelledby`).
   - `forms.css`: `.field(__label/__input/__select/__error)`, `.field__choices/__choice` (a one-line radio
     group), `.form__actions`, `.form__saved`, `.form--readable`, `.inline-form` (an input with its buttons
-    on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a value shown once, with its copy
+    on one line), `.checklist(__item/__text/__add)`, `.secret(__value)` (a code block, `CodeBlock.vue`: commands or a value shown once, with its copy
     button). Error text anywhere is `.field__error`; muted status text anywhere is `.row__meta`.
 - **Fits on a phone (360px up), by the primitives:** a row's title takes the room but wraps its trailing
   part under it (`flex: 1 1 12rem`); joined buttons (`.segmented`, on one line when they hold a label button, whose name gives way), a row's trailing groups

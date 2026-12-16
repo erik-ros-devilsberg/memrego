@@ -5,6 +5,7 @@ namespace Tests\Feature\Access;
 use App\Models\Project;
 use App\Models\SubmissionImage;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
@@ -61,10 +62,10 @@ class CrossProjectAccessTest extends TestCase
         $alpha = Project::factory()->create(['slug' => 'alpha']);
         $beta = Project::factory()->create(['slug' => 'beta']);
         $this->ownerOfA = $this->member($alpha, 'product-owner');
-        $this->tokenOfA = $this->ownerOfA->createToken('agent', ["project:{$alpha->id}"])->plainTextToken;
+        $this->tokenOfA = AgentToken::mint($this->ownerOfA, 'agent', [$alpha])->plainTextToken;
         $this->onBoth = $this->member($alpha, 'product-owner');
         $beta->users()->attach($this->onBoth->id, ['role' => 'product-owner']);
-        $this->tokenOnBoth = $this->onBoth->createToken('agent', ["project:{$alpha->id}", "project:{$beta->id}"])->plainTextToken;
+        $this->tokenOnBoth = AgentToken::mint($this->onBoth, 'agent', [$alpha, $beta])->plainTextToken;
 
         $this->a = $this->stock($alpha, $this->member($alpha, 'developer'), $this->member($alpha, 'stakeholder'));
         $this->b = $this->stock($beta, $this->member($beta, 'developer'), $this->member($beta, 'stakeholder'));

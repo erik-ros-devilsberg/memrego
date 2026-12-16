@@ -20,7 +20,10 @@ This project is developed through the hub itself.
    then **stop**: the human approves it in the dashboard, which starts it (`in_progress`). Never build a sprint the human has
    not approved. A sprint has no criteria of its own: stories carry their acceptance criteria, and
    the project's Definition of Done applies to every story.
-3. **Execute** work package by work package, tests first (red, then green), keeping the work packages
+3. **Start clean, then execute.** The human runs `composer gates` before a sprint starts, so it starts from a
+   clean slate, security advisories included. Before the first work package, ask whether that is done; never
+   run the gates yourself. During the sprint run only the tests for the area you are working on (sprints
+   work: the sprint tests). The human decides whether a full run is needed afterwards. Work package by work package, tests first (red, then green), keeping the work packages
    up to date and `docs/system.md` current. Update the hub **as you go**, one work package at a time:
    claim it and set it `in_progress` when you start it, `done` when its tests pass, then the next. Never
    catch up in a batch afterwards: the hub is how others follow the work, and a claim followed at once
@@ -54,8 +57,8 @@ Raw data: `docs/estimating.md`.
 
 ## Commands
 
-- `composer gates` — every check (Pint, Larastan, PHPUnit, Vitest, hub CLI, `composer audit`, `npm audit` at high severity); run it before
-  reporting work done
+- `composer gates` — every check (Pint, Larastan, PHPUnit, Vitest, hub CLI, `composer audit`, `npm audit` at high severity); the
+  human runs it, before a sprint starts
 - `composer dev` — server (<http://localhost:8050>, the SPA at `/`), queue, logs and Vite together
 - `php artisan test tests/Feature/SprintTest.php --filter=test_name` — PHPUnit, against `memrego_test`
 - `npm run test:vue` — Vitest component tests

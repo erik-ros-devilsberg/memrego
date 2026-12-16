@@ -8,6 +8,8 @@ use App\Models\SprintStatus;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,8 +40,8 @@ class SprintTransitionsTest extends TestCase
 
     private function asAgent(string $role, bool $humanSendsToReview = false): self
     {
-        $new = $this->member($role)->createToken('agent', ["project:{$this->project->id}"]);
-        $new->accessToken->forceFill(['human_sends_to_review' => $humanSendsToReview])->save();
+        $new = AgentToken::mint($this->member($role), 'agent', [$this->project]);
+        TokenScope::setHumanSendsToReview($new->accessToken, $this->project, $humanSendsToReview);
         // Drop a session user an earlier call in the test signed in.
         $this->app['auth']->forgetGuards();
 

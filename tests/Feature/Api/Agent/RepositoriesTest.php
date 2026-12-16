@@ -5,6 +5,7 @@ namespace Tests\Feature\Api\Agent;
 use App\Models\Project;
 use App\Models\Repository;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -21,7 +22,7 @@ class RepositoriesTest extends TestCase
         $user = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($user->id, ['role' => $role]);
 
-        return $this->withHeader('Authorization', 'Bearer '.$user->createToken('agent', ["project:{$project->id}"])->plainTextToken);
+        return $this->withHeader('Authorization', 'Bearer '.AgentToken::mint($user, 'agent', [$project])->plainTextToken);
     }
 
     public function test_any_member_reads_them_by_name(): void

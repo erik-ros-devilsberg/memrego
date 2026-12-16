@@ -7,6 +7,7 @@ use App\Events\ProjectChanged;
 use App\Models\ChatMessage;
 use App\Models\Project;
 use App\Models\User;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Tests\TestCase;
@@ -31,7 +32,7 @@ class ChatChangedTest extends TestCase
         $po = User::factory()->create(['is_admin' => false]);
         $project->users()->attach($dev->id, ['role' => 'developer']);
         $project->users()->attach($po->id, ['role' => 'product-owner']);
-        $plain = $dev->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        $plain = AgentToken::mint($dev, 'agent', [$project])->plainTextToken;
 
         return [$project, $dev, $po, $plain];
     }

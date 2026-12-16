@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\UserStoryStatus;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -100,7 +101,7 @@ class UserStoryIndexFilterTest extends TestCase
     {
         $this->story(UserStoryStatus::ARCHIVED);
         $this->story(UserStoryStatus::BACKLOG, ['title' => 'Find me']);
-        $token = $this->owner->createToken('agent', ["project:{$this->project->id}"])->plainTextToken;
+        $token = AgentToken::mint($this->owner, 'agent', [$this->project])->plainTextToken;
 
         $this->withToken($token)
             ->getJson("/api/agent/v1/projects/{$this->project->slug}/stories?status=active&q=find")

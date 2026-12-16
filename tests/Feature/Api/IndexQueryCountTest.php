@@ -10,6 +10,7 @@ use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
 use App\Models\WorkPackage;
+use App\Support\AgentToken;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -287,7 +288,7 @@ class IndexQueryCountTest extends TestCase
         $this->assertConstantQueries(
             $owner,
             route('api.projects.tokens.index', ['project' => $project->slug]),
-            fn () => $this->member('developer', $project)->createToken('agent', ["project:{$project->id}"]),
+            fn () => AgentToken::mint($this->member('developer', $project), 'agent', [$project]),
         );
     }
 
@@ -296,7 +297,7 @@ class IndexQueryCountTest extends TestCase
         $project = Project::factory()->create();
         $owner = $this->member('product-owner', $project);
         foreach (range(1, 3) as $i) {
-            $this->member('developer', $project)->createToken("agent {$i}", ["project:{$project->id}"]);
+            AgentToken::mint($this->member('developer', $project), "agent {$i}", [$project]);
         }
 
         $this->assertNoLazyLoading($owner, route('api.projects.tokens.index', ['project' => $project->slug]), 3);

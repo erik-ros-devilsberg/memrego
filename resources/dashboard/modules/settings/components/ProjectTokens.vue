@@ -1,138 +1,60 @@
 <script setup>
-import { onMounted, reactive } from 'vue';
-import { ApiError } from '../../../shared/api.js';
+import { computed, onMounted, reactive } from 'vue';
 import { useTokensStore } from '../stores/tokens.js';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog.vue';
 import IconButton from '../../../shared/components/IconButton.vue';
+import TokenRow from '../../tokens/components/TokenRow.vue';
+import { useOwnTokensStore } from '../../tokens/stores/ownTokens.js';
+import { removeMessage, revokeMessage, saveError } from '../../tokens/text.js';
 
 const props = defineProps({
     slug: { type: String, required: true },
 });
 
-// The token rows and the can_create meta are the tokens store's; the component
-// keeps only its own state: the inline error, the create form's draft, the
-// one-time reveals, the token being renamed with its draft, and the token
-// awaiting a revoke confirmation. The reveals
-// (plaintext by token id) are deliberately ephemeral: the store keeps only
-// metadata, so a reload drops the secret and it can never be resurrected.
+// The token rows and the can_link meta are the tokens store's; the component
+// keeps only its own state: the inline error, the add dialog, and the token
+// awaiting confirmation (to take off the project, or to revoke). A token is
+// created, renamed and configured on its owner's account page.
 const tokensStore = useTokensStore();
+const ownTokens = useOwnTokensStore();
 
 const state = reactive({
     error: null,
-    creating: false,
-    name: '',
-    description: '',
-    password: '',
-    reveals: {},
-    renamingId: null,
-    renameDraft: '',
-    pendingRevoke: null,
+    linking: false,
+    linkId: '',
+    pending: null,
 });
 
 onMounted(() => tokensStore.load(props.slug));
 
-// The owner turns off (or on) that a human developer sends the sprint to
-// review; a refused change puts the box back.
-async function setHumanSendsToReview(t, event) {
+// Your own tokens that are not on this project yet.
+const linkable = computed(() => ownTokens.items.filter((t) => !tokensStore.find(t.id)));
+
+function openLink() {
     state.error = null;
-    try {
-        await tokensStore.update(t.id, { human_sends_to_review: event.target.checked });
-    } catch {
-        event.target.checked = t.human_sends_to_review;
-        state.error = 'Could not change the setting. Please try again.';
-    }
+    state.linkId = '';
+    state.linking = true;
+    ownTokens.load();
 }
 
-// Rename a token in place: the name is the agent's, shown in chat and comments.
-function startRename(t) {
-    state.error = null;
-    state.renamingId = t.id;
-    state.renameDraft = t.name;
-}
-
-async function rename() {
-    const name = state.renameDraft.trim();
-    if (!name) {
-        return;
-    }
+async function link() {
     state.error = null;
     try {
-        await tokensStore.update(state.renamingId, { name });
-        state.renamingId = null;
+        await tokensStore.link(state.linkId);
+        state.linking = false;
     } catch (e) {
-        report(e);
+        state.error = saveError(e);
     }
 }
 
-function report(e) {
-    state.error = e instanceof ApiError && e.body?.errors
-        ? Object.values(e.body.errors)[0]?.[0] ?? 'Could not save.'
-        : 'Could not save.';
-}
-
-function openCreate() {
+async function confirm() {
+    const { token, revoke } = state.pending;
+    state.pending = null;
     state.error = null;
-    state.name = '';
-    state.description = '';
-    state.password = '';
-    state.creating = true;
-}
-
-async function create() {
-    state.error = null;
-    if (!state.name || !state.password) {
-        return;
-    }
     try {
-        // The store applies the metadata row and hands back the one-time
-        // plaintext, revealed on that token's card until Done is clicked.
-        const { token, plainText } = await tokensStore.create({
-            name: state.name,
-            description: state.description || null,
-            password: state.password,
-        });
-        state.password = '';
-        state.reveals[token.id] = { plainText, copied: false };
-        state.creating = false;
+        await (revoke ? tokensStore.revoke(token.id) : tokensStore.unlink(token.id));
     } catch (e) {
-        report(e);
-    }
-}
-
-function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString() : '';
-}
-
-async function copy(token) {
-    const reveal = state.reveals[token.id];
-    if (!reveal) {
-        return;
-    }
-    try {
-        await navigator.clipboard.writeText(reveal.plainText);
-        reveal.copied = true;
-    } catch {
-        // Clipboard unavailable (e.g. no permission): the value stays on screen
-        // so it can still be selected and copied by hand.
-    }
-}
-
-// Dismiss a token's one-time reveal, showing its normal details from then on.
-function done(token) {
-    delete state.reveals[token.id];
-}
-
-async function revoke() {
-    const token = state.pendingRevoke;
-    state.pendingRevoke = null;
-    if (!token) {
-        return;
-    }
-    state.error = null;
-    try {
-        await tokensStore.revoke(token.id);
-    } catch (e) {
-        report(e);
+        state.error = saveError(e);
     }
 }
 </script>
@@ -143,111 +65,60 @@ async function revoke() {
         <p v-else-if="tokensStore.error" class="field__error">Could not load tokens.</p>
 
         <template v-else>
-            <p v-if="state.error && !state.creating" class="field__error">{{ state.error }}</p>
+            <p v-if="state.error && !state.linking" class="field__error">{{ state.error }}</p>
 
             <ul v-if="tokensStore.items.length" class="rows">
-                <li v-for="t in tokensStore.items" :key="t.id" :class="['row', { 'row--stack': state.reveals[t.id] }]">
-                    <!-- Just created: show only the one-time secret + Done. The
-                         normal details appear once Done is clicked. -->
-                    <template v-if="state.reveals[t.id]">
-                        <span class="row__title">{{ t.name }}</span>
-                        <span class="row__meta">Copy this token now — it won’t be shown again.</span>
-                        <div class="secret">
-                            <code class="secret__value">{{ state.reveals[t.id].plainText }}</code>
-                            <button type="button" class="btn" @click="copy(t)">{{ state.reveals[t.id].copied ? 'Copied' : 'Copy' }}</button>
-                        </div>
-                        <div class="form__actions">
-                            <button type="button" class="btn btn--primary" @click="done(t)">Done</button>
-                        </div>
+                <TokenRow
+                    v-for="t in tokensStore.items"
+                    :key="t.id"
+                    :token="t"
+                >
+                    <template v-if="t.can?.remove" #actions>
+                        <IconButton icon="remove" label="Remove from this project" @click="state.pending = { token: t, revoke: false }" />
+                        <!-- Someone else's token, as a whole: an admin's. -->
+                        <IconButton v-if="t.can.revoke && !t.can.configure" icon="delete" label="Revoke token" @click="state.pending = { token: t, revoke: true }" />
                     </template>
-
-                    <template v-else>
-                        <form v-if="state.renamingId === t.id" class="form row__main" aria-label="Rename token" @submit.prevent="rename">
-                            <input class="field__input" name="name" aria-label="New agent name" maxlength="255" v-model="state.renameDraft" required>
-                            <div class="form__actions">
-                                <button type="button" class="btn" @click="state.renamingId = null">Cancel</button>
-                                <button type="submit" class="btn btn--primary" :disabled="!state.renameDraft.trim()">Save</button>
-                            </div>
-                        </form>
-                        <div v-else class="row__main">
-                            <span class="row__title">{{ t.name }}</span>
-                            <span v-if="t.description" class="row__meta">{{ t.description }}</span>
-                            <span class="row__meta">
-                                {{ t.owner?.name }} · created {{ formatDate(t.created_at) }}<template v-if="t.expires_at"> · expires {{ formatDate(t.expires_at) }}</template> · last used {{ t.last_used_at ? formatDate(t.last_used_at) : 'never' }}
-                            </span>
-                            <label v-if="t.can?.configure" class="checklist__item">
-                                <input
-                                    type="checkbox"
-                                    name="human_sends_to_review"
-                                    :checked="t.human_sends_to_review"
-                                    @change="setHumanSendsToReview(t, $event)"
-                                />
-                                A human developer sends the sprint to review
-                            </label>
-                            <span v-else-if="t.human_sends_to_review" class="row__meta">A human developer sends the sprint to review</span>
-                        </div>
-                        <div v-if="state.renamingId !== t.id && (t.can?.rename || t.can?.revoke)" class="segmented">
-                            <IconButton v-if="t.can?.rename" icon="edit" label="Rename token" @click="startRename(t)" />
-                            <IconButton v-if="t.can?.revoke" icon="delete" label="Revoke token" @click="state.pendingRevoke = t" />
-                        </div>
-                    </template>
-                </li>
+                </TokenRow>
             </ul>
             <p v-else class="row__meta">No agent tokens for this project yet.</p>
 
-            <div v-if="tokensStore.canCreate" class="action-group">
-                <IconButton icon="add" label="New token" @click="openCreate" />
+            <div v-if="tokensStore.canLink" class="action-group">
+                <IconButton icon="add" label="Add one of your tokens" @click="openLink" />
             </div>
         </template>
 
-        <div v-if="state.creating" class="modal-overlay" @click.self="state.creating = false">
-            <div class="modal" role="dialog" aria-modal="true" aria-label="New agent token">
-                <button type="button" class="modal__close" aria-label="Close" @click="state.creating = false">&times;</button>
-                <h3 class="modal__heading">New agent token</h3>
-                <p class="modal__message">The agent's name is how the agent shows up in chat and comments, next to yours.</p>
-                <form class="form" @submit.prevent="create">
+        <div v-if="state.linking" class="modal-overlay" @click.self="state.linking = false">
+            <div class="modal" role="dialog" aria-modal="true" aria-label="Add one of your tokens">
+                <button type="button" class="modal__close" aria-label="Close" @click="state.linking = false">&times;</button>
+                <h3 class="modal__heading">Add one of your tokens</h3>
+                <p class="modal__message">The token can then be used for this project too. You create and manage your tokens on <router-link to="/account">your account page</router-link>.</p>
+                <p v-if="ownTokens.error" class="field__error">Could not load tokens.</p>
+                <p v-else-if="!ownTokens.loaded" class="row__meta">Loading tokens…</p>
+                <p v-else-if="!linkable.length" class="row__meta">You have no other tokens to add.</p>
+                <form v-else class="form" @submit.prevent="link">
                     <label class="field">
-                        <span class="field__label">Agent name</span>
-                        <input class="field__input" name="name" aria-label="Agent name" placeholder="e.g. Builder" maxlength="255" v-model="state.name" required>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">Description (optional)</span>
-                        <textarea
-                            class="field__input"
-                            name="description"
-                            aria-label="Token description"
-                            v-model="state.description"
-                            rows="2"
-                        ></textarea>
-                    </label>
-                    <label class="field">
-                        <span class="field__label">Your password</span>
-                        <input
-                            class="field__input"
-                            type="password"
-                            name="password"
-                            aria-label="Current password"
-                            autocomplete="current-password"
-                            v-model="state.password"
-                            required
-                        >
+                        <span class="field__label">Token</span>
+                        <select v-model="state.linkId" class="field__select" name="token" required>
+                            <option value="" disabled>Choose a token</option>
+                            <option v-for="t in linkable" :key="t.id" :value="t.id">{{ t.name }}</option>
+                        </select>
                     </label>
                     <p v-if="state.error" class="field__error" role="alert">{{ state.error }}</p>
                     <div class="form__actions">
-                        <button type="button" class="btn" @click="state.creating = false">Cancel</button>
-                        <button type="submit" class="btn btn--primary">Create</button>
+                        <button type="button" class="btn" @click="state.linking = false">Cancel</button>
+                        <button type="submit" class="btn btn--primary" :disabled="!state.linkId">Add</button>
                     </div>
                 </form>
             </div>
         </div>
 
         <ConfirmDialog
-            v-if="state.pendingRevoke"
-            title="Revoke token"
-            :message="`Revoke “${state.pendingRevoke.name}”? Any agent using it stops working immediately. This cannot be undone.`"
-            confirm-label="Revoke"
-            @confirm="revoke"
-            @cancel="state.pendingRevoke = null"
+            v-if="state.pending"
+            :title="state.pending.revoke ? 'Revoke token' : 'Remove from project'"
+            :message="state.pending.revoke ? revokeMessage(state.pending.token) : removeMessage(state.pending.token)"
+            :confirm-label="state.pending.revoke ? 'Revoke' : 'Remove'"
+            @confirm="confirm"
+            @cancel="state.pending = null"
         />
     </div>
 </template>

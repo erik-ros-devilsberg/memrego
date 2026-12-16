@@ -8,6 +8,7 @@ use App\Models\Submission;
 use App\Models\SubmissionStatus;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
@@ -203,7 +204,7 @@ class SubmissionMoveTest extends TestCase
     {
         $owner = $this->member('product-owner', $this->source, $this->target);
         $request = $this->request($owner);
-        $token = $owner->createToken('agent', ["project:{$this->source->id}"])->plainTextToken;
+        $token = AgentToken::mint($owner, 'agent', [$this->source])->plainTextToken;
 
         $this->withHeader('Authorization', "Bearer {$token}")
             ->putJson("/api/agent/v1/projects/{$this->source->slug}/submissions/{$request->id}/project", ['project' => $this->target->slug])

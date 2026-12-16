@@ -13,6 +13,7 @@ import ProjectSettings from '../modules/settings/views/ProjectSettings.vue';
 import ChatPage from '../modules/chat/views/ChatPage.vue';
 import StoryPage from '../modules/stories/views/StoryPage.vue';
 import SprintDetail from '../modules/sprints/views/SprintDetail.vue';
+import Account from '../modules/tokens/views/Account.vue';
 import Users from '../modules/users/views/Users.vue';
 import Installation from '../modules/installation/views/Installation.vue';
 import AuditLog from '../modules/audit/views/AuditLog.vue';
@@ -24,6 +25,8 @@ export const routes = [
     { path: '/', name: 'overview', component: Overview },
     { path: '/archived', name: 'archived-projects', component: ArchivedProjects },
     { path: '/projects', name: 'projects', component: Projects },
+    // The signed-in person's own agent tokens (the account menu leads there).
+    { path: '/account', name: 'account', component: Account },
     // Every account, for admins (the account menu leads there).
     { path: '/users', name: 'users', component: Users },
     // The installation's brand, for admins (the account menu leads there).

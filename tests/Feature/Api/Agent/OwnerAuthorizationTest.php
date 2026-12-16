@@ -7,6 +7,7 @@ use App\Models\Sprint;
 use App\Models\Submission;
 use App\Models\User;
 use App\Models\UserStory;
+use App\Support\AgentToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,7 +39,7 @@ class OwnerAuthorizationTest extends TestCase
     {
         // A token now carries only a project scope; what the owner may do on that
         // project is decided live by their role.
-        return $owner->createToken('agent', ["project:{$project->id}"])->plainTextToken;
+        return AgentToken::mint($owner, 'agent', [$project])->plainTextToken;
     }
 
     private function asAgent(string $token): self

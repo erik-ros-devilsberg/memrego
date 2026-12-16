@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Sprint;
 use App\Models\SprintStatus;
 use App\Support\Slug;
+use App\Support\TokenScope;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -113,17 +114,21 @@ class UpdateSprintRequest extends FormRequest
                 // An agent token with "human sends to review" on may not move a
                 // sprint into or out of review: a human developer does that.
                 $token = $this->user()?->currentAccessToken();
-                if (! $token instanceof PersonalAccessToken || ! $token->human_sends_to_review) {
+                if (! $token instanceof PersonalAccessToken) {
                     return;
                 }
 
                 /** @var Sprint $sprint */
                 $sprint = $this->route('sprint');
+                if (! TokenScope::humanSendsToReview($token, $sprint->project)) {
+                    return;
+                }
+
                 $target = SprintStatus::tryFrom((string) $this->input('status'));
                 $moves = $this->has('status') && $target !== $sprint->status;
 
                 if ($moves && ($target === SprintStatus::REVIEW || $sprint->status === SprintStatus::REVIEW)) {
-                    $validator->errors()->add('status', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on.)');
+                    $validator->errors()->add('status', 'A human developer sends this sprint to review: report your work as done and stop. (This agent token has "human sends to review" on for this project.)');
                 }
             },
         ];

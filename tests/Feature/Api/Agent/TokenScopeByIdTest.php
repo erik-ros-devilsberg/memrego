@@ -4,7 +4,6 @@ namespace Tests\Feature\Api\Agent;
 
 use App\Models\Project;
 use App\Models\User;
-use App\Support\TokenScope;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -29,7 +28,7 @@ class TokenScopeByIdTest extends TestCase
     private function mint(User $user, Project $project): string
     {
         $this->actingAs($user);
-        $plain = $this->postJson(route('api.projects.tokens.store', $project), ['name' => 'agent', 'password' => 'password'])
+        $plain = $this->postJson(route('api.tokens.store'), ['name' => 'agent', 'password' => 'password', 'projects' => [$project->slug]])
             ->assertCreated()
             ->json('data.plain_text_token');
         $this->app['auth']->forgetGuards();
@@ -106,7 +105,7 @@ class TokenScopeByIdTest extends TestCase
         $migration->up();
 
         $abilities = PersonalAccessToken::findOrFail($token->id)->abilities;
-        $this->assertSame([TokenScope::ability($a), TokenScope::ability($b)], $abilities);
+        $this->assertSame(["project:{$a->id}", "project:{$b->id}"], $abilities);
         $this->assertSame(0, DB::table('personal_access_tokens')->where('abilities', 'like', '%alpha%')->count());
     }
 }
